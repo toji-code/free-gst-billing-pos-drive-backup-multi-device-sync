@@ -19,6 +19,11 @@ import {
   RefreshCw,
   ExternalLink,
   Star,
+  CloudUpload,
+  CheckCircle2,
+  Key,
+  Loader2,
+  Mail,
 } from 'lucide-react';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
@@ -61,6 +66,13 @@ export const TopHeader: React.FC = () => {
   const [isWaPopoverOpen, setIsWaPopoverOpen] = useState(false);
   const [waBusy, setWaBusy] = useState(false);
   const waPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [isGooglePopoverOpen, setIsGooglePopoverOpen] = useState(false);
+  const googlePopoverRef = useRef<HTMLDivElement | null>(null);
+  const [googleConnected, setGoogleConnected] = useState(false);
+  const [googleUser, setGoogleUser] = useState<{ email?: string; name?: string; picture?: string } | null>(null);
+  const [googleAvatarError, setGoogleAvatarError] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState<'connect' | 'backup' | 'logout' | null>(null);
+  const [googleFeedback, setGoogleFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
 
@@ -76,14 +88,38 @@ export const TopHeader: React.FC = () => {
   const [newPinInput, setNewPinInput] = useState('');
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot | null>(null);
 
+  const refreshGoogleStatus = React.useCallback(async () => {
+    try {
+      const gRes = await window.api?.getGoogleCloudStatus?.();
+      if (gRes?.isConnected && gRes.user) {
+        setGoogleConnected(true);
+        setGoogleUser(gRes.user);
+        setGoogleAvatarError(false);
+      } else {
+        setGoogleConnected(false);
+        setGoogleUser(null);
+      }
+    } catch {
+      // keep existing status on transient IPC check failure
+    }
+  }, []);
+
   useEffect(() => {
     loadUsers();
+    void refreshGoogleStatus();
     window.api?.getSyncStatus?.().then((res) => {
       if (res.success && res.status) setSyncStatus(res.status);
     });
     const unsubSync = window.api?.onSyncStatusChanged?.((st) => setSyncStatus(st));
-    return () => unsubSync?.();
-  }, [loadUsers]);
+    const onGoogleChanged = () => {
+      void refreshGoogleStatus();
+    };
+    window.addEventListener('bgs:google-auth-changed', onGoogleChanged);
+    return () => {
+      unsubSync?.();
+      window.removeEventListener('bgs:google-auth-changed', onGoogleChanged);
+    };
+  }, [loadUsers, refreshGoogleStatus]);
 
   useEffect(() => {
     const handleOpenShortcuts = () => setIsShortcutsOpen(true);
@@ -108,6 +144,114 @@ export const TopHeader: React.FC = () => {
       window.removeEventListener('keydown', onKey);
     };
   }, [isWaPopoverOpen]);
+
+  useEffect(() => {
+    if (!isGooglePopoverOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (googlePopoverRef.current && !googlePopoverRef.current.contains(e.target as Node)) {
+        setIsGooglePopoverOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsGooglePopoverOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isGooglePopoverOpen]);
+
+  const handleHeaderGoogleConnect = async () => {
+    setGoogleBusy('connect');
+    setGoogleFeedback(null);
+    try {
+      const res = await window.api?.connectGoogleOAuth?.();
+      if (res?.success && res.user) {
+        await refreshGoogleStatus();
+        window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
+        setGoogleFeedback({
+          type: 'success',
+          text: `Connected ${res.user.email || res.user.name || 'Google Account'}`,
+        });
+      } else {
+        setGoogleFeedback({
+          type: 'error',
+          text: res?.error || 'Google Sign-In did not complete.',
+        });
+      }
+    } catch (err: any) {
+      setGoogleFeedback({
+        type: 'error',
+        text: err?.message || 'Error launching Google Sign-In.',
+      });
+    } finally {
+      setGoogleBusy(null);
+    }
+  };
+
+  const handleHeaderGoogleBackupNow = async () => {
+    setGoogleBusy('backup');
+    setGoogleFeedback(null);
+    try {
+      const res = await window.api?.createGoogleCloudBackup?.();
+      if (res?.success) {
+        await refreshGoogleStatus();
+        window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
+        setGoogleFeedback({
+          type: 'success',
+          text: '✓ Backed up just now',
+        });
+      } else {
+        setGoogleFeedback({
+          type: 'error',
+          text: res?.error || 'Google Drive backup failed.',
+        });
+      }
+    } catch (err: any) {
+      setGoogleFeedback({
+        type: 'error',
+        text: err?.message || 'Google Drive backup failed.',
+      });
+    } finally {
+      setGoogleBusy(null);
+    }
+  };
+
+  const handleHeaderGoogleSignOut = async () => {
+    setGoogleBusy('logout');
+    setGoogleFeedback(null);
+    try {
+      await window.api?.logoutGoogle?.();
+      setGoogleConnected(false);
+      setGoogleUser(null);
+      window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
+    } finally {
+      setGoogleBusy(null);
+    }
+  };
+
+  const openCloudAccountsRoute = (openCredentials = false) => {
+    setIsGooglePopoverOpen(false);
+    if (canAccessRoute('sync-backup')) {
+      setCurrentRoute('sync-backup');
+      if (openCredentials) {
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('bgs:open-google-credentials'));
+        }, 120);
+      }
+      return;
+    }
+    if (canAccessRoute('my-company')) {
+      setCompanyHubTargetTab('security');
+      setCurrentRoute('my-company');
+      return;
+    }
+    if (canAccessRoute('settings')) {
+      setCurrentRoute('settings');
+    }
+  };
 
   const formatHeaderWaPhone = (rawPhone?: string) => {
     const digits = String(rawPhone || '').replace(/\D/g, '');
@@ -890,6 +1034,224 @@ export const TopHeader: React.FC = () => {
         >
           {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-white" />}
         </Button>
+
+        {/* Google Account Status Pill & Dropdown Popover (beside Settings gear icon) */}
+        <div className="relative" ref={googlePopoverRef}>
+          <button
+            type="button"
+            onClick={() => {
+              const nextOpen = !isGooglePopoverOpen;
+              setIsGooglePopoverOpen(nextOpen);
+              setIsWaPopoverOpen(false);
+              setIsUserDropdownOpen(false);
+              if (nextOpen) {
+                setGoogleFeedback(null);
+                void refreshGoogleStatus();
+              }
+            }}
+            title={
+              googleConnected && googleUser
+                ? `Google Connected: ${googleUser.email || googleUser.name} (Click for Drive Backup & Gmail Controls)`
+                : 'Connect Google Account for Drive Backup & Gmail Invoices'
+            }
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
+              googleConnected
+                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-50 hover:bg-emerald-500/25 shadow-xs'
+                : 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/20'
+            }`}
+          >
+            <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+              <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.225 1.18-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.045 21.18 7.21 24 12 24Z" />
+              <path fill="#FBBC05" d="M5.03 14.04A7.18 7.18 0 0 1 4.65 12c0-.71.13-1.4.38-2.04V6.82H1.03A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.03 5.18l4-3.14Z" />
+              <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.045 2.82 1.03 6.82l4 3.14C6.01 6.94 8.76 4.75 12 4.75Z" />
+            </svg>
+
+            {googleConnected && googleUser ? (
+              <>
+                {googleUser.picture && !googleAvatarError ? (
+                  <img
+                    src={googleUser.picture}
+                    alt={googleUser.name || googleUser.email || 'Google'}
+                    onError={() => setGoogleAvatarError(true)}
+                    className="w-4 h-4 rounded-full object-cover ring-1 ring-white/30 shrink-0"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <span className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold inline-flex items-center justify-center shrink-0">
+                    {(googleUser.name || googleUser.email || 'G').trim().charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <span className="max-w-[118px] truncate tracking-tight">
+                  {googleUser.name || googleUser.email}
+                </span>
+                <span className="w-2 h-2 rounded-full bg-[#10b981] shrink-0" />
+              </>
+            ) : (
+              <>
+                <span className="tracking-tight">Sign in</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+              </>
+            )}
+            <ChevronDown className="w-3 h-3 opacity-80 shrink-0" />
+          </button>
+
+          {isGooglePopoverOpen && (
+            <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-border bg-card text-foreground shadow-2xl p-3.5 z-50 space-y-3 animate-in fade-in zoom-in-95 duration-100">
+              {!googleConnected || !googleUser ? (
+                <>
+                  <div className="border-b border-border pb-2.5 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                      <span className="text-xs font-extrabold tracking-wide text-foreground">
+                        Google Cloud &amp; Gmail Integration
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      Encrypted Drive Backups • 1-Click PDF Invoice Emails • OTP Recovery
+                    </p>
+                  </div>
+
+                  {googleFeedback && (
+                    <div
+                      className={`px-2.5 py-2 rounded-lg text-[11px] font-medium border ${
+                        googleFeedback.type === 'success'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {googleFeedback.text}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={googleBusy === 'connect'}
+                    onClick={() => void handleHeaderGoogleConnect()}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm disabled:opacity-60 cursor-pointer transition-colors"
+                  >
+                    {googleBusy === 'connect' ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Connecting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 bg-white rounded-full p-0.5 shrink-0" aria-hidden="true">
+                          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                          <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.225 1.18-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.045 21.18 7.21 24 12 24Z" />
+                          <path fill="#FBBC05" d="M5.03 14.04A7.18 7.18 0 0 1 4.65 12c0-.71.13-1.4.38-2.04V6.82H1.03A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.03 5.18l4-3.14Z" />
+                          <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.045 2.82 1.03 6.82l4 3.14C6.01 6.94 8.76 4.75 12 4.75Z" />
+                        </svg>
+                        <span>Sign in with Google</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openCloudAccountsRoute(true)}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
+                  >
+                    <Key className="w-3 h-3" />
+                    <span>Configure Custom Client ID</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2.5 border-b border-border pb-2.5">
+                    {googleUser.picture && !googleAvatarError ? (
+                      <img
+                        src={googleUser.picture}
+                        alt={googleUser.name || googleUser.email || 'Google Avatar'}
+                        onError={() => setGoogleAvatarError(true)}
+                        className="w-10 h-10 rounded-full object-cover border border-border shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-emerald-600/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-extrabold text-sm flex items-center justify-center shrink-0">
+                        {(googleUser.name || googleUser.email || 'G').trim().charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-foreground truncate">
+                        {googleUser.name || 'Google Account'}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        {googleUser.email}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          <Check className="w-2.5 h-2.5" />
+                          Drive Backup
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/30 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                          <Mail className="w-2.5 h-2.5" />
+                          Gmail Send
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {googleFeedback && (
+                    <div
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 ${
+                        googleFeedback.type === 'success'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {googleFeedback.type === 'success' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                      <span className="truncate">{googleFeedback.text}</span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      disabled={googleBusy !== null}
+                      onClick={() => void handleHeaderGoogleBackupNow()}
+                      className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60 cursor-pointer transition-colors"
+                    >
+                      {googleBusy === 'backup' ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Uploading Encrypted Backup...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CloudUpload className="w-3.5 h-3.5" />
+                          <span>Backup Now to Google Drive</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openCloudAccountsRoute(false)}
+                      className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-secondary hover:bg-secondary/80 text-foreground transition-colors cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-primary" />
+                      <span>Manage Cloud &amp; Security Settings</span>
+                    </button>
+                  </div>
+
+                  <div className="border-t border-border pt-2">
+                    <button
+                      type="button"
+                      disabled={googleBusy !== null}
+                      onClick={() => void handleHeaderGoogleSignOut()}
+                      className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-50 cursor-pointer transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out / Disconnect Google</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
 
         {canAccessRoute('settings') && (
           <Button

@@ -293,6 +293,13 @@ export const MyCompanyView: React.FC = () => {
     void loadUpiIds();
     void loadCompanyProfile();
     void loadAccountAndSyncState();
+    const onGoogleChanged = () => {
+      void loadAccountAndSyncState();
+    };
+    window.addEventListener('bgs:google-auth-changed', onGoogleChanged);
+    return () => {
+      window.removeEventListener('bgs:google-auth-changed', onGoogleChanged);
+    };
   }, [loadPrintConfig, loadBankAccounts, loadUpiIds, loadCompanyProfile, loadAccountAndSyncState]);
 
   const linkedBankLedgers = bankAccounts.filter(
@@ -445,6 +452,7 @@ export const MyCompanyView: React.FC = () => {
       const res = await window.api?.connectGoogleOAuth?.();
       if (res?.success) {
         notify(`Connected Google account: ${res.user?.email || res.user?.name || 'Authorized'}`);
+        window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
       } else {
         notify(res?.error || 'Google sign-in did not complete', true);
       }
@@ -476,6 +484,7 @@ export const MyCompanyView: React.FC = () => {
     try {
       await window.api?.logoutGoogle?.();
       notify('Signed out of Google Cloud account.');
+      window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
       await loadAccountAndSyncState();
     } finally {
       setGoogleBusy(false);

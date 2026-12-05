@@ -40,8 +40,13 @@ export const LiveMultiPcSyncView: React.FC = () => {
     const unsub = window.api.onSyncStatusChanged?.((next) => {
       setSyncStatus(next);
     });
+    const onGoogleChanged = () => {
+      void loadHeaderState();
+    };
+    window.addEventListener('bgs:google-auth-changed', onGoogleChanged);
     return () => {
       unsub?.();
+      window.removeEventListener('bgs:google-auth-changed', onGoogleChanged);
     };
   }, [loadHeaderState]);
 
@@ -55,6 +60,7 @@ export const LiveMultiPcSyncView: React.FC = () => {
         type: 'success',
         text: `Connected Google Account ${res.user.email} for Live Drive Delta Sync.`,
       });
+      window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
     } else {
       setActionMessage({
         type: 'error',

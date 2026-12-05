@@ -155,6 +155,18 @@ export const BackupRecoveryHubView: React.FC = () => {
   useEffect(() => {
     void checkGoogleStatus();
     void loadLocalBackups();
+    const onGoogleChanged = () => {
+      void checkGoogleStatus();
+    };
+    const onOpenCredentials = () => {
+      setIsCredModalOpen(true);
+    };
+    window.addEventListener('bgs:google-auth-changed', onGoogleChanged);
+    window.addEventListener('bgs:open-google-credentials', onOpenCredentials);
+    return () => {
+      window.removeEventListener('bgs:google-auth-changed', onGoogleChanged);
+      window.removeEventListener('bgs:open-google-credentials', onOpenCredentials);
+    };
   }, [checkGoogleStatus, loadLocalBackups]);
 
   const handleConnectGoogleOAuth = async () => {
@@ -169,6 +181,7 @@ export const BackupRecoveryHubView: React.FC = () => {
           text: `Connected Google Account ${res.user.email} via OAuth 2.0 PKCE!`,
         });
         await checkGoogleStatus();
+        window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
       } else {
         setAuthError(res.error || 'Google OAuth authorization failed.');
       }
@@ -191,6 +204,7 @@ export const BackupRecoveryHubView: React.FC = () => {
     setCloudBackups([]);
     setDriveQuota(null);
     setActionMessage({ type: 'success', text: 'Google Account disconnected cleanly.' });
+    window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
   };
 
   const handleUpdateSchedule = async (partial: {
@@ -231,6 +245,7 @@ export const BackupRecoveryHubView: React.FC = () => {
         });
         await checkGoogleStatus();
         await loadLocalBackups();
+        window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
       } else {
         setActionMessage({ type: 'error', text: res.error || 'Failed to upload backup to Google Drive.' });
       }

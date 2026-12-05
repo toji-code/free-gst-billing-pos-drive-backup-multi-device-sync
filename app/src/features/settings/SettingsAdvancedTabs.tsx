@@ -87,21 +87,28 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
     void refreshWaStatus();
     if (bankAccounts.length === 0) void loadAccounts();
     void loadPrintConfig();
-    Promise.all([
-      window.api?.getGoogleCloudStatus?.().catch(() => null),
-      window.api?.getSmtpConfig?.().catch(() => null),
-    ]).then(([g, smtp]) => {
-      const gUser = (g?.user as { email?: string; name?: string; picture?: string } | undefined) || undefined;
-      setGoogleAvatarError(false);
-      setGoogleStatus({
-        isConnected: Boolean(g?.isConnected),
-        email: gUser?.email || '',
-        name: gUser?.name || '',
-        picture: gUser?.picture || '',
-        smtpConfigured: Boolean(smtp?.configured),
-        smtpUser: smtp?.user || '',
+    const loadGoogleAndSmtp = () => {
+      Promise.all([
+        window.api?.getGoogleCloudStatus?.().catch(() => null),
+        window.api?.getSmtpConfig?.().catch(() => null),
+      ]).then(([g, smtp]) => {
+        const gUser = (g?.user as { email?: string; name?: string; picture?: string } | undefined) || undefined;
+        setGoogleAvatarError(false);
+        setGoogleStatus({
+          isConnected: Boolean(g?.isConnected),
+          email: gUser?.email || '',
+          name: gUser?.name || '',
+          picture: gUser?.picture || '',
+          smtpConfigured: Boolean(smtp?.configured),
+          smtpUser: smtp?.user || '',
+        });
       });
-    });
+    };
+    loadGoogleAndSmtp();
+    window.addEventListener('bgs:google-auth-changed', loadGoogleAndSmtp);
+    return () => {
+      window.removeEventListener('bgs:google-auth-changed', loadGoogleAndSmtp);
+    };
   }, [refreshWaStatus, bankAccounts.length, loadAccounts, loadPrintConfig]);
 
   const effectiveUpi = useMemo(
