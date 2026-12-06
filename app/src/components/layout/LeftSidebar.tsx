@@ -41,7 +41,11 @@ import { useUIStore, AppRoute } from '../../store/ui.store';
 import { useAuthStore } from '../../store/auth.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { canRoleViewActivityLogs, normalizeRole } from '../../utils/role-permissions';
-import { normalizeSidebarOrder, SidebarSectionId } from '../../utils/sidebar-order';
+import {
+  normalizeSidebarOrder,
+  SIDEBAR_DEFAULT_SUBPAGE_MAP,
+  SidebarSectionId,
+} from '../../utils/sidebar-order';
 import { useCompanyStore } from '../../store/company.store';
 import { useSalesStore } from '../../store/sales.store';
 import { usePurchaseStore } from '../../store/purchase.store';
@@ -94,7 +98,7 @@ export const LeftSidebar: React.FC = () => {
   const enableUtilities = appSettings.sidebar_show_utilities !== '0';
   const enableManufacturing = appSettings.sidebar_show_manufacturing !== '0';
   const showOrderBadge = appSettings.store_show_order_badge !== '0';
-  const showOrdersUnderSales = appSettings.store_show_orders_under_sales === '1';
+  const showOrdersUnderSales = appSettings.store_show_orders_under_sales !== '0';
   const sidebarOrder = React.useMemo(
     () => normalizeSidebarOrder(appSettings.app_sidebar_menu_order),
     [appSettings.app_sidebar_menu_order]
@@ -195,6 +199,17 @@ export const LeftSidebar: React.FC = () => {
     if (canAccessRoute(route)) {
       setCurrentRoute(route);
     }
+  };
+
+  const openParentMenu = (menuId: SidebarSectionId) => {
+    const cfg = SIDEBAR_DEFAULT_SUBPAGE_MAP.get(menuId);
+    if (!cfg) return;
+    const preferred = appSettings[cfg.settingKey] as AppRoute | undefined;
+    const target =
+      preferred && canAccessRoute(preferred)
+        ? preferred
+        : cfg.defaultRoute;
+    navigate(target);
   };
 
   const handleQuickSale = (docType: number, e: React.MouseEvent) => {
@@ -299,7 +314,7 @@ export const LeftSidebar: React.FC = () => {
       <div>
           <button
             onClick={() => {
-              navigate('sales-invoices');
+              openParentMenu('sales');
               if (!sidebarCollapsed) {
                 setSaleExpanded(!saleExpanded);
               }
@@ -515,7 +530,7 @@ export const LeftSidebar: React.FC = () => {
       <div>
           <button
             onClick={() => {
-              navigate('purchase-bills');
+              openParentMenu('purchases');
               if (!sidebarCollapsed) {
                 setPurchaseExpanded(!purchaseExpanded);
               }
@@ -653,7 +668,7 @@ export const LeftSidebar: React.FC = () => {
       <div>
           <button
             onClick={() => {
-              navigate('banking-banks');
+              openParentMenu('banking');
               if (!sidebarCollapsed) {
                 setBankingExpanded(!bankingExpanded);
               }
@@ -742,7 +757,7 @@ export const LeftSidebar: React.FC = () => {
       <div>
           <button
             onClick={() => {
-              navigate('warehouses');
+              openParentMenu('inventory');
               if (!sidebarCollapsed) {
                 setInventoryExpanded(!inventoryExpanded);
               }
@@ -839,11 +854,11 @@ export const LeftSidebar: React.FC = () => {
       ) : null,
 
     'online-store':
-      canAccessRoute('online-store-orders') && enableOnlineStore ? (
+      canAccessRoute('online-store-designer') && enableOnlineStore ? (
         <div>
           <button
             onClick={() => {
-              navigate('online-store-orders');
+              openParentMenu('online-store');
               if (!sidebarCollapsed) {
                 setOnlineStoreExpanded(!onlineStoreExpanded);
               }
@@ -892,6 +907,28 @@ export const LeftSidebar: React.FC = () => {
           {!sidebarCollapsed && onlineStoreExpanded && (
             <div className="ml-7 mt-1 pl-2.5 border-l border-slate-700/80 space-y-0.5">
               <button
+                onClick={() => navigate('online-store-designer')}
+                className={cn(
+                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
+                  currentRoute === 'online-store-designer'
+                    ? 'text-indigo-400 font-bold bg-indigo-500/10'
+                    : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                Online Store Setup
+              </button>
+              <button
+                onClick={() => navigate('online-store-inventory')}
+                className={cn(
+                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
+                  currentRoute === 'online-store-inventory'
+                    ? 'text-sky-400 font-bold bg-sky-500/10'
+                    : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                Online Store Inventory
+              </button>
+              <button
                 onClick={() => navigate('online-store-orders')}
                 className={cn(
                   'w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-md text-xs text-left transition-colors',
@@ -907,28 +944,6 @@ export const LeftSidebar: React.FC = () => {
                   </span>
                 )}
               </button>
-              <button
-                onClick={() => navigate('online-store-designer')}
-                className={cn(
-                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
-                  currentRoute === 'online-store-designer'
-                    ? 'text-indigo-400 font-bold bg-indigo-500/10'
-                    : 'text-slate-400 hover:text-slate-200'
-                )}
-              >
-                Storefront Designer
-              </button>
-              <button
-                onClick={() => navigate('online-store-inventory')}
-                className={cn(
-                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
-                  currentRoute === 'online-store-inventory'
-                    ? 'text-sky-400 font-bold bg-sky-500/10'
-                    : 'text-slate-400 hover:text-slate-200'
-                )}
-              >
-                Online Inventory Manager
-              </button>
             </div>
           )}
         </div>
@@ -939,7 +954,7 @@ export const LeftSidebar: React.FC = () => {
         <div>
           <button
             onClick={() => {
-              navigate('marketing-whatsapp');
+              openParentMenu('marketing');
               if (!sidebarCollapsed) {
                 setMarketingExpanded(!marketingExpanded);
               }
@@ -957,11 +972,11 @@ export const LeftSidebar: React.FC = () => {
                 ? 'text-white font-bold bg-slate-800/80'
                 : 'text-slate-300 hover:bg-slate-800 hover:text-white'
             )}
-            title={sidebarCollapsed ? 'Marketing and Broadcast' : undefined}
+            title={sidebarCollapsed ? 'Marketing & Broadcast' : undefined}
           >
             <div className="flex items-center gap-3 min-w-0">
               <Sparkles className="w-4 h-4 shrink-0 text-amber-300" />
-              {!sidebarCollapsed && renderLongLabel('Marketing and Broadcast')}
+              {!sidebarCollapsed && renderLongLabel('Marketing & Broadcast')}
             </div>
             {!sidebarCollapsed && (
               <ChevronDown
@@ -1025,7 +1040,7 @@ export const LeftSidebar: React.FC = () => {
                     : 'text-slate-400 hover:text-slate-200'
                 )}
               >
-                Invoices &amp; Receipts
+                Send Invoices &amp; Receipts
               </button>
               <button
                 onClick={() => navigate('marketing-logs')}
@@ -1048,7 +1063,7 @@ export const LeftSidebar: React.FC = () => {
         <div>
           <button
             onClick={() => {
-              navigate('utilities-import');
+              openParentMenu('utilities');
               if (!sidebarCollapsed) {
                 setUtilitiesExpanded(!utilitiesExpanded);
               }
@@ -1111,7 +1126,7 @@ export const LeftSidebar: React.FC = () => {
         <div>
           <button
             onClick={() => {
-              navigate('sync-multi-pc');
+              openParentMenu('sync');
               if (!sidebarCollapsed) {
                 setSyncExpanded(!syncExpanded);
               }

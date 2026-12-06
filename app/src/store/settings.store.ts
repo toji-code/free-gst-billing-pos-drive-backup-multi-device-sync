@@ -83,11 +83,16 @@ export const DEFAULT_SETTINGS_MAP: SettingsMap = {
   fy_start_month: '4', // '1'..'12' (4 = April Indian FY default)
   fy_start_day: '1', // '1'..'28'
   app_industry_preset: 'retail', // 'retail' | 'wholesale' | 'services' | 'pharmacy' | 'restaurant'
+  sidebar_show_online_store: '1',
   sidebar_show_marketing: '1',
   sidebar_show_utilities: '1',
   sidebar_show_accounting: '1',
   sidebar_show_reports: '1',
   sidebar_show_manufacturing: '1',
+  store_show_order_badge: '1',
+  store_show_orders_under_sales: '1',
+  app_sidebar_menu_order: '',
+  sidebar_default_route_online_store: 'online-store-designer',
   app_startup_page: 'dashboard',
   default_period_home: 'this_month', // 'today' | 'this_week' | 'this_month' | 'last_month' | 'this_quarter' | 'half_year' | 'this_year'
   default_period_sales: 'this_month',
@@ -179,7 +184,7 @@ export const DEFAULT_SETTINGS_MAP: SettingsMap = {
   tax_einvoice_irn_enabled: '1',
 
   // 6. TRANSACTION MESSAGE
-  txn_msg_master_enabled: '1', // Master kill-switch for all automatic/prompted txn dispatches
+  txn_msg_master_enabled: '0', // Master kill-switch OFF by default until user enables auto-transaction messaging
   msg_preferred_channel: 'whatsapp', // 'whatsapp' | 'email'
   msg_auto_attach_pdf: '1',
   msg_trigger_sale_invoice: '1',
@@ -284,7 +289,7 @@ const FONT_FAMILY_STACKS: Record<string, string> = {
 };
 
 export function shouldAutoSendTxnMessage(settings: SettingsMap, triggerKey?: string): boolean {
-  if (settings.txn_msg_master_enabled === '0') return false;
+  if (settings.txn_msg_master_enabled !== '1') return false;
   if (triggerKey && settings[triggerKey] === '0') return false;
   return true;
 }
@@ -339,6 +344,10 @@ export function applySettingsToDocument(settings: SettingsMap): void {
     localStorage.setItem(
       'setting_settings_auto_collapse_sidebar',
       settings.settings_auto_collapse_sidebar === '0' ? '0' : '1'
+    );
+    localStorage.setItem(
+      'setting_txn_msg_master_enabled',
+      settings.txn_msg_master_enabled === '1' ? '1' : '0'
     );
   }
 

@@ -296,6 +296,7 @@ export interface InvoiceDispatchRow {
   party_id: number | null;
   party_name: string;
   party_phone: string;
+  party_email?: string;
   party_gstin: string;
 }
 
@@ -310,6 +311,7 @@ export interface PaymentReceiptDispatchRow {
   party_id: number | null;
   party_name: string;
   party_phone: string;
+  party_email?: string;
   party_balance: number;
 }
 

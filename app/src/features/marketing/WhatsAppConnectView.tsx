@@ -187,26 +187,12 @@ export const WhatsAppConnectView: React.FC = () => {
   return (
     <div className="p-5 max-w-[1440px] mx-auto space-y-4">
       <MarketingPageHeader
-        title="WhatsApp Connect & Device Health"
-        subtitle="Link WhatsApp Business via multi-device QR, inspect device status, configure anti-ban delays, and enable automatic Online Store order detection."
+        title="WhatsApp Connect"
+        subtitle="Link WhatsApp Business via multi-device QR, manage connected accounts, configure anti-ban delays, and enable live Online Store OTP & order sync."
         icon={<Smartphone className="w-5 h-5" />}
         waState={waState}
         toast={toast}
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        equalWidthTabs
-        tabs={[
-          {
-            id: 'device',
-            label: 'Device Connection & Settings',
-            icon: <QrCode className="w-3.5 h-3.5" />,
-          },
-          {
-            id: 'logs',
-            label: 'Connection & Session Logs',
-            icon: <History className="w-3.5 h-3.5" />,
-          },
-        ]}
+        tabs={[]}
       />
 
       {/* Storefront Customer Phone OTP Status Notice */}

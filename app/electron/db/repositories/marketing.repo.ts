@@ -326,6 +326,7 @@ export class MarketingRepository {
           'Walk-in / Cash Customer'
         ) AS party_name,
         COALESCE(NULLIF(TRIM(n.phone_number), ''), '') AS party_phone,
+        COALESCE(NULLIF(TRIM(n.email), ''), '') AS party_email,
         COALESCE(n.name_gstin_number, '') AS party_gstin
       FROM kb_transactions t
       LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
@@ -358,6 +359,7 @@ export class MarketingRepository {
       party_id: r.party_id != null ? Number(r.party_id) : null,
       party_name: String(r.party_name || 'Walk-in / Cash Customer'),
       party_phone: String(r.party_phone || ''),
+      party_email: String(r.party_email || ''),
       party_gstin: String(r.party_gstin || ''),
     }));
   }
@@ -380,6 +382,7 @@ export class MarketingRepository {
         t.txn_name_id AS party_id,
         COALESCE(NULLIF(TRIM(n.full_name), ''), 'Party') AS party_name,
         COALESCE(n.phone_number, '') AS party_phone,
+        COALESCE(NULLIF(TRIM(n.email), ''), '') AS party_email,
         COALESCE(n.amount, 0) AS party_balance
       FROM kb_transactions t
       LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
@@ -420,6 +423,7 @@ export class MarketingRepository {
         party_id: r.party_id != null ? Number(r.party_id) : null,
         party_name: String(r.party_name || 'Party'),
         party_phone: String(r.party_phone || ''),
+        party_email: String(r.party_email || ''),
         party_balance: Number(r.party_balance || 0),
       };
     });

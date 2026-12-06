@@ -8,6 +8,7 @@ import {
   History,
   Image as ImageIcon,
   Loader2,
+  Mail,
   Megaphone,
   Pause,
   Phone,
@@ -24,6 +25,7 @@ import {
   UserPlus,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { Button } from '../../components/ui/button';
@@ -54,7 +56,19 @@ import {
 type BroadcastTab = 'bulk' | 'reminders' | 'documents' | 'logs';
 type RecipientFilterMode = 'all' | 'customers' | 'suppliers' | 'with_phone' | 'receivables';
 type DocumentFilterKind = 'invoices' | 'estimates' | 'payments';
-type DocumentPaymentFilter = 'ALL' | 'PAID' | 'DUE' | 'WITH_PHONE' | 'MISSING_PHONE';
+type DocumentPaymentFilter = 'ALL' | 'PAID' | 'DUE' | 'WITH_PHONE' | 'MISSING_PHONE' | 'WITH_EMAIL';
+
+interface EmailComposeTarget {
+  kind: 'reminder' | 'invoice' | 'payment';
+  partyId: number | null;
+  partyName: string;
+  toEmail: string;
+  subject: string;
+  bodyText: string;
+  mailtoFallbackUrl: string;
+  invoiceRow?: InvoiceDispatchRow;
+  paymentRow?: PaymentReceiptDispatchRow;
+}
 
 interface CustomRecipientRow {
   tempId: string;
@@ -126,6 +140,9 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [selectedDebtorIds, setSelectedDebtorIds] = useState<number[]>([]);
   const [phoneOverrideMap, setPhoneOverrideMap] = useState<Record<number, string>>({});
+  const [sentEmailDocIds, setSentEmailDocIds] = useState<Record<number, boolean>>({});
+  const [emailModal, setEmailModal] = useState<EmailComposeTarget | null>(null);
+  const [sendingEmailBusy, setSendingEmailBusy] = useState(false);
   const [bulkPdfBusy, setBulkPdfBusy] = useState(false);
 
   // =========================================================================
@@ -236,16 +253,19 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
       .filter((r) => targetTypes.includes(Number(r.txn_type)))
       .filter((r) => {
         const effPhone = (phoneOverrideMap[r.txn_id] ?? r.party_phone).replace(/\D/g, '');
+        const hasEmail = Boolean(String(r.party_email || '').trim());
         const isPaid = r.txn_status === 3 || r.txn_balance_amount <= 0.01;
         if (docPayFilter === 'PAID' && !isPaid) return false;
         if (docPayFilter === 'DUE' && isPaid) return false;
         if (docPayFilter === 'WITH_PHONE' && effPhone.length < 10) return false;
         if (docPayFilter === 'MISSING_PHONE' && effPhone.length >= 10) return false;
+        if (docPayFilter === 'WITH_EMAIL' && !hasEmail) return false;
         if (!q) return true;
         return (
           r.txn_ref_number_char.toLowerCase().includes(q) ||
           r.party_name.toLowerCase().includes(q) ||
-          effPhone.includes(q)
+          effPhone.includes(q) ||
+          String(r.party_email || '').toLowerCase().includes(q)
         );
       });
   }, [dispatchInvoices, dispatchPayments, docKind, docPayFilter, docSearch, phoneOverrideMap]);
@@ -758,44 +778,215 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
         0
     ) || 0;
 
+  const openReminderEmailModal = (party: any) => {
+    const due = Math.max(0, Number(party.amount || 0));
+    const upiId = branding.effectiveUpi.upiId;
+    const subject = `Payment Reminder: ₹${due.toLocaleString('en-IN', { minimumFractionDigits: 2 })} pending — ${branding.businessName}`;
+    const bodyText = `Dear ${party.full_name},\n\nThis is a polite payment reminder from ${branding.businessName}.\n\nOutstanding Receivable Balance: ₹${due.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n${
+      upiId ? `Pay quickly via UPI ID: ${upiId}\n` : ''
+    }${branding.businessPhone ? `Contact Phone: ${branding.businessPhone}\n` : ''}\nPlease ignore this message if payment has already been made.\n\nWarm regards,\n${branding.businessName}`;
+    const toEmail = String(party.email || '').trim();
+    const mailtoFallbackUrl = `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
+    setEmailModal({
+      kind: 'reminder',
+      partyId: Number(party.name_id) || null,
+      partyName: String(party.full_name || 'Customer'),
+      toEmail,
+      subject,
+      bodyText,
+      mailtoFallbackUrl,
+    });
+  };
+
+  const openDocumentEmailModal = (
+    kind: 'invoice' | 'payment',
+    row: InvoiceDispatchRow | PaymentReceiptDispatchRow
+  ) => {
+    const toEmail = String(row.party_email || '').trim();
+    if (kind === 'payment') {
+      const pay = row as PaymentReceiptDispatchRow;
+      const voucherLabel = pay.txn_type === 3 ? 'Payment Receipt' : 'Payment Advice';
+      const subject = `${voucherLabel} ${pay.txn_ref_number_char} — ${branding.businessName}`;
+      const bodyText = `Dear ${pay.party_name},\n\nPlease find your ${voucherLabel} (${pay.txn_ref_number_char}) dated ${pay.txn_date} from ${branding.businessName}.\nAmount: ₹${pay.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${pay.payment_mode})\n\nThank you!`;
+      setEmailModal({
+        kind: 'payment',
+        partyId: pay.party_id,
+        partyName: pay.party_name,
+        toEmail,
+        subject,
+        bodyText,
+        mailtoFallbackUrl: `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`,
+        paymentRow: pay,
+      });
+    } else {
+      const inv = row as InvoiceDispatchRow;
+      const docLabel =
+        Number(inv.txn_type) === 27
+          ? 'Estimate / Quotation'
+          : Number(inv.txn_type) === 101
+            ? 'POS Bill'
+            : 'Tax Invoice';
+      const subject = `${docLabel} ${inv.txn_ref_number_char} — ${branding.businessName}`;
+      const bodyText = `Dear ${inv.party_name},\n\nPlease find attached ${docLabel} ${inv.txn_ref_number_char} dated ${inv.txn_date} from ${branding.businessName}.\nTotal Amount: ₹${inv.txn_total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n${
+        inv.txn_balance_amount > 0.01
+          ? `Balance Due: ₹${inv.txn_balance_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n`
+          : 'Status: Paid ✓\n'
+      }\nThank you for your business!`;
+      setEmailModal({
+        kind: 'invoice',
+        partyId: inv.party_id,
+        partyName: inv.party_name,
+        toEmail,
+        subject,
+        bodyText,
+        mailtoFallbackUrl: `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`,
+        invoiceRow: inv,
+      });
+    }
+  };
+
+  const handleDispatchModalEmail = async () => {
+    if (!emailModal) return;
+    const recipient = emailModal.toEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+      showToast('error', 'Enter a valid recipient email address.');
+      return;
+    }
+
+    setSendingEmailBusy(true);
+    try {
+      if (emailModal.kind === 'reminder') {
+        const res = await window.api.sendEmail({
+          to: recipient,
+          subject: emailModal.subject,
+          text: emailModal.bodyText,
+          fromName: branding.businessName,
+        });
+        if (res.success) {
+          showToast(
+            'success',
+            `Payment reminder emailed to ${recipient}${res.provider ? ` via ${res.provider.toUpperCase()}` : ''}!`
+          );
+          setEmailModal(null);
+        } else {
+          showToast('error', res.error || 'Email send failed — configure Gmail/SMTP or click Open Mail App.');
+        }
+      } else if (emailModal.kind === 'payment' && emailModal.paymentRow) {
+        const pay = emailModal.paymentRow;
+        const html = await buildPaymentReceiptAttachmentHtml({
+          payment: pay,
+          companyName: branding.businessName,
+          companyPhone: branding.businessPhone,
+          companyGstin: branding.businessGstin,
+          companyAddress: branding.businessAddress,
+        });
+        const res = await window.api.sendInvoiceEmail({
+          toEmail: recipient,
+          customerName: pay.party_name,
+          partyId: pay.party_id,
+          saveEmailToParty: true,
+          invoiceNumber: pay.txn_ref_number_char,
+          docLabel: pay.txn_type === 3 ? 'Payment Receipt' : 'Payment Advice',
+          companyName: branding.businessName,
+          invoiceDate: pay.txn_date,
+          totalAmount: pay.total_amount,
+          balanceDue: 0,
+          htmlContent: html,
+          pdfFileName: `${pay.txn_ref_number_char}.pdf`,
+          customSubject: emailModal.subject,
+          customMessage: emailModal.bodyText,
+        });
+        if (res.success) {
+          setSentEmailDocIds((prev) => ({ ...prev, [pay.txn_id]: true }));
+          showToast('success', `Emailed ${pay.txn_ref_number_char}.pdf to ${recipient}!`);
+          setEmailModal(null);
+        } else {
+          showToast('error', res.error || 'Email dispatch failed — use Open Mail App or link Gmail in Sync & Accounts.');
+        }
+      } else if (emailModal.kind === 'invoice' && emailModal.invoiceRow) {
+        const inv = emailModal.invoiceRow;
+        const fullTxnRes = await window.api.getSalesTransaction(inv.txn_id);
+        const html = await buildInvoiceAttachmentHtml({
+          transaction: fullTxnRes || inv,
+          companyName: branding.businessName,
+          companyPhone: branding.businessPhone,
+          companyGstin: branding.businessGstin,
+          companyAddress: branding.businessAddress,
+          companyState: branding.businessState,
+          upiId: branding.effectiveUpi.upiId,
+          logoDataUrl: branding.logoDataUrl,
+        });
+        const docLabel =
+          Number(inv.txn_type) === 27
+            ? 'Estimate / Quotation'
+            : Number(inv.txn_type) === 101
+              ? 'POS Bill'
+              : 'Tax Invoice';
+        const res = await window.api.sendInvoiceEmail({
+          toEmail: recipient,
+          customerName: inv.party_name,
+          partyId: inv.party_id,
+          saveEmailToParty: true,
+          invoiceNumber: inv.txn_ref_number_char,
+          docLabel,
+          companyName: branding.businessName,
+          invoiceDate: inv.txn_date,
+          totalAmount: inv.txn_total_amount,
+          balanceDue: inv.txn_balance_amount,
+          htmlContent: html,
+          pdfFileName: `${inv.txn_ref_number_char}.pdf`,
+          customSubject: emailModal.subject,
+          customMessage: emailModal.bodyText,
+        });
+        if (res.success) {
+          setSentEmailDocIds((prev) => ({ ...prev, [inv.txn_id]: true }));
+          showToast('success', `Emailed ${inv.txn_ref_number_char}.pdf to ${recipient}!`);
+          setEmailModal(null);
+        } else {
+          showToast('error', res.error || 'Email dispatch failed — use Open Mail App or link Gmail in Sync & Accounts.');
+        }
+      }
+    } finally {
+      setSendingEmailBusy(false);
+    }
+  };
+
   return (
     <div className="p-5 max-w-[1600px] mx-auto space-y-4">
       <MarketingPageHeader
-        title="Broadcasting, Invoices & Payment Desk"
-        subtitle="Send personalized WhatsApp bulk campaigns with anti-ban spacing, prefilled UPI receivable reminders, GST Invoice PDFs & Payment Receipts."
-        icon={<Megaphone className="w-5 h-5" />}
+        title={
+          activeTab === 'reminders'
+            ? 'Send Reminders'
+            : activeTab === 'documents'
+              ? 'Send Invoices & Receipts'
+              : activeTab === 'logs'
+                ? 'Broadcasting & Dispatch Logs'
+                : 'Custom & Bulk Broadcast'
+        }
+        subtitle={
+          activeTab === 'reminders'
+            ? 'Send payment reminders with exact UPI QR links over WhatsApp or Email.'
+            : activeTab === 'documents'
+              ? 'Dispatch GST Invoices, POS Bills, Estimates, and Payment Receipts via WhatsApp PDF or Email.'
+              : activeTab === 'logs'
+                ? 'Track completed WhatsApp broadcasts, invoice dispatches, and delivery statuses.'
+                : 'Send personalized WhatsApp bulk campaigns with anti-ban spacing and attachments.'
+        }
+        icon={
+          activeTab === 'reminders' ? (
+            <Wallet className="w-5 h-5" />
+          ) : activeTab === 'documents' ? (
+            <FileText className="w-5 h-5" />
+          ) : activeTab === 'logs' ? (
+            <History className="w-5 h-5" />
+          ) : (
+            <Megaphone className="w-5 h-5" />
+          )
+        }
         waState={waState}
         toast={toast}
-        activeTab={activeTab}
-        onTabChange={(tab) => {
-          setActiveTab(tab);
-          setCurrentRoute(BROADCAST_TAB_TO_ROUTE[tab]);
-        }}
-        equalWidthTabs
-        tabs={[
-          {
-            id: 'bulk',
-            label: 'Custom & Bulk Broadcaster',
-            icon: <Users className="w-3.5 h-3.5" />,
-          },
-          {
-            id: 'reminders',
-            label: 'Receivable Reminders (+ UPI QR)',
-            badge: debtorsList.length,
-            icon: <Wallet className="w-3.5 h-3.5" />,
-          },
-          {
-            id: 'documents',
-            label: 'Invoices, Estimates & Receipts',
-            badge: dispatchInvoices.length + dispatchPayments.length,
-            icon: <FileText className="w-3.5 h-3.5" />,
-          },
-          {
-            id: 'logs',
-            label: 'Broadcast & Dispatch Logs',
-            icon: <History className="w-3.5 h-3.5" />,
-          },
-        ]}
+        tabs={[]}
+        hideWhatsAppPill={activeTab === 'logs'}
       />
 
       {/* =====================================================================
@@ -1209,131 +1400,175 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
           TAB 3B: Receivable Payment Reminders (+ Exact Amount UPI QR)
       ===================================================================== */}
       {activeTab === 'reminders' && (
-        <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-extrabold text-foreground">
-                Receivable Debtors Ledger (`kb_names` Balance &gt; ₹0)
-              </h2>
-              <p className="text-[11px] text-muted-foreground">
-                Active Business UPI:{' '}
-                <strong className="text-primary">
-                  {branding.effectiveUpi.upiId || 'Not configured yet (add under Business UPI ID)'}
-                </strong>
-              </p>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
+              <div className="text-[11px] font-bold uppercase text-muted-foreground">Pending Debtors</div>
+              <div className="text-2xl font-black text-foreground mt-1">{debtorsList.length}</div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={docSearch}
-                  onChange={(e) => setDocSearch(e.target.value)}
-                  placeholder="Search debtor or phone..."
-                  className="pl-8 pr-3 py-1.5 text-xs bg-background border border-input rounded-lg w-56"
-                />
+            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
+              <div className="text-[11px] font-bold uppercase text-muted-foreground">Total Receivable</div>
+              <div className="text-2xl font-black text-rose-600 mt-1 tabular-nums">
+                ₹{debtorsList.reduce((s, d) => s + Number(d.amount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
-              <Button
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                onClick={() => void handleBulkRemindDebtors()}
-              >
-                <Send className="w-3.5 h-3.5 mr-1.5" />
-                Bulk Remind ({selectedDebtorIds.length || debtorsList.length})
-              </Button>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
+              <div className="text-[11px] font-bold uppercase text-muted-foreground">With WhatsApp Phone</div>
+              <div className="text-2xl font-black text-emerald-600 mt-1">
+                {debtorsList.filter((d) => String(d.phone_number || '').replace(/\D/g, '').length >= 10).length}
+              </div>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
+              <div className="text-[11px] font-bold uppercase text-muted-foreground">With Saved Email</div>
+              <div className="text-2xl font-black text-blue-600 mt-1">
+                {debtorsList.filter((d) => Boolean(String(d.email || '').trim())).length}
+              </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[560px]">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-800 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground sticky top-0 z-20">
-                <tr>
-                  <th className="py-3 px-4 w-10">
-                    <input
-                      type="checkbox"
-                      checked={
-                        debtorsList.length > 0 && selectedDebtorIds.length === debtorsList.length
-                      }
-                      onChange={(e) =>
-                        setSelectedDebtorIds(
-                          e.target.checked
-                            ? debtorsList.map((d) => Number(d.name_id)).filter((id) => id > 0)
-                            : []
-                        )
-                      }
-                    />
-                  </th>
-                  <th className="py-3 px-3 font-bold">Customer Name</th>
-                  <th className="py-3 px-3 font-bold">Phone</th>
-                  <th className="py-3 px-3 font-bold">State / City</th>
-                  <th className="py-3 px-3 font-bold text-right">Receivable Due (₹)</th>
-                  <th className="py-3 px-4 font-bold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {debtorsList.length === 0 ? (
+          <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-extrabold text-foreground">
+                  Receivable Debtors Ledger (Pending Balance &gt; ₹0)
+                </h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Active Business UPI:{' '}
+                  <strong className="text-primary">
+                    {branding.effectiveUpi.upiId || 'Not configured yet (add under Cash & Bank → Business UPI ID)'}
+                  </strong>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={docSearch}
+                    onChange={(e) => setDocSearch(e.target.value)}
+                    placeholder="Search debtor, phone, or email..."
+                    className="pl-8 pr-3 py-1.5 text-xs bg-background border border-input rounded-lg w-60"
+                  />
+                </div>
+                <Button
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  onClick={() => void handleBulkRemindDebtors()}
+                >
+                  <Send className="w-3.5 h-3.5 mr-1.5" />
+                  Bulk Remind ({selectedDebtorIds.length || debtorsList.length})
+                </Button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto max-h-[560px]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-slate-100 dark:bg-slate-800 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground sticky top-0 z-20">
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-muted-foreground">
-                      No pending customer receivables found in SQLite.
-                    </td>
+                    <th className="py-3 px-4 w-10">
+                      <input
+                        type="checkbox"
+                        checked={
+                          debtorsList.length > 0 && selectedDebtorIds.length === debtorsList.length
+                        }
+                        onChange={(e) =>
+                          setSelectedDebtorIds(
+                            e.target.checked
+                              ? debtorsList.map((d) => Number(d.name_id)).filter((id) => id > 0)
+                              : []
+                          )
+                        }
+                      />
+                    </th>
+                    <th className="py-3 px-3 font-bold">Customer Name</th>
+                    <th className="py-3 px-3 font-bold">Phone &amp; Email</th>
+                    <th className="py-3 px-3 font-bold">State / City</th>
+                    <th className="py-3 px-3 font-bold text-right">Receivable Due (₹)</th>
+                    <th className="py-3 px-4 font-bold text-right">Actions</th>
                   </tr>
-                ) : (
-                  debtorsList.map((p) => {
-                    const pid = Number(p.name_id || 0);
-                    const checked = selectedDebtorIds.includes(pid);
-                    return (
-                      <tr key={pid} className="hover:bg-muted/40 transition-colors">
-                        <td className="py-2.5 px-4">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setSelectedDebtorIds((prev) =>
-                                checked
-                                  ? prev.filter((id) => id !== pid)
-                                  : [...prev, pid]
-                              )
-                            }
-                          />
-                        </td>
-                        <td className="py-2.5 px-3 font-bold text-foreground">{p.full_name}</td>
-                        <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-300">
-                          {p.phone_number || <span className="text-rose-500">No Phone</span>}
-                        </td>
-                        <td className="py-2.5 px-3 text-muted-foreground">{p.name_state || '—'}</td>
-                        <td className="py-2.5 px-3 text-right font-extrabold tabular-nums text-rose-600">
-                          ₹
-                          {Number(p.amount || 0).toLocaleString('en-IN', {
-                            minimumFractionDigits: 2,
-                          })}
-                        </td>
-                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-2">
-                          <Button
-                            size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                            disabled={rowBusyId === `rem-${pid}`}
-                            onClick={() => void handleSendPaymentReminder(p, false)}
-                          >
-                            {rowBusyId === `rem-${pid}` ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                            ) : (
-                              <QrCode className="w-3.5 h-3.5 mr-1" />
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {debtorsList.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-muted-foreground">
+                        No pending customer receivables found.
+                      </td>
+                    </tr>
+                  ) : (
+                    debtorsList.map((p) => {
+                      const pid = Number(p.name_id || 0);
+                      const checked = selectedDebtorIds.includes(pid);
+                      return (
+                        <tr key={pid} className="hover:bg-muted/40 transition-colors">
+                          <td className="py-2.5 px-4">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedDebtorIds((prev) =>
+                                  checked
+                                    ? prev.filter((id) => id !== pid)
+                                    : [...prev, pid]
+                                )
+                              }
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 font-bold text-foreground">{p.full_name}</td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-mono text-slate-600 dark:text-slate-300">
+                              {p.phone_number || <span className="text-rose-500">No Phone</span>}
+                            </div>
+                            {p.email && (
+                              <div className="text-[11px] text-blue-600 dark:text-blue-400 truncate max-w-[200px]">
+                                {p.email}
+                              </div>
                             )}
-                            Send Reminder + UPI QR
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void handleSendPaymentReminder(p, true)}
-                          >
-                            <ExternalLink className="w-3.5 h-3.5 mr-1" /> wa.me
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                          </td>
+                          <td className="py-2.5 px-3 text-muted-foreground">{p.name_state || '—'}</td>
+                          <td className="py-2.5 px-3 text-right font-extrabold tabular-nums text-rose-600">
+                            ₹
+                            {Number(p.amount || 0).toLocaleString('en-IN', {
+                              minimumFractionDigits: 2,
+                            })}
+                          </td>
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                disabled={rowBusyId === `rem-${pid}`}
+                                onClick={() => void handleSendPaymentReminder(p, false)}
+                              >
+                                {rowBusyId === `rem-${pid}` ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                                ) : (
+                                  <QrCode className="w-3.5 h-3.5 mr-1" />
+                                )}
+                                Send Reminder + UPI QR
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => openReminderEmailModal(p)}
+                              >
+                                <Mail className="w-3.5 h-3.5 mr-1 text-blue-600" />
+                                Send Email
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => void handleSendPaymentReminder(p, true)}
+                              >
+                                <ExternalLink className="w-3.5 h-3.5 mr-1" /> wa.me
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -1427,6 +1662,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                     : []),
                   ['WITH_PHONE', 'Ready (With Phone)'],
                   ['MISSING_PHONE', 'Needs Phone'],
+                  ['WITH_EMAIL', 'Has Email'],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -1494,9 +1730,9 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                   <th className="py-3 px-3 font-bold">
                     {docKind === 'payments' ? 'Payment Mode' : 'Payment Status'}
                   </th>
-                  <th className="py-3 px-3 font-bold">WhatsApp Number</th>
+                  <th className="py-3 px-3 font-bold">Phone &amp; Email</th>
                   <th className="py-3 px-3 font-bold text-right">Amount (₹)</th>
-                  <th className="py-3 pl-3 pr-5 font-bold text-right">Dispatch PDF / WA</th>
+                  <th className="py-3 pl-3 pr-5 font-bold text-right">WhatsApp &amp; Email Dispatch</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border bg-card">
@@ -1547,24 +1783,31 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                           </span>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="relative inline-flex items-center">
-                            <Phone
-                              className={`w-3.5 h-3.5 absolute left-2.5 ${
-                                hasValidPhone ? 'text-emerald-600' : 'text-amber-500'
-                              }`}
-                            />
-                            <input
-                              type="text"
-                              value={effectivePhone}
-                              onChange={(e) =>
-                                setPhoneOverrideMap((m) => ({
-                                  ...m,
-                                  [pay.txn_id]: e.target.value,
-                                }))
-                              }
-                              placeholder="10-digit WhatsApp #"
-                              className="pl-8 pr-2.5 py-1.5 text-xs bg-background border border-input rounded-lg font-mono w-44 focus:outline-none focus:border-primary"
-                            />
+                          <div className="space-y-1">
+                            <div className="relative inline-flex items-center">
+                              <Phone
+                                className={`w-3.5 h-3.5 absolute left-2.5 ${
+                                  hasValidPhone ? 'text-emerald-600' : 'text-amber-500'
+                                }`}
+                              />
+                              <input
+                                type="text"
+                                value={effectivePhone}
+                                onChange={(e) =>
+                                  setPhoneOverrideMap((m) => ({
+                                    ...m,
+                                    [pay.txn_id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="10-digit WhatsApp #"
+                                className="pl-8 pr-2.5 py-1.5 text-xs bg-background border border-input rounded-lg font-mono w-44 focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            {pay.party_email && (
+                              <div className="text-[10.5px] text-blue-600 dark:text-blue-400 truncate max-w-[176px]">
+                                ✉️ {pay.party_email}
+                              </div>
+                            )}
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-extrabold tabular-nums text-foreground whitespace-nowrap">
@@ -1574,10 +1817,10 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                           })}
                         </td>
                         <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            {wasSent && (
+                          <div className="inline-flex items-center gap-1.5">
+                            {(wasSent || sentEmailDocIds[pay.txn_id]) && (
                               <span className="text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                                Sent ✓
+                                {sentEmailDocIds[pay.txn_id] ? 'Emailed ✓' : 'Sent ✓'}
                               </span>
                             )}
                             <Button
@@ -1592,6 +1835,14 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                                 <Send className="w-3.5 h-3.5 mr-1.5" />
                               )}
                               Send PDF
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openDocumentEmailModal('payment', pay)}
+                            >
+                              <Mail className="w-3.5 h-3.5 mr-1 text-blue-600" />
+                              Send Email
                             </Button>
                             <Button
                               size="sm"
@@ -1688,24 +1939,31 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                           )}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="relative inline-flex items-center">
-                            <Phone
-                              className={`w-3.5 h-3.5 absolute left-2.5 ${
-                                hasValidPhone ? 'text-emerald-600' : 'text-amber-500'
-                              }`}
-                            />
-                            <input
-                              type="text"
-                              value={effectivePhone}
-                              onChange={(e) =>
-                                setPhoneOverrideMap((m) => ({
-                                  ...m,
-                                  [inv.txn_id]: e.target.value,
-                                }))
-                              }
-                              placeholder="10-digit WhatsApp #"
-                              className="pl-8 pr-2.5 py-1.5 text-xs bg-background border border-input rounded-lg font-mono w-44 focus:outline-none focus:border-primary"
-                            />
+                          <div className="space-y-1">
+                            <div className="relative inline-flex items-center">
+                              <Phone
+                                className={`w-3.5 h-3.5 absolute left-2.5 ${
+                                  hasValidPhone ? 'text-emerald-600' : 'text-amber-500'
+                                }`}
+                              />
+                              <input
+                                type="text"
+                                value={effectivePhone}
+                                onChange={(e) =>
+                                  setPhoneOverrideMap((m) => ({
+                                    ...m,
+                                    [inv.txn_id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="10-digit WhatsApp #"
+                                className="pl-8 pr-2.5 py-1.5 text-xs bg-background border border-input rounded-lg font-mono w-44 focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                            {inv.party_email && (
+                              <div className="text-[10.5px] text-blue-600 dark:text-blue-400 truncate max-w-[176px]">
+                                ✉️ {inv.party_email}
+                              </div>
+                            )}
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right whitespace-nowrap">
@@ -1722,10 +1980,10 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                           )}
                         </td>
                         <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            {wasSent && (
+                          <div className="inline-flex items-center gap-1.5">
+                            {(wasSent || sentEmailDocIds[inv.txn_id]) && (
                               <span className="text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                                Sent ✓
+                                {sentEmailDocIds[inv.txn_id] ? 'Emailed ✓' : 'Sent ✓'}
                               </span>
                             )}
                             <Button
@@ -1740,6 +1998,14 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                                 <Send className="w-3.5 h-3.5 mr-1.5" />
                               )}
                               Send PDF
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openDocumentEmailModal('invoice', inv)}
+                            >
+                              <Mail className="w-3.5 h-3.5 mr-1 text-blue-600" />
+                              Send Email
                             </Button>
                             <Button
                               size="sm"
@@ -1846,6 +2112,99 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
               STORE_CONFIRMATION: 'Order Confirmation',
             }}
           />
+        </div>
+      )}
+
+      {/* Email Dispatch Modal (Send Reminders & Send Invoices / Receipts) */}
+      {emailModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-lg p-5 shadow-2xl space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-blue-600" />
+                <h3 className="text-sm font-extrabold text-foreground">
+                  Send Email to {emailModal.partyName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmailModal(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="font-bold text-foreground block mb-1">Recipient Email *</label>
+              <input
+                type="email"
+                value={emailModal.toEmail}
+                onChange={(e) =>
+                  setEmailModal((prev) => (prev ? { ...prev, toEmail: e.target.value } : null))
+                }
+                placeholder="customer@example.com"
+                className="w-full px-3 py-1.5 bg-background border border-input rounded-lg font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="font-bold text-foreground block mb-1">Subject</label>
+              <input
+                type="text"
+                value={emailModal.subject}
+                onChange={(e) =>
+                  setEmailModal((prev) => (prev ? { ...prev, subject: e.target.value } : null))
+                }
+                className="w-full px-3 py-1.5 bg-background border border-input rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="font-bold text-foreground block mb-1">Message Body</label>
+              <textarea
+                rows={5}
+                value={emailModal.bodyText}
+                onChange={(e) =>
+                  setEmailModal((prev) => (prev ? { ...prev, bodyText: e.target.value } : null))
+                }
+                className="w-full px-3 py-2 bg-background border border-input rounded-lg font-sans"
+              />
+            </div>
+
+            {(emailModal.kind === 'invoice' || emailModal.kind === 'payment') && (
+              <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-300 font-semibold">
+                📎 Formatted PDF attachment will be generated &amp; emailed automatically via your linked Gmail / SMTP account.
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+              <a
+                href={emailModal.mailtoFallbackUrl}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted font-bold text-muted-foreground hover:text-foreground"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Open Mail App Fallback
+              </a>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => setEmailModal(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={sendingEmailBusy}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={() => void handleDispatchModalEmail()}
+                >
+                  {sendingEmailBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                  ) : (
+                    <Mail className="w-3.5 h-3.5 mr-1.5" />
+                  )}
+                  Send Email Now
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

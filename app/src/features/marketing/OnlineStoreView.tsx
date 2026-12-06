@@ -845,100 +845,90 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
   return (
     <div className="p-5 max-w-7xl mx-auto space-y-5">
-      <MarketingPageHeader
-        title="Online Store & D2C Command Center"
-        subtitle="Manage your mobile storefront, publish CORS-free public links + Google Drive catalog sync, and convert incoming WhatsApp orders into GST invoices."
-        icon={<Store className="w-5 h-5" />}
-        waState={waState}
-        toast={toast}
-        activeTab={activeTab}
-        onTabChange={(nextTab) => {
-          setActiveTab(nextTab);
-          if (nextTab === 'orders') setCurrentRoute('online-store-orders');
-          else if (nextTab === 'designer') setCurrentRoute('online-store-designer');
-          else if (nextTab === 'catalog') setCurrentRoute('online-store-inventory');
-        }}
-        equalWidthTabs
-        rightSlot={
-          config && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={config.is_live}
-                onClick={() => {
-                  const next = { ...config, is_live: !config.is_live };
-                  setConfig(next);
-                  setJustPublished(false);
-                  void handleSaveConfig(next);
-                }}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all flex items-center gap-2 cursor-pointer ${
-                  config.is_live
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
-                    : 'bg-muted text-muted-foreground border-border'
-                }`}
-              >
-                <span
-                  className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                    config.is_live ? 'bg-emerald-600' : 'bg-slate-400'
+      {activeTab === 'designer' && (
+        <MarketingPageHeader
+          title="Online Store Setup"
+          subtitle="Design your mobile storefront branding, checkout delivery/pickup options, and publish live catalog updates."
+          icon={<Store className="w-5 h-5" />}
+          waState={waState}
+          toast={toast}
+          tabs={[]}
+          rightSlot={
+            config && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={config.is_live}
+                  onClick={() => {
+                    const next = { ...config, is_live: !config.is_live };
+                    setConfig(next);
+                    setJustPublished(false);
+                    void handleSaveConfig(next);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all flex items-center gap-2 cursor-pointer ${
+                    config.is_live
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
+                      : 'bg-muted text-muted-foreground border-border'
                   }`}
                 >
                   <span
-                    className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
-                      config.is_live ? 'translate-x-3.5' : 'translate-x-0.5'
+                    className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                      config.is_live ? 'bg-emerald-600' : 'bg-slate-400'
                     }`}
-                  />
-                </span>
-                {config.is_live ? 'STORE LIVE' : 'STORE OFFLINE'}
-              </button>
+                  >
+                    <span
+                      className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                        config.is_live ? 'translate-x-3.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </span>
+                  {config.is_live ? 'STORE LIVE' : 'STORE OFFLINE'}
+                </button>
 
-              <Button
-                className={
-                  justPublished
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
-                    : 'bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white shadow-sm'
-                }
-                size="sm"
-                onClick={() => void handlePublishStore()}
-                disabled={busyAction !== null}
-              >
-                {busyAction === 'publish' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                ) : justPublished ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
-                ) : (
-                  <CloudUpload className="w-3.5 h-3.5 mr-1.5" />
-                )}
-                {justPublished ? '✓ Published & Synced Live!' : 'Publish & Sync Live Store'}
-              </Button>
-            </div>
-          )
-        }
-        tabs={[
-          {
-            id: 'designer',
-            label: 'Storefront Designer & Live Phone Preview',
-            icon: <Smartphone className="w-3.5 h-3.5" />,
-          },
-          {
-            id: 'catalog',
-            label: 'Catalog Manager (Inventory Sync)',
-            badge: visibleCount,
-            icon: <Package className="w-3.5 h-3.5" />,
-          },
-          {
-            id: 'orders',
-            label: 'Customer Orders & 1-Click GST Billing',
-            badge: orderKpis.placedCount + orderKpis.inProgressCount,
-            icon: <ShoppingBag className="w-3.5 h-3.5" />,
-          },
-        ]}
-      />
+                <Button
+                  className={
+                    justPublished
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                      : 'bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white shadow-sm'
+                  }
+                  size="sm"
+                  onClick={() => void handlePublishStore()}
+                  disabled={busyAction !== null}
+                >
+                  {busyAction === 'publish' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                  ) : justPublished ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                  ) : (
+                    <CloudUpload className="w-3.5 h-3.5 mr-1.5" />
+                  )}
+                  {justPublished ? '✓ Published & Synced Live!' : 'Publish & Sync Live Store'}
+                </Button>
+              </div>
+            )
+          }
+        />
+      )}
+
+      {activeTab !== 'designer' && toast && (
+        <div
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-sm ${
+            toast.kind === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+              : toast.kind === 'error'
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                : 'bg-blue-500/10 border-blue-500/30 text-blue-700 dark:text-blue-300'
+          }`}
+        >
+          <span>{toast.text}</span>
+        </div>
+      )}
 
       {/* =====================================================================
-          HERO QUICK-SHARE STRIP
+          HERO QUICK-SHARE STRIP (Online Store Setup only)
       ===================================================================== */}
-      {config && (
+      {activeTab === 'designer' && config && (
         <div className="bg-card border border-border rounded-xl px-5 py-3.5 shadow-sm grid grid-cols-1 lg:grid-cols-12 items-center gap-3 w-full">
           <div className="lg:col-span-6 flex flex-wrap items-center gap-3 text-xs min-w-0">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-bold shrink-0">
@@ -2001,10 +1991,10 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             <div>
               <h2 className="text-sm font-extrabold text-foreground flex items-center gap-2">
                 <Package className="w-4 h-4 text-primary" />
-                Catalog Manager — Inventory &amp; Store Price Sync (`kb_items`)
+                Online Store Inventory — Stock &amp; Store Price Manager
               </h2>
               <p className="text-[11px] text-muted-foreground">
-                Control visibility, star Featured items, customize store pricing &amp; promo tags.
+                Control item visibility, star Featured items, customize store pricing &amp; promo tags.
               </p>
             </div>
 
@@ -2040,14 +2030,6 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 onClick={() => void handleBulkQuickAction('RESET_PRICES')}
               >
                 Auto-Sync ERP Prices
-              </Button>
-              <Button
-                size="sm"
-                className="bg-primary text-primary-foreground"
-                disabled={busyAction !== null}
-                onClick={() => void handlePublishStore()}
-              >
-                <CloudUpload className="w-3.5 h-3.5 mr-1.5" /> Save &amp; Republish
               </Button>
             </div>
           </div>
@@ -2416,69 +2398,49 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             </div>
           </div>
 
-          {/* Orders vs Sync Logs Toggle Strip */}
+          {/* Online Orders Toolbar (Standalone, No Switchable Tabs) */}
           <div className="bg-card border border-border rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setOrdersSubView('queue')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
-                  ordersSubView === 'queue'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted/50 text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <ShoppingBag className="w-3.5 h-3.5" /> Customer Orders ({orders.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrdersSubView('logs')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
-                  ordersSubView === 'logs'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted/50 text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <History className="w-3.5 h-3.5" /> Store Sync &amp; Audit Logs ({syncLogs.length})
-              </button>
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="w-4 h-4 text-primary" />
+              <h2 className="text-sm font-extrabold text-foreground">
+                Online Orders ({orders.length})
+              </h2>
             </div>
 
-            {ordersSubView === 'queue' && (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={orderSearch}
-                    onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder="Search order #, customer..."
-                    className="pl-8 pr-3 py-1.5 text-xs bg-background border border-input rounded-lg w-52"
-                  />
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busyAction === 'syncOrders'}
-                  onClick={() => void handleSyncWebsiteOrdersNow()}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${busyAction === 'syncOrders' ? 'animate-spin' : ''}`} />
-                  Sync Website Orders Now
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setShowImportTextModal(true)}
-                >
-                  <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> Paste WhatsApp Order
-                </Button>
-                <Button size="sm" onClick={() => setShowManualOrderModal(true)}>
-                  <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Order
-                </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Search order #, customer..."
+                  className="pl-8 pr-3 py-1.5 text-xs bg-background border border-input rounded-lg w-52"
+                />
               </div>
-            )}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busyAction === 'syncOrders'}
+                onClick={() => void handleSyncWebsiteOrdersNow()}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${busyAction === 'syncOrders' ? 'animate-spin' : ''}`} />
+                Sync Website Orders Now
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowImportTextModal(true)}
+              >
+                <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> Paste WhatsApp Order
+              </Button>
+              <Button size="sm" onClick={() => setShowManualOrderModal(true)}>
+                <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Order
+              </Button>
+            </div>
           </div>
 
-          {ordersSubView === 'queue' ? (
+          {true ? (
             <>
               {/* Date Range Filter Strip */}
               <div className="bg-card border border-border rounded-xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-2 text-xs">

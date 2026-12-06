@@ -23,7 +23,6 @@ import { ACCENT_PALETTES, useAppSettingsStore } from '../../store/settings.store
 import { SidebarSizeOption, TextSizeOption, useUIStore } from '../../store/ui.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useAuthStore } from '../../store/auth.store';
-import { SidebarCustomizationPanel } from './SidebarCustomizationPanel';
 import { useTaxStore } from '../../store/tax.store';
 import { usePrintStore } from '../../store/print.store';
 import { PaperSizeThermal, THERMAL_THEMES, ThermalThemeId } from '../../types/print';
@@ -588,9 +587,6 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
           </CardContent>
         </Card>
       </div>
-
-      {/* Sidebar Menu Order & Online Store Menu Placement */}
-      <SidebarCustomizationPanel highlightKey={highlightKey} />
 
       {/* Default Analytics & Module Date/Time Period Filters */}
       <Card

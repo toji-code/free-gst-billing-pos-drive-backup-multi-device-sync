@@ -467,26 +467,12 @@ export const PosterStudioView: React.FC = () => {
   return (
     <div className="p-5 max-w-[1600px] mx-auto space-y-4">
       <MarketingPageHeader
-        title="Poster Studio Pro (140+ Presets)"
-        subtitle="Design festival flyers, B1G1 offers, UPI & Online Store QR posters synced with live SQLite catalog (`kb_items`), then send straight on WhatsApp."
+        title="Poster Studio"
+        subtitle="Design festival flyers, B1G1 offers, and Online Store QR posters synced with your live item catalog, then send straight on WhatsApp."
         icon={<Palette className="w-5 h-5" />}
         waState={waState}
         toast={toast}
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        equalWidthTabs
-        tabs={[
-          {
-            id: 'studio',
-            label: 'Design & Instant WhatsApp Send',
-            icon: <Sparkles className="w-3.5 h-3.5" />,
-          },
-          {
-            id: 'history',
-            label: 'Poster Sent & Export History',
-            icon: <History className="w-3.5 h-3.5" />,
-          },
-        ]}
+        tabs={[]}
       />
 
       {activeTab === 'studio' ? (
