@@ -1094,6 +1094,19 @@ class WhatsAppServiceImpl {
     );
   }
 
+  public async sendTextMessage(phoneNumber: string, text: string): Promise<{
+    success: boolean;
+    error?: string;
+    sanitizedPhone?: string;
+  }> {
+    return this.sendMessage({
+      phoneNumber,
+      message: text,
+      partyName: 'Store Customer',
+      messageType: 'STORE_CONFIRMATION',
+    });
+  }
+
   public async sendMessage(req: WhatsAppSendSingleRequest): Promise<{
     success: boolean;
     logId?: number;

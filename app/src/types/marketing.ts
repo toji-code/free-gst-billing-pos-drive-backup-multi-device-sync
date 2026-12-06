@@ -398,6 +398,15 @@ export interface OnlineStoreOrder {
   customer_name: string;
   customer_phone: string;
   customer_address: string;
+  delivery_lat?: number | null;
+  delivery_lng?: number | null;
+  address_details?: {
+    houseNo?: string;
+    landmark?: string;
+    street?: string;
+    city?: string;
+    pincode?: string;
+  } | null;
   customer_notes: string;
   payment_mode: 'COD' | 'UPI' | 'PAY_LATER';
   fulfillment_mode?: 'DELIVERY' | 'PICKUP';

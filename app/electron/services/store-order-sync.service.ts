@@ -5,6 +5,7 @@ import {
   OnlineStoreRepository,
 } from '../db/repositories/online-store.repo';
 import { OnlineStoreOrder } from '../../src/types/marketing';
+import { WhatsAppService } from './whatsapp.service';
 
 export interface WebsiteOrderSyncResult {
   success: boolean;
@@ -19,6 +20,7 @@ export class StoreOrderSyncService {
   private static pollTimer: NodeJS.Timeout | null = null;
   private static initialTimer: NodeJS.Timeout | null = null;
   private static isPolling = false;
+  private static dispatchedOtpIds: Set<string> = new Set();
   private static lastResult: WebsiteOrderSyncResult = {
     success: true,
     importedCount: 0,
@@ -144,12 +146,15 @@ export class StoreOrderSyncService {
         return this.lastResult;
       }
 
+      const waState = WhatsAppService.getStatus();
+      const waReady = waState.status === 'CONNECTED' || (waState.accounts || []).some((a) => a.status === 'CONNECTED');
+
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
       let res: Response;
       try {
         res = await fetch(
-          `${relayUrl}/orders?storeId=${encodeURIComponent(cfg.store_uid)}`,
+          `${relayUrl}/orders?storeId=${encodeURIComponent(cfg.store_uid)}&waReady=${waReady ? 1 : 0}`,
           {
             method: 'GET',
             headers: {
@@ -182,70 +187,118 @@ export class StoreOrderSyncService {
         ok?: boolean;
         orders?: Array<{ id?: string | number; payload_json?: string; created_at?: string }>;
         cancelledIds?: Array<string | number>;
+        otpQueue?: Array<{
+          id?: string | number;
+          phone?: string;
+          recipient?: string;
+          message_text?: string;
+          message?: string;
+          code?: string;
+        }>;
       };
 
       const rawOrders = Array.isArray(json?.orders) ? json.orders : [];
       const cancelledIds = Array.isArray(json?.cancelledIds) ? json.cancelledIds : [];
+      const otpQueue = Array.isArray(json?.otpQueue) ? json.otpQueue : [];
       let importedCount = 0;
       let cancelledCount = 0;
       let importedOrders: OnlineStoreOrder[] = [];
+      let ackOrderIds: Array<string | number> = [];
+      const sentOtpIds: Array<string | number> = [];
 
       if (cancelledIds.length > 0) {
         cancelledCount = repo.processCancelledIdsFromRelay(cancelledIds);
+      }
+
+      if (otpQueue.length > 0 && waReady) {
+        for (const otp of otpQueue) {
+          const otpIdRaw = otp?.id;
+          const otpIdKey = otpIdRaw != null ? String(otpIdRaw) : '';
+          if (!otpIdKey) continue;
+          if (this.dispatchedOtpIds.has(otpIdKey)) {
+            sentOtpIds.push(otpIdRaw!);
+            continue;
+          }
+          const targetPhone = String(otp.phone || otp.recipient || '').trim();
+          const messageBody =
+            String(otp.message_text || otp.message || '').trim() ||
+            (otp.code
+              ? `Your verification code for ${cfg.store_name || 'Online Store'} is *${otp.code}*. Valid for 10 minutes.`
+              : '');
+          if (!targetPhone || !messageBody) {
+            sentOtpIds.push(otpIdRaw!);
+            continue;
+          }
+          try {
+            const sendRes = await WhatsAppService.sendTextMessage(targetPhone, messageBody);
+            if (sendRes.success) {
+              this.dispatchedOtpIds.add(otpIdKey);
+              if (this.dispatchedOtpIds.size > 500) {
+                const first = this.dispatchedOtpIds.values().next().value;
+                if (first) this.dispatchedOtpIds.delete(first);
+              }
+              sentOtpIds.push(otpIdRaw!);
+            }
+          } catch {
+            // keep unacknowledged so next poll retries cleanly
+          }
+        }
       }
 
       if (rawOrders.length > 0) {
         const ingested = repo.ingestWebsiteOrders(rawOrders);
         importedCount = ingested.importedCount;
         importedOrders = ingested.importedOrders;
+        ackOrderIds = ingested.ackIds;
+      }
 
-        if (ingested.ackIds.length > 0) {
-          const ackCtrl = new AbortController();
-          const ackTimeout = setTimeout(() => ackCtrl.abort(), 8000);
-          try {
-            await fetch(`${relayUrl}/ack`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                storeId: cfg.store_uid,
-                storeSecret: cfg.store_api_secret,
-                ids: ingested.ackIds,
-              }),
-              signal: ackCtrl.signal,
-            });
-          } finally {
-            clearTimeout(ackTimeout);
-          }
+      if (ackOrderIds.length > 0 || sentOtpIds.length > 0) {
+        const ackCtrl = new AbortController();
+        const ackTimeout = setTimeout(() => ackCtrl.abort(), 8000);
+        try {
+          await fetch(`${relayUrl}/ack`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              storeId: cfg.store_uid,
+              storeSecret: cfg.store_api_secret,
+              ids: ackOrderIds,
+              otpIds: sentOtpIds,
+            }),
+            signal: ackCtrl.signal,
+          });
+        } finally {
+          clearTimeout(ackTimeout);
         }
+      }
 
-        if (importedCount > 0 || cancelledCount > 0) {
-          this.broadcastOrdersUpdated();
-        }
-        if (importedCount > 0) {
-          const payload = { importedCount, orders: importedOrders };
-          try {
-            BrowserWindow.getAllWindows().forEach((w) => {
-              if (!w.isDestroyed()) {
-                w.webContents.send('store:new-orders', payload);
-              }
-            });
-          } catch {
-            // ignore headless/test environment without BrowserWindow
-          }
-
-          try {
-            if (Notification && typeof Notification.isSupported === 'function' && Notification.isSupported()) {
-              const latest = importedOrders[0];
-              new Notification({
-                title: `${importedCount} New Online Store Order${importedCount > 1 ? 's' : ''}!`,
-                body: latest
-                  ? `${latest.order_code} from ${latest.customer_name} • ₹${Number(latest.total_amount || 0).toFixed(2)}`
-                  : 'Click Customer Orders to review and convert to a GST invoice.',
-              }).show();
+      if (importedCount > 0 || cancelledCount > 0) {
+        this.broadcastOrdersUpdated();
+      }
+      if (importedCount > 0) {
+        const payload = { importedCount, orders: importedOrders };
+        try {
+          BrowserWindow.getAllWindows().forEach((w) => {
+            if (!w.isDestroyed()) {
+              w.webContents.send('store:new-orders', payload);
             }
-          } catch {
-            // ignore notification errors on unsupported shells
+          });
+        } catch {
+          // ignore headless/test environment without BrowserWindow
+        }
+
+        try {
+          if (Notification && typeof Notification.isSupported === 'function' && Notification.isSupported()) {
+            const latest = importedOrders[0];
+            new Notification({
+              title: `${importedCount} New Online Store Order${importedCount > 1 ? 's' : ''}!`,
+              body: latest
+                ? `${latest.order_code} from ${latest.customer_name} • ₹${Number(latest.total_amount || 0).toFixed(2)}`
+                : 'Click Customer Orders to review and convert to a GST invoice.',
+            }).show();
           }
+        } catch {
+          // ignore notification errors on unsupported shells
         }
       }
 

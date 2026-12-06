@@ -23,6 +23,8 @@
   </script>
   <title>Online Store — Order Direct</title>
   <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <style>
     :root {
       color-scheme: light dark;
@@ -723,10 +725,62 @@
     .field-error { display: none; margin-top: 4px; font-size: 11.5px; font-weight: 700; color: var(--rose); }
     .field :is(input, textarea):is(:user-invalid, .user-invalid-fallback) + .field-error { display: block; }
 
-    .addr-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+    .addr-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
     .chip-btn { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 8px; padding: 5px 9px; font-size: 11px; font-weight: 700; cursor: pointer; }
-    .saved-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .saved-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .err-banner { display: none; padding: 10px 12px; border-radius: 11px; background: var(--rose-soft); color: var(--rose); font-size: 12.5px; font-weight: 700; }
+    .info-banner { padding: 10px 12px; border-radius: 11px; font-size: 12px; font-weight: 700; line-height: 1.45; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+    .info-banner.ok { background: var(--emerald-soft); color: var(--emerald); border-color: color-mix(in srgb, var(--emerald) 30%, transparent); }
+    .info-banner.warn { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    [data-theme="dark"] .info-banner.warn { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+    .place-search-wrap { position: relative; margin-bottom: 8px; }
+    .place-results {
+      position: absolute;
+      inset: calc(100% + 4px) 0 auto 0;
+      z-index: 40;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-md);
+      max-height: 210px;
+      overflow-y: auto;
+      display: none;
+    }
+    .place-res-item {
+      width: 100%;
+      text-align: left;
+      padding: 9px 11px;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      display: block;
+      font-size: 12.5px;
+    }
+    .place-res-item:last-child { border-bottom: none; }
+    .place-res-item:hover { background: var(--surface-2); }
+    .map-card-box {
+      position: relative;
+      height: 190px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      overflow: hidden;
+      background: var(--surface-2);
+      margin-bottom: 10px;
+      z-index: 1;
+    }
+    .map-pin-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      font-size: 11px;
+      font-weight: 800;
+    }
 
     .btn-primary { width: 100%; height: 46px; border: none; border-radius: 13px; background: var(--brand); color: #fff; font-size: 14.5px; font-weight: 900; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 30%, transparent); }
     .btn-primary:disabled { opacity: 0.65; cursor: wait; }
@@ -1010,51 +1064,93 @@
         <button type="button" class="close-btn" id="closeAccountBtn" aria-label="Close account dialog">×</button>
       </div>
 
-      <!-- Logged-out Sign In / Sign Up Tabs -->
+      <!-- Logged-out Strict 3-Channel Authentication -->
       <div id="authSection">
         <div class="tablist" role="tablist" aria-label="Sign in options">
-          <button type="button" class="tab-btn" id="tabBtnGoogle" role="tab" aria-selected="true">Continue with Google</button>
-          <button type="button" class="tab-btn" id="tabBtnPhone" role="tab" aria-selected="false">Phone Login / Sign Up</button>
+          <button type="button" class="tab-btn" id="tabBtnGoogle" role="tab" aria-selected="true">Google</button>
+          <button type="button" class="tab-btn" id="tabBtnPhone" role="tab" aria-selected="false">WhatsApp OTP</button>
+          <button type="button" class="tab-btn" id="tabBtnEmail" role="tab" aria-selected="false">Email OTP</button>
         </div>
 
+        <!-- Channel 1: Direct 1-Click Google Sign-In -->
         <div id="panelGoogle" role="tabpanel" aria-labelledby="tabBtnGoogle">
           <div class="gsi-wrap">
-            <div style="font-size:13px;font-weight:800;">Sign in instantly with your Google Account</div>
-            <div style="font-size:11.5px;color:var(--muted);">Auto-syncs your name &amp; saved delivery details for 1-click checkout.</div>
+            <div style="font-size:13px;font-weight:800;">Continue with Google (Instant 1-Click)</div>
+            <div style="font-size:11.5px;color:var(--muted);">No OTP needed — signs you in immediately and syncs saved delivery addresses.</div>
             <div id="googleBtnContainer" style="min-height:44px;display:grid;place-items:center;"></div>
             <div id="googleFallbackMsg" style="font-size:11.5px;color:var(--muted);display:none;"></div>
           </div>
         </div>
 
+        <!-- Channel 2: Strictly WhatsApp OTP Phone Login -->
         <div id="panelPhone" role="tabpanel" aria-labelledby="tabBtnPhone" hidden>
-          <form id="phoneLoginForm" class="form-stack" novalidate>
-            <div class="field">
-              <label for="loginPhone">10-Digit Mobile Number *</label>
-              <input type="tel" id="loginPhone" inputmode="numeric" maxlength="14" autocomplete="tel" required placeholder="e.g., 9876543210" data-error="loginPhoneErr" />
-              <div class="field-error" id="loginPhoneErr">Enter a valid 10-digit mobile number.</div>
+          <div class="form-stack">
+            <div id="waOtpHostStatusBanner" class="info-banner warn">
+              Checking store WhatsApp availability...
             </div>
-            <div class="field">
-              <label for="loginName">Full Name *</label>
-              <input type="text" id="loginName" autocomplete="name" required placeholder="e.g., Rahul Sharma" data-error="loginNameErr" />
-              <div class="field-error" id="loginNameErr">Please enter your full name.</div>
-            </div>
-            <div class="field-grid-2">
+            <form id="waOtpSendForm" class="form-stack" novalidate>
               <div class="field">
-                <label for="loginPincode">Pincode (Optional)</label>
-                <input type="text" id="loginPincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="560001" />
+                <label for="loginPhone">10-Digit WhatsApp Mobile Number *</label>
+                <input type="tel" id="loginPhone" inputmode="numeric" maxlength="14" autocomplete="tel" required placeholder="e.g., 9876543210" data-error="loginPhoneErr" />
+                <div class="field-error" id="loginPhoneErr">Enter a valid 10-digit WhatsApp mobile number.</div>
               </div>
-              <div class="field">
-                <label for="loginCity">City / Area (Optional)</label>
-                <input type="text" id="loginCity" autocomplete="address-level2" placeholder="City" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="loginAddress">Default Address (Optional)</label>
-              <input type="text" id="loginAddress" autocomplete="street-address" placeholder="Flat / House No, Street" />
-            </div>
-            <button type="submit" class="btn-primary" id="phoneLoginSubmitBtn">Sign In &amp; Save Profile</button>
-          </form>
+              <button type="submit" class="btn-primary" id="sendWaOtpBtn">Send WhatsApp OTP</button>
+            </form>
+          </div>
         </div>
+
+        <!-- Channel 3: Strictly 24/7 Cloud Email OTP -->
+        <div id="panelEmail" role="tabpanel" aria-labelledby="tabBtnEmail" hidden>
+          <div class="form-stack">
+            <div class="info-banner ok">
+              ✉️ 24/7 Cloud Email OTP — works anytime even when the store counter PC is offline.
+            </div>
+            <form id="emailOtpSendForm" class="form-stack" novalidate>
+              <div class="field">
+                <label for="loginEmail">Email Address *</label>
+                <input type="email" id="loginEmail" autocomplete="email" required placeholder="you@example.com" data-error="loginEmailErr" />
+                <div class="field-error" id="loginEmailErr">Enter a valid email address.</div>
+              </div>
+              <button type="submit" class="btn-primary" id="sendEmailOtpBtn">Send Email OTP</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Shared Step 2: 6-Digit OTP Verification -->
+        <form id="otpVerifyForm" class="form-stack" style="display:none;margin-top:8px;" novalidate>
+          <div id="otpSentBanner" class="info-banner ok"></div>
+          <div class="field">
+            <label for="otpCodeInput">Enter 6-Digit Verification Code *</label>
+            <input type="text" id="otpCodeInput" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required placeholder="6-digit OTP" data-error="otpCodeErr" />
+            <div class="field-error" id="otpCodeErr">Enter the 6-digit verification code.</div>
+          </div>
+          <button type="submit" class="btn-primary" id="verifyOtpBtn">Verify &amp; Continue</button>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn-secondary" id="otpBackBtn">Change Number / Email</button>
+            <button type="button" class="btn-secondary" id="otpResendBtn">Resend OTP</button>
+          </div>
+        </form>
+
+        <!-- Shared Step 3: First-Time Profile Completion -->
+        <form id="otpSignupForm" class="form-stack" style="display:none;margin-top:8px;" novalidate>
+          <div class="info-banner ok">✓ Verified! Complete your name once for 1-click checkout.</div>
+          <div class="field">
+            <label for="signupFullName">Full Name *</label>
+            <input type="text" id="signupFullName" autocomplete="name" required placeholder="e.g., Rahul Sharma" data-error="signupFullNameErr" />
+            <div class="field-error" id="signupFullNameErr">Please enter your full name.</div>
+          </div>
+          <div class="field" id="signupOptionalPhoneWrap" style="display:none;">
+            <label for="signupOptionalPhone">Mobile Number (Optional — speeds up COD calls)</label>
+            <input type="tel" id="signupOptionalPhone" inputmode="numeric" maxlength="14" autocomplete="tel" placeholder="10-digit mobile number" />
+          </div>
+          <div class="field" id="signupOptionalEmailWrap" style="display:none;">
+            <label for="signupOptionalEmail">Email Address (Optional)</label>
+            <input type="email" id="signupOptionalEmail" autocomplete="email" placeholder="you@example.com" />
+          </div>
+          <button type="submit" class="btn-primary" id="completeSignupBtn">Save Profile &amp; Sign In</button>
+        </form>
+
+        <div class="err-banner" id="authErrorBanner" role="alert" style="margin-top:10px;"></div>
       </div>
 
       <!-- Logged-in Profile Editor -->
@@ -1071,27 +1167,54 @@
         </div>
 
         <form id="editProfileForm" class="form-stack">
-          <div class="field">
-            <label for="acctName">Full Name *</label>
-            <input type="text" id="acctName" autocomplete="name" required placeholder="e.g., Rahul Sharma" />
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="acctName">Full Name *</label>
+              <input type="text" id="acctName" autocomplete="name" required placeholder="e.g., Rahul Sharma" />
+            </div>
+            <div class="field">
+              <label for="acctPhone">10-Digit Mobile Number *</label>
+              <input type="tel" id="acctPhone" inputmode="numeric" maxlength="14" autocomplete="tel" required placeholder="10-digit mobile number" />
+            </div>
+          </div>
+
+          <div class="addr-tools">
+            <span style="font-size:11px;font-weight:800;text-transform:uppercase;color:var(--muted);">Saved Location Pin &amp; Address</span>
+            <button type="button" class="chip-btn" id="acctGpsBtn">📍 Use GPS Location</button>
+          </div>
+          <div class="place-search-wrap field" style="margin-bottom:4px;">
+            <input type="search" id="acctPlaceSearch" autocomplete="off" placeholder="Search building, street, area, or landmark..." />
+            <div class="place-results" id="acctPlaceResults"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+            <span class="map-pin-pill" id="acctPinBadge" style="display:none;">📍 Pin location saved</span>
+            <span id="acctGpsMsg" style="font-size:11px;color:var(--brand-ink);"></span>
+          </div>
+          <div id="profileMapBox" class="map-card-box" style="height:160px;"></div>
+
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="acctHouseNo">House / Flat / Building No.</label>
+              <input type="text" id="acctHouseNo" placeholder="Flat 302, Green Park Apts" />
+            </div>
+            <div class="field">
+              <label for="acctLandmark">Nearby Landmark</label>
+              <input type="text" id="acctLandmark" placeholder="Near Metro / Temple" />
+            </div>
           </div>
           <div class="field">
-            <label for="acctPhone">10-Digit Mobile Number *</label>
-            <input type="tel" id="acctPhone" inputmode="numeric" maxlength="14" autocomplete="tel" required placeholder="10-digit mobile number" />
+            <label for="acctAddress">Street / Locality / Area</label>
+            <input type="text" id="acctAddress" autocomplete="street-address" placeholder="Street, Road, Sector / Area" />
           </div>
           <div class="field-grid-2">
+            <div class="field">
+              <label for="acctCity">City</label>
+              <input type="text" id="acctCity" autocomplete="address-level2" placeholder="City / District" />
+            </div>
             <div class="field">
               <label for="acctPincode">Delivery Pincode</label>
               <input type="text" id="acctPincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="560001" />
             </div>
-            <div class="field">
-              <label for="acctCity">City / State</label>
-              <input type="text" id="acctCity" autocomplete="address-level2" placeholder="Area / City" />
-            </div>
-          </div>
-          <div class="field">
-            <label for="acctAddress">Delivery Address</label>
-            <textarea id="acctAddress" rows="2" autocomplete="street-address" placeholder="Flat, Building, Road / Landmark"></textarea>
           </div>
           <button type="submit" class="btn-primary" id="saveAccountBtn">Save Profile Changes</button>
         </form>
@@ -1190,33 +1313,83 @@
           <div id="deliveryAddressBlock">
             <div class="addr-tools">
               <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;color:var(--muted);">
-                Delivery Address *
+                Delivery Location &amp; Pin *
               </span>
-              <button type="button" class="chip-btn" id="gpsLocateBtn">📍 Auto-Detect GPS</button>
+              <button type="button" class="chip-btn" id="gpsLocateBtn">📍 Use Current GPS Location</button>
             </div>
-            <div id="gpsStatusMsg" style="font-size:11px;color:var(--brand-ink);margin-bottom:6px;display:none;"></div>
             <div class="saved-chips" id="savedAddrChips" style="display:none;"></div>
+
+            <div class="place-search-wrap field">
+              <input
+                type="search"
+                id="addrPlaceSearch"
+                autocomplete="off"
+                placeholder="Search building, street, area, or landmark..."
+              />
+              <div class="place-results" id="addrPlaceResults" role="listbox"></div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <span class="map-pin-pill" id="checkoutPinBadge" style="display:none;">📍 Pin location saved</span>
+              <span id="gpsStatusMsg" style="font-size:11px;color:var(--brand-ink);display:none;"></span>
+            </div>
+
+            <div id="checkoutMapBox" class="map-card-box" aria-label="Drag pin to set exact delivery location"></div>
 
             <div class="field-grid-2" style="margin-bottom:8px;">
               <div class="field">
-                <label for="addrPincode">Pincode</label>
-                <input type="text" id="addrPincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="6-digit PIN" />
+                <label for="addrHouseNo">House / Flat / Floor / Building No. *</label>
+                <input
+                  type="text"
+                  id="addrHouseNo"
+                  placeholder="e.g., Flat 4B, Sunrise Towers"
+                  data-error="addrHouseNoError"
+                />
+                <div class="field-error" id="addrHouseNoError">Enter your house / flat / building no.</div>
               </div>
               <div class="field">
-                <label for="addrCityState">City / Area</label>
-                <input type="text" id="addrCityState" autocomplete="address-level2" placeholder="Area / City" />
+                <label for="addrLandmark">Nearby Landmark (Optional)</label>
+                <input type="text" id="addrLandmark" placeholder="e.g., Near City Mall" />
               </div>
             </div>
-            <div class="field">
-              <label for="addrFull">House / Flat, Building &amp; Street *</label>
-              <textarea
+
+            <div class="field" style="margin-bottom:8px;">
+              <label for="addrFull">Street / Locality / Area *</label>
+              <input
+                type="text"
                 id="addrFull"
-                rows="2"
                 autocomplete="street-address"
-                placeholder="Flat No, Floor, Building, Road / Landmark..."
+                placeholder="Street, Colony, Sector / Area (auto-filled from map)"
                 data-error="addrFullError"
-              ></textarea>
-              <div class="field-error" id="addrFullError">Please enter your delivery address.</div>
+              />
+              <div class="field-error" id="addrFullError">Please enter your street / locality / area.</div>
+            </div>
+
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="addrCityState">City *</label>
+                <input
+                  type="text"
+                  id="addrCityState"
+                  autocomplete="address-level2"
+                  placeholder="City / District"
+                  data-error="addrCityError"
+                />
+                <div class="field-error" id="addrCityError">Please enter your city.</div>
+              </div>
+              <div class="field">
+                <label for="addrPincode">6-Digit Pincode *</label>
+                <input
+                  type="text"
+                  id="addrPincode"
+                  inputmode="numeric"
+                  maxlength="6"
+                  autocomplete="postal-code"
+                  placeholder="e.g., 560001"
+                  data-error="addrPincodeError"
+                />
+                <div class="field-error" id="addrPincodeError">Enter a valid 6-digit pincode.</div>
+              </div>
             </div>
           </div>
 
@@ -1288,13 +1461,26 @@
         phone: '',
         email: '',
         picture: '',
+        houseNo: '',
+        landmark: '',
         address: '',
         pincode: '',
         cityState: '',
+        coords: null,
         addresses: [],
       },
+      hostOnline: false,
+      otpSession: {
+        channel: 'whatsapp',
+        recipient: '',
+        activeTab: 'google',
+      },
+      checkoutCoords: null,
+      profileCoords: null,
       pastOrders: [],
       pendingCancelOrderCode: '',
+      activeOrderDetailCode: '',
+      ordersPollTimer: null,
       gsiInitPromise: null,
     };
 
@@ -1537,9 +1723,12 @@
               phone: profileObj.phone,
               email: profileObj.email,
               picture: profileObj.picture,
+              houseNo: profileObj.houseNo,
+              landmark: profileObj.landmark,
               address: profileObj.address,
               pincode: profileObj.pincode,
               cityState: profileObj.cityState,
+              coords: profileObj.coords || null,
             },
           }),
         });
@@ -1648,13 +1837,232 @@
       void state.gsiInitPromise.then(() => initGsi());
     }
 
+    function setAuthError(msg) {
+      const el = document.getElementById('authErrorBanner');
+      if (!el) return;
+      if (msg) {
+        el.textContent = msg;
+        el.style.display = 'block';
+      } else {
+        el.style.display = 'none';
+      }
+    }
+
+    function syncWhatsAppOtpHostBanner() {
+      const banner = document.getElementById('waOtpHostStatusBanner');
+      const sendBtn = document.getElementById('sendWaOtpBtn');
+      if (!banner || !sendBtn) return;
+      if (state.hostOnline) {
+        banner.className = 'info-banner ok';
+        banner.innerHTML = '● <strong>WhatsApp OTP Online</strong> — Instant 6-digit verification via store WhatsApp.';
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send WhatsApp OTP';
+      } else {
+        banner.className = 'info-banner warn';
+        banner.innerHTML = `
+          <div>⚠️ Store's WhatsApp is currently offline — Phone OTP login is unavailable right now. Please sign in with <strong>Email OTP</strong> or <strong>Continue with Google</strong>.</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="chip-btn" onclick="switchAccountTab('email')">Use Email OTP →</button>
+            <button type="button" class="chip-btn" onclick="switchAccountTab('google')">Use Google Sign-In →</button>
+          </div>
+        `;
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'WhatsApp OTP Unavailable (Host Offline)';
+      }
+    }
+
+    function resetOtpStepsUI() {
+      document.getElementById('otpVerifyForm').style.display = 'none';
+      document.getElementById('otpSignupForm').style.display = 'none';
+      document.getElementById('panelGoogle').hidden = state.otpSession.activeTab !== 'google';
+      document.getElementById('panelPhone').hidden = state.otpSession.activeTab !== 'whatsapp';
+      document.getElementById('panelEmail').hidden = state.otpSession.activeTab !== 'email';
+      setAuthError('');
+    }
+
     function switchAccountTab(which) {
-      const isGoogle = which === 'google';
-      document.getElementById('tabBtnGoogle').ariaSelected = isGoogle ? 'true' : 'false';
-      document.getElementById('tabBtnPhone').ariaSelected = isGoogle ? 'false' : 'true';
-      document.getElementById('panelGoogle').hidden = !isGoogle;
-      document.getElementById('panelPhone').hidden = isGoogle;
-      if (isGoogle) ensureGoogleSignInButton();
+      const normalized = which === 'phone' || which === 'whatsapp' ? 'whatsapp' : which === 'email' ? 'email' : 'google';
+      state.otpSession.activeTab = normalized;
+      document.getElementById('tabBtnGoogle').ariaSelected = normalized === 'google' ? 'true' : 'false';
+      document.getElementById('tabBtnPhone').ariaSelected = normalized === 'whatsapp' ? 'true' : 'false';
+      document.getElementById('tabBtnEmail').ariaSelected = normalized === 'email' ? 'true' : 'false';
+      resetOtpStepsUI();
+      if (normalized === 'google') ensureGoogleSignInButton();
+      if (normalized === 'whatsapp') syncWhatsAppOtpHostBanner();
+    }
+
+    async function requestOtp(channel) {
+      setAuthError('');
+      const storeId = getActiveStoreId();
+      if (!storeId) {
+        setAuthError('Store link is missing a valid store ID.');
+        return;
+      }
+
+      let recipient = '';
+      if (channel === 'whatsapp') {
+        if (!state.hostOnline) {
+          syncWhatsAppOtpHostBanner();
+          setAuthError('Store WhatsApp is offline. Please use Email OTP or Continue with Google.');
+          return;
+        }
+        const phoneEl = document.getElementById('loginPhone');
+        const digits = normalizeDigitsPhone(phoneEl.value);
+        markFieldInvalid(phoneEl, digits.length !== 10);
+        if (digits.length !== 10) {
+          phoneEl.focus();
+          return;
+        }
+        recipient = digits;
+      } else {
+        const emailEl = document.getElementById('loginEmail');
+        const emailVal = String(emailEl.value || '').trim().toLowerCase();
+        const emailBad = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal);
+        markFieldInvalid(emailEl, emailBad);
+        if (emailBad) {
+          emailEl.focus();
+          return;
+        }
+        recipient = emailVal;
+      }
+
+      const btn = document.getElementById(channel === 'whatsapp' ? 'sendWaOtpBtn' : 'sendEmailOtpBtn');
+      const resendBtn = document.getElementById('otpResendBtn');
+      btn.disabled = true;
+      if (resendBtn) resendBtn.disabled = true;
+      btn.textContent = channel === 'whatsapp' ? 'Sending via Store WhatsApp...' : 'Sending Email OTP...';
+
+      try {
+        const res = await fetch(`${getActiveRelayBase()}/customer/otp/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            storeId,
+            channel,
+            recipient,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `Could not send ${channel === 'whatsapp' ? 'WhatsApp' : 'Email'} OTP.`);
+        }
+        state.otpSession.channel = channel;
+        state.otpSession.recipient = recipient;
+        document.getElementById('panelGoogle').hidden = true;
+        document.getElementById('panelPhone').hidden = true;
+        document.getElementById('panelEmail').hidden = true;
+        document.getElementById('otpVerifyForm').style.display = 'flex';
+        document.getElementById('otpSignupForm').style.display = 'none';
+        document.getElementById('otpSentBanner').textContent =
+          channel === 'whatsapp'
+            ? `💬 6-digit OTP queued to WhatsApp +91 ${recipient}`
+            : `✉️ 6-digit OTP sent to ${recipient}`;
+        const codeEl = document.getElementById('otpCodeInput');
+        codeEl.value = '';
+        codeEl.focus();
+      } catch (err) {
+        setAuthError(err?.message || 'OTP request failed.');
+      } finally {
+        btn.disabled = channel === 'whatsapp' ? !state.hostOnline : false;
+        if (resendBtn) resendBtn.disabled = false;
+        btn.textContent = channel === 'whatsapp' ? 'Send WhatsApp OTP' : 'Send Email OTP';
+        if (channel === 'whatsapp') syncWhatsAppOtpHostBanner();
+      }
+    }
+
+    async function verifyOtpCode() {
+      setAuthError('');
+      const codeEl = document.getElementById('otpCodeInput');
+      const code = String(codeEl.value || '').replace(/\D/g, '');
+      markFieldInvalid(codeEl, code.length !== 6);
+      if (code.length !== 6) {
+        codeEl.focus();
+        return;
+      }
+
+      const storeId = getActiveStoreId();
+      const { channel, recipient } = state.otpSession;
+      const btn = document.getElementById('verifyOtpBtn');
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+
+      try {
+        const res = await fetch(`${getActiveRelayBase()}/customer/otp/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ storeId, recipient, code, channel }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'Invalid or expired OTP code.');
+        }
+
+        const customerKey = `${channel}:${recipient}`;
+        if (data.profile && typeof data.profile === 'object' && data.profile.name) {
+          state.profile = {
+            ...state.profile,
+            ...data.profile,
+            loggedIn: true,
+            authType: channel === 'whatsapp' ? 'WHATSAPP' : 'EMAIL',
+            customerKey,
+            phone: channel === 'whatsapp' ? recipient : data.profile.phone || state.profile.phone || '',
+            email: channel === 'email' ? recipient : data.profile.email || state.profile.email || '',
+          };
+          saveCustomerLocalState();
+          renderAccountModalContent();
+          prefillCheckoutFromProfile();
+          showToast(`Welcome back, ${state.profile.name}!`);
+        } else {
+          document.getElementById('otpVerifyForm').style.display = 'none';
+          document.getElementById('otpSignupForm').style.display = 'flex';
+          document.getElementById('signupOptionalPhoneWrap').style.display = channel === 'email' ? 'block' : 'none';
+          document.getElementById('signupOptionalEmailWrap').style.display = channel === 'whatsapp' ? 'block' : 'none';
+          document.getElementById('signupFullName').focus();
+        }
+      } catch (err) {
+        setAuthError(err?.message || 'OTP verification failed.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Verify & Continue';
+      }
+    }
+
+    async function completeOtpSignup() {
+      setAuthError('');
+      const nameEl = document.getElementById('signupFullName');
+      const fullName = nameEl.value.trim();
+      markFieldInvalid(nameEl, !fullName);
+      if (!fullName) {
+        nameEl.focus();
+        return;
+      }
+
+      const { channel, recipient } = state.otpSession;
+      const optPhone = normalizeDigitsPhone(document.getElementById('signupOptionalPhone').value);
+      const optEmail = String(document.getElementById('signupOptionalEmail').value || '').trim().toLowerCase();
+
+      const btn = document.getElementById('completeSignupBtn');
+      btn.disabled = true;
+      btn.textContent = 'Creating Profile...';
+      try {
+        state.profile = {
+          ...state.profile,
+          loggedIn: true,
+          authType: channel === 'whatsapp' ? 'WHATSAPP' : 'EMAIL',
+          customerKey: `${channel}:${recipient}`,
+          name: fullName,
+          phone: channel === 'whatsapp' ? recipient : (optPhone.length === 10 ? optPhone : state.profile.phone || ''),
+          email: channel === 'email' ? recipient : (optEmail || state.profile.email || ''),
+        };
+        saveCustomerLocalState();
+        await syncProfileToRelay(state.profile);
+        renderAccountModalContent();
+        prefillCheckoutFromProfile();
+        showToast(`Signed in as ${state.profile.name}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Profile & Sign In';
+      }
     }
 
     function renderAccountModalContent() {
@@ -1674,16 +2082,29 @@
         document.getElementById('profileBadgeSub').textContent =
           p.authType === 'GOOGLE'
             ? `Google Account • ${p.email || p.customerKey}`
-            : `Mobile Account • ${p.phone || ''}`;
+            : p.authType === 'EMAIL'
+              ? `Email OTP Account • ${p.email || p.customerKey}`
+              : `WhatsApp OTP Account • ${p.phone || p.customerKey}`;
         document.getElementById('acctName').value = p.name || '';
         document.getElementById('acctPhone').value = p.phone || '';
-        document.getElementById('acctPincode').value = p.pincode || '';
-        document.getElementById('acctCity').value = p.cityState || '';
+        document.getElementById('acctHouseNo').value = p.houseNo || '';
+        document.getElementById('acctLandmark').value = p.landmark || '';
         document.getElementById('acctAddress').value = p.address || '';
+        document.getElementById('acctCity').value = p.cityState || '';
+        document.getElementById('acctPincode').value = p.pincode || '';
+        if (p.coords?.lat != null && p.coords?.lng != null) {
+          state.profileCoords = { lat: Number(p.coords.lat), lng: Number(p.coords.lng) };
+        }
+        setTimeout(() => {
+          ensureLocationPicker('profile');
+          if (state.profileCoords) {
+            setPickerCoordinates('profile', state.profileCoords.lat, state.profileCoords.lng, false);
+          }
+        }, 120);
       } else {
         authSec.style.display = 'block';
         profSec.style.display = 'none';
-        switchAccountTab('google');
+        switchAccountTab(state.otpSession.activeTab || 'google');
       }
     }
 
@@ -1696,9 +2117,14 @@
       const p = state.profile;
       if (p.name && !document.getElementById('custName').value) document.getElementById('custName').value = p.name;
       if (p.phone && !document.getElementById('custPhone').value) document.getElementById('custPhone').value = p.phone;
-      if (p.pincode && !document.getElementById('addrPincode').value) document.getElementById('addrPincode').value = p.pincode;
-      if (p.cityState && !document.getElementById('addrCityState').value) document.getElementById('addrCityState').value = p.cityState;
+      if (p.houseNo && !document.getElementById('addrHouseNo').value) document.getElementById('addrHouseNo').value = p.houseNo;
+      if (p.landmark && !document.getElementById('addrLandmark').value) document.getElementById('addrLandmark').value = p.landmark;
       if (p.address && !document.getElementById('addrFull').value) document.getElementById('addrFull').value = p.address;
+      if (p.cityState && !document.getElementById('addrCityState').value) document.getElementById('addrCityState').value = p.cityState;
+      if (p.pincode && !document.getElementById('addrPincode').value) document.getElementById('addrPincode').value = p.pincode;
+      if (p.coords?.lat != null && p.coords?.lng != null && !state.checkoutCoords) {
+        state.checkoutCoords = { lat: Number(p.coords.lat), lng: Number(p.coords.lng) };
+      }
     }
 
     /* ============ MY ORDERS DRAWER & CANCEL ORDER ============ */
@@ -2043,12 +2469,14 @@
 
     function expandCatalogPayload(raw) {
       if (!raw || typeof raw !== 'object') return null;
+      const rootHostOnline = raw.hostOnline;
       if (raw.catalog && raw.catalog.store) raw = raw.catalog;
       if (raw.store && Array.isArray(raw.items)) {
         const allowDelivery = raw.store.acceptDelivery !== false;
         const allowPickup = raw.store.acceptPickup !== false || !allowDelivery;
         return {
           ...raw,
+          hostOnline: rootHostOnline !== undefined ? Boolean(rootHostOnline) : Boolean(raw.store.hostOnline),
           store: {
             ...raw.store,
             acceptDelivery: allowDelivery,
@@ -2062,6 +2490,7 @@
         const allowPickup = s[19] !== 0 || !allowDelivery;
         return {
           version: 3,
+          hostOnline: rootHostOnline === true || rootHostOnline === 1,
           generatedAt: raw.t ? new Date(raw.t).toISOString() : new Date().toISOString(),
           store: {
             name: s[0] || 'Online Store',
@@ -2190,9 +2619,11 @@
       const normalized = expandCatalogPayload(data) || data;
       if (!normalized || !normalized.store) return;
       state.store = normalized.store;
+      state.hostOnline = Boolean(normalized.hostOnline ?? normalized.store?.hostOnline ?? false);
       state.items = Array.isArray(normalized.items) ? normalized.items : [];
       try { localStorage.setItem(cacheKey, JSON.stringify(normalized)); } catch {}
       applyStoreHeader();
+      syncWhatsAppOtpHostBanner();
       renderCategories();
       renderFeaturedRail();
       renderGrid();
@@ -2594,6 +3025,212 @@
       return null;
     }
 
+    /* ============ INTERACTIVE MAP PIN, PHOTON SEARCH & STRUCTURED ADDRESS PICKER ============ */
+    const PICKER_CONFIGS = {
+      checkout: {
+        mapElId: 'checkoutMapBox',
+        searchElId: 'addrPlaceSearch',
+        resultsElId: 'addrPlaceResults',
+        pinBadgeId: 'checkoutPinBadge',
+        statusMsgId: 'gpsStatusMsg',
+        streetElId: 'addrFull',
+        cityElId: 'addrCityState',
+        pinElId: 'addrPincode',
+        gpsBtnId: 'gpsLocateBtn',
+        coordsKey: 'checkoutCoords',
+      },
+      profile: {
+        mapElId: 'profileMapBox',
+        searchElId: 'acctPlaceSearch',
+        resultsElId: 'acctPlaceResults',
+        pinBadgeId: 'acctPinBadge',
+        statusMsgId: 'acctGpsMsg',
+        streetElId: 'acctAddress',
+        cityElId: 'acctCity',
+        pinElId: 'acctPincode',
+        gpsBtnId: 'acctGpsBtn',
+        coordsKey: 'profileCoords',
+      },
+    };
+    const pickerInstances = {};
+
+    function ensureLocationPicker(mode) {
+      const cfg = PICKER_CONFIGS[mode];
+      const mapEl = document.getElementById(cfg.mapElId);
+      if (!mapEl) return null;
+
+      if (!window.L) {
+        if (!pickerInstances[mode]?.waitingRetry) {
+          pickerInstances[mode] = { ...(pickerInstances[mode] || {}), waitingRetry: true };
+          setTimeout(() => ensureLocationPicker(mode), 350);
+        }
+        return null;
+      }
+
+      if (pickerInstances[mode]?.map) {
+        setTimeout(() => pickerInstances[mode].map.invalidateSize(), 80);
+        return pickerInstances[mode];
+      }
+
+      const saved = state[cfg.coordsKey];
+      const startLat = saved?.lat != null ? Number(saved.lat) : 20.5937;
+      const startLng = saved?.lng != null ? Number(saved.lng) : 78.9629;
+      const startZoom = saved?.lat != null ? 16 : 5;
+
+      const map = L.map(mapEl, { zoomControl: true }).setView([startLat, startLng], startZoom);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap',
+      }).addTo(map);
+
+      const marker = L.marker([startLat, startLng], { draggable: true }).addTo(map);
+      marker.on('dragend', () => {
+        const pos = marker.getLatLng();
+        void setPickerCoordinates(mode, pos.lat, pos.lng, true);
+      });
+      map.on('click', (ev) => {
+        if (ev?.latlng) void setPickerCoordinates(mode, ev.latlng.lat, ev.latlng.lng, true);
+      });
+
+      pickerInstances[mode] = { map, marker, waitingRetry: false };
+      setTimeout(() => map.invalidateSize(), 100);
+      return pickerInstances[mode];
+    }
+
+    async function reverseGeocodeIntoPicker(mode, lat, lng) {
+      const cfg = PICKER_CONFIGS[mode];
+      const statusEl = document.getElementById(cfg.statusMsgId);
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`
+        );
+        const data = await res.json();
+        const a = data?.address || {};
+        if (a.postcode) document.getElementById(cfg.pinElId).value = String(a.postcode).replace(/\D/g, '').slice(0, 6);
+        const city = a.city || a.town || a.village || a.state_district || '';
+        const cityDisplay = [city, a.state].filter(Boolean).join(', ');
+        if (cityDisplay) document.getElementById(cfg.cityElId).value = cityDisplay;
+        const street = [a.road, a.neighbourhood || a.suburb || a.residential, a.suburb].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+        if (street) document.getElementById(cfg.streetElId).value = street;
+        if (statusEl) {
+          statusEl.textContent = '✓ Pin updated — verify House / Flat No. below';
+          statusEl.style.display = 'inline';
+        }
+      } catch {
+        if (statusEl) {
+          statusEl.textContent = 'Pin saved (fill Street & Pincode if blank)';
+          statusEl.style.display = 'inline';
+        }
+      }
+    }
+
+    async function setPickerCoordinates(mode, lat, lng, shouldReverseGeocode) {
+      const cfg = PICKER_CONFIGS[mode];
+      const numLat = Math.round(Number(lat) * 1e6) / 1e6;
+      const numLng = Math.round(Number(lng) * 1e6) / 1e6;
+      if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
+      state[cfg.coordsKey] = { lat: numLat, lng: numLng };
+      const badge = document.getElementById(cfg.pinBadgeId);
+      if (badge) {
+        badge.textContent = `📍 Pin location saved (${numLat.toFixed(4)}, ${numLng.toFixed(4)})`;
+        badge.style.display = 'inline-flex';
+      }
+      const inst = ensureLocationPicker(mode);
+      if (inst?.map && inst?.marker) {
+        inst.marker.setLatLng([numLat, numLng]);
+        inst.map.setView([numLat, numLng], Math.max(inst.map.getZoom() || 0, 16), { animate: true });
+      }
+      if (shouldReverseGeocode) {
+        await reverseGeocodeIntoPicker(mode, numLat, numLng);
+      }
+    }
+
+    function setupPhotonSearchForPicker(mode) {
+      const cfg = PICKER_CONFIGS[mode];
+      const input = document.getElementById(cfg.searchElId);
+      const drop = document.getElementById(cfg.resultsElId);
+      if (!input || !drop) return;
+      let timer = null;
+
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        const q = input.value.trim();
+        if (q.length < 3) {
+          drop.style.display = 'none';
+          return;
+        }
+        timer = setTimeout(async () => {
+          try {
+            const res = await fetch(
+              `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lat=20.5937&lon=78.9629`
+            );
+            const json = await res.json();
+            const feats = Array.isArray(json?.features) ? json.features : [];
+            if (feats.length === 0) {
+              drop.style.display = 'none';
+              return;
+            }
+            drop.innerHTML = '';
+            feats.forEach((f) => {
+              const p = f.properties || {};
+              const coords = f.geometry?.coordinates || [];
+              const lng = Number(coords[0]);
+              const lat = Number(coords[1]);
+              const title = [p.name, p.street].filter(Boolean).join(', ') || p.city || p.district || q;
+              const sub = [p.district || p.city || p.county, p.state, p.postcode].filter(Boolean).join(', ');
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'place-res-item';
+              btn.innerHTML = `<strong>${escapeHtml(title)}</strong>${sub ? `<div style="font-size:11px;color:var(--muted);">${escapeHtml(sub)}</div>` : ''}`;
+              btn.onclick = () => {
+                drop.style.display = 'none';
+                input.value = title + (sub ? `, ${sub}` : '');
+                if (p.postcode) document.getElementById(cfg.pinElId).value = String(p.postcode).replace(/\D/g, '').slice(0, 6);
+                const city = [p.city || p.district || p.county, p.state].filter(Boolean).join(', ');
+                if (city) document.getElementById(cfg.cityElId).value = city;
+                const street = [p.name, p.street, p.locality || p.district].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+                if (street) document.getElementById(cfg.streetElId).value = street;
+                if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                  void setPickerCoordinates(mode, lat, lng, false);
+                }
+              };
+              drop.appendChild(btn);
+            });
+            drop.style.display = 'block';
+          } catch {
+            drop.style.display = 'none';
+          }
+        }, 320);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!input.contains(e.target) && !drop.contains(e.target)) {
+          drop.style.display = 'none';
+        }
+      });
+
+      const gpsBtn = document.getElementById(cfg.gpsBtnId);
+      if (gpsBtn) {
+        gpsBtn.onclick = () => {
+          const msgEl = document.getElementById(cfg.statusMsgId);
+          if (!navigator.geolocation) {
+            if (msgEl) { msgEl.textContent = 'GPS unavailable — search or drag map pin.'; msgEl.style.display = 'inline'; }
+            return;
+          }
+          if (msgEl) { msgEl.textContent = 'Detecting GPS pin...'; msgEl.style.display = 'inline'; }
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              void setPickerCoordinates(mode, pos.coords.latitude, pos.coords.longitude, true);
+            },
+            () => {
+              if (msgEl) { msgEl.textContent = 'Location permission denied — search or drag pin.'; msgEl.style.display = 'inline'; }
+            },
+            { enableHighAccuracy: true, timeout: 8000 }
+          );
+        };
+      }
+    }
+
     function renderSavedAddressChips() {
       const box = document.getElementById('savedAddrChips');
       const addrs = state.profile.addresses || [];
@@ -2604,11 +3241,17 @@
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'chip-btn';
-        chip.textContent = `🏠 ${a.pincode ? a.pincode + ' • ' : ''}${(a.street || a.full || 'Saved #' + (idx + 1)).slice(0, 24)}`;
+        const labelText = [a.houseNo, a.street || a.full].filter(Boolean).join(', ') || ('Saved #' + (idx + 1));
+        chip.textContent = `🏠 ${a.pincode ? a.pincode + ' • ' : ''}${labelText.slice(0, 26)}`;
         chip.onclick = () => {
-          document.getElementById('addrPincode').value = a.pincode || '';
-          document.getElementById('addrCityState').value = a.cityState || '';
+          document.getElementById('addrHouseNo').value = a.houseNo || '';
+          document.getElementById('addrLandmark').value = a.landmark || '';
           document.getElementById('addrFull').value = a.street || a.full || '';
+          document.getElementById('addrCityState').value = a.cityState || a.city || '';
+          document.getElementById('addrPincode').value = a.pincode || '';
+          if (a.coords?.lat != null && a.coords?.lng != null) {
+            void setPickerCoordinates('checkout', a.coords.lat, a.coords.lng, false);
+          }
         };
         box.appendChild(chip);
       });
@@ -2672,19 +3315,57 @@
       renderSavedAddressChips();
       renderDrawerSummary();
       document.getElementById('cartDialog').showModal();
+      setTimeout(() => {
+        if (state.fulfillment === 'DELIVERY') {
+          ensureLocationPicker('checkout');
+          if (state.checkoutCoords) {
+            void setPickerCoordinates('checkout', state.checkoutCoords.lat, state.checkoutCoords.lng, false);
+          }
+        }
+      }, 120);
       updateCartBar();
     }
 
     function assembleDeliveryAddress() {
-      if (state.fulfillment === 'PICKUP') return { full: 'Store Pickup', street: '', cityState: '', pincode: '' };
+      if (state.fulfillment === 'PICKUP') {
+        return {
+          full: 'Store Pickup',
+          houseNo: '',
+          landmark: '',
+          street: '',
+          cityState: '',
+          pincode: '',
+          coords: null,
+          details: null,
+        };
+      }
+      const houseNo = document.getElementById('addrHouseNo').value.trim();
+      const landmark = document.getElementById('addrLandmark').value.trim();
       const street = document.getElementById('addrFull').value.trim();
       const cityState = document.getElementById('addrCityState').value.trim();
       const pin = document.getElementById('addrPincode').value.trim();
+      const coords = state.checkoutCoords ? { ...state.checkoutCoords } : null;
       return {
-        full: [street, cityState, pin ? `PIN ${pin}` : ''].filter(Boolean).join(', '),
+        full: [
+          houseNo,
+          street,
+          landmark ? `Near ${landmark}` : '',
+          cityState,
+          pin ? `PIN ${pin}` : '',
+        ].filter(Boolean).join(', '),
+        houseNo,
+        landmark,
         street,
         cityState,
         pincode: pin,
+        coords,
+        details: {
+          houseNo,
+          landmark,
+          street,
+          city: cityState,
+          pincode: pin,
+        },
       };
     }
 
@@ -2713,11 +3394,18 @@
 
       const nameEl = document.getElementById('custName');
       const phoneEl = document.getElementById('custPhone');
+      const houseEl = document.getElementById('addrHouseNo');
       const addrEl = document.getElementById('addrFull');
+      const cityEl = document.getElementById('addrCityState');
+      const pinEl = document.getElementById('addrPincode');
 
       const name = nameEl.value.trim();
       const phone = normalizeDigitsPhone(phoneEl.value);
+      const isDelivery = state.fulfillment === 'DELIVERY';
+      const houseNo = houseEl.value.trim();
       const addr = addrEl.value.trim();
+      const city = cityEl.value.trim();
+      const pin = pinEl.value.replace(/\D/g, '');
 
       let firstBad = null;
       markFieldInvalid(nameEl, !name);
@@ -2725,9 +3413,22 @@
       const phoneBad = phone.length !== 10;
       markFieldInvalid(phoneEl, phoneBad);
       if (phoneBad) firstBad = firstBad || phoneEl;
-      const addrBad = state.fulfillment === 'DELIVERY' && addr.length < 4;
+
+      const houseBad = isDelivery && !houseNo;
+      markFieldInvalid(houseEl, houseBad);
+      if (houseBad) firstBad = firstBad || houseEl;
+
+      const addrBad = isDelivery && addr.length < 3;
       markFieldInvalid(addrEl, addrBad);
       if (addrBad) firstBad = firstBad || addrEl;
+
+      const cityBad = isDelivery && city.length < 2;
+      markFieldInvalid(cityEl, cityBad);
+      if (cityBad) firstBad = firstBad || cityEl;
+
+      const pinBad = isDelivery && pin.length !== 6;
+      markFieldInvalid(pinEl, pinBad);
+      if (pinBad) firstBad = firstBad || pinEl;
 
       if (firstBad) { firstBad.focus(); return null; }
       return { name, phone };
@@ -2761,11 +3462,14 @@
       const addrObj = assembleDeliveryAddress();
       state.profile.name = orderRecord.customerName;
       state.profile.phone = orderRecord.customerPhone;
+      if (addrObj.houseNo) state.profile.houseNo = addrObj.houseNo;
+      if (addrObj.landmark) state.profile.landmark = addrObj.landmark;
       if (addrObj.pincode) state.profile.pincode = addrObj.pincode;
       if (addrObj.cityState) state.profile.cityState = addrObj.cityState;
+      if (addrObj.coords) state.profile.coords = addrObj.coords;
       if (addrObj.street) {
         state.profile.address = addrObj.street;
-        const dedup = (state.profile.addresses || []).filter((a) => a.street !== addrObj.street || a.pincode !== addrObj.pincode);
+        const dedup = (state.profile.addresses || []).filter((a) => a.street !== addrObj.street || a.houseNo !== addrObj.houseNo || a.pincode !== addrObj.pincode);
         state.profile.addresses = [addrObj, ...dedup].slice(0, 5);
       }
       if (!state.profile.customerKey) {
@@ -2800,7 +3504,7 @@
 
       const snapshot = computeTotals();
       const orderCode = 'ORD-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
-      const addr = assembleDeliveryAddress().full;
+      const addrObj = assembleDeliveryAddress();
       const customerKey = state.profile.customerKey || `phone:${valid.phone}`;
 
       btn.disabled = true;
@@ -2812,7 +3516,9 @@
         fulfillmentMode: state.fulfillment,
         customerName: valid.name,
         customerPhone: valid.phone,
-        deliveryAddress: addr || 'Store Pickup',
+        deliveryAddress: addrObj.full || 'Store Pickup',
+        deliveryCoords: addrObj.coords || undefined,
+        addressDetails: addrObj.details || undefined,
         notes: document.getElementById('custNotes').value.trim(),
         paymentPreference: 'COD',
         subtotal: snapshot.subtotal,
@@ -2909,38 +3615,31 @@
     document.getElementById('cartDialog').addEventListener('close', updateCartBar);
 
     document.getElementById('tabBtnGoogle').onclick = () => switchAccountTab('google');
-    document.getElementById('tabBtnPhone').onclick = () => switchAccountTab('phone');
+    document.getElementById('tabBtnPhone').onclick = () => switchAccountTab('whatsapp');
+    document.getElementById('tabBtnEmail').onclick = () => switchAccountTab('email');
 
-    document.getElementById('phoneLoginForm').addEventListener('submit', async (e) => {
+    document.getElementById('waOtpSendForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const phoneEl = document.getElementById('loginPhone');
-      const nameEl = document.getElementById('loginName');
-      const phone = normalizeDigitsPhone(phoneEl.value);
-      const name = nameEl.value.trim();
-      markFieldInvalid(phoneEl, phone.length !== 10);
-      markFieldInvalid(nameEl, !name);
-      if (phone.length !== 10 || !name) return;
-
-      const btn = document.getElementById('phoneLoginSubmitBtn');
-      btn.disabled = true;
-      state.profile = {
-        ...state.profile,
-        loggedIn: true,
-        authType: 'PHONE',
-        customerKey: `phone:${phone}`,
-        phone,
-        name,
-        pincode: document.getElementById('loginPincode').value.trim(),
-        cityState: document.getElementById('loginCity').value.trim(),
-        address: document.getElementById('loginAddress').value.trim(),
-      };
-      saveCustomerLocalState();
-      await syncProfileToRelay(state.profile);
-      btn.disabled = false;
-      renderAccountModalContent();
-      prefillCheckoutFromProfile();
-      showToast(`Signed in as ${state.profile.name}`);
+      void requestOtp('whatsapp');
     });
+    document.getElementById('emailOtpSendForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      void requestOtp('email');
+    });
+    document.getElementById('otpVerifyForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      void verifyOtpCode();
+    });
+    document.getElementById('otpSignupForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      void completeOtpSignup();
+    });
+    document.getElementById('otpBackBtn').onclick = () => {
+      switchAccountTab(state.otpSession.channel || 'google');
+    };
+    document.getElementById('otpResendBtn').onclick = () => {
+      void requestOtp(state.otpSession.channel || 'whatsapp');
+    };
 
     document.getElementById('editProfileForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -2949,9 +3648,12 @@
       const phone = normalizeDigitsPhone(document.getElementById('acctPhone').value);
       state.profile.name = document.getElementById('acctName').value.trim();
       if (phone.length === 10) state.profile.phone = phone;
-      state.profile.pincode = document.getElementById('acctPincode').value.trim();
-      state.profile.cityState = document.getElementById('acctCity').value.trim();
+      state.profile.houseNo = document.getElementById('acctHouseNo').value.trim();
+      state.profile.landmark = document.getElementById('acctLandmark').value.trim();
       state.profile.address = document.getElementById('acctAddress').value.trim();
+      state.profile.cityState = document.getElementById('acctCity').value.trim();
+      state.profile.pincode = document.getElementById('acctPincode').value.trim();
+      if (state.profileCoords) state.profile.coords = { ...state.profileCoords };
       saveCustomerLocalState();
       await syncProfileToRelay(state.profile);
       btn.disabled = false;
@@ -2961,7 +3663,10 @@
     });
 
     document.getElementById('logoutCustomerBtn').onclick = () => {
-      state.profile = { loggedIn: false, authType: '', customerKey: '', name: '', phone: '', email: '', picture: '', address: '', pincode: '', cityState: '', addresses: [] };
+      state.profile = {
+        loggedIn: false, authType: '', customerKey: '', name: '', phone: '', email: '', picture: '',
+        houseNo: '', landmark: '', address: '', pincode: '', cityState: '', coords: null, addresses: [],
+      };
       saveCustomerLocalState();
       renderAccountModalContent();
       showToast('Signed out');
@@ -2976,51 +3681,29 @@
         if (mode === 'PICKUP' && !allowPickup) return;
         state.fulfillment = mode;
         syncFulfillmentModeUI();
+        if (mode === 'DELIVERY') setTimeout(() => ensureLocationPicker('checkout'), 100);
         renderDrawerSummary();
         updateCartBar();
       };
     });
 
-    ['custName', 'custPhone', 'addrFull'].forEach((id) => {
+    ['custName', 'custPhone', 'addrHouseNo', 'addrFull', 'addrCityState', 'addrPincode'].forEach((id) => {
       const el = document.getElementById(id);
+      if (!el) return;
       el.addEventListener('input', () => {
         if (el.classList.contains('user-invalid-fallback')) {
           if (id === 'custPhone') markFieldInvalid(el, normalizeDigitsPhone(el.value).length !== 10);
+          else if (id === 'addrPincode') markFieldInvalid(el, el.value.replace(/\D/g, '').length !== 6);
           else markFieldInvalid(el, el.value.trim().length === 0);
         }
       });
     });
 
-    document.getElementById('loginPincode').oninput = (e) => { if (e.target.value.replace(/\D/g, '').length === 6) void lookupPincode(e.target.value, 'loginCity'); };
     document.getElementById('acctPincode').oninput = (e) => { if (e.target.value.replace(/\D/g, '').length === 6) void lookupPincode(e.target.value, 'acctCity'); };
     document.getElementById('addrPincode').oninput = (e) => { if (e.target.value.replace(/\D/g, '').length === 6) void lookupPincode(e.target.value, 'addrCityState'); };
 
-    document.getElementById('gpsLocateBtn').onclick = () => {
-      const msgEl = document.getElementById('gpsStatusMsg');
-      if (!navigator.geolocation) { msgEl.textContent = 'GPS unavailable — enter 6-digit Pincode.'; msgEl.style.display = 'block'; return; }
-      msgEl.textContent = 'Detecting your current location...';
-      msgEl.style.display = 'block';
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          try {
-            const { latitude, longitude } = pos.coords;
-            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`);
-            const data = await res.json();
-            const a = data?.address || {};
-            if (a.postcode) document.getElementById('addrPincode').value = a.postcode;
-            const cityState = [a.city || a.town || a.state_district, a.state].filter(Boolean).join(', ');
-            if (cityState) document.getElementById('addrCityState').value = cityState;
-            const street = [a.road, a.suburb || a.neighbourhood].filter(Boolean).join(', ');
-            if (street) document.getElementById('addrFull').value = street;
-            msgEl.textContent = '✓ Location detected! Verify flat / house number below.';
-          } catch {
-            msgEl.textContent = 'Could not look up street address; enter 6-digit Pincode.';
-          }
-        },
-        () => { msgEl.textContent = 'Location access denied — enter address manually.'; },
-        { enableHighAccuracy: false, timeout: 7000 }
-      );
-    };
+    setupPhotonSearchForPicker('checkout');
+    setupPhotonSearchForPicker('profile');
 
     document.getElementById('checkoutForm').addEventListener('submit', handleCheckoutSubmit);
 

@@ -13,6 +13,7 @@ import {
   Globe,
   History,
   Loader2,
+  MapPin,
   MessageSquare,
   Package,
   Palette,
@@ -996,6 +997,39 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* LEFT 60% (7 cols): Modular Configuration Cards */}
           <div className="xl:col-span-7 space-y-4">
+            {/* Customer Phone OTP Login Live Status Banner */}
+            <div
+              className={`rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                waState.status === 'CONNECTED'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
+              }`}
+            >
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <MessageSquare
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    waState.status === 'CONNECTED' ? 'text-emerald-600' : 'text-amber-600'
+                  }`}
+                />
+                <span className="font-semibold leading-snug">
+                  {waState.status === 'CONNECTED'
+                    ? 'WhatsApp Connected — Customer Phone OTP Login is LIVE on your storefront.'
+                    : 'WhatsApp Not Connected — Customer Phone OTP Login is disabled on your storefront until you connect WhatsApp (Customers can still use Email OTP & Google Sign-In).'}
+                </span>
+              </div>
+              {waState.status !== 'CONNECTED' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setCurrentRoute('marketing-whatsapp')}
+                  className="h-7 text-[11px] font-bold shrink-0"
+                >
+                  Connect WhatsApp →
+                </Button>
+              )}
+            </div>
+
             {/* Brand & Appearance Card (Clean View/Edit Mode) */}
             <div className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
@@ -2611,8 +2645,19 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                               </span>
                             </div>
                             {order.customer_address && (
-                              <div className="text-[11px] text-muted-foreground">
-                                Address: {order.customer_address}
+                              <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2">
+                                <span>Address: {order.customer_address}</span>
+                                {order.delivery_lat != null && order.delivery_lng != null && (
+                                  <a
+                                    href={`https://www.google.com/maps?q=${order.delivery_lat},${order.delivery_lng}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-bold hover:bg-emerald-500/20 transition-colors"
+                                  >
+                                    <MapPin className="w-3 h-3" /> Open Pin in Google Maps
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                )}
                               </div>
                             )}
                           </div>
@@ -2895,9 +2940,22 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             </div>
 
             {detailOrder.customer_address && (
-              <div className="p-3 rounded-xl bg-muted/30 border border-border text-xs">
-                <span className="font-bold">Delivery Address:</span> {detailOrder.customer_address}
-                {detailOrder.customer_notes ? ` | Notes: ${detailOrder.customer_notes}` : ''}
+              <div className="p-3 rounded-xl bg-muted/30 border border-border text-xs flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-bold">Delivery Address:</span> {detailOrder.customer_address}
+                  {detailOrder.customer_notes ? ` | Notes: ${detailOrder.customer_notes}` : ''}
+                </div>
+                {detailOrder.delivery_lat != null && detailOrder.delivery_lng != null && (
+                  <a
+                    href={`https://www.google.com/maps?q=${detailOrder.delivery_lat},${detailOrder.delivery_lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold hover:bg-emerald-500/25 transition-colors shrink-0"
+                  >
+                    <MapPin className="w-3.5 h-3.5" /> Open Pin in Google Maps
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
               </div>
             )}
 

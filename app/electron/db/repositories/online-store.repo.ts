@@ -1297,12 +1297,38 @@ export class OnlineStoreRepository {
     } catch {
       items = [];
     }
+
+    let deliveryLat: number | null =
+      r.delivery_lat != null && Number.isFinite(Number(r.delivery_lat)) ? Number(r.delivery_lat) : null;
+    let deliveryLng: number | null =
+      r.delivery_lng != null && Number.isFinite(Number(r.delivery_lng)) ? Number(r.delivery_lng) : null;
+    let addressDetails: OnlineStoreOrder['address_details'] = null;
+    const rawStr = String(r.raw_message || '');
+    if (rawStr.trim().startsWith('{')) {
+      try {
+        const rawObj = JSON.parse(rawStr);
+        const coords = rawObj?.deliveryCoords || rawObj?.delivery_coords;
+        if (coords && Number.isFinite(Number(coords.lat)) && Number.isFinite(Number(coords.lng))) {
+          if (deliveryLat == null) deliveryLat = Number(coords.lat);
+          if (deliveryLng == null) deliveryLng = Number(coords.lng);
+        }
+        if (rawObj?.addressDetails && typeof rawObj.addressDetails === 'object') {
+          addressDetails = rawObj.addressDetails;
+        }
+      } catch {
+        // ignore non-JSON raw_message
+      }
+    }
+
     return {
       order_id: Number(r.order_id),
       order_code: String(r.order_code || ''),
       customer_name: String(r.customer_name || ''),
       customer_phone: String(r.customer_phone || ''),
       customer_address: String(r.customer_address || ''),
+      delivery_lat: deliveryLat,
+      delivery_lng: deliveryLng,
+      address_details: addressDetails,
       customer_notes: String(r.customer_notes || ''),
       payment_mode: (r.payment_mode || 'COD') as OnlineStoreOrder['payment_mode'],
       fulfillment_mode: (String(r.fulfillment_mode || 'DELIVERY').toUpperCase() === 'PICKUP'

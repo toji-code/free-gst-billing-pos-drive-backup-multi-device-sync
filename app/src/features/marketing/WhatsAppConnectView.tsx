@@ -209,6 +209,26 @@ export const WhatsAppConnectView: React.FC = () => {
         ]}
       />
 
+      {/* Storefront Customer Phone OTP Status Notice */}
+      <div
+        className={`rounded-xl border px-4 py-2.5 flex items-center gap-2.5 text-xs ${
+          waState.status === 'CONNECTED'
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+            : 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
+        }`}
+      >
+        <MessageSquare
+          className={`w-4 h-4 shrink-0 ${
+            waState.status === 'CONNECTED' ? 'text-emerald-600' : 'text-amber-600'
+          }`}
+        />
+        <span className="font-semibold">
+          {waState.status === 'CONNECTED'
+            ? 'WhatsApp Connected — Customer Phone OTP Login is LIVE on your storefront (dispatches automatically every poll).'
+            : 'WhatsApp Not Connected — Customer Phone OTP Login is disabled on your storefront until you connect WhatsApp (Customers can still use Email OTP & Google Sign-In).'}
+        </span>
+      </div>
+
       {activeTab === 'device' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left: Device Pairing & Profile Status */}
