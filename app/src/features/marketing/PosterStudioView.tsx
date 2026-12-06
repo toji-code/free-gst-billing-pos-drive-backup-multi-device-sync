@@ -56,7 +56,8 @@ import {
 } from './marketing-shared';
 
 type StudioTab = 'studio' | 'history';
-type QuickSendMode = 'single' | 'bulk';
+type QuickSendMode = 'single' | 'groups' | 'custom';
+type PartyGroupFilter = 'ALL' | 'CUSTOMERS' | 'SUPPLIERS' | 'WITH_DUES';
 
 const FORMULA_OPTIONS: { value: OfferFormulaType; label: string }[] = [
   { value: 'NONE', label: 'Standard Announcement (No Formula)' },
@@ -93,7 +94,10 @@ export const PosterStudioView: React.FC = () => {
 
   // Quick Direct Send state inside Studio
   const [quickMode, setQuickMode] = useState<QuickSendMode>('single');
-  const [selectedPartyId, setSelectedPartyId] = useState<number | 'custom'>('custom');
+  const [partyGroupFilter, setPartyGroupFilter] = useState<PartyGroupFilter>('ALL');
+  const [recipientSearch, setRecipientSearch] = useState('');
+  const [previewZoom, setPreviewZoom] = useState<'fit' | '85' | '100'>('fit');
+  const [selectedPartyId, setSelectedPartyId] = useState<number | ''>('');
   const [customRecipientName, setCustomRecipientName] = useState('');
   const [customRecipientPhone, setCustomRecipientPhone] = useState('');
   const [quickCaption, setQuickCaption] = useState(
@@ -354,14 +358,14 @@ export const PosterStudioView: React.FC = () => {
 
   const handleQuickSendSingle = async () => {
     const pickedParty =
-      selectedPartyId !== 'custom'
+      quickMode === 'single' && selectedPartyId
         ? parties.find((p) => p.name_id === Number(selectedPartyId))
         : null;
-    const phone = pickedParty ? pickedParty.phone_number : customRecipientPhone;
-    const name = pickedParty ? pickedParty.full_name : customRecipientName || 'Customer';
+    const phone = quickMode === 'custom' ? customRecipientPhone : pickedParty?.phone_number || '';
+    const name = quickMode === 'custom' ? customRecipientName || 'Customer' : pickedParty?.full_name || 'Customer';
 
     if (!phone || phone.replace(/\D/g, '').length < 10) {
-      showToast('error', 'Enter or pick a party with a valid 10-digit WhatsApp phone.');
+      showToast('error', 'Select a customer or enter a valid 10-digit WhatsApp phone.');
       return;
     }
 
@@ -476,9 +480,101 @@ export const PosterStudioView: React.FC = () => {
       />
 
       {activeTab === 'studio' ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          {/* LEFT + MIDDLE: Presets & Customization Controls */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* LEFT / MAIN WORKSPACE (~58–62% width): Live Canvas Stage + Customizer Controls */}
           <div className="xl:col-span-7 space-y-4">
+            {/* High-Contrast Live Poster Stage */}
+            <div className="bg-card border border-border rounded-2xl p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+                <div>
+                  <h2 className="text-sm font-extrabold text-foreground flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-primary" /> Live Poster Preview Stage
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Instant HD preview — export PNG or dispatch straight via WhatsApp.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+                    {(
+                      [
+                        ['fit', 'Fit'],
+                        ['85', '85%'],
+                        ['100', '100%'],
+                      ] as const
+                    ).map(([z, label]) => (
+                      <button
+                        key={z}
+                        type="button"
+                        onClick={() => setPreviewZoom(z)}
+                        className={`px-2.5 py-1 rounded-md font-bold transition-colors ${
+                          previewZoom === z
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <select
+                    value={posterDesign.aspectRatio}
+                    onChange={(e) =>
+                      setPosterDesign((p) => ({
+                        ...p,
+                        aspectRatio: e.target.value as PosterAspectRatio,
+                      }))
+                    }
+                    className="h-8 px-2.5 text-xs font-semibold bg-background border border-input rounded-lg"
+                  >
+                    <option value="1080x1080">1080×1080 Square</option>
+                    <option value="1080x1350">1080×1350 Portrait</option>
+                    <option value="1080x1920">1080×1920 Status / Story</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border/80 bg-slate-950/90 p-5 flex items-center justify-center overflow-auto">
+                <div
+                  className="transition-all duration-200 mx-auto"
+                  style={{
+                    width:
+                      previewZoom === 'fit'
+                        ? 'min(100%, 420px)'
+                        : previewZoom === '85'
+                          ? 'min(100%, 360px)'
+                          : 'min(100%, 480px)',
+                  }}
+                >
+                  <PosterStudioCanvas design={posterDesign} canvasRef={canvasRef} />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={() => void handleDownloadPosterPng()}>
+                    <Download className="w-4 h-4 mr-1.5" /> Download PNG
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => void handleCopyPosterImage()}>
+                    <Copy className="w-4 h-4 mr-1.5" /> Copy Image
+                  </Button>
+                </div>
+                <div className="flex items-center gap-2 flex-1 max-w-xs justify-end">
+                  <input
+                    type="text"
+                    value={designNameToSave}
+                    onChange={(e) => setDesignNameToSave(e.target.value)}
+                    placeholder="Save design as template..."
+                    className="flex-1 h-8 px-3 text-xs bg-background border border-input rounded-lg"
+                  />
+                  <Button variant="outline" size="sm" onClick={() => void handleSaveStudioDesign()}>
+                    <Save className="w-3.5 h-3.5 mr-1" /> Save
+                  </Button>
+                </div>
+              </div>
+            </div>
+
             {/* Preset Browser Card */}
             <div className="bg-card border border-border rounded-xl p-4 shadow-sm space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1017,205 +1113,356 @@ export const PosterStudioView: React.FC = () => {
             </div>
           </div>
 
-          {/* RIGHT: Sticky Live Canvas + Save/Export + Direct WhatsApp Dispatch */}
-          <div className="xl:col-span-5 space-y-4 xl:sticky xl:top-4">
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm space-y-3">
-              <PosterStudioCanvas design={posterDesign} canvasRef={canvasRef} />
-
-              <div className="grid grid-cols-2 gap-2">
-                <Button variant="outline" onClick={() => void handleDownloadPosterPng()}>
-                  <Download className="w-4 h-4 mr-1.5" /> Download PNG
-                </Button>
-                <Button variant="outline" onClick={() => void handleCopyPosterImage()}>
-                  <Copy className="w-4 h-4 mr-1.5" /> Copy Image
-                </Button>
-              </div>
-
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={designNameToSave}
-                  onChange={(e) => setDesignNameToSave(e.target.value)}
-                  placeholder="Template name to save..."
-                  className="flex-1 px-3 py-1.5 text-xs bg-background border border-input rounded-lg"
-                />
-                <Button variant="outline" onClick={() => void handleSaveStudioDesign()}>
-                  <Save className="w-4 h-4 mr-1.5" /> Save
-                </Button>
-              </div>
-            </div>
-
-            {/* Built-In Direct WhatsApp Dispatch */}
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
-                  <Send className="w-4 h-4 text-emerald-500" />
-                  Direct WhatsApp Dispatch
+          {/* RIGHT PANEL (~40% width): Spacious Modern Direct WhatsApp Dispatcher */}
+          <div className="xl:col-span-5 xl:sticky xl:top-4">
+            <div className="bg-card border border-border rounded-2xl p-6 shadow-sm space-y-5">
+              {/* Dispatcher Header + Connection Pill */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                <div>
+                  <h2 className="text-base font-black text-foreground flex items-center gap-2">
+                    <Send className="w-4 h-4 text-emerald-500" />
+                    Direct WhatsApp Dispatcher
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Target individual customers, party groups, or any phone number.
+                  </p>
                 </div>
-                <div className="grid grid-cols-2 gap-1 bg-muted/40 p-1 rounded-lg border border-border min-w-[200px]">
-                  <button
-                    type="button"
-                    onClick={() => setQuickMode('single')}
-                    className={`w-full px-3 py-1 rounded-md text-[11px] font-bold text-center transition-all cursor-pointer ${
-                      quickMode === 'single'
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-foreground'
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                    waState.status === 'CONNECTED'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      waState.status === 'CONNECTED' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
                     }`}
-                  >
-                    Single / Custom
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuickMode('bulk')}
-                    className={`w-full px-3 py-1 rounded-md text-[11px] font-bold text-center transition-all cursor-pointer ${
-                      quickMode === 'bulk'
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-foreground'
-                    }`}
-                  >
-                    Bulk ({bulkPartyIds.length})
-                  </button>
-                </div>
+                  />
+                  {waState.status === 'CONNECTED' ? 'WhatsApp Connected' : 'WhatsApp Offline (wa.me)'}
+                </span>
               </div>
 
-              {quickMode === 'single' ? (
-                <div className="space-y-2">
-                  <select
-                    value={selectedPartyId}
-                    onChange={(e) =>
-                      setSelectedPartyId(
-                        e.target.value === 'custom' ? 'custom' : Number(e.target.value)
-                      )
-                    }
-                    className="w-full px-3 py-1.5 text-xs bg-background border border-input rounded-lg"
-                  >
-                    <option value="custom">-- Enter Custom Phone Below --</option>
-                    {partiesWithPhone.map((p) => (
-                      <option key={p.name_id} value={p.name_id}>
-                        {p.full_name} ({p.phone_number})
-                      </option>
-                    ))}
-                  </select>
-                  {selectedPartyId === 'custom' && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={customRecipientName}
-                        onChange={(e) => setCustomRecipientName(e.target.value)}
-                        placeholder="Recipient Name"
-                        className="px-2.5 py-1.5 text-xs bg-background border border-input rounded-lg"
-                      />
-                      <input
-                        type="text"
-                        value={customRecipientPhone}
-                        onChange={(e) => setCustomRecipientPhone(e.target.value)}
-                        placeholder="10-digit WhatsApp Phone"
-                        className="px-2.5 py-1.5 text-xs bg-background border border-input rounded-lg"
-                      />
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="border border-border rounded-lg bg-muted/30 p-2 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] px-1">
-                    <span className="font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5" /> {partiesWithPhone.length} parties with
-                      WhatsApp numbers
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBulkPartyIds(partiesWithPhone.map((p) => Number(p.name_id)))
-                        }
-                        className="text-primary font-bold hover:underline"
-                      >
-                        Select All
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBulkPartyIds([])}
-                        className="text-muted-foreground hover:underline"
-                      >
-                        Clear
-                      </button>
-                    </div>
+              {/* 3-Mode Recipient Switcher */}
+              <div className="grid grid-cols-3 gap-1.5 bg-muted/40 p-1 rounded-xl border border-border">
+                <button
+                  type="button"
+                  onClick={() => setQuickMode('single')}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    quickMode === 'single'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-foreground'
+                  }`}
+                >
+                  Individual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickMode('groups')}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    quickMode === 'groups'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-foreground'
+                  }`}
+                >
+                  Party Groups ({bulkPartyIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickMode('custom')}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    quickMode === 'custom'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-foreground'
+                  }`}
+                >
+                  Custom Phone
+                </button>
+              </div>
+
+              {/* Recipient Selector Area */}
+              {quickMode === 'single' && (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={recipientSearch}
+                      onChange={(e) => setRecipientSearch(e.target.value)}
+                      placeholder="Filter customers by name or mobile..."
+                      className="w-full h-9 pl-9 pr-3 text-xs bg-background border border-input rounded-lg"
+                    />
                   </div>
-                  <div className="max-h-28 overflow-y-auto divide-y divide-border/60 text-xs">
-                    {partiesWithPhone.map((p) => {
-                      const pid = Number(p.name_id || 0);
-                      const checked = bulkPartyIds.includes(pid);
-                      return (
-                        <label
-                          key={pid}
-                          className="flex items-center justify-between py-1 px-1 cursor-pointer hover:bg-muted/40"
-                        >
-                          <span className="flex items-center gap-2 truncate">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() =>
-                                setBulkPartyIds((prev) =>
-                                  checked
-                                    ? prev.filter((id) => id !== pid)
-                                    : [...prev, pid]
-                                )
-                              }
-                            />
-                            <span className="truncate font-medium">{p.full_name}</span>
-                          </span>
-                          <span className="font-mono text-[10px] text-muted-foreground">
-                            {p.phone_number}
-                          </span>
-                        </label>
-                      );
-                    })}
+                  <div className="border border-border rounded-xl bg-muted/20 max-h-56 overflow-y-auto divide-y divide-border/60">
+                    {partiesWithPhone
+                      .filter((p) => {
+                        const q = recipientSearch.trim().toLowerCase();
+                        return (
+                          !q ||
+                          p.full_name.toLowerCase().includes(q) ||
+                          (p.phone_number || '').includes(q)
+                        );
+                      })
+                      .map((p) => {
+                        const pid = Number(p.name_id || 0);
+                        const selected = Number(selectedPartyId) === pid;
+                        return (
+                          <button
+                            key={pid}
+                            type="button"
+                            onClick={() => setSelectedPartyId(pid)}
+                            className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors ${
+                              selected ? 'bg-primary/10 text-primary' : 'hover:bg-muted/40 text-foreground'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-sm font-bold truncate">{p.full_name}</div>
+                              <div className="text-xs font-mono text-muted-foreground">{p.phone_number}</div>
+                            </div>
+                            {selected && (
+                              <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-primary text-primary-foreground shrink-0">
+                                Selected
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                   </div>
                 </div>
               )}
 
-              <textarea
-                rows={3}
-                value={quickCaption}
-                onChange={(e) => setQuickCaption(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-background border border-input rounded-lg"
-                placeholder="WhatsApp caption (supports {{party_name}}, {{company_name}}, {{offer_headline}}, {{coupon_code}})"
-              />
+              {quickMode === 'groups' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['ALL', 'All Contacts'],
+                        ['CUSTOMERS', 'Customers'],
+                        ['SUPPLIERS', 'Suppliers'],
+                        ['WITH_DUES', 'Receivables Due'],
+                      ] as const
+                    ).map(([gk, glabel]) => (
+                      <button
+                        key={gk}
+                        type="button"
+                        onClick={() => setPartyGroupFilter(gk)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                          partyGroupFilter === gk
+                            ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 border-transparent'
+                            : 'bg-background border-border text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {glabel}
+                      </button>
+                    ))}
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {quickMode === 'single' ? (
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={recipientSearch}
+                      onChange={(e) => setRecipientSearch(e.target.value)}
+                      placeholder="Search recipients in group..."
+                      className="w-full h-9 pl-9 pr-3 text-xs bg-background border border-input rounded-lg"
+                    />
+                  </div>
+
+                  {(() => {
+                    const groupMatches = partiesWithPhone.filter((p) => {
+                      if (partyGroupFilter === 'CUSTOMERS' && p.name_type !== 1 && p.name_type !== 3) return false;
+                      if (partyGroupFilter === 'SUPPLIERS' && p.name_type !== 2 && p.name_type !== 3) return false;
+                      if (partyGroupFilter === 'WITH_DUES' && Number(p.amount || 0) <= 0.01) return false;
+                      const q = recipientSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return p.full_name.toLowerCase().includes(q) || (p.phone_number || '').includes(q);
+                    });
+                    return (
+                      <div className="border border-border rounded-xl bg-muted/20 p-3 space-y-2">
+                        <div className="flex items-center justify-between text-xs px-1">
+                          <span className="font-bold text-foreground flex items-center gap-1.5">
+                            <Users className="w-3.5 h-3.5 text-primary" /> {groupMatches.length} matching contacts
+                          </span>
+                          <div className="flex gap-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBulkPartyIds((prev) =>
+                                  Array.from(new Set([...prev, ...groupMatches.map((p) => Number(p.name_id))]))
+                                )
+                              }
+                              className="text-primary font-bold hover:underline"
+                            >
+                              Select Group
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setBulkPartyIds([])}
+                              className="text-muted-foreground font-semibold hover:underline"
+                            >
+                              Clear All
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="max-h-48 overflow-y-auto divide-y divide-border/60">
+                          {groupMatches.map((p) => {
+                            const pid = Number(p.name_id || 0);
+                            const checked = bulkPartyIds.includes(pid);
+                            return (
+                              <label
+                                key={pid}
+                                className="flex items-center justify-between py-2 px-2 cursor-pointer hover:bg-muted/40 rounded-lg"
+                              >
+                                <span className="flex items-center gap-2.5 truncate">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      setBulkPartyIds((prev) =>
+                                        checked
+                                          ? prev.filter((id) => id !== pid)
+                                          : [...prev, pid]
+                                      )
+                                    }
+                                  />
+                                  <span className="truncate text-sm font-medium text-foreground">{p.full_name}</span>
+                                </span>
+                                <span className="font-mono text-xs text-muted-foreground shrink-0 ml-2">
+                                  {p.phone_number}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {bulkPartyIds.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {partiesWithPhone
+                        .filter((p) => bulkPartyIds.includes(Number(p.name_id)))
+                        .slice(0, 6)
+                        .map((p) => (
+                          <span
+                            key={p.name_id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold"
+                          >
+                            {p.full_name}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBulkPartyIds((prev) => prev.filter((id) => id !== Number(p.name_id)))
+                              }
+                              aria-label={`Remove ${p.full_name}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      {bulkPartyIds.length > 6 && (
+                        <span className="px-2.5 py-1 rounded-full bg-muted text-xs font-bold text-muted-foreground">
+                          +{bulkPartyIds.length - 6} more selected
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {quickMode === 'custom' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">Recipient Name</label>
+                    <input
+                      type="text"
+                      value={customRecipientName}
+                      onChange={(e) => setCustomRecipientName(e.target.value)}
+                      placeholder="e.g., Rahul Sharma"
+                      className="w-full h-10 px-3 text-sm bg-background border border-input rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-foreground block mb-1">10-Digit WhatsApp Phone *</label>
+                    <input
+                      type="text"
+                      value={customRecipientPhone}
+                      onChange={(e) => setCustomRecipientPhone(e.target.value)}
+                      placeholder="e.g., 9876543210"
+                      className="w-full h-10 px-3 text-sm bg-background border border-input rounded-xl font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Roomy Caption / Message Editor */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                    WhatsApp Message / Caption
+                  </label>
+                  <div className="flex flex-wrap gap-1">
+                    {['{{party_name}}', '{{company_name}}', '{{offer_headline}}', '{{coupon_code}}'].map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setQuickCaption((c) => c + (c.endsWith(' ') ? '' : ' ') + v)}
+                        className="px-2 py-0.5 rounded bg-muted hover:bg-muted/80 text-[11px] font-mono font-bold text-foreground"
+                      >
+                        +{v.replace(/[{}]/g, '')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <textarea
+                  rows={5}
+                  value={quickCaption}
+                  onChange={(e) => setQuickCaption(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-background border border-input rounded-xl leading-relaxed"
+                  placeholder="Write your WhatsApp caption..."
+                />
+              </div>
+
+              {/* Full-Width Primary CTA + Broadcaster Handoff */}
+              <div className="space-y-2.5 pt-1">
+                {quickMode === 'groups' ? (
                   <Button
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                    onClick={() => void handleQuickSendSingle()}
-                    disabled={sendingNow}
-                  >
-                    {sendingNow ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                    ) : (
-                      <Send className="w-4 h-4 mr-1.5" />
-                    )}
-                    {waState.status === 'CONNECTED'
-                      ? 'Send Poster + Caption'
-                      : 'Open WhatsApp (wa.me)'}
-                  </Button>
-                ) : (
-                  <Button
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="w-full h-12 text-sm font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
                     onClick={() => void handleQuickBulkSend()}
                     disabled={sendingNow || bulkPartyIds.length === 0}
                   >
                     {sendingNow ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
                     ) : (
-                      <Send className="w-4 h-4 mr-1.5" />
+                      <Send className="w-4 h-4 mr-2" />
                     )}
-                    Bulk Send ({bulkPartyIds.length})
+                    Send Poster via WhatsApp ({bulkPartyIds.length} Selected)
+                  </Button>
+                ) : (
+                  <Button
+                    className="w-full h-12 text-sm font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
+                    onClick={() => void handleQuickSendSingle()}
+                    disabled={sendingNow}
+                  >
+                    {sendingNow ? (
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                    ) : (
+                      <Send className="w-4 h-4 mr-2" />
+                    )}
+                    {waState.status === 'CONNECTED'
+                      ? 'Send Poster via WhatsApp'
+                      : 'Open WhatsApp Web (wa.me)'}
                   </Button>
                 )}
 
-                <Button variant="outline" onClick={() => void handleOpenInBroadcaster()}>
+                <Button
+                  variant="outline"
+                  className="w-full h-10 text-xs font-bold"
+                  onClick={() => void handleOpenInBroadcaster()}
+                >
                   <Megaphone className="w-4 h-4 mr-1.5" />
-                  Load into Broadcaster
+                  Load Poster into Full Custom &amp; Bulk Broadcaster →
                 </Button>
               </div>
             </div>

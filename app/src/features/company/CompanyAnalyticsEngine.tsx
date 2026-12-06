@@ -32,6 +32,7 @@ import {
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import {
   CompanyAnalyticsDrilldownKey,
   CompanyAnalyticsDrilldownResult,
@@ -343,27 +344,18 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-              <Calendar className="w-3.5 h-3.5 text-primary" /> From Date
-            </span>
-            <input
-              type="date"
-              value={customStart}
-              onChange={(e) => {
-                setCustomStart(e.target.value);
+            <DateRangePickers
+              startDate={customStart}
+              endDate={customEnd}
+              onStartChange={(val) => {
+                setCustomStart(val);
                 setPeriod('custom');
               }}
-              className="bg-background border border-border rounded-lg px-2.5 py-1.5 text-xs font-mono"
-            />
-            <span className="text-[11px] font-semibold text-muted-foreground">To Date</span>
-            <input
-              type="date"
-              value={customEnd}
-              onChange={(e) => {
-                setCustomEnd(e.target.value);
+              onEndChange={(val) => {
+                setCustomEnd(val);
                 setPeriod('custom');
               }}
-              className="bg-background border border-border rounded-lg px-2.5 py-1.5 text-xs font-mono"
+              variant="compact"
             />
           </div>
         </div>

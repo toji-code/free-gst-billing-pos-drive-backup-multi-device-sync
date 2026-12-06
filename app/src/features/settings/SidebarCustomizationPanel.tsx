@@ -25,6 +25,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
   const isHi = (k: string) => highlightKey === k;
 
   const order = normalizeSidebarOrder(getVal('app_sidebar_menu_order', ''));
+  const enableOnlineStore = getBool('sidebar_show_online_store', true);
   const showBadge = getBool('store_show_order_badge', true);
   const showUnderSales = getBool('store_show_orders_under_sales', true);
   const autoCollapseSettings = getBool('settings_auto_collapse_sidebar', true);
@@ -102,6 +103,27 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
               <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
                 <Store className="w-3.5 h-3.5 text-emerald-500" /> Online Store Menu Options
               </div>
+
+              <label
+                className={`flex items-start justify-between gap-3 p-2.5 rounded-lg border cursor-pointer ${
+                  isHi('sidebar_show_online_store')
+                    ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-950/20'
+                    : 'border-border'
+                }`}
+              >
+                <div>
+                  <div className="font-semibold text-foreground">Enable Online Store Module in Sidebar</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Default ON. Turn OFF to hide Online Store (and Sale → Online Orders) for an offline-only accounting sidebar.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={enableOnlineStore}
+                  onChange={(e) => void setSetting('sidebar_show_online_store', e.target.checked)}
+                  className="mt-1 rounded border-border text-primary"
+                />
+              </label>
 
               <label
                 className={`flex items-start justify-between gap-3 p-2.5 rounded-lg border cursor-pointer ${

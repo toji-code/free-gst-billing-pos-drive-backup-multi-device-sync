@@ -28,6 +28,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
+import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import { useUIStore } from '../../store/ui.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useItemStore } from '../../store/item.store';
@@ -1680,29 +1681,14 @@ export const SalesmenTrackerWorkspace: React.FC<{
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
-                From Date
-              </label>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs rounded-lg border border-border bg-background"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
-                To Date
-              </label>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs rounded-lg border border-border bg-background"
-              />
-            </div>
+          <div className="pt-1">
+            <DateRangePickers
+              startDate={startDate}
+              endDate={endDate}
+              onStartChange={setStartDate}
+              onEndChange={setEndDate}
+              variant="compact"
+            />
           </div>
         </div>
       </div>

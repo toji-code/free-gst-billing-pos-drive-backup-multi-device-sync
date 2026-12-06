@@ -98,7 +98,8 @@ export const LeftSidebar: React.FC = () => {
   const enableUtilities = appSettings.sidebar_show_utilities !== '0';
   const enableManufacturing = appSettings.sidebar_show_manufacturing !== '0';
   const showOrderBadge = appSettings.store_show_order_badge !== '0';
-  const showOrdersUnderSales = appSettings.store_show_orders_under_sales !== '0';
+  const showOrdersUnderSales =
+    enableOnlineStore && appSettings.store_show_orders_under_sales !== '0';
   const sidebarOrder = React.useMemo(
     () => normalizeSidebarOrder(appSettings.app_sidebar_menu_order),
     [appSettings.app_sidebar_menu_order]
