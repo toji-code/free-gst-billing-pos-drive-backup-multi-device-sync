@@ -1248,7 +1248,7 @@
 
   <script>
     const DEFAULT_RELAY_URL = 'https://bgs-order-relay.mrxunknowngaming.workers.dev';
-    const DEFAULT_GOOGLE_CLIENT_ID = '655126991651-5ji978obov5ff9ds3qh3tcjiv4ldkc11.apps.googleusercontent.com';
+    const DEFAULT_GOOGLE_CLIENT_ID = '655126991651-igv46u0i74h3iedf2uv4s1gkk061us5d.apps.googleusercontent.com';
     const LS_PROFILE_KEY = 'bgs_storefront_customer_v2';
     const LS_ORDERS_KEY = 'bgs_storefront_orders_v2';
     const LS_THEME_KEY = 'bgs_store_theme_v1';
@@ -1545,7 +1545,11 @@
     }
 
     function ensureGoogleSignInButton() {
-      const clientId = String(state.store?.googleClientId || DEFAULT_GOOGLE_CLIENT_ID).trim();
+      const rawClientId = String(state.store?.googleClientId || '').trim();
+      const clientId =
+        !rawClientId || rawClientId === '655126991651-5ji978obov5ff9ds3qh3tcjiv4ldkc11.apps.googleusercontent.com'
+          ? DEFAULT_GOOGLE_CLIENT_ID
+          : rawClientId;
       const container = document.getElementById('googleBtnContainer');
       const msgEl = document.getElementById('googleFallbackMsg');
       if (!clientId) {

@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { SalesRepository } from './sales.repo';
 import { PartyRepository } from './party.repo';
-import { SecureVaultService } from '../../services/secure-vault.service';
 import {
   OnlineStoreConfig,
   OnlineStoreItemRow,
@@ -15,6 +14,8 @@ import { TXN_TYPE_SALE_INVOICE, TXN_TYPE_SALE_ORDER } from '../../../src/types/t
 
 export const DEFAULT_PUBLIC_STORE_BASE_URL = 'https://bgsbilling.pages.dev/store/';
 export const DEFAULT_ORDER_RELAY_URL = 'https://bgs-order-relay.mrxunknowngaming.workers.dev';
+export const STOREFRONT_GOOGLE_WEB_CLIENT_ID =
+  '655126991651-igv46u0i74h3iedf2uv4s1gkk061us5d.apps.googleusercontent.com';
 
 export function sanitizeOrderRelayUrl(raw?: string | null): string {
   const val = String(raw || '').trim().replace(/\/+$/, '');
@@ -549,7 +550,7 @@ export class OnlineStoreRepository {
         minOrderAmount: cfg.min_order_amount,
         deliveryCharge: cfg.delivery_charge,
         freeDeliveryAbove: cfg.free_delivery_above,
-        googleClientId: SecureVaultService.getGoogleOAuthClient()?.clientId || '',
+        googleClientId: STOREFRONT_GOOGLE_WEB_CLIENT_ID,
         isLive: cfg.is_live,
       },
       items: mappedItems,
