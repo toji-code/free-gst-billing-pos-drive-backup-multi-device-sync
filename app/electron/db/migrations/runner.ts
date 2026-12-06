@@ -682,7 +682,7 @@ export class MigrationRunner {
         this.ensureColumn(
           'online_store_config',
           'order_relay_url',
-          "TEXT DEFAULT 'https://bgs-order-relay.toji-code.workers.dev'"
+          "TEXT DEFAULT 'https://bgs-order-relay.mrxunknowngaming.workers.dev'"
         );
         this.ensureColumn(
           'online_store_config',
@@ -691,7 +691,7 @@ export class MigrationRunner {
         );
         this.db.exec(`
           UPDATE online_store_config
-          SET order_relay_url = 'https://bgs-order-relay.toji-code.workers.dev'
+          SET order_relay_url = 'https://bgs-order-relay.mrxunknowngaming.workers.dev'
           WHERE order_relay_url IS NULL OR TRIM(order_relay_url) = '';
         `);
       });

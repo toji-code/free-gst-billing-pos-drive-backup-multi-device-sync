@@ -13,11 +13,16 @@ import {
 import { TXN_TYPE_SALE_INVOICE, TXN_TYPE_SALE_ORDER } from '../../../src/types/transaction';
 
 export const DEFAULT_PUBLIC_STORE_BASE_URL = 'https://toji-code.github.io/free-gst-billing-pos-drive-backup-multi-device-sync/';
-export const DEFAULT_ORDER_RELAY_URL = 'https://bgs-order-relay.toji-code.workers.dev';
+export const DEFAULT_ORDER_RELAY_URL = 'https://bgs-order-relay.mrxunknowngaming.workers.dev';
 
 export function sanitizeOrderRelayUrl(raw?: string | null): string {
   const val = String(raw || '').trim().replace(/\/+$/, '');
-  if (!val) return DEFAULT_ORDER_RELAY_URL;
+  if (
+    !val ||
+    /^https?:\/\/bgs-order-relay\.toji-code\.workers\.dev$/i.test(val)
+  ) {
+    return DEFAULT_ORDER_RELAY_URL;
+  }
   return /^https?:\/\//i.test(val) ? val : `https://${val}`;
 }
 
@@ -76,7 +81,7 @@ export class OnlineStoreRepository {
       }
       if (!names.has('order_relay_url')) {
         conn.exec(
-          "ALTER TABLE online_store_config ADD COLUMN order_relay_url TEXT DEFAULT 'https://bgs-order-relay.toji-code.workers.dev';"
+          "ALTER TABLE online_store_config ADD COLUMN order_relay_url TEXT DEFAULT 'https://bgs-order-relay.mrxunknowngaming.workers.dev';"
         );
       }
       if (!names.has('enable_direct_web_orders')) {
@@ -162,13 +167,15 @@ export class OnlineStoreRepository {
     const resolvedBaseUrl = sanitizePublicBaseUrl(rawBaseUrl);
     const storeUid = String(r?.store_uid || '').trim() || crypto.randomUUID();
     const storeApiSecret = String(r?.store_api_secret || '').trim() || crypto.randomBytes(16).toString('hex');
-    const relayUrl = sanitizeOrderRelayUrl(r?.order_relay_url);
+    const rawRelayUrl = String(r?.order_relay_url || '').trim();
+    const relayUrl = sanitizeOrderRelayUrl(rawRelayUrl);
 
     if (
       rawBaseUrl !== resolvedBaseUrl ||
       !r?.store_uid ||
       !r?.store_api_secret ||
-      !r?.order_relay_url
+      !rawRelayUrl ||
+      rawRelayUrl !== relayUrl
     ) {
       conn
         .prepare(

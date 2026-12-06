@@ -784,7 +784,7 @@
             storeId: s[13] || '',
             storeUid: s[13] || '',
             storeSecret: s[14] || '',
-            relayUrl: s[15] || 'https://bgs-order-relay.toji-code.workers.dev',
+            relayUrl: s[15] || 'https://bgs-order-relay.mrxunknowngaming.workers.dev',
             bannerMessage: s[16] || '',
             enableDirectWebOrders: true,
             acceptCod: true,
@@ -1432,7 +1432,7 @@ ${deliveryFee > 0 ? `*Delivery:* ₹${deliveryFee}\n` : ''}*Grand Total:* ₹${t
       const btn = document.getElementById('placeDirectOrderBtn');
       const errEl = document.getElementById('checkoutError');
       const resolvedStoreId = s.storeUid || s.storeId || '';
-      const resolvedRelayUrl = String(s.relayUrl || 'https://bgs-order-relay.toji-code.workers.dev').replace(/\/+$/, '');
+      const resolvedRelayUrl = String(s.relayUrl || 'https://bgs-order-relay.mrxunknowngaming.workers.dev').replace(/\/+$/, '');
       if (!resolvedStoreId || !s.storeSecret) {
         errEl.textContent = 'Direct Web Order relay ID is not embedded in this preview link — please click "Order with WhatsApp" below or re-publish the store link.';
         errEl.style.display = 'block';

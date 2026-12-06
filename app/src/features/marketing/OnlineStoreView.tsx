@@ -1470,7 +1470,7 @@ export const OnlineStoreView: React.FC = () => {
                     >
                       <span>
                         {config.enable_direct_web_orders !== false
-                          ? `● Live Website Orders Active — ${String(config.order_relay_url || 'https://bgs-order-relay.toji-code.workers.dev').replace(/^https?:\/\//, '')}`
+                          ? `● Live Website Orders Active — ${String(config.order_relay_url || 'https://bgs-order-relay.mrxunknowngaming.workers.dev').replace(/^https?:\/\//, '')}`
                           : '○ Direct Website Checkout Paused (WhatsApp Only)'}
                       </span>
                     </span>
@@ -1504,7 +1504,7 @@ export const OnlineStoreView: React.FC = () => {
                         <div className="flex flex-col sm:flex-row gap-2">
                           <input
                             type="text"
-                            value={config.order_relay_url || 'https://bgs-order-relay.toji-code.workers.dev'}
+                            value={config.order_relay_url || 'https://bgs-order-relay.mrxunknowngaming.workers.dev'}
                             onChange={(e) => setConfig({ ...config, order_relay_url: e.target.value })}
                             className="flex-1 px-2.5 py-1 text-xs font-mono bg-background border border-input rounded-lg"
                           />
