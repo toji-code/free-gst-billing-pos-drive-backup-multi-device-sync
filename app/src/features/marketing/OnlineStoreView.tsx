@@ -401,7 +401,7 @@ export const OnlineStoreView: React.FC = () => {
         showToast(
           'success',
           res.driveSynced
-            ? `Published ${res.itemsCount} live items to Google Drive & GitHub Pages!`
+            ? `Published ${res.itemsCount} live items to Google Drive & Cloudflare Pages!`
             : `Live public store link updated (${res.itemsCount} items)!`
         );
       } else {
@@ -1534,7 +1534,7 @@ export const OnlineStoreView: React.FC = () => {
                         onChange={(e) =>
                           setConfig({ ...config, custom_store_base_url: e.target.value })
                         }
-                        placeholder="https://toji-code.github.io/free-gst-billing-pos-drive-backup-multi-device-sync/"
+                        placeholder="https://bgsbilling.pages.dev/store/"
                         className="flex-1 px-3 py-1.5 text-xs font-mono bg-background border border-input rounded-lg"
                       />
                       <Button size="sm" variant="outline" onClick={() => void handleSaveConfig()}>
@@ -1546,7 +1546,7 @@ export const OnlineStoreView: React.FC = () => {
                         onClick={() => {
                           const defaultUrl =
                             shareUrls.defaultPagesBaseUrl ||
-                            'https://toji-code.github.io/free-gst-billing-pos-drive-backup-multi-device-sync/';
+                            'https://bgsbilling.pages.dev/store/';
                           const updated = { ...config, custom_store_base_url: defaultUrl };
                           setConfig(updated);
                           void handleSaveConfig(updated);

@@ -1,13 +1,7 @@
 name: Deploy Online Storefront to GitHub Pages
 
+# Deprecated auto-deploy: Online Storefront (/store) & Download Portal now deploy natively via Cloudflare Pages (cloudflare-site/).
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'storefront-web/**'
-      - 'download-site/**'
-      - '.github/workflows/deploy-storefront.yml'
   workflow_dispatch:
 
 permissions:

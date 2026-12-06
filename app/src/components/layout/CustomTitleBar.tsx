@@ -15,7 +15,7 @@ interface UpdateInfo {
 export const CustomTitleBar: React.FC = () => {
   const [visible, setVisible] = useState(true);
   const [isFullScreen, setIsFullScreen] = useState(true);
-  const [currentVersion, setCurrentVersion] = useState('1.0.9');
+  const [currentVersion, setCurrentVersion] = useState('1.0.10');
   const [updateState, setUpdateState] = useState<UpdateState>('idle');
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [downloadPct, setDownloadPct] = useState(0);

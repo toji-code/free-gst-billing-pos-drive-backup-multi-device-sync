@@ -12,7 +12,7 @@ import {
 } from '../../../src/types/marketing';
 import { TXN_TYPE_SALE_INVOICE, TXN_TYPE_SALE_ORDER } from '../../../src/types/transaction';
 
-export const DEFAULT_PUBLIC_STORE_BASE_URL = 'https://toji-code.github.io/free-gst-billing-pos-drive-backup-multi-device-sync/';
+export const DEFAULT_PUBLIC_STORE_BASE_URL = 'https://bgsbilling.pages.dev/store/';
 export const DEFAULT_ORDER_RELAY_URL = 'https://bgs-order-relay.mrxunknowngaming.workers.dev';
 
 export function sanitizeOrderRelayUrl(raw?: string | null): string {
@@ -35,7 +35,7 @@ export function sanitizePublicBaseUrl(raw?: string | null): string {
   if (
     !val ||
     /127\.0\.0\.1|localhost/i.test(val) ||
-    /^https?:\/\/toji-code\.github\.io\/(BGS-BILLING-SOFTWARE|BGS-BILLING-GST-SOFTWARE)\/?$/i.test(val)
+    /^https?:\/\/toji-code\.github\.io(\/.*)?$/i.test(val)
   ) {
     return DEFAULT_PUBLIC_STORE_BASE_URL;
   }

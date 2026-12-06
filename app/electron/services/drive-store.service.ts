@@ -326,7 +326,7 @@ export class DriveStoreService {
         driveFileId: fileId,
         shareUrl: targetForQr,
         details: driveSynced
-          ? `Published ${itemsCount} catalog items to Google Drive & GitHub Pages public storefront`
+          ? `Published ${itemsCount} catalog items to Google Drive & Cloudflare Pages public storefront`
           : `Generated public HTTPS storefront link (${itemsCount} items). Connect Google Account in Sync & Backup to enable Drive JSON mirror.`,
       });
 
