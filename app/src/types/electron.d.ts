@@ -863,7 +863,13 @@ export interface ElectronAPI {
   updateOnlineStoreOrderStatus: (payload: {
     orderId: number;
     status: OnlineStoreOrderStatus;
+    paymentReceived?: boolean;
+    gstBillSent?: boolean;
   }) => Promise<{ success: boolean; order?: OnlineStoreOrder | null; error?: string }>;
+  getOnlineStorePendingCount: () => Promise<{ success: boolean; count: number }>;
+  onStoreOrdersUpdated: (
+    callback: (payload: { pendingCount: number }) => void
+  ) => () => void;
   convertOnlineStoreOrderToInvoice: (payload: {
     orderId: number;
     markPaid?: boolean;

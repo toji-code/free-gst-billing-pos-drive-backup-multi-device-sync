@@ -332,6 +332,7 @@ export interface OnlineStoreConfig {
   banner_message: string;
   accept_cod: boolean;
   accept_upi: boolean;
+  accept_delivery: boolean;
   accept_pickup: boolean;
   delivery_eta: string;
   min_order_amount: number;
@@ -380,7 +381,16 @@ export interface OnlineStoreOrderItem {
   tax_rate?: number;
 }
 
-export type OnlineStoreOrderStatus = 'NEW' | 'CONFIRMED' | 'CONVERTED' | 'DISPATCHED' | 'CANCELLED';
+export type OnlineStoreOrderStatus =
+  | 'PLACED'
+  | 'ACCEPTED'
+  | 'PACKED_DISPATCHED'
+  | 'DELIVERED'
+  | 'CONVERTED'
+  | 'CANCELLED'
+  | 'NEW'
+  | 'CONFIRMED'
+  | 'DISPATCHED';
 
 export interface OnlineStoreOrder {
   order_id: number;
@@ -390,11 +400,18 @@ export interface OnlineStoreOrder {
   customer_address: string;
   customer_notes: string;
   payment_mode: 'COD' | 'UPI' | 'PAY_LATER';
+  fulfillment_mode?: 'DELIVERY' | 'PICKUP';
   items: OnlineStoreOrderItem[];
   subtotal_amount: number;
   delivery_charge: number;
   total_amount: number;
   status: OnlineStoreOrderStatus;
+  payment_received?: boolean;
+  gst_bill_sent?: boolean;
+  accepted_at?: string;
+  packed_dispatched_at?: string;
+  delivered_at?: string;
+  cancelled_at?: string;
   converted_txn_id: number | null;
   converted_ref_number: string;
   linked_sale_order_txn_id?: number | null;

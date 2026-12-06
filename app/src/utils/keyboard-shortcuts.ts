@@ -39,7 +39,7 @@ export const CUSTOMIZABLE_SHORTCUT_ACTIONS: ShortcutActionOption[] = [
   { id: 'nav_accounting', label: 'Go to Accounting & Day Book', category: 'Navigation', defaultCombo: 'Shift+C', route: 'accounting' },
   { id: 'nav_reports', label: 'Go to Reports & GST Suite', category: 'Navigation', defaultCombo: 'Shift+R', route: 'reports' },
   { id: 'nav_banking', label: 'Go to Bank & Cash', category: 'Navigation', defaultCombo: 'Shift+B', route: 'banking-banks' },
-  { id: 'nav_online_store', label: 'Go to Online Store', category: 'Navigation', route: 'marketing-online-store' },
+  { id: 'nav_online_store', label: 'Go to Online Store', category: 'Navigation', route: 'online-store-orders' },
   { id: 'nav_whatsapp', label: 'Go to WhatsApp Connect', category: 'Navigation', route: 'marketing-whatsapp' },
   { id: 'nav_settings', label: 'Open Settings', category: 'Navigation', defaultCombo: 'Shift+!', route: 'settings' },
   { id: 'global_search', label: 'Open Global Command Search', category: 'Utilities', defaultCombo: 'Ctrl+K' },

@@ -35,11 +35,13 @@ import {
   Edit2,
   Search,
   ScrollText,
+  Store,
 } from 'lucide-react';
 import { useUIStore, AppRoute } from '../../store/ui.store';
 import { useAuthStore } from '../../store/auth.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { canRoleViewActivityLogs, normalizeRole } from '../../utils/role-permissions';
+import { normalizeSidebarOrder, SidebarSectionId } from '../../utils/sidebar-order';
 import { useCompanyStore } from '../../store/company.store';
 import { useSalesStore } from '../../store/sales.store';
 import { usePurchaseStore } from '../../store/purchase.store';
@@ -86,10 +88,17 @@ export const LeftSidebar: React.FC = () => {
   const enableChallan = appSettings.txn_enable_delivery_challan !== '0';
   const enableGodowns = appSettings.app_godowns_enabled !== '0';
   const enableAccounting = appSettings.acc_enabled !== '0' && appSettings.sidebar_show_accounting !== '0';
+  const enableOnlineStore = appSettings.sidebar_show_online_store !== '0';
   const enableMarketing = appSettings.sidebar_show_marketing !== '0';
   const enableReports = appSettings.sidebar_show_reports !== '0';
   const enableUtilities = appSettings.sidebar_show_utilities !== '0';
   const enableManufacturing = appSettings.sidebar_show_manufacturing !== '0';
+  const showOrderBadge = appSettings.store_show_order_badge !== '0';
+  const showOrdersUnderSales = appSettings.store_show_orders_under_sales === '1';
+  const sidebarOrder = React.useMemo(
+    () => normalizeSidebarOrder(appSettings.app_sidebar_menu_order),
+    [appSettings.app_sidebar_menu_order]
+  );
   const longMenuMode = (appSettings.sidebar_long_menu_mode || 'multiline') as 'multiline' | 'marquee' | 'compact';
 
   const renderLongLabel = (text: string) => {
@@ -125,9 +134,36 @@ export const LeftSidebar: React.FC = () => {
   const [purchaseExpanded, setPurchaseExpanded] = useState(getInitialSubmenuState);
   const [bankingExpanded, setBankingExpanded] = useState(getInitialSubmenuState);
   const [inventoryExpanded, setInventoryExpanded] = useState(getInitialSubmenuState);
+  const [onlineStoreExpanded, setOnlineStoreExpanded] = useState(getInitialSubmenuState);
   const [marketingExpanded, setMarketingExpanded] = useState(getInitialSubmenuState);
   const [utilitiesExpanded, setUtilitiesExpanded] = useState(getInitialSubmenuState);
   const [syncExpanded, setSyncExpanded] = useState(getInitialSubmenuState);
+  const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+
+  React.useEffect(() => {
+    let active = true;
+    const refreshPendingCount = async () => {
+      if (!window.api?.getOnlineStorePendingCount) return;
+      try {
+        const res = await window.api.getOnlineStorePendingCount();
+        if (active && res?.success) {
+          setPendingOrdersCount(Number(res.count || 0));
+        }
+      } catch {}
+    };
+    void refreshPendingCount();
+    const unsub = window.api?.onStoreOrdersUpdated?.(() => {
+      void refreshPendingCount();
+    });
+    const timer = window.setInterval(() => {
+      void refreshPendingCount();
+    }, 30000);
+    return () => {
+      active = false;
+      if (typeof unsub === 'function') unsub();
+      window.clearInterval(timer);
+    };
+  }, [activeCompany?.id]);
 
   React.useEffect(() => {
     if (normalizedRole === 'COUNTER_BILLER') {
@@ -142,6 +178,7 @@ export const LeftSidebar: React.FC = () => {
       setPurchaseExpanded(state);
       setBankingExpanded(state);
       setInventoryExpanded(state);
+      setOnlineStoreExpanded(state);
       setMarketingExpanded(state);
       setUtilitiesExpanded(state);
       setSyncExpanded(state);
@@ -180,153 +217,86 @@ export const LeftSidebar: React.FC = () => {
     ? 'w-72'
     : 'w-64'; // Default Large (Point 9 & 10)
 
-  return (
-    <aside
-      data-sidebar-root="true"
-      onClickCapture={(e) => {
-        if (sidebarCollapsed) {
-          // Whole-sidebar clickable expand: when collapsed, clicking anywhere on the sidebar opens it
-          e.stopPropagation();
-          e.preventDefault();
-          toggleSidebar();
-        }
-      }}
-      onClick={(e) => {
-        if (sidebarCollapsed) {
-          toggleSidebar();
-        } else {
-          // When expanded, clicking on empty/blank space (not on interactive buttons/links) collapses it
-          const target = e.target as HTMLElement;
-          const interactive = target.closest('button, a, input, select, textarea, [role="button"]');
-          if (!interactive) {
-            toggleSidebar();
-          }
-        }
-      }}
-      className={cn(
-        'h-full border-r border-slate-800/80 bg-gradient-to-r from-[#0B132B] to-[#050816] text-slate-100 flex flex-col justify-between transition-all duration-200 select-none z-20 shrink-0 shadow-md',
-        sidebarCollapsed ? 'cursor-pointer' : 'cursor-default',
-        sidebarWidthClass
-      )}
-    >
-      {/* Navigation Links */}
-      <div
-        onClick={(e) => {
-          if (!sidebarCollapsed && e.target === e.currentTarget) {
-            toggleSidebar();
-          }
-        }}
-        className="flex flex-col py-2 px-2 gap-0.5 overflow-y-auto flex-1"
+  const sectionNodes: Record<SidebarSectionId, React.ReactNode> = {
+    dashboard: canAccessRoute('dashboard') ? (
+      <button
+        onClick={() => navigate('dashboard')}
+        className={cn(
+          'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left group',
+          currentRoute === 'dashboard'
+            ? 'bg-red-600 text-white font-bold shadow-sm'
+            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+        )}
+        title={sidebarCollapsed ? 'Dashboard' : undefined}
       >
-        {/* Open Anything Search Box (Ctrl+F / Ctrl+K) */}
-        {!sidebarCollapsed ? (
+        <LayoutDashboard className="w-4 h-4 shrink-0" />
+        {!sidebarCollapsed && <span className="truncate">Home</span>}
+      </button>
+    ) : null,
+
+    parties: canAccessRoute('parties') ? (
+      <div className="flex items-center group relative">
+        <button
+          onClick={() => navigate('parties')}
+          className={cn(
+            'flex-1 flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
+            currentRoute === 'parties'
+              ? 'bg-red-600 text-white font-bold shadow-sm'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+          )}
+          title={sidebarCollapsed ? 'Parties' : undefined}
+        >
+          <Users className="w-4 h-4 shrink-0" />
+          {!sidebarCollapsed && <span className="truncate">Parties</span>}
+        </button>
+        {!sidebarCollapsed && (
           <button
             onClick={(e) => {
               e.stopPropagation();
-              setSearchOpen(true);
+              openPartyModal();
+              navigate('parties');
             }}
-            className="w-full mb-1.5 px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-800 border border-slate-700/60 text-slate-400 hover:text-slate-200 text-xs flex items-center gap-2 transition-all shadow-inner text-left"
-            title="Open Anything (Ctrl+F / Ctrl+K)"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+            title="Add Party Now (+)"
           >
-            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate">Open Anything (Ctrl+F)</span>
+            <Plus className="w-3.5 h-3.5" />
           </button>
-        ) : (
+        )}
+      </div>
+    ) : null,
+
+    items: canAccessRoute('items') ? (
+      <div className="flex items-center group relative">
+        <button
+          onClick={() => navigate('items')}
+          className={cn(
+            'flex-1 flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
+            currentRoute === 'items'
+              ? 'bg-red-600 text-white font-bold shadow-sm'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+          )}
+          title={sidebarCollapsed ? 'Items & Stock' : undefined}
+        >
+          <Package className="w-4 h-4 shrink-0" />
+          {!sidebarCollapsed && <span className="truncate">Items</span>}
+        </button>
+        {!sidebarCollapsed && (
           <button
             onClick={(e) => {
               e.stopPropagation();
-              setSearchOpen(true);
+              openItemModal();
             }}
-            className="w-full mb-1.5 p-2 rounded-lg bg-slate-800/90 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
-            title="Open Anything (Ctrl+F / Ctrl+K)"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded opacity-0 group-hover/item:opacity-100 group-hover:opacity-100 transition-opacity"
+            title="Add New Item (+)"
           >
-            <Search className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
           </button>
         )}
+      </div>
+    ) : null,
 
-        {/* 1. Home / Dashboard */}
-        {canAccessRoute('dashboard') && (
-          <button
-            onClick={() => navigate('dashboard')}
-            className={cn(
-              'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left group',
-              currentRoute === 'dashboard'
-                ? 'bg-red-600 text-white font-bold shadow-sm'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-            )}
-            title={sidebarCollapsed ? 'Dashboard' : undefined}
-          >
-            <LayoutDashboard className="w-4 h-4 shrink-0" />
-            {!sidebarCollapsed && <span className="truncate">Home</span>}
-          </button>
-        )}
-
-        {/* 2. Parties */}
-        {canAccessRoute('parties') && (
-          <div className="flex items-center group relative">
-            <button
-              onClick={() => navigate('parties')}
-              className={cn(
-                'flex-1 flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
-                currentRoute === 'parties'
-                  ? 'bg-red-600 text-white font-bold shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-              )}
-              title={sidebarCollapsed ? 'Parties' : undefined}
-            >
-              <Users className="w-4 h-4 shrink-0" />
-              {!sidebarCollapsed && <span className="truncate">Parties</span>}
-            </button>
-            {!sidebarCollapsed && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openPartyModal();
-                  navigate('parties');
-                }}
-                className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded opacity-0 group-hover:opacity-100 transition-opacity"
-                title="Add Party Now (+)"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* 3. Items */}
-        {canAccessRoute('items') && (
-          <div className="flex items-center group relative">
-            <button
-              onClick={() => navigate('items')}
-              className={cn(
-                'flex-1 flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
-                currentRoute === 'items'
-                  ? 'bg-red-600 text-white font-bold shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-              )}
-              title={sidebarCollapsed ? 'Items & Stock' : undefined}
-            >
-              <Package className="w-4 h-4 shrink-0" />
-              {!sidebarCollapsed && <span className="truncate">Items</span>}
-            </button>
-            {!sidebarCollapsed && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openItemModal();
-                }}
-                className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded opacity-0 group-hover/item:opacity-100 group-hover:opacity-100 transition-opacity"
-                title="Add New Item (+)"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* 4. Sale Group */}
-        {canAccessRoute('sales-invoices') && (
-          <div>
+    sales: canAccessRoute('sales-invoices') ? (
+      <div>
           <button
             onClick={() => {
               navigate('sales-invoices');
@@ -476,6 +446,27 @@ export const LeftSidebar: React.FC = () => {
                 </div>
               )}
 
+              {showOrdersUnderSales && canAccessRoute('online-store-orders') && (
+                <div className="flex items-center group/item justify-between rounded-md px-2 py-1 hover:bg-slate-800/80 transition-colors">
+                  <button
+                    onClick={() => navigate('online-store-orders')}
+                    className={cn(
+                      'flex-1 flex items-center justify-between gap-1.5 text-xs text-left font-medium truncate',
+                      currentRoute === 'online-store-orders' || currentRoute === 'marketing-online-store'
+                        ? 'text-emerald-400 font-bold'
+                        : 'text-slate-400 hover:text-slate-200'
+                    )}
+                  >
+                    <span className="truncate">Online Orders</span>
+                    {showOrderBadge && pendingOrdersCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black leading-none shrink-0">
+                        {pendingOrdersCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
+
               {enableChallan && (
                 <div className="flex items-center group/item justify-between rounded-md px-2 py-1 hover:bg-slate-800/80 transition-colors">
                   <button
@@ -518,11 +509,10 @@ export const LeftSidebar: React.FC = () => {
             </div>
           )}
         </div>
-        )}
+    ) : null,
 
-        {/* 5. Purchase Group (Expandable - Point 18 & 19) */}
-        {canAccessRoute('purchase-bills') && (
-        <div>
+    purchases: canAccessRoute('purchase-bills') ? (
+      <div>
           <button
             onClick={() => {
               navigate('purchase-bills');
@@ -657,11 +647,10 @@ export const LeftSidebar: React.FC = () => {
             </div>
           )}
         </div>
-        )}
+    ) : null,
 
-        {/* 6. Cash & Bank */}
-        {canAccessRoute('banking-banks') && (
-        <div>
+    banking: canAccessRoute('banking-banks') ? (
+      <div>
           <button
             onClick={() => {
               navigate('banking-banks');
@@ -747,11 +736,10 @@ export const LeftSidebar: React.FC = () => {
             </div>
           )}
         </div>
-        )}
+    ) : null,
 
-        {/* 7. Inventory & Manufacturing */}
-        {canAccessRoute('warehouses') && (
-        <div>
+    inventory: canAccessRoute('warehouses') ? (
+      <div>
           <button
             onClick={() => {
               navigate('warehouses');
@@ -814,10 +802,10 @@ export const LeftSidebar: React.FC = () => {
             </div>
           )}
         </div>
-        )}
+    ) : null,
 
-        {/* 8. Accounting & Ledger */}
-        {canAccessRoute('accounting') && enableAccounting && (
+    accounting:
+      canAccessRoute('accounting') && enableAccounting ? (
         <button
           onClick={() => navigate('accounting')}
           className={cn(
@@ -831,10 +819,10 @@ export const LeftSidebar: React.FC = () => {
           <BookOpen className="w-4 h-4 shrink-0" />
           {!sidebarCollapsed && <span className="truncate">Accounting</span>}
         </button>
-        )}
+      ) : null,
 
-        {/* 9. Reports */}
-        {canAccessRoute('reports') && enableReports && (
+    reports:
+      canAccessRoute('reports') && enableReports ? (
         <button
           onClick={() => navigate('reports')}
           className={cn(
@@ -848,14 +836,110 @@ export const LeftSidebar: React.FC = () => {
           <FileBarChart2 className="w-4 h-4 shrink-0 text-emerald-400" />
           {!sidebarCollapsed && <span className="truncate">Reports</span>}
         </button>
-        )}
+      ) : null,
 
-        {/* 10. Grow Your Business — Marketing and Online Store Accordion */}
-        {canAccessRoute('marketing') && enableMarketing && (
+    'online-store':
+      canAccessRoute('online-store-orders') && enableOnlineStore ? (
         <div>
           <button
             onClick={() => {
-              navigate('marketing-online-store');
+              navigate('online-store-orders');
+              if (!sidebarCollapsed) {
+                setOnlineStoreExpanded(!onlineStoreExpanded);
+              }
+            }}
+            className={cn(
+              'w-full flex items-center justify-between px-3 rounded-lg text-sm font-bold tracking-tight transition-all text-left group relative',
+              longMenuMode === 'multiline' && !sidebarCollapsed ? 'py-2.5' : 'py-2',
+              currentRoute === 'online-store-orders' ||
+                currentRoute === 'online-store-designer' ||
+                currentRoute === 'online-store-inventory' ||
+                currentRoute === 'marketing-online-store'
+                ? 'text-white font-bold bg-slate-800/80'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            )}
+            title={
+              sidebarCollapsed
+                ? `Online Store${showOrderBadge && pendingOrdersCount > 0 ? ` (${pendingOrdersCount} pending)` : ''}`
+                : undefined
+            }
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Store className="w-4 h-4 shrink-0 text-emerald-400" />
+              {!sidebarCollapsed && renderLongLabel('Online Store')}
+            </div>
+            {!sidebarCollapsed ? (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {showOrderBadge && pendingOrdersCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black leading-none">
+                    {pendingOrdersCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={cn('w-3.5 h-3.5 shrink-0 transition-transform text-slate-400', !onlineStoreExpanded && '-rotate-90')}
+                />
+              </div>
+            ) : (
+              showOrderBadge &&
+              pendingOrdersCount > 0 && (
+                <span className="absolute top-1 right-1 px-1 py-0.2 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black leading-tight">
+                  {pendingOrdersCount > 99 ? '99+' : pendingOrdersCount}
+                </span>
+              )
+            )}
+          </button>
+
+          {!sidebarCollapsed && onlineStoreExpanded && (
+            <div className="ml-7 mt-1 pl-2.5 border-l border-slate-700/80 space-y-0.5">
+              <button
+                onClick={() => navigate('online-store-orders')}
+                className={cn(
+                  'w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-md text-xs text-left transition-colors',
+                  currentRoute === 'online-store-orders' || currentRoute === 'marketing-online-store'
+                    ? 'text-emerald-400 font-bold bg-emerald-500/10'
+                    : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                <span className="truncate">Online Orders</span>
+                {showOrderBadge && pendingOrdersCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black leading-none shrink-0">
+                    {pendingOrdersCount}
+                  </span>
+                )}
+              </button>
+              <button
+                onClick={() => navigate('online-store-designer')}
+                className={cn(
+                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
+                  currentRoute === 'online-store-designer'
+                    ? 'text-indigo-400 font-bold bg-indigo-500/10'
+                    : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                Storefront Designer
+              </button>
+              <button
+                onClick={() => navigate('online-store-inventory')}
+                className={cn(
+                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
+                  currentRoute === 'online-store-inventory'
+                    ? 'text-sky-400 font-bold bg-sky-500/10'
+                    : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                Online Inventory Manager
+              </button>
+            </div>
+          )}
+        </div>
+      ) : null,
+
+    marketing:
+      canAccessRoute('marketing') && enableMarketing ? (
+        <div>
+          <button
+            onClick={() => {
+              navigate('marketing-whatsapp');
               if (!sidebarCollapsed) {
                 setMarketingExpanded(!marketingExpanded);
               }
@@ -867,15 +951,17 @@ export const LeftSidebar: React.FC = () => {
                 currentRoute === 'marketing-whatsapp' ||
                 currentRoute === 'marketing-poster-studio' ||
                 currentRoute === 'marketing-broadcast' ||
-                currentRoute === 'marketing-online-store'
+                currentRoute === 'marketing-reminders' ||
+                currentRoute === 'marketing-invoices' ||
+                currentRoute === 'marketing-logs'
                 ? 'text-white font-bold bg-slate-800/80'
                 : 'text-slate-300 hover:bg-slate-800 hover:text-white'
             )}
-            title={sidebarCollapsed ? 'Marketing and Online Store' : undefined}
+            title={sidebarCollapsed ? 'Marketing and Broadcast' : undefined}
           >
             <div className="flex items-center gap-3 min-w-0">
               <Sparkles className="w-4 h-4 shrink-0 text-amber-300" />
-              {!sidebarCollapsed && renderLongLabel('Marketing and Online Store')}
+              {!sidebarCollapsed && renderLongLabel('Marketing and Broadcast')}
             </div>
             {!sidebarCollapsed && (
               <ChevronDown
@@ -886,17 +972,6 @@ export const LeftSidebar: React.FC = () => {
 
           {!sidebarCollapsed && marketingExpanded && (
             <div className="ml-7 mt-1 pl-2.5 border-l border-slate-700/80 space-y-0.5">
-              <button
-                onClick={() => navigate('marketing-online-store')}
-                className={cn(
-                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
-                  currentRoute === 'marketing-online-store' || currentRoute === 'marketing'
-                    ? 'text-indigo-400 font-bold bg-indigo-500/10'
-                    : 'text-slate-400 hover:text-slate-200'
-                )}
-              >
-                Online Store
-              </button>
               <button
                 onClick={() => navigate('marketing-whatsapp')}
                 className={cn(
@@ -912,7 +987,7 @@ export const LeftSidebar: React.FC = () => {
                 onClick={() => navigate('marketing-poster-studio')}
                 className={cn(
                   'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
-                  currentRoute === 'marketing-poster-studio'
+                  currentRoute === 'marketing-poster-studio' || currentRoute === 'marketing'
                     ? 'text-amber-300 font-bold bg-amber-500/10'
                     : 'text-slate-400 hover:text-slate-200'
                 )}
@@ -928,15 +1003,48 @@ export const LeftSidebar: React.FC = () => {
                     : 'text-slate-400 hover:text-slate-200'
                 )}
               >
-                Broadcasting &amp; Dispatch
+                Custom &amp; Bulk Broadcast
+              </button>
+              <button
+                onClick={() => navigate('marketing-reminders')}
+                className={cn(
+                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
+                  currentRoute === 'marketing-reminders'
+                    ? 'text-blue-400 font-bold bg-blue-500/10'
+                    : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                Send Reminders
+              </button>
+              <button
+                onClick={() => navigate('marketing-invoices')}
+                className={cn(
+                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
+                  currentRoute === 'marketing-invoices'
+                    ? 'text-blue-400 font-bold bg-blue-500/10'
+                    : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                Invoices &amp; Receipts
+              </button>
+              <button
+                onClick={() => navigate('marketing-logs')}
+                className={cn(
+                  'w-full px-2.5 py-1 rounded-md text-xs text-left transition-colors',
+                  currentRoute === 'marketing-logs'
+                    ? 'text-blue-400 font-bold bg-blue-500/10'
+                    : 'text-slate-400 hover:text-slate-200'
+                )}
+              >
+                Broadcasting &amp; Dispatch Logs
               </button>
             </div>
           )}
         </div>
-        )}
+      ) : null,
 
-        {/* 11. Utilities (8 Focused Pages) */}
-        {canAccessRoute('utilities') && enableUtilities && (
+    utilities:
+      canAccessRoute('utilities') && enableUtilities ? (
         <div>
           <button
             onClick={() => {
@@ -996,10 +1104,10 @@ export const LeftSidebar: React.FC = () => {
             </div>
           )}
         </div>
-        )}
+      ) : null,
 
-        {/* 12. Sync, Backup & Accounts (Expandable 3-Page Accordion) */}
-        {(canAccessRoute('sync-multi-pc') || canAccessRoute('sync-backup') || canAccessRoute('sync-manage-users')) && (
+    sync:
+      canAccessRoute('sync-multi-pc') || canAccessRoute('sync-backup') || canAccessRoute('sync-manage-users') ? (
         <div>
           <button
             onClick={() => {
@@ -1059,41 +1167,108 @@ export const LeftSidebar: React.FC = () => {
             </div>
           )}
         </div>
+      ) : null,
+
+    'activity-logs': isOwner ? (
+      <button
+        onClick={() => navigate('activity-logs')}
+        className={cn(
+          'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
+          currentRoute === 'activity-logs'
+            ? 'bg-red-600 text-white font-bold shadow-sm'
+            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+        )}
+        title={sidebarCollapsed ? 'Activity Logs (Owner Only)' : undefined}
+      >
+        <ScrollText className="w-4 h-4 shrink-0 text-rose-400" />
+        {!sidebarCollapsed && <span className="truncate">Activity Logs</span>}
+      </button>
+    ) : null,
+
+    settings: canAccessRoute('settings') ? (
+      <button
+        onClick={() => navigate('settings')}
+        className={cn(
+          'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
+          currentRoute === 'settings'
+            ? 'bg-blue-600 text-white font-bold shadow-sm'
+            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+        )}
+        title={sidebarCollapsed ? 'Settings' : undefined}
+      >
+        <Settings className="w-4 h-4 shrink-0" />
+        {!sidebarCollapsed && <span className="truncate">Settings</span>}
+      </button>
+    ) : null,
+  };
+
+  return (
+    <aside
+      data-sidebar-root="true"
+      onClickCapture={(e) => {
+        if (sidebarCollapsed) {
+          // Whole-sidebar clickable expand: when collapsed, clicking anywhere on the sidebar opens it
+          e.stopPropagation();
+          e.preventDefault();
+          toggleSidebar();
+        }
+      }}
+      onClick={(e) => {
+        if (sidebarCollapsed) {
+          toggleSidebar();
+        } else {
+          // When expanded, clicking on empty/blank space (not on interactive buttons/links) collapses it
+          const target = e.target as HTMLElement;
+          const interactive = target.closest('button, a, input, select, textarea, [role="button"]');
+          if (!interactive) {
+            toggleSidebar();
+          }
+        }
+      }}
+      className={cn(
+        'h-full border-r border-slate-800/80 bg-gradient-to-r from-[#0B132B] to-[#050816] text-slate-100 flex flex-col justify-between transition-all duration-200 select-none z-20 shrink-0 shadow-md',
+        sidebarCollapsed ? 'cursor-pointer' : 'cursor-default',
+        sidebarWidthClass
+      )}
+    >
+      {/* Navigation Links */}
+      <div
+        onClick={(e) => {
+          if (!sidebarCollapsed && e.target === e.currentTarget) {
+            toggleSidebar();
+          }
+        }}
+        className="flex flex-col py-2 px-2 gap-0.5 overflow-y-auto flex-1"
+      >
+        {/* Open Anything Search Box (Ctrl+F / Ctrl+K) */}
+        {!sidebarCollapsed ? (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setSearchOpen(true);
+            }}
+            className="w-full mb-1.5 px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-800 border border-slate-700/60 text-slate-400 hover:text-slate-200 text-xs flex items-center gap-2 transition-all shadow-inner text-left"
+            title="Open Anything (Ctrl+F / Ctrl+K)"
+          >
+            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span className="truncate">Open Anything (Ctrl+F)</span>
+          </button>
+        ) : (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setSearchOpen(true);
+            }}
+            className="w-full mb-1.5 p-2 rounded-lg bg-slate-800/90 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+            title="Open Anything (Ctrl+F / Ctrl+K)"
+          >
+            <Search className="w-4 h-4" />
+          </button>
         )}
 
-        {/* 12b. Activity Logs (STRICTLY OWNER ONLY) */}
-        {isOwner && (
-        <button
-          onClick={() => navigate('activity-logs')}
-          className={cn(
-            'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
-            currentRoute === 'activity-logs'
-              ? 'bg-red-600 text-white font-bold shadow-sm'
-              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-          )}
-          title={sidebarCollapsed ? 'Activity Logs (Owner Only)' : undefined}
-        >
-          <ScrollText className="w-4 h-4 shrink-0 text-rose-400" />
-          {!sidebarCollapsed && <span className="truncate">Activity Logs</span>}
-        </button>
-        )}
-
-        {/* 13. Settings */}
-        {canAccessRoute('settings') && (
-        <button
-          onClick={() => navigate('settings')}
-          className={cn(
-            'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
-            currentRoute === 'settings'
-              ? 'bg-blue-600 text-white font-bold shadow-sm'
-              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-          )}
-          title={sidebarCollapsed ? 'Settings' : undefined}
-        >
-          <Settings className="w-4 h-4 shrink-0" />
-          {!sidebarCollapsed && <span className="truncate">Settings</span>}
-        </button>
-        )}
+        {sidebarOrder.map((sectionId) => (
+          <React.Fragment key={sectionId}>{sectionNodes[sectionId]}</React.Fragment>
+        ))}
       </div>
 
       {/* Bottom Footer Area: My Company strictly at the very bottom (Owner Only clickable) */}

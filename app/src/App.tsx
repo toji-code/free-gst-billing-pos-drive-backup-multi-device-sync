@@ -206,15 +206,26 @@ export const App: React.FC = () => {
       case 'utilities-close-year':
       case 'utilities-close-fy':
         return <CloseFinancialYearView />;
-      case 'marketing':
+      case 'online-store-orders':
       case 'marketing-online-store':
-        return <OnlineStoreView />;
-      case 'marketing-whatsapp':
-        return <WhatsAppConnectView />;
+        return <OnlineStoreView initialTab="orders" />;
+      case 'online-store-designer':
+        return <OnlineStoreView initialTab="designer" />;
+      case 'online-store-inventory':
+        return <OnlineStoreView initialTab="catalog" />;
+      case 'marketing':
       case 'marketing-poster-studio':
         return <PosterStudioView />;
+      case 'marketing-whatsapp':
+        return <WhatsAppConnectView />;
       case 'marketing-broadcast':
-        return <BroadcastingDeskView />;
+        return <BroadcastingDeskView initialTab="bulk" />;
+      case 'marketing-reminders':
+        return <BroadcastingDeskView initialTab="reminders" />;
+      case 'marketing-invoices':
+        return <BroadcastingDeskView initialTab="documents" />;
+      case 'marketing-logs':
+        return <BroadcastingDeskView initialTab="logs" />;
       case 'my-company':
         return <MyCompanyView />;
       case 'settings':

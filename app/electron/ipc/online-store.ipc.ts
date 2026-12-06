@@ -178,6 +178,7 @@ export function registerOnlineStoreIPC(): void {
           source: 'WHATSAPP',
           rawMessage: payload.rawMessage,
         });
+        StoreOrderSyncService.broadcastOrdersUpdated();
         return { success: true, order };
       } catch (err: any) {
         return { success: false, error: err?.message || String(err) };
@@ -204,6 +205,7 @@ export function registerOnlineStoreIPC(): void {
           ...payload,
           source: 'MANUAL',
         });
+        StoreOrderSyncService.broadcastOrdersUpdated();
         return { success: true, order };
       } catch (err: any) {
         return { success: false, error: err?.message || String(err) };
@@ -213,9 +215,14 @@ export function registerOnlineStoreIPC(): void {
 
   ipcMain.handle(
     'onlineStore:updateOrderStatus',
-    async (_, payload: { orderId: number; status: OnlineStoreOrderStatus }) => {
+    async (_, payload: { orderId: number; status: OnlineStoreOrderStatus; paymentReceived?: boolean; gstBillSent?: boolean }) => {
       try {
-        const order = repo.updateOrderStatus(payload.orderId, payload.status);
+        const order = repo.updateOrderStatus(payload.orderId, payload.status, {
+          paymentReceived: payload.paymentReceived,
+          gstBillSent: payload.gstBillSent,
+        });
+        void StoreOrderSyncService.flushPendingStatusOutbox();
+        StoreOrderSyncService.broadcastOrdersUpdated();
         return { success: true, order };
       } catch (err: any) {
         return { success: false, error: err?.message || String(err) };
@@ -231,6 +238,8 @@ export function registerOnlineStoreIPC(): void {
     ) => {
       try {
         const res = repo.convertOrderToSaleInvoice(payload.orderId, payload);
+        void StoreOrderSyncService.flushPendingStatusOutbox();
+        StoreOrderSyncService.broadcastOrdersUpdated();
         try {
           ActivityLoggerService.log({
             actionType: 'CREATE',
@@ -255,6 +264,14 @@ export function registerOnlineStoreIPC(): void {
     } catch (err) {
       console.error('[IPC] onlineStore:listSyncLogs error:', err);
       return [];
+    }
+  });
+
+  ipcMain.handle('onlineStore:getPendingCount', async () => {
+    try {
+      return { success: true, count: repo.getPendingOrdersCount() };
+    } catch {
+      return { success: false, count: 0 };
     }
   });
 

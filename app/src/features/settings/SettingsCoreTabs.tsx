@@ -23,6 +23,7 @@ import { ACCENT_PALETTES, useAppSettingsStore } from '../../store/settings.store
 import { SidebarSizeOption, TextSizeOption, useUIStore } from '../../store/ui.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useAuthStore } from '../../store/auth.store';
+import { SidebarCustomizationPanel } from './SidebarCustomizationPanel';
 import { useTaxStore } from '../../store/tax.store';
 import { usePrintStore } from '../../store/print.store';
 import { PaperSizeThermal, THERMAL_THEMES, ThermalThemeId } from '../../types/print';
@@ -453,7 +454,8 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               <div className="text-xs font-bold text-foreground pt-1">Left Sidebar Section Visibility</div>
               <div className="grid grid-cols-2 gap-1.5 text-xs">
                 {[
-                  { key: 'sidebar_show_marketing', label: 'Marketing & Store' },
+                  { key: 'sidebar_show_online_store', label: 'Online Store' },
+                  { key: 'sidebar_show_marketing', label: 'Marketing & Broadcast' },
                   { key: 'sidebar_show_accounting', label: 'Accounting' },
                   { key: 'sidebar_show_reports', label: 'Reports Suite' },
                   { key: 'sidebar_show_utilities', label: 'Utilities Hub' },
@@ -586,6 +588,9 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
           </CardContent>
         </Card>
       </div>
+
+      {/* Sidebar Menu Order & Online Store Menu Placement */}
+      <SidebarCustomizationPanel highlightKey={highlightKey} />
 
       {/* Default Analytics & Module Date/Time Period Filters */}
       <Card

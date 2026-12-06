@@ -490,8 +490,18 @@ contextBridge.exposeInMainWorld('api', {
     fallbackName?: string;
   }) => ipcRenderer.invoke('onlineStore:importOrderText', payload),
   createManualOnlineStoreOrder: (payload: any) => ipcRenderer.invoke('onlineStore:createManualOrder', payload),
-  updateOnlineStoreOrderStatus: (payload: { orderId: number; status: string }) =>
-    ipcRenderer.invoke('onlineStore:updateOrderStatus', payload),
+  updateOnlineStoreOrderStatus: (payload: {
+    orderId: number;
+    status: string;
+    paymentReceived?: boolean;
+    gstBillSent?: boolean;
+  }) => ipcRenderer.invoke('onlineStore:updateOrderStatus', payload),
+  getOnlineStorePendingCount: () => ipcRenderer.invoke('onlineStore:getPendingCount'),
+  onStoreOrdersUpdated: (callback: (payload: { pendingCount: number }) => void) => {
+    const handler = (_: any, payload: any) => callback(payload);
+    ipcRenderer.on('store:orders-updated', handler);
+    return () => ipcRenderer.removeListener('store:orders-updated', handler);
+  },
   convertOnlineStoreOrderToInvoice: (payload: {
     orderId: number;
     markPaid?: boolean;

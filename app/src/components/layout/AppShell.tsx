@@ -151,7 +151,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           navigateIfAllowed('banking-banks');
           break;
         case 'nav_online_store':
-          navigateIfAllowed('marketing-online-store');
+          navigateIfAllowed('online-store-orders');
           break;
         case 'nav_whatsapp':
           navigateIfAllowed('marketing-whatsapp');

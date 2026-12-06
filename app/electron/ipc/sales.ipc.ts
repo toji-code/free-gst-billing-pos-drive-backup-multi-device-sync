@@ -1,11 +1,9 @@
 import { ipcMain } from 'electron';
 import { SalesRepository } from '../db/repositories/sales.repo';
-import { OnlineStoreRepository } from '../db/repositories/online-store.repo';
-import { CreateSalesTransactionInput, SalesFilter, TXN_TYPE_SALE_ORDER } from '../../src/types/transaction';
+import { CreateSalesTransactionInput, SalesFilter } from '../../src/types/transaction';
 
 export function registerSalesIPC(): void {
   const repo = new SalesRepository();
-  const onlineStoreRepo = new OnlineStoreRepository();
 
   ipcMain.handle('sales:create', async (_, data: CreateSalesTransactionInput) => {
     try {
@@ -29,13 +27,6 @@ export function registerSalesIPC(): void {
 
   ipcMain.handle('sales:list', async (_, filter?: SalesFilter) => {
     try {
-      if (!filter?.txn_type || filter.txn_type === TXN_TYPE_SALE_ORDER) {
-        try {
-          onlineStoreRepo.ensureMissingLinkedSaleOrders();
-        } catch {
-          // ignore if online_store_orders table is not yet seeded
-        }
-      }
       return repo.listSalesTransactions(filter);
     } catch (err: any) {
       console.error('[IPC] sales:list error:', err);

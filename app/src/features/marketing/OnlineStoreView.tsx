@@ -77,9 +77,11 @@ const buildThemeBackground = (cfg?: Partial<OnlineStoreConfig> | null): string =
     : `linear-gradient(${angle}deg, ${primary}, ${secondary})`;
 };
 
-export const OnlineStoreView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<StoreTab>('designer');
+export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTab }) => {
+  const [activeTab, setActiveTab] = useState<StoreTab>(initialTab || 'designer');
   const [ordersSubView, setOrdersSubView] = useState<OrdersSubView>('queue');
+  const [detailOrder, setDetailOrder] = useState<OnlineStoreOrder | null>(null);
+  const [fulfillmentGuardMsg, setFulfillmentGuardMsg] = useState('');
   const waState = useWhatsAppLiveStatus();
   const { toast, showToast } = useMarketingToast();
   const branding = useBusinessBranding();
@@ -209,11 +211,24 @@ export const OnlineStoreView: React.FC = () => {
       }
     });
 
+    const unsubOrdersUpdated = window.api.onStoreOrdersUpdated?.(() => {
+      void window.api.listOnlineStoreOrders().then((rows) => {
+        if (Array.isArray(rows)) setOrders(rows);
+      });
+    });
+
     return () => {
       unsubWa();
       unsubWeb?.();
+      unsubOrdersUpdated?.();
     };
   }, [loadAllStoreData, showToast]);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   const handleSyncWebsiteOrdersNow = async () => {
     setBusyAction('syncOrders');
@@ -346,15 +361,21 @@ export const OnlineStoreView: React.FC = () => {
   }, [orders, orderStatusFilter, orderSearch, orderDatePreset, orderDateFrom, orderDateTo]);
 
   const orderKpis = useMemo(() => {
-    const newCount = orders.filter((o) => o.status === 'NEW').length;
-    const confirmedCount = orders.filter(
-      (o) => o.status === 'CONFIRMED' || o.status === 'DISPATCHED'
+    const placedCount = orders.filter((o) => o.status === 'PLACED' || o.status === 'NEW').length;
+    const inProgressCount = orders.filter(
+      (o) =>
+        o.status === 'ACCEPTED' ||
+        o.status === 'CONFIRMED' ||
+        o.status === 'PACKED_DISPATCHED' ||
+        o.status === 'DISPATCHED'
     ).length;
-    const convertedCount = orders.filter((o) => o.status === 'CONVERTED').length;
+    const completedCount = orders.filter(
+      (o) => o.status === 'DELIVERED' || o.status === 'CONVERTED'
+    ).length;
     const revenue = orders
       .filter((o) => o.status !== 'CANCELLED')
       .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
-    return { newCount, confirmedCount, convertedCount, revenue };
+    return { placedCount, inProgressCount, completedCount, revenue };
   }, [orders]);
 
   const visibleCount = useMemo(() => items.filter((i) => i.is_visible).length, [items]);
@@ -679,39 +700,93 @@ export const OnlineStoreView: React.FC = () => {
     }
   };
 
+  const handleToggleFulfillment = async (field: 'accept_delivery' | 'accept_pickup') => {
+    if (!config) return;
+    let nextDelivery = config.accept_delivery !== false;
+    let nextPickup = config.accept_pickup !== false;
+    setFulfillmentGuardMsg('');
+
+    if (field === 'accept_delivery') {
+      nextDelivery = !nextDelivery;
+      if (!nextDelivery && !nextPickup) {
+        nextPickup = true;
+        setFulfillmentGuardMsg(
+          'At least one fulfillment mode is required — Store Pickup was kept enabled automatically.'
+        );
+      }
+    } else {
+      nextPickup = !nextPickup;
+      if (!nextPickup && !nextDelivery) {
+        setFulfillmentGuardMsg(
+          'At least one fulfillment mode must stay enabled — Home Delivery remains active.'
+        );
+        return;
+      }
+    }
+
+    const updated = { ...config, accept_delivery: nextDelivery, accept_pickup: nextPickup };
+    setConfig(updated);
+    setBusyAction('saveConfig');
+    try {
+      const saveRes = await window.api.saveOnlineStoreConfig(updated);
+      if (saveRes.success && saveRes.config) setConfig(saveRes.config);
+      const pubRes = await window.api.publishOnlineStoreToDrive();
+      if (pubRes.success && pubRes.cloudSynced) {
+        showToast('success', 'Fulfillment modes updated & synced live to Cloudflare D1 storefront!');
+      } else {
+        showToast('success', 'Fulfillment setting saved (click Publish when online to sync storefront).');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleOrderStatusChange = async (
     order: OnlineStoreOrder,
     status: OnlineStoreOrderStatus,
-    sendConfirmation = false
+    sendConfirmation = false,
+    extra?: { paymentReceived?: boolean; gstBillSent?: boolean }
   ) => {
-    const res = await window.api.updateOnlineStoreOrderStatus({
-      orderId: order.order_id,
-      status,
-    });
-    if (res.success && res.order) {
-      setOrders((prev) => prev.map((o) => (o.order_id === order.order_id ? res.order! : o)));
-      showToast('success', `Order ${order.order_code} marked ${status}.`);
-
-      if (sendConfirmation && order.customer_phone) {
-        const msg = `Hello *${order.customer_name}*,\n\nYour Online Store Order *${order.order_code}* with *${config?.store_name || branding.businessName}* has been *${status}*!\nOrder Total: ₹${order.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n\nThank you for shopping with us!`;
-        if (waState.status === 'CONNECTED') {
-          await window.api.sendWhatsAppMessage({
-            partyName: order.customer_name,
-            phoneNumber: order.customer_phone,
-            message: msg,
-            messageType: 'STORE_CONFIRMATION',
-            refNumber: order.order_code,
-          });
-        } else {
-          await window.api.openWhatsAppFallback({
-            partyName: order.customer_name,
-            phoneNumber: order.customer_phone,
-            message: msg,
-            messageType: 'STORE_CONFIRMATION',
-            refNumber: order.order_code,
-          });
+    setBusyAction(`status-${order.order_id}-${status}`);
+    try {
+      const res = await window.api.updateOnlineStoreOrderStatus({
+        orderId: order.order_id,
+        status,
+        paymentReceived: extra?.paymentReceived,
+        gstBillSent: extra?.gstBillSent,
+      });
+      if (res.success && res.order) {
+        setOrders((prev) => prev.map((o) => (o.order_id === order.order_id ? res.order! : o)));
+        if (detailOrder?.order_id === order.order_id) {
+          setDetailOrder(res.order);
         }
+        const friendlyStatus =
+          status === 'ACCEPTED'
+            ? 'Accepted'
+            : status === 'PACKED_DISPATCHED'
+              ? 'Packed & Dispatched'
+              : status === 'DELIVERED'
+                ? 'Delivery Completed (Payment Received & GST Bill Sent)'
+                : status;
+        showToast('success', `Order ${order.order_code} → ${friendlyStatus}.`);
+
+        if (sendConfirmation && order.customer_phone) {
+          const msg = `Hello *${order.customer_name}*,\n\nYour Online Store Order *${order.order_code}* with *${config?.store_name || branding.businessName}* is now *${friendlyStatus}*!\nOrder Total: ₹${order.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n\nThank you for shopping with us!`;
+          if (waState.status === 'CONNECTED') {
+            await window.api.sendWhatsAppMessage({
+              partyName: order.customer_name,
+              phoneNumber: order.customer_phone,
+              message: msg,
+              messageType: 'STORE_CONFIRMATION',
+              refNumber: order.order_code,
+            });
+          }
+        }
+      } else {
+        showToast('error', res.error || 'Could not update order status.');
       }
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -776,7 +851,12 @@ export const OnlineStoreView: React.FC = () => {
         waState={waState}
         toast={toast}
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(nextTab) => {
+          setActiveTab(nextTab);
+          if (nextTab === 'orders') setCurrentRoute('online-store-orders');
+          else if (nextTab === 'designer') setCurrentRoute('online-store-designer');
+          else if (nextTab === 'catalog') setCurrentRoute('online-store-inventory');
+        }}
         equalWidthTabs
         rightSlot={
           config && (
@@ -848,7 +928,7 @@ export const OnlineStoreView: React.FC = () => {
           {
             id: 'orders',
             label: 'Customer Orders & 1-Click GST Billing',
-            badge: orderKpis.newCount || orders.length,
+            badge: orderKpis.placedCount + orderKpis.inProgressCount,
             icon: <ShoppingBag className="w-3.5 h-3.5" />,
           },
         ]}
@@ -1251,16 +1331,74 @@ export const OnlineStoreView: React.FC = () => {
                       <div className="font-mono font-bold text-emerald-600 mt-0.5">₹{config.free_delivery_above}</div>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {config.accept_cod && (
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-500/25">
-                        ✓ Cash on Delivery
-                      </span>
-                    )}
-                    {config.accept_pickup && (
-                      <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-bold border border-amber-500/25">
-                        ✓ Store Pickup
-                      </span>
+                  {/* Live Fulfillment Toggles (Auto-sync to Cloudflare D1) */}
+                  <div className="pt-2 border-t border-border/70 space-y-2">
+                    <div className="text-[10px] font-bold uppercase text-muted-foreground">
+                      Storefront Fulfillment Modes (Instant Live Sync)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={config.accept_delivery !== false}
+                        disabled={busyAction !== null}
+                        onClick={() => void handleToggleFulfillment('accept_delivery')}
+                        className={`flex items-center justify-between p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          config.accept_delivery !== false
+                            ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-muted/40 border-border text-muted-foreground'
+                        }`}
+                      >
+                        <div>
+                          <div className="text-xs font-extrabold">🚚 Home Delivery Enabled</div>
+                          <div className="text-[10px] opacity-80">Customer provides shipping address</div>
+                        </div>
+                        <span
+                          className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                            config.accept_delivery !== false ? 'bg-emerald-600' : 'bg-slate-400'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                              config.accept_delivery !== false ? 'translate-x-3.5' : 'translate-x-0.5'
+                            }`}
+                          />
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={config.accept_pickup !== false}
+                        disabled={busyAction !== null}
+                        onClick={() => void handleToggleFulfillment('accept_pickup')}
+                        className={`flex items-center justify-between p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          config.accept_pickup !== false
+                            ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-muted/40 border-border text-muted-foreground'
+                        }`}
+                      >
+                        <div>
+                          <div className="text-xs font-extrabold">🏪 Store Pickup Enabled</div>
+                          <div className="text-[10px] opacity-80">Self-pickup from shop counter</div>
+                        </div>
+                        <span
+                          className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                            config.accept_pickup !== false ? 'bg-emerald-600' : 'bg-slate-400'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                              config.accept_pickup !== false ? 'translate-x-3.5' : 'translate-x-0.5'
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    </div>
+                    {fulfillmentGuardMsg && (
+                      <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                        {fulfillmentGuardMsg}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1356,10 +1494,29 @@ export const OnlineStoreView: React.FC = () => {
                     <label className="flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={config.accept_pickup}
-                        onChange={(e) => setConfig({ ...config, accept_pickup: e.target.checked })}
+                        checked={config.accept_delivery !== false}
+                        onChange={(e) => {
+                          const nextDelivery = e.target.checked;
+                          setConfig({
+                            ...config,
+                            accept_delivery: nextDelivery,
+                            accept_pickup: !nextDelivery ? true : config.accept_pickup,
+                          });
+                        }}
                       />
-                      Store Pickup
+                      Home Delivery Enabled
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.accept_pickup !== false}
+                        onChange={(e) => {
+                          const nextPickup = e.target.checked;
+                          if (!nextPickup && config.accept_delivery === false) return;
+                          setConfig({ ...config, accept_pickup: nextPickup });
+                        }}
+                      />
+                      Store Pickup Enabled
                     </label>
                   </div>
                 </>
@@ -2195,24 +2352,24 @@ export const OnlineStoreView: React.FC = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
               <div className="text-[11px] font-bold uppercase text-muted-foreground">
-                New Orders
+                Placed (New)
               </div>
-              <div className="text-2xl font-black text-amber-600 mt-1">{orderKpis.newCount}</div>
+              <div className="text-2xl font-black text-amber-600 mt-1">{orderKpis.placedCount}</div>
             </div>
             <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
               <div className="text-[11px] font-bold uppercase text-muted-foreground">
-                Confirmed / Packing
+                Accepted / Dispatched
               </div>
               <div className="text-2xl font-black text-blue-600 mt-1">
-                {orderKpis.confirmedCount}
+                {orderKpis.inProgressCount}
               </div>
             </div>
             <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
               <div className="text-[11px] font-bold uppercase text-muted-foreground">
-                Converted to GST Bills
+                Delivered / GST Billed
               </div>
               <div className="text-2xl font-black text-emerald-600 mt-1">
-                {orderKpis.convertedCount}
+                {orderKpis.completedCount}
               </div>
             </div>
             <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
@@ -2340,22 +2497,30 @@ export const OnlineStoreView: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {(['ALL', 'NEW', 'CONFIRMED', 'CONVERTED', 'DISPATCHED', 'CANCELLED'] as const).map(
-                  (st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setOrderStatusFilter(st)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold ${
-                        orderStatusFilter === st
-                          ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
-                          : 'bg-card border border-border text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  )
-                )}
+                {(
+                  [
+                    ['ALL', 'ALL'],
+                    ['PLACED', 'PLACED'],
+                    ['ACCEPTED', 'ACCEPTED'],
+                    ['PACKED_DISPATCHED', 'PACKED & DISPATCHED'],
+                    ['DELIVERED', 'DELIVERED'],
+                    ['CONVERTED', 'GST BILLED'],
+                    ['CANCELLED', 'CANCELLED'],
+                  ] as const
+                ).map(([st, label]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setOrderStatusFilter(st)}
+                    className={`px-3 py-1 rounded-full text-xs font-bold ${
+                      orderStatusFilter === st
+                        ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                        : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               {filteredOrders.length === 0 ? (
@@ -2365,170 +2530,263 @@ export const OnlineStoreView: React.FC = () => {
                     No Online Store Orders Yet
                   </div>
                   <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                    Customer carts sent on WhatsApp (`🛍️ NEW ONLINE ORDER`) are captured
-                    automatically when WhatsApp Connect is paired, or record one manually above.
+                    Website orders sync automatically every 15 seconds, or click Sync Website Orders Now / Add Order.
                   </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-4">
-                  {filteredOrders.map((order) => (
-                    <div
-                      key={order.order_id}
-                      className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-3"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-extrabold font-mono text-foreground">
-                              {order.order_code}
-                            </span>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                order.status === 'CONVERTED'
-                                  ? 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30'
-                                  : order.status === 'NEW'
-                                    ? 'bg-amber-500/15 text-amber-700 border-amber-500/30'
-                                    : order.status === 'CANCELLED'
-                                      ? 'bg-rose-500/15 text-rose-700 border-rose-500/30'
-                                      : 'bg-blue-500/15 text-blue-700 border-blue-500/30'
-                              }`}
-                            >
-                              {order.status}
-                            </span>
-                            <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                order.source === 'DIRECT_WEBSITE'
-                                  ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
-                                  : order.source === 'WHATSAPP'
-                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                                    : 'bg-muted text-muted-foreground border-border'
-                              }`}
-                            >
-                              {order.source === 'DIRECT_WEBSITE'
-                                ? '🌐 Website Order'
-                                : order.source === 'WHATSAPP'
-                                  ? '💬 WhatsApp Order'
-                                  : '✍️ Manual Entry'}{' '}
-                              • {order.payment_mode}
-                            </span>
-                            {order.linked_sale_order_ref && (
-                              <button
-                                type="button"
-                                onClick={() => setCurrentRoute('sales-orders')}
-                                className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold inline-flex items-center gap-1 hover:bg-indigo-500/25 cursor-pointer"
-                                title="Open linked Online Sale Order in Sales → Sale Orders"
-                              >
-                                🌐 {order.linked_sale_order_ref}
-                              </button>
-                            )}
-                            {order.converted_ref_number && (
-                              <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold inline-flex items-center gap-1">
-                                <FileCheck2 className="w-3 h-3" /> GST Bill{' '}
-                                {order.converted_ref_number}
+                  {filteredOrders.map((order) => {
+                    const st = order.status;
+                    const stepIndex =
+                      st === 'CANCELLED'
+                        ? -1
+                        : st === 'PLACED' || st === 'NEW'
+                          ? 0
+                          : st === 'ACCEPTED' || st === 'CONFIRMED'
+                            ? 1
+                            : st === 'PACKED_DISPATCHED' || st === 'DISPATCHED'
+                              ? 2
+                              : st === 'DELIVERED'
+                                ? 3
+                                : 4; // CONVERTED
+                    const canCancel = stepIndex === 0 || stepIndex === 1;
+                    const lifecycleStages = [
+                      'Placed',
+                      'Accepted',
+                      'Packed & Dispatched',
+                      'Delivered & Paid',
+                      'GST Bill Sale',
+                    ];
+
+                    return (
+                      <div
+                        key={order.order_id}
+                        className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-extrabold font-mono text-foreground">
+                                {order.order_code}
                               </span>
-                            )}
-                          </div>
-                          <div className="text-xs font-bold text-foreground">
-                            {order.customer_name} •{' '}
-                            <span className="font-mono text-slate-600 dark:text-slate-300">
-                              {order.customer_phone || 'No phone'}
-                            </span>
-                          </div>
-                          {order.customer_address && (
-                            <div className="text-[11px] text-muted-foreground">
-                              Address: {order.customer_address}
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  st === 'CONVERTED' || st === 'DELIVERED'
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                    : st === 'PLACED' || st === 'NEW'
+                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                      : st === 'CANCELLED'
+                                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                                        : 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30'
+                                }`}
+                              >
+                                {st === 'PACKED_DISPATCHED'
+                                  ? 'PACKED & DISPATCHED'
+                                  : st === 'DELIVERED'
+                                    ? 'DELIVERED • PAID & GST BILL SENT'
+                                    : st === 'CONVERTED'
+                                      ? 'GST BILLED'
+                                      : st}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                  order.fulfillment_mode === 'PICKUP'
+                                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                    : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                                }`}
+                              >
+                                {order.fulfillment_mode === 'PICKUP' ? '🏪 Store Pickup' : '🚚 Home Delivery'} •{' '}
+                                {order.payment_mode}
+                              </span>
+                              {order.converted_ref_number && (
+                                <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold inline-flex items-center gap-1">
+                                  <FileCheck2 className="w-3 h-3" /> Invoice {order.converted_ref_number}
+                                </span>
+                              )}
                             </div>
-                          )}
-                        </div>
-
-                        <div className="text-right">
-                          <div className="text-lg font-extrabold text-primary tabular-nums">
-                            ₹
-                            {order.total_amount.toLocaleString('en-IN', {
-                              minimumFractionDigits: 2,
-                            })}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground">{order.created_at}</div>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        {order.items.map((it, idx) => (
-                          <div
-                            key={idx}
-                            className="px-3 py-1.5 rounded-lg bg-muted/40 border border-border text-xs flex items-center gap-2"
-                          >
-                            <span className="font-bold text-foreground">{it.item_name}</span>
-                            <span className="font-mono text-muted-foreground">
-                              × {it.qty} @ ₹{Number(it.rate || 0)}
-                            </span>
-                            <strong className="text-primary">
-                              ₹{Number(it.amount || 0).toLocaleString('en-IN')}
-                            </strong>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void handlePrintPackingSlip(order)}
-                        >
-                          <Printer className="w-3.5 h-3.5 mr-1.5" /> Packing Slip
-                        </Button>
-
-                        {order.status === 'NEW' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void handleOrderStatusChange(order, 'CONFIRMED', true)}
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-emerald-600" />
-                            Confirm &amp; Notify WhatsApp
-                          </Button>
-                        )}
-
-                        {!order.converted_txn_id && order.status !== 'CANCELLED' && (
-                          <Button
-                            size="sm"
-                            className="bg-primary text-primary-foreground"
-                            disabled={busyAction === `convert-${order.order_id}`}
-                            onClick={() =>
-                              void handleConvertToInvoice(order, order.payment_mode === 'UPI')
-                            }
-                          >
-                            {busyAction === `convert-${order.order_id}` ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                            ) : (
-                              <Send className="w-3.5 h-3.5 mr-1.5" />
+                            <div className="text-xs font-bold text-foreground">
+                              {order.customer_name} •{' '}
+                              <span className="font-mono text-slate-600 dark:text-slate-300">
+                                {order.customer_phone || 'No phone'}
+                              </span>
+                            </div>
+                            {order.customer_address && (
+                              <div className="text-[11px] text-muted-foreground">
+                                Address: {order.customer_address}
+                              </div>
                             )}
-                            Convert to GST Sale Invoice
-                          </Button>
+                          </div>
+
+                          <div className="text-right">
+                            <div className="text-lg font-extrabold text-primary tabular-nums">
+                              ₹
+                              {order.total_amount.toLocaleString('en-IN', {
+                                minimumFractionDigits: 2,
+                              })}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">{order.created_at}</div>
+                          </div>
+                        </div>
+
+                        {/* Sequential Left-to-Right Progress Bar */}
+                        {st !== 'CANCELLED' && (
+                          <div className="bg-muted/35 border border-border/70 rounded-xl px-3.5 py-2.5">
+                            <div className="grid grid-cols-5 gap-1.5 items-center">
+                              {lifecycleStages.map((stageLabel, idx) => {
+                                const done = stepIndex >= idx || (idx === 4 && Boolean(order.converted_txn_id));
+                                const current = stepIndex === idx;
+                                return (
+                                  <div key={stageLabel} className="flex flex-col items-center text-center gap-1">
+                                    <div className="w-full flex items-center">
+                                      <div
+                                        className={`h-1.5 flex-1 rounded-full transition-colors ${
+                                          done ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+                                        }`}
+                                      />
+                                    </div>
+                                    <span
+                                      className={`text-[10px] leading-tight font-bold ${
+                                        done
+                                          ? current
+                                            ? 'text-primary font-extrabold'
+                                            : 'text-emerald-600 dark:text-emerald-400'
+                                          : 'text-muted-foreground'
+                                      }`}
+                                    >
+                                      {idx + 1}. {stageLabel}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
                         )}
 
-                        {order.status !== 'DISPATCHED' && order.status !== 'CANCELLED' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void handleOrderStatusChange(order, 'DISPATCHED', true)}
-                          >
-                            <Truck className="w-3.5 h-3.5 mr-1" /> Mark Dispatched
-                          </Button>
-                        )}
+                        <div className="flex flex-wrap gap-2">
+                          {order.items.map((it, idx) => (
+                            <div
+                              key={idx}
+                              className="px-3 py-1.5 rounded-lg bg-muted/40 border border-border text-xs flex items-center gap-2"
+                            >
+                              <span className="font-bold text-foreground">{it.item_name}</span>
+                              <span className="font-mono text-muted-foreground">
+                                × {it.qty} @ ₹{Number(it.rate || 0)}
+                              </span>
+                              <strong className="text-primary">
+                                ₹{Number(it.amount || 0).toLocaleString('en-IN')}
+                              </strong>
+                            </div>
+                          ))}
+                        </div>
 
-                        {order.status !== 'CANCELLED' && !order.converted_txn_id && (
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            onClick={() => void handleOrderStatusChange(order, 'CANCELLED', false)}
-                          >
-                            Cancel
-                          </Button>
-                        )}
+                        {/* Sequential Action Bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setDetailOrder(order)}
+                            >
+                              <Eye className="w-3.5 h-3.5 mr-1.5" /> Order Details
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void handlePrintPackingSlip(order)}
+                            >
+                              <Printer className="w-3.5 h-3.5 mr-1.5" /> Packing Slip
+                            </Button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {stepIndex === 0 && (
+                              <Button
+                                size="sm"
+                                className="bg-blue-600 hover:bg-blue-700 text-white"
+                                disabled={busyAction !== null}
+                                onClick={() => void handleOrderStatusChange(order, 'ACCEPTED', true)}
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                                1. Accept Order
+                              </Button>
+                            )}
+
+                            {stepIndex === 1 && (
+                              <Button
+                                size="sm"
+                                className="bg-indigo-600 hover:bg-indigo-700 text-white"
+                                disabled={busyAction !== null}
+                                onClick={() =>
+                                  void handleOrderStatusChange(order, 'PACKED_DISPATCHED', true)
+                                }
+                              >
+                                <Truck className="w-3.5 h-3.5 mr-1.5" />
+                                2. Pack &amp; Dispatch
+                              </Button>
+                            )}
+
+                            {stepIndex === 2 && (
+                              <Button
+                                size="sm"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                disabled={busyAction !== null}
+                                onClick={() =>
+                                  void handleOrderStatusChange(order, 'DELIVERED', true, {
+                                    paymentReceived: true,
+                                    gstBillSent: true,
+                                  })
+                                }
+                              >
+                                <Check className="w-3.5 h-3.5 mr-1.5" />
+                                3. Delivery Completed (Mark Paid &amp; GST Bill Sent)
+                              </Button>
+                            )}
+
+                            {stepIndex === 3 && !order.converted_txn_id && (
+                              <Button
+                                size="sm"
+                                className="bg-primary text-primary-foreground"
+                                disabled={busyAction === `convert-${order.order_id}`}
+                                onClick={() => void handleConvertToInvoice(order, true)}
+                              >
+                                {busyAction === `convert-${order.order_id}` ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                                ) : (
+                                  <FileCheck2 className="w-3.5 h-3.5 mr-1.5" />
+                                )}
+                                4. Convert to GST Bill Sale
+                              </Button>
+                            )}
+
+                            {order.converted_txn_id && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  useUIStore.getState().openEditableTransaction(order.converted_txn_id!, 1)
+                                }
+                                className="text-emerald-700 dark:text-emerald-300 border-emerald-500/40"
+                              >
+                                <FileCheck2 className="w-3.5 h-3.5 mr-1.5" />
+                                Open GST Bill {order.converted_ref_number}
+                              </Button>
+                            )}
+
+                            {canCancel && (
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                disabled={busyAction !== null}
+                                onClick={() => void handleOrderStatusChange(order, 'CANCELLED', false)}
+                              >
+                                Cancel Order
+                              </Button>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </>
@@ -2591,6 +2849,90 @@ export const OnlineStoreView: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Modal: Order Details & Timeline */}
+      {detailOrder && (
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-2xl p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-foreground font-mono">
+                  Order {detailOrder.order_code}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {detailOrder.customer_name} • {detailOrder.customer_phone || 'No Phone'} •{' '}
+                  {detailOrder.fulfillment_mode === 'PICKUP' ? '🏪 Store Pickup' : '🚚 Home Delivery'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailOrder(null)}
+                className="text-muted-foreground hover:text-foreground p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
+                <div className="text-[10px] font-bold uppercase text-muted-foreground">Placed</div>
+                <div className="font-mono text-[11px] mt-0.5">{detailOrder.created_at || '—'}</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
+                <div className="text-[10px] font-bold uppercase text-muted-foreground">Accepted</div>
+                <div className="font-mono text-[11px] mt-0.5">{detailOrder.accepted_at ? new Date(detailOrder.accepted_at).toLocaleString('en-IN') : 'Pending'}</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
+                <div className="text-[10px] font-bold uppercase text-muted-foreground">Dispatched</div>
+                <div className="font-mono text-[11px] mt-0.5">{detailOrder.packed_dispatched_at ? new Date(detailOrder.packed_dispatched_at).toLocaleString('en-IN') : 'Pending'}</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
+                <div className="text-[10px] font-bold uppercase text-muted-foreground">Delivered</div>
+                <div className="font-mono text-[11px] mt-0.5">{detailOrder.delivered_at ? new Date(detailOrder.delivered_at).toLocaleString('en-IN') : 'Pending'}</div>
+              </div>
+            </div>
+
+            {detailOrder.customer_address && (
+              <div className="p-3 rounded-xl bg-muted/30 border border-border text-xs">
+                <span className="font-bold">Delivery Address:</span> {detailOrder.customer_address}
+                {detailOrder.customer_notes ? ` | Notes: ${detailOrder.customer_notes}` : ''}
+              </div>
+            )}
+
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-muted/60 border-b border-border text-[10px] uppercase text-muted-foreground">
+                <tr>
+                  <th className="py-2 px-3">Item</th>
+                  <th className="py-2 px-3 text-right">Qty</th>
+                  <th className="py-2 px-3 text-right">Rate</th>
+                  <th className="py-2 px-3 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {detailOrder.items.map((it, i) => (
+                  <tr key={i}>
+                    <td className="py-2 px-3 font-semibold">{it.item_name}</td>
+                    <td className="py-2 px-3 text-right font-mono">{it.qty}</td>
+                    <td className="py-2 px-3 text-right font-mono">₹{Number(it.rate || 0).toFixed(2)}</td>
+                    <td className="py-2 px-3 text-right font-mono font-bold">₹{Number(it.amount || 0).toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border text-xs">
+              <div className="space-y-0.5 text-muted-foreground">
+                <div>Payment: <strong className="text-foreground">{detailOrder.payment_mode}</strong> ({detailOrder.payment_received ? 'Payment Received ✓' : 'Pending Collection'})</div>
+                <div>GST Invoice: <strong className="text-foreground">{detailOrder.converted_ref_number || (detailOrder.gst_bill_sent ? 'Sent' : 'Not Generated Yet')}</strong></div>
+              </div>
+              <div className="text-right">
+                <div className="text-muted-foreground">Subtotal: ₹{detailOrder.subtotal_amount.toFixed(2)} • Delivery: ₹{detailOrder.delivery_charge.toFixed(2)}</div>
+                <div className="text-base font-black text-primary">Grand Total: ₹{detailOrder.total_amount.toFixed(2)}</div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

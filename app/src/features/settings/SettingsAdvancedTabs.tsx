@@ -29,6 +29,7 @@ import { SettingToggleRow } from './SettingsCoreTabs';
 import { DEFAULT_FOREIGN_CURRENCIES, useAppSettingsStore } from '../../store/settings.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
+import { SidebarCustomizationPanel } from './SidebarCustomizationPanel';
 import { useAuthStore } from '../../store/auth.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useLedgerStore } from '../../store/ledger.store';
@@ -600,7 +601,7 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => setCurrentRoute('marketing-online-store')}
+                onClick={() => setCurrentRoute('online-store-orders')}
                 className="h-8 text-xs gap-1.5"
               >
                 <Megaphone className="w-3.5 h-3.5 text-indigo-600" />
@@ -610,6 +611,8 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
           </CardContent>
         </Card>
       </div>
+
+      <SidebarCustomizationPanel highlightKey={highlightKey} />
     </div>
   );
 };

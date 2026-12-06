@@ -103,6 +103,48 @@ export class OnlineStoreRepository {
       if (!names.has('theme_opacity')) {
         conn.exec('ALTER TABLE online_store_config ADD COLUMN theme_opacity INTEGER DEFAULT 100;');
       }
+      if (!names.has('accept_delivery')) {
+        conn.exec('ALTER TABLE online_store_config ADD COLUMN accept_delivery INTEGER NOT NULL DEFAULT 1;');
+      }
+
+      const ordCols = conn
+        .prepare('PRAGMA table_info(online_store_orders)')
+        .all() as Array<{ name: string }>;
+      const ordNames = new Set(ordCols.map((c) => c.name));
+      if (!ordNames.has('fulfillment_mode')) {
+        conn.exec("ALTER TABLE online_store_orders ADD COLUMN fulfillment_mode TEXT DEFAULT 'DELIVERY';");
+      }
+      if (!ordNames.has('payment_received')) {
+        conn.exec('ALTER TABLE online_store_orders ADD COLUMN payment_received INTEGER NOT NULL DEFAULT 0;');
+      }
+      if (!ordNames.has('gst_bill_sent')) {
+        conn.exec('ALTER TABLE online_store_orders ADD COLUMN gst_bill_sent INTEGER NOT NULL DEFAULT 0;');
+      }
+      if (!ordNames.has('accepted_at')) {
+        conn.exec("ALTER TABLE online_store_orders ADD COLUMN accepted_at TEXT DEFAULT '';");
+      }
+      if (!ordNames.has('packed_dispatched_at')) {
+        conn.exec("ALTER TABLE online_store_orders ADD COLUMN packed_dispatched_at TEXT DEFAULT '';");
+      }
+      if (!ordNames.has('delivered_at')) {
+        conn.exec("ALTER TABLE online_store_orders ADD COLUMN delivered_at TEXT DEFAULT '';");
+      }
+      if (!ordNames.has('cancelled_at')) {
+        conn.exec("ALTER TABLE online_store_orders ADD COLUMN cancelled_at TEXT DEFAULT '';");
+      }
+      conn.exec(`
+        CREATE TABLE IF NOT EXISTS online_store_status_outbox (
+          outbox_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          order_id INTEGER NOT NULL,
+          order_code TEXT NOT NULL,
+          status TEXT NOT NULL,
+          invoice_number TEXT DEFAULT '',
+          payment_received INTEGER NOT NULL DEFAULT 0,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT DEFAULT '',
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
     } catch {
       // ignore if table absent
     }
@@ -203,7 +245,9 @@ export class OnlineStoreRepository {
       banner_message: String(r?.banner_message || ''),
       accept_cod: Number(r?.accept_cod ?? 1) === 1,
       accept_upi: Number(r?.accept_upi ?? 1) === 1,
-      accept_pickup: Number(r?.accept_pickup ?? 1) === 1,
+      accept_delivery: Number(r?.accept_delivery ?? 1) === 1,
+      accept_pickup:
+        Number(r?.accept_delivery ?? 1) === 0 ? true : Number(r?.accept_pickup ?? 1) === 1,
       delivery_eta: String(r?.delivery_eta || 'Same-Day Delivery'),
       min_order_amount: Number(r?.min_order_amount || 0),
       delivery_charge: Number(r?.delivery_charge || 0),
@@ -225,9 +269,18 @@ export class OnlineStoreRepository {
   public saveConfig(partial: Partial<OnlineStoreConfig>, logAction = true): OnlineStoreConfig {
     const conn = this.getConn();
     const cur = this.getConfig();
+    const acceptDelivery =
+      partial.accept_delivery !== undefined ? Boolean(partial.accept_delivery) : cur.accept_delivery;
+    let acceptPickup =
+      partial.accept_pickup !== undefined ? Boolean(partial.accept_pickup) : cur.accept_pickup;
+    if (!acceptDelivery && !acceptPickup) {
+      acceptPickup = true;
+    }
     const next: OnlineStoreConfig = {
       ...cur,
       ...partial,
+      accept_delivery: acceptDelivery,
+      accept_pickup: acceptPickup,
       custom_store_base_url: sanitizePublicBaseUrl(
         partial.custom_store_base_url !== undefined
           ? partial.custom_store_base_url
@@ -258,6 +311,7 @@ export class OnlineStoreRepository {
           banner_message = ?,
           accept_cod = ?,
           accept_upi = ?,
+          accept_delivery = ?,
           accept_pickup = ?,
           delivery_eta = ?,
           min_order_amount = ?,
@@ -291,6 +345,7 @@ export class OnlineStoreRepository {
         next.banner_message,
         next.accept_cod ? 1 : 0,
         next.accept_upi ? 1 : 0,
+        next.accept_delivery ? 1 : 0,
         next.accept_pickup ? 1 : 0,
         next.delivery_eta || 'Same-Day Delivery',
         Number(next.min_order_amount || 0),
@@ -545,6 +600,7 @@ export class OnlineStoreRepository {
         logoDataUrl: compact ? '' : cfg.logo_data_url,
         acceptCod: cfg.accept_cod,
         acceptUpi: cfg.accept_upi !== false,
+        acceptDelivery: cfg.accept_delivery !== false,
         acceptPickup: cfg.accept_pickup !== false,
         deliveryEta: cfg.delivery_eta,
         minOrderAmount: cfg.min_order_amount,
@@ -587,6 +643,8 @@ export class OnlineStoreRepository {
         s.relayUrl || DEFAULT_ORDER_RELAY_URL,
         s.bannerMessage || '',
         s.gstin || '',
+        s.acceptDelivery !== false ? 1 : 0,
+        s.acceptPickup !== false ? 1 : 0,
       ],
       i: items.map((it: any) => [
         it.id,
@@ -949,51 +1007,28 @@ export class OnlineStoreRepository {
   }
 
   /**
-   * Ensures every active Online Store Order has an active Sale Order (txn_type = 24)
-   * visible in Sale -> Sale Orders with the Online Store Order badge.
+   * Unlinked from B2B Sale Orders: Online orders are managed exclusively in Online Orders.
    */
   public ensureMissingLinkedSaleOrders(): number {
-    const conn = this.getConn();
-    const orphanRows = conn
-      .prepare(
-        `SELECT o.*
-         FROM online_store_orders o
-         WHERE UPPER(COALESCE(o.status, 'NEW')) != 'CANCELLED'
-           AND (
-             o.linked_sale_order_txn_id IS NULL
-             OR NOT EXISTS (
-               SELECT 1 FROM kb_transactions t
-               WHERE t.txn_id = o.linked_sale_order_txn_id
-                 AND COALESCE(t.is_deleted, 0) = 0
-             )
-           )
-         ORDER BY o.order_id ASC`
-      )
-      .all() as any[];
+    return 0;
+  }
 
-    let createdCount = 0;
-    for (const r of orphanRows) {
-      let items: OnlineStoreOrderItem[] = [];
-      try {
-        const parsed = JSON.parse(r.items_json || '[]');
-        if (Array.isArray(parsed)) items = parsed;
-      } catch {
-        items = [];
-      }
-      if (items.length === 0) continue;
-
-      const linked = this.createLinkedSaleOrder(Number(r.order_id), String(r.order_code || ''), {
-        customerName: String(r.customer_name || 'Online Customer'),
-        customerPhone: String(r.customer_phone || ''),
-        customerAddress: String(r.customer_address || ''),
-        customerNotes: String(r.customer_notes || ''),
-        paymentMode: (r.payment_mode || 'COD') as 'COD' | 'UPI' | 'PAY_LATER',
-        deliveryCharge: Number(r.delivery_charge || 0),
-        items,
-      });
-      if (linked) createdCount++;
+  public normalizeOrderStatus(raw?: string | null): OnlineStoreOrderStatus {
+    const up = String(raw || 'PLACED').trim().toUpperCase();
+    if (up === 'NEW') return 'PLACED';
+    if (up === 'CONFIRMED') return 'ACCEPTED';
+    if (up === 'DISPATCHED') return 'PACKED_DISPATCHED';
+    if (
+      up === 'PLACED' ||
+      up === 'ACCEPTED' ||
+      up === 'PACKED_DISPATCHED' ||
+      up === 'DELIVERED' ||
+      up === 'CONVERTED' ||
+      up === 'CANCELLED'
+    ) {
+      return up;
     }
-    return createdCount;
+    return 'PLACED';
   }
 
   public createOrImportOrder(input: {
@@ -1037,9 +1072,9 @@ export class OnlineStoreRepository {
         `
         INSERT INTO online_store_orders (
           order_code, customer_name, customer_phone, customer_address, customer_notes,
-          payment_mode, items_json, subtotal_amount, delivery_charge, total_amount,
+          payment_mode, fulfillment_mode, items_json, subtotal_amount, delivery_charge, total_amount,
           status, source, raw_message
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PLACED', ?, ?)
       `
       )
       .run(
@@ -1049,6 +1084,7 @@ export class OnlineStoreRepository {
         (input.customerAddress || '').trim(),
         (input.customerNotes || '').trim(),
         input.paymentMode || 'COD',
+        /pickup/i.test(input.customerAddress || '') ? 'PICKUP' : 'DELIVERY',
         JSON.stringify(items),
         Math.round(subtotal * 100) / 100,
         Math.round(delivery * 100) / 100,
@@ -1058,15 +1094,6 @@ export class OnlineStoreRepository {
       );
 
     const newId = Number(res.lastInsertRowid);
-    this.createLinkedSaleOrder(newId, orderCode, {
-      customerName: input.customerName.trim() || 'Online Customer',
-      customerPhone: input.customerPhone.trim(),
-      customerAddress: (input.customerAddress || '').trim(),
-      customerNotes: (input.customerNotes || '').trim(),
-      paymentMode: input.paymentMode || 'COD',
-      deliveryCharge: delivery,
-      items,
-    });
     this.addSyncLog({
       action: 'ORDER_IMPORTED',
       status: 'SUCCESS',
@@ -1166,14 +1193,20 @@ export class OnlineStoreRepository {
       ).trim();
       const customerNotes = String(orderObj.notes || orderObj.customerNotes || orderObj.customer_notes || '').trim();
 
+      const fulfillmentMode =
+        String(orderObj.fulfillmentMode || orderObj.fulfillment_mode || '').toUpperCase() === 'PICKUP' ||
+        /^store pickup$/i.test(customerAddress)
+          ? 'PICKUP'
+          : 'DELIVERY';
+
       const res = conn
         .prepare(
           `
           INSERT INTO online_store_orders (
             order_code, customer_name, customer_phone, customer_address, customer_notes,
-            payment_mode, items_json, subtotal_amount, delivery_charge, total_amount,
+            payment_mode, fulfillment_mode, items_json, subtotal_amount, delivery_charge, total_amount,
             status, source, raw_message
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', 'DIRECT_WEBSITE', ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PLACED', 'DIRECT_WEBSITE', ?)
         `
         )
         .run(
@@ -1183,6 +1216,7 @@ export class OnlineStoreRepository {
           customerAddress,
           customerNotes,
           paymentMode,
+          fulfillmentMode,
           JSON.stringify(mappedItems),
           Math.round(subtotal * 100) / 100,
           Math.round(deliveryCharge * 100) / 100,
@@ -1191,15 +1225,6 @@ export class OnlineStoreRepository {
         );
 
       const newId = Number(res.lastInsertRowid);
-      this.createLinkedSaleOrder(newId, orderCode, {
-        customerName,
-        customerPhone,
-        customerAddress,
-        customerNotes,
-        paymentMode,
-        deliveryCharge,
-        items: mappedItems,
-      });
       this.addSyncLog({
         action: 'WEBSITE_ORDER_RECEIVED',
         status: 'SUCCESS',
@@ -1234,17 +1259,21 @@ export class OnlineStoreRepository {
     limit?: number;
   }): OnlineStoreOrder[] {
     const conn = this.getConn();
-    try {
-      this.ensureMissingLinkedSaleOrders();
-    } catch {
-      // ignore non-critical backfill failure
-    }
     let sql = 'SELECT * FROM online_store_orders WHERE 1=1';
     const params: any[] = [];
 
     if (filter?.status && filter.status !== 'ALL') {
-      sql += ' AND status = ?';
-      params.push(filter.status);
+      const normalized = this.normalizeOrderStatus(filter.status);
+      if (normalized === 'PLACED') {
+        sql += " AND UPPER(COALESCE(status, 'PLACED')) IN ('PLACED', 'NEW')";
+      } else if (normalized === 'ACCEPTED') {
+        sql += " AND UPPER(COALESCE(status, '')) IN ('ACCEPTED', 'CONFIRMED')";
+      } else if (normalized === 'PACKED_DISPATCHED') {
+        sql += " AND UPPER(COALESCE(status, '')) IN ('PACKED_DISPATCHED', 'DISPATCHED')";
+      } else {
+        sql += ' AND UPPER(status) = ?';
+        params.push(normalized);
+      }
     }
     if (filter?.search && filter.search.trim().length > 0) {
       sql +=
@@ -1276,11 +1305,20 @@ export class OnlineStoreRepository {
       customer_address: String(r.customer_address || ''),
       customer_notes: String(r.customer_notes || ''),
       payment_mode: (r.payment_mode || 'COD') as OnlineStoreOrder['payment_mode'],
+      fulfillment_mode: (String(r.fulfillment_mode || 'DELIVERY').toUpperCase() === 'PICKUP'
+        ? 'PICKUP'
+        : 'DELIVERY') as 'DELIVERY' | 'PICKUP',
       items,
       subtotal_amount: Number(r.subtotal_amount || 0),
       delivery_charge: Number(r.delivery_charge || 0),
       total_amount: Number(r.total_amount || 0),
-      status: (r.status || 'NEW') as OnlineStoreOrderStatus,
+      status: this.normalizeOrderStatus(r.status),
+      payment_received: Number(r.payment_received || 0) === 1,
+      gst_bill_sent: Number(r.gst_bill_sent || 0) === 1,
+      accepted_at: String(r.accepted_at || ''),
+      packed_dispatched_at: String(r.packed_dispatched_at || ''),
+      delivered_at: String(r.delivered_at || ''),
+      cancelled_at: String(r.cancelled_at || ''),
       converted_txn_id: r.converted_txn_id != null ? Number(r.converted_txn_id) : null,
       converted_ref_number: String(r.converted_ref_number || ''),
       linked_sale_order_txn_id:
@@ -1293,27 +1331,200 @@ export class OnlineStoreRepository {
     };
   }
 
-  public updateOrderStatus(orderId: number, status: OnlineStoreOrderStatus): OnlineStoreOrder | null {
+  public getPendingOrdersCount(): number {
     const conn = this.getConn();
-    conn
-      .prepare(
-        'UPDATE online_store_orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE order_id = ?'
-      )
-      .run(status, orderId);
+    try {
+      const row = conn
+        .prepare(
+          `SELECT COUNT(*) AS cnt
+           FROM online_store_orders
+           WHERE UPPER(COALESCE(status, 'PLACED')) IN ('PLACED', 'NEW', 'ACCEPTED', 'CONFIRMED', 'PACKED_DISPATCHED', 'DISPATCHED')`
+        )
+        .get() as { cnt?: number } | undefined;
+      return Number(row?.cnt || 0);
+    } catch {
+      return 0;
+    }
+  }
 
-    if (status === 'CANCELLED') {
-      const ord = this.getOrderById(orderId);
-      if (ord?.linked_sale_order_txn_id && !ord.converted_txn_id) {
+  public enqueueStatusOutbox(input: {
+    orderId: number;
+    orderCode: string;
+    status: string;
+    invoiceNumber?: string;
+    paymentReceived?: boolean;
+  }): void {
+    const conn = this.getConn();
+    try {
+      conn
+        .prepare('DELETE FROM online_store_status_outbox WHERE order_id = ?')
+        .run(input.orderId);
+      conn
+        .prepare(
+          `INSERT INTO online_store_status_outbox (
+             order_id, order_code, status, invoice_number, payment_received
+           ) VALUES (?, ?, ?, ?, ?)`
+        )
+        .run(
+          input.orderId,
+          input.orderCode,
+          input.status,
+          input.invoiceNumber || '',
+          input.paymentReceived ? 1 : 0
+        );
+    } catch {
+      // ignore if outbox table not ready
+    }
+  }
+
+  public listPendingStatusOutbox(): Array<{
+    outbox_id: number;
+    order_id: number;
+    order_code: string;
+    status: string;
+    invoice_number: string;
+    payment_received: number;
+    attempts: number;
+  }> {
+    const conn = this.getConn();
+    try {
+      return conn
+        .prepare('SELECT * FROM online_store_status_outbox ORDER BY outbox_id ASC LIMIT 50')
+        .all() as any[];
+    } catch {
+      return [];
+    }
+  }
+
+  public deleteStatusOutbox(outboxId: number): void {
+    try {
+      this.getConn().prepare('DELETE FROM online_store_status_outbox WHERE outbox_id = ?').run(outboxId);
+    } catch {}
+  }
+
+  public markStatusOutboxFailed(outboxId: number, lastError: string): void {
+    try {
+      this.getConn()
+        .prepare(
+          'UPDATE online_store_status_outbox SET attempts = attempts + 1, last_error = ? WHERE outbox_id = ?'
+        )
+        .run(lastError.slice(0, 300), outboxId);
+    } catch {}
+  }
+
+  public processCancelledIdsFromRelay(cancelledIds: Array<string | number>): number {
+    if (!Array.isArray(cancelledIds) || cancelledIds.length === 0) return 0;
+    const conn = this.getConn();
+    const nowIso = new Date().toISOString();
+    let updated = 0;
+
+    for (const rawId of cancelledIds) {
+      const needle = String(rawId || '').trim();
+      if (!needle) continue;
+      const row = conn
+        .prepare(
+          'SELECT order_id, order_code, status FROM online_store_orders WHERE order_code = ? OR CAST(order_id AS TEXT) = ? LIMIT 1'
+        )
+        .get(needle, needle) as { order_id: number; order_code: string; status: string } | undefined;
+      if (!row) continue;
+
+      const curStatus = this.normalizeOrderStatus(row.status);
+      if (curStatus === 'PLACED' || curStatus === 'ACCEPTED') {
         conn
-          .prepare('UPDATE kb_transactions SET txn_status = 4 WHERE txn_id = ?')
-          .run(ord.linked_sale_order_txn_id);
+          .prepare(
+            `UPDATE online_store_orders
+             SET status = 'CANCELLED', cancelled_at = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE order_id = ?`
+          )
+          .run(nowIso, row.order_id);
+        this.addSyncLog({
+          action: 'ORDER_CANCELLED_BY_CUSTOMER',
+          status: 'SUCCESS',
+          details: `Order ${row.order_code} marked CANCELLED via storefront sync`,
+        });
+        updated++;
       }
     }
+    return updated;
+  }
+
+  public updateOrderStatus(
+    orderId: number,
+    rawStatus: OnlineStoreOrderStatus,
+    extra?: { paymentReceived?: boolean; gstBillSent?: boolean }
+  ): OnlineStoreOrder | null {
+    const conn = this.getConn();
+    const existing = this.getOrderById(orderId);
+    if (!existing) {
+      throw new Error(`Order #${orderId} not found.`);
+    }
+
+    const curStatus = this.normalizeOrderStatus(existing.status);
+    const nextStatus = this.normalizeOrderStatus(rawStatus);
+    const nowIso = new Date().toISOString();
+
+    if (nextStatus === 'CANCELLED' && curStatus !== 'PLACED' && curStatus !== 'ACCEPTED') {
+      throw new Error(`Cannot cancel order after status reached ${curStatus}.`);
+    }
+
+    const paymentReceived =
+      nextStatus === 'DELIVERED' || nextStatus === 'CONVERTED'
+        ? true
+        : extra?.paymentReceived ?? Boolean(existing.payment_received);
+    const gstBillSent =
+      nextStatus === 'DELIVERED' || nextStatus === 'CONVERTED'
+        ? true
+        : extra?.gstBillSent ?? Boolean(existing.gst_bill_sent);
+
+    conn
+      .prepare(
+        `UPDATE online_store_orders SET
+          status = ?,
+          payment_received = ?,
+          gst_bill_sent = ?,
+          accepted_at = CASE WHEN ? = 'ACCEPTED' AND COALESCE(accepted_at, '') = '' THEN ? ELSE accepted_at END,
+          packed_dispatched_at = CASE WHEN ? = 'PACKED_DISPATCHED' AND COALESCE(packed_dispatched_at, '') = '' THEN ? ELSE packed_dispatched_at END,
+          delivered_at = CASE WHEN ? = 'DELIVERED' AND COALESCE(delivered_at, '') = '' THEN ? ELSE delivered_at END,
+          cancelled_at = CASE WHEN ? = 'CANCELLED' AND COALESCE(cancelled_at, '') = '' THEN ? ELSE cancelled_at END,
+          updated_at = CURRENT_TIMESTAMP
+         WHERE order_id = ?`
+      )
+      .run(
+        nextStatus,
+        paymentReceived ? 1 : 0,
+        gstBillSent ? 1 : 0,
+        nextStatus,
+        nowIso,
+        nextStatus,
+        nowIso,
+        nextStatus,
+        nowIso,
+        nextStatus,
+        nowIso,
+        orderId
+      );
+
+    this.enqueueStatusOutbox({
+      orderId,
+      orderCode: existing.order_code,
+      status: nextStatus,
+      invoiceNumber: existing.converted_ref_number || '',
+      paymentReceived,
+    });
 
     this.addSyncLog({
-      action: status === 'CONFIRMED' ? 'ORDER_CONFIRMED' : 'ORDER_STATUS_UPDATED',
+      action:
+        nextStatus === 'ACCEPTED'
+          ? 'ORDER_ACCEPTED'
+          : nextStatus === 'PACKED_DISPATCHED'
+            ? 'ORDER_PACKED_DISPATCHED'
+            : nextStatus === 'DELIVERED'
+              ? 'ORDER_DELIVERED'
+              : nextStatus === 'CANCELLED'
+                ? 'ORDER_CANCELLED'
+                : 'ORDER_STATUS_UPDATED',
       status: 'SUCCESS',
-      details: `Order #${orderId} marked ${status}`,
+      details: `Order ${existing.order_code} marked ${nextStatus}${paymentReceived ? ' (Payment Received & GST Bill Sent)' : ''}`,
     });
 
     return this.getOrderById(orderId);
@@ -1375,18 +1586,36 @@ export class OnlineStoreRepository {
         .run(order.linked_sale_order_txn_id);
     }
 
+    const nowIso = new Date().toISOString();
     conn
       .prepare(
         `
         UPDATE online_store_orders SET
           status = 'CONVERTED',
+          payment_received = CASE WHEN ? = 1 THEN 1 ELSE payment_received END,
+          gst_bill_sent = 1,
+          delivered_at = CASE WHEN COALESCE(delivered_at, '') = '' THEN ? ELSE delivered_at END,
           converted_txn_id = ?,
           converted_ref_number = ?,
           updated_at = CURRENT_TIMESTAMP
         WHERE order_id = ?
       `
       )
-      .run(createdTxn.txn_id, createdTxn.txn_ref_number_char, orderId);
+      .run(
+        markPaid ? 1 : 0,
+        nowIso,
+        createdTxn.txn_id,
+        createdTxn.txn_ref_number_char,
+        orderId
+      );
+
+    this.enqueueStatusOutbox({
+      orderId,
+      orderCode: order.order_code,
+      status: 'CONVERTED',
+      invoiceNumber: createdTxn.txn_ref_number_char,
+      paymentReceived: markPaid || Boolean(order.payment_received),
+    });
 
     this.addSyncLog({
       action: 'CONVERTED_TO_INVOICE',

@@ -30,6 +30,7 @@ import { Button } from '../../components/ui/button';
 import { usePartyStore } from '../../store/party.store';
 import { useMarketingSharedStore } from '../../store/marketing.store';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
+import { useUIStore } from '../../store/ui.store';
 import {
   InvoiceDispatchRow,
   MarketingCampaignRecord,
@@ -63,8 +64,27 @@ interface CustomRecipientRow {
 
 const DOC_PAGE_SIZE = 20;
 
-export const BroadcastingDeskView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<BroadcastTab>('bulk');
+export interface BroadcastingDeskViewProps {
+  initialTab?: BroadcastTab;
+}
+
+const BROADCAST_TAB_TO_ROUTE: Record<
+  BroadcastTab,
+  'marketing-broadcast' | 'marketing-reminders' | 'marketing-invoices' | 'marketing-logs'
+> = {
+  bulk: 'marketing-broadcast',
+  reminders: 'marketing-reminders',
+  documents: 'marketing-invoices',
+  logs: 'marketing-logs',
+};
+
+export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ initialTab = 'bulk' }) => {
+  const [activeTab, setActiveTab] = useState<BroadcastTab>(initialTab);
+  const { setCurrentRoute } = useUIStore();
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const waState = useWhatsAppLiveStatus();
   const { toast, showToast } = useMarketingToast();
   const branding = useBusinessBranding();
@@ -747,7 +767,10 @@ export const BroadcastingDeskView: React.FC = () => {
         waState={waState}
         toast={toast}
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(tab) => {
+          setActiveTab(tab);
+          setCurrentRoute(BROADCAST_TAB_TO_ROUTE[tab]);
+        }}
         equalWidthTabs
         tabs={[
           {

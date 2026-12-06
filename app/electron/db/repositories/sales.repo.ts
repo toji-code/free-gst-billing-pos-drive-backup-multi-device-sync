@@ -1027,12 +1027,15 @@ export class SalesRepository {
 
     if (filter?.txn_type === TXN_TYPE_POS_SALE) {
       query += ` AND (t.txn_type = ${TXN_TYPE_POS_SALE} OR (t.txn_type = ${TXN_TYPE_SALE_INVOICE} AND t.txn_sub_type = ${TXN_SUB_TYPE_POS}))`;
+    } else if (filter?.txn_type === TXN_TYPE_SALE_ORDER) {
+      query += ' AND t.txn_type = ? AND COALESCE(t.is_online_order, 0) = 0';
+      params.push(filter.txn_type);
     } else if (filter?.txn_type) {
       query += ' AND t.txn_type = ?';
       params.push(filter.txn_type);
     } else {
-      // Default to sales related documents
-      query += ` AND t.txn_type IN (${TXN_TYPE_SALE_INVOICE}, ${TXN_TYPE_ESTIMATE}, ${TXN_TYPE_SALE_ORDER}, ${TXN_TYPE_DELIVERY_CHALLAN}, ${TXN_TYPE_SALE_RETURN}, ${TXN_TYPE_PROFORMA_INVOICE}, ${TXN_TYPE_POS_SALE})`;
+      // Default to sales related documents (excluding legacy auto-linked online sale orders)
+      query += ` AND (t.txn_type IN (${TXN_TYPE_SALE_INVOICE}, ${TXN_TYPE_ESTIMATE}, ${TXN_TYPE_DELIVERY_CHALLAN}, ${TXN_TYPE_SALE_RETURN}, ${TXN_TYPE_PROFORMA_INVOICE}, ${TXN_TYPE_POS_SALE}) OR (t.txn_type = ${TXN_TYPE_SALE_ORDER} AND COALESCE(t.is_online_order, 0) = 0))`;
     }
 
     if (filter?.sub_type) {

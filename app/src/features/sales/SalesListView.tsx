@@ -91,7 +91,6 @@ export const SalesListView: React.FC = () => {
 
   const defaultSalesPeriod = useAppSettingsStore((s) => s.settings.default_period_sales);
   const [statusFilter, setStatusFilter] = useState<number | null>(null);
-  const [onlineOrdersOnly, setOnlineOrdersOnly] = useState(false);
   const {
     dateFilter,
     setDateFilter,
@@ -122,14 +121,6 @@ export const SalesListView: React.FC = () => {
   useEffect(() => {
     loadTransactions();
     loadStats();
-    if (activeDocType === TXN_TYPE_SALE_ORDER) {
-      void window.api?.syncOnlineStoreOrdersNow?.().then((res) => {
-        if (res && res.importedCount > 0) {
-          loadTransactions();
-          loadStats();
-        }
-      });
-    }
   }, [loadTransactions, loadStats, activeDocType]);
 
   useEffect(() => {
@@ -322,10 +313,6 @@ export const SalesListView: React.FC = () => {
       list = list.filter((t) => t.txn_status === statusFilter);
     }
 
-    if (activeDocType === TXN_TYPE_SALE_ORDER && onlineOrdersOnly) {
-      list = list.filter((t) => Number(t.is_online_order || 0) === 1);
-    }
-
     if (customStartDate) {
       list = list.filter((t) => (t.txn_date || '').slice(0, 10) >= customStartDate);
     }
@@ -334,7 +321,7 @@ export const SalesListView: React.FC = () => {
     }
 
     return list;
-  }, [transactions, statusFilter, activeDocType, onlineOrdersOnly, customStartDate, customEndDate]);
+  }, [transactions, statusFilter, customStartDate, customEndDate]);
 
   // 3-State Clickable Column Sorting (Default: normal)
   const {
@@ -624,19 +611,6 @@ export const SalesListView: React.FC = () => {
             Unpaid
           </button>
 
-          {activeDocType === TXN_TYPE_SALE_ORDER && (
-            <button
-              type="button"
-              onClick={() => setOnlineOrdersOnly((prev) => !prev)}
-              className={`ml-auto px-3 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1.5 ${
-                onlineOrdersOnly
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                  : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 hover:bg-indigo-500/20'
-              }`}
-            >
-              <span>🛍️ Online Store Orders ({transactions.filter((t) => Number(t.is_online_order || 0) === 1).length})</span>
-            </button>
-          )}
         </div>
       </TransactionFilterBar>
 

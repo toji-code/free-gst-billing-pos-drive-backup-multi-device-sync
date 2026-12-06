@@ -31,6 +31,67 @@ export class StoreOrderSyncService {
     return this.lastResult;
   }
 
+  public static broadcastOrdersUpdated(): void {
+    try {
+      const pendingCount = new OnlineStoreRepository().getPendingOrdersCount();
+      BrowserWindow.getAllWindows().forEach((w) => {
+        if (!w.isDestroyed()) {
+          w.webContents.send('store:orders-updated', { pendingCount });
+        }
+      });
+    } catch {
+      // ignore headless/test environments
+    }
+  }
+
+  public static async flushPendingStatusOutbox(): Promise<number> {
+    let flushed = 0;
+    try {
+      getDatabaseConnection();
+      const repo = new OnlineStoreRepository();
+      const cfg = repo.getConfig();
+      const relayUrl = String(cfg.order_relay_url || DEFAULT_ORDER_RELAY_URL)
+        .trim()
+        .replace(/\/+$/, '');
+      if (!relayUrl || !cfg.store_uid || !cfg.store_api_secret) return 0;
+
+      const rows = repo.listPendingStatusOutbox();
+      for (const row of rows) {
+        const ctrl = new AbortController();
+        const timeout = setTimeout(() => ctrl.abort(), 8000);
+        try {
+          const res = await fetch(`${relayUrl}/order/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              storeId: cfg.store_uid,
+              storeSecret: cfg.store_api_secret,
+              orderId: row.order_code,
+              status: row.status,
+              invoiceNumber: row.invoice_number || undefined,
+              paymentReceived: row.payment_received === 1,
+            }),
+            signal: ctrl.signal,
+          });
+          if (res.ok) {
+            repo.deleteStatusOutbox(row.outbox_id);
+            flushed++;
+          } else {
+            const errTxt = await res.text().catch(() => '');
+            repo.markStatusOutboxFailed(row.outbox_id, `HTTP ${res.status}: ${errTxt}`);
+          }
+        } catch (err: any) {
+          repo.markStatusOutboxFailed(row.outbox_id, err?.message || String(err));
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+    } catch {
+      // ignore if DB unavailable
+    }
+    return flushed;
+  }
+
   public static async syncPendingWebsiteOrders(force = false): Promise<WebsiteOrderSyncResult> {
     const nowIso = new Date().toISOString();
     if (this.isPolling) {
@@ -115,14 +176,23 @@ export class StoreOrderSyncService {
         return this.lastResult;
       }
 
+      await this.flushPendingStatusOutbox();
+
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         orders?: Array<{ id?: string | number; payload_json?: string; created_at?: string }>;
+        cancelledIds?: Array<string | number>;
       };
 
       const rawOrders = Array.isArray(json?.orders) ? json.orders : [];
+      const cancelledIds = Array.isArray(json?.cancelledIds) ? json.cancelledIds : [];
       let importedCount = 0;
+      let cancelledCount = 0;
       let importedOrders: OnlineStoreOrder[] = [];
+
+      if (cancelledIds.length > 0) {
+        cancelledCount = repo.processCancelledIdsFromRelay(cancelledIds);
+      }
 
       if (rawOrders.length > 0) {
         const ingested = repo.ingestWebsiteOrders(rawOrders);
@@ -148,6 +218,9 @@ export class StoreOrderSyncService {
           }
         }
 
+        if (importedCount > 0 || cancelledCount > 0) {
+          this.broadcastOrdersUpdated();
+        }
         if (importedCount > 0) {
           const payload = { importedCount, orders: importedOrders };
           try {

@@ -722,6 +722,45 @@ export class MigrationRunner {
         .run('025_online_sale_orders');
       console.log('[Migration] 025_online_sale_orders applied successfully.');
     }
+
+    // 26. Check if 026_online_store_lifecycle is applied
+    const applied026 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('026_online_store_lifecycle');
+
+    if (!applied026) {
+      console.log('[Migration] Applying 026_online_store_lifecycle...');
+      this.db.transaction(() => {
+        this.ensureColumn('online_store_config', 'accept_delivery', 'INTEGER NOT NULL DEFAULT 1');
+        this.ensureColumn('online_store_orders', 'fulfillment_mode', "TEXT DEFAULT 'DELIVERY'");
+        this.ensureColumn('online_store_orders', 'payment_received', 'INTEGER NOT NULL DEFAULT 0');
+        this.ensureColumn('online_store_orders', 'gst_bill_sent', 'INTEGER NOT NULL DEFAULT 0');
+        this.ensureColumn('online_store_orders', 'accepted_at', "TEXT DEFAULT ''");
+        this.ensureColumn('online_store_orders', 'packed_dispatched_at', "TEXT DEFAULT ''");
+        this.ensureColumn('online_store_orders', 'delivered_at', "TEXT DEFAULT ''");
+        this.ensureColumn('online_store_orders', 'cancelled_at', "TEXT DEFAULT ''");
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS online_store_status_outbox (
+            outbox_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            order_code TEXT NOT NULL,
+            status TEXT NOT NULL,
+            invoice_number TEXT DEFAULT '',
+            payment_received INTEGER NOT NULL DEFAULT 0,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT DEFAULT '',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+          );
+          UPDATE online_store_orders SET status = 'PLACED' WHERE UPPER(COALESCE(status, '')) = 'NEW';
+          UPDATE online_store_orders SET status = 'ACCEPTED' WHERE UPPER(COALESCE(status, '')) = 'CONFIRMED';
+          UPDATE online_store_orders SET status = 'PACKED_DISPATCHED' WHERE UPPER(COALESCE(status, '')) = 'DISPATCHED';
+        `);
+      });
+      this.db
+        .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
+        .run('026_online_store_lifecycle');
+      console.log('[Migration] 026_online_store_lifecycle applied successfully.');
+    }
   }
 
   private ensureColumn(table: string, column: string, colDef: string): void {
