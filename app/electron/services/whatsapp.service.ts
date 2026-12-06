@@ -28,12 +28,22 @@ import { ActivityLoggerService } from './activity-logger.service';
 function releaseStaleBrowserLockForSessionDir(slotSessionFolder: string): Promise<void> {
   return new Promise((resolve) => {
     const cleanFiles = () => {
-      for (const fname of ['SingletonLock', 'SingletonSocket', 'SingletonCookie', 'lockfile']) {
-        const fpath = path.join(slotSessionFolder, fname);
-        try {
-          if (fs.existsSync(fpath)) fs.unlinkSync(fpath);
-        } catch {
-          // ignore if file already removed or inaccessible
+      const lockNames = [
+        'SingletonLock',
+        'SingletonSocket',
+        'SingletonCookie',
+        'DevToolsActivePort',
+        'lockfile',
+      ];
+      const dirsToCheck = [slotSessionFolder, path.join(slotSessionFolder, 'Default')];
+      for (const dir of dirsToCheck) {
+        for (const fname of lockNames) {
+          const fpath = path.join(dir, fname);
+          try {
+            if (fs.existsSync(fpath)) fs.unlinkSync(fpath);
+          } catch {
+            // ignore if file already removed or inaccessible
+          }
         }
       }
       resolve();
@@ -152,7 +162,30 @@ export function detectChromiumExecutablePath(): string | undefined {
       // Ignore unreachable candidate paths
     }
   }
+
+  // Fallback to Puppeteer's bundled/cached Chromium if available
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const puppeteer = require('puppeteer');
+    const bundled = typeof puppeteer?.executablePath === 'function' ? puppeteer.executablePath() : '';
+    if (bundled && fs.existsSync(bundled)) {
+      return bundled;
+    }
+  } catch {
+    // Ignore if bundled Chromium is not downloaded
+  }
+
   return undefined;
+}
+
+function getModernDesktopUserAgent(): string {
+  if (process.platform === 'darwin') {
+    return 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
+  }
+  if (process.platform === 'linux') {
+    return 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
+  }
+  return 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
 }
 
 export function randomHumanDelayMs(minMs = 3000, maxMs = 7000): number {
@@ -574,11 +607,22 @@ class WhatsAppServiceImpl {
     const targetId = accountId && this.slots.has(accountId) ? accountId : this.getPrimaryAccountId();
     const slot = this.slots.get(targetId) || this.ensureSlotRuntime(DEFAULT_ACCOUNT_META);
 
-    if ((slot.status === 'CONNECTED' || slot.status === 'CONNECTING' || slot.status === 'QR_READY' || slot.status === 'AUTHENTICATED') && slot.client) {
+    if (slot.status === 'CONNECTED' && slot.client) {
       return this.getStatus();
     }
     if (slot.initPromise) {
       return slot.initPromise;
+    }
+    if (
+      (slot.status === 'CONNECTING' || slot.status === 'QR_READY' || slot.status === 'AUTHENTICATED') &&
+      slot.client
+    ) {
+      try {
+        await slot.client.destroy();
+      } catch {
+        // ignore stale handle when regenerating QR
+      }
+      slot.client = null;
     }
 
     slot.initPromise = this._startClientInternal(slot, 0).finally(() => {
@@ -612,7 +656,9 @@ class WhatsAppServiceImpl {
     }
 
     const sessionDir = getSessionStorageDir();
+    const webCacheDir = path.join(sessionDir, '.wwebjs_cache');
     fs.mkdirSync(sessionDir, { recursive: true });
+    fs.mkdirSync(webCacheDir, { recursive: true });
     const slotSessionFolder = path.join(sessionDir, `session-${slot.clientId}`);
     await releaseStaleBrowserLockForSessionDir(slotSessionFolder);
 
@@ -621,21 +667,60 @@ class WhatsAppServiceImpl {
         clientId: slot.clientId,
         dataPath: sessionDir,
       }),
+      userAgent: getModernDesktopUserAgent(),
+      authTimeoutMs: 60000,
+      qrMaxRetries: 5,
+      takeoverOnConflict: true,
+      takeoverTimeoutMs: 10000,
+      webVersionCache: {
+        type: 'local',
+        path: webCacheDir,
+      },
       puppeteer: {
         executablePath: browserPath,
         headless: true,
+        defaultViewport: null,
         args: [
           '--no-sandbox',
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
           '--disable-gpu',
           '--no-first-run',
+          '--no-default-browser-check',
           '--disable-extensions',
+          '--disable-background-timer-throttling',
+          '--disable-backgrounding-occluded-windows',
+          '--disable-renderer-backgrounding',
+          '--disable-blink-features=AutomationControlled',
+          '--window-size=1280,800',
         ],
       },
     });
 
+    let startupWatchdog: NodeJS.Timeout | null = setTimeout(() => {
+      if (slot.client === client && slot.status === 'CONNECTING') {
+        slot.status = 'ERROR';
+        slot.lastError =
+          'WhatsApp Web startup timed out after 65s. Check internet access and click "Reset Stuck Session" to retry.';
+        this.safeRecordSessionLog({
+          eventType: 'INIT_TIMEOUT',
+          status: 'ERROR',
+          details: `[${slot.label}] ${slot.lastError}`,
+        });
+        this.emitState();
+        void client.destroy().catch(() => {});
+        if (slot.client === client) slot.client = null;
+      }
+    }, 65000);
+    const clearWatchdog = () => {
+      if (startupWatchdog) {
+        clearTimeout(startupWatchdog);
+        startupWatchdog = null;
+      }
+    };
+
     client.on('qr', async (qrString: string) => {
+      clearWatchdog();
       try {
         const dataUrl = await QRCode.toDataURL(qrString, {
           width: 300,
@@ -664,6 +749,7 @@ class WhatsAppServiceImpl {
     });
 
     client.on('authenticated', () => {
+      clearWatchdog();
       slot.status = 'AUTHENTICATED';
       slot.qrDataUrl = null;
       slot.lastError = null;
@@ -671,6 +757,7 @@ class WhatsAppServiceImpl {
     });
 
     client.on('ready', async () => {
+      clearWatchdog();
       const info = client.info || {};
       const phone = info?.wid?.user ? String(info.wid.user) : '';
       const push = info?.pushname ? String(info.pushname) : 'WhatsApp Business';
@@ -716,6 +803,7 @@ class WhatsAppServiceImpl {
     });
 
     client.on('auth_failure', (msg: string) => {
+      clearWatchdog();
       slot.status = 'ERROR';
       slot.qrDataUrl = null;
       slot.lastError = `WhatsApp authentication failed: ${msg || 'Session rejected'}`;
@@ -728,6 +816,7 @@ class WhatsAppServiceImpl {
     });
 
     client.on('disconnected', (reason: string) => {
+      clearWatchdog();
       slot.status = 'DISCONNECTED';
       slot.phoneNumber = '';
       slot.pushName = '';
@@ -829,6 +918,7 @@ class WhatsAppServiceImpl {
           await this._startClientInternal(slot, 1);
           return;
         }
+        clearWatchdog();
         console.error(`[WhatsApp] Client initialize error (${slot.id}):`, err);
         slot.client = null;
         slot.status = 'ERROR';
@@ -837,6 +927,7 @@ class WhatsAppServiceImpl {
         this.emitState();
       });
     } catch (err: any) {
+      clearWatchdog();
       slot.client = null;
       slot.status = 'ERROR';
       slot.lastError = err?.message || String(err);
@@ -932,6 +1023,7 @@ class WhatsAppServiceImpl {
     }
     const sessionDir = getSessionStorageDir();
     const slotSessionFolder = path.join(sessionDir, `session-${slot.clientId}`);
+    await releaseStaleBrowserLockForSessionDir(slotSessionFolder);
     try {
       if (fs.existsSync(slotSessionFolder)) {
         fs.rmSync(slotSessionFolder, { recursive: true, force: true });
@@ -953,10 +1045,10 @@ class WhatsAppServiceImpl {
     this.safeRecordSessionLog({
       eventType: 'SESSION_RESET',
       status: 'WARNING',
-      details: `[${slot.label}] Cleared stuck WhatsApp session cache for fresh pairing.`,
+      details: `[${slot.label}] Cleared stuck WhatsApp session cache; regenerating pairing QR...`,
     });
     this.emitState();
-    return this.getStatus();
+    return this.initSession(targetId);
   }
 
   public async sendSelfTestMessage(): Promise<{ success: boolean; error?: string }> {

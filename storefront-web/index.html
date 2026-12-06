@@ -36,7 +36,7 @@
       --bg: #f6f7f9;
       --surface: #ffffff;
       --surface-2: #f1f5f9;
-      --surface-glass: rgba(255, 255, 255, 0.86);
+      --surface-glass: rgba(255, 255, 255, 0.88);
       --text: #0f172a;
       --muted: #64748b;
       --border: #e2e8f0;
@@ -47,8 +47,8 @@
       --emerald: #0c831f;
       --emerald-soft: #dcfce7;
       --amber: #d97706;
-      --rose: #e11d48;
-      --rose-soft: #ffe4e6;
+      --rose: #dc2626;
+      --rose-soft: #fee2e2;
       --skeleton-a: #e2e8f0;
       --skeleton-b: #f1f5f9;
     }
@@ -58,14 +58,14 @@
       --bg: #090d16;
       --surface: #111827;
       --surface-2: #1e293b;
-      --surface-glass: rgba(17, 24, 39, 0.86);
+      --surface-glass: rgba(17, 24, 39, 0.88);
       --text: #f8fafc;
       --muted: #94a3b8;
       --border: #1f2937;
       --brand-soft: rgba(16, 185, 129, 0.14);
       --brand-ink: #34d399;
       --emerald-soft: rgba(16, 185, 129, 0.16);
-      --rose-soft: rgba(244, 63, 94, 0.16);
+      --rose-soft: rgba(239, 68, 68, 0.18);
       --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
       --shadow-md: 0 12px 28px rgba(0, 0, 0, 0.45);
       --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.65);
@@ -82,14 +82,14 @@
         --bg: #090d16;
         --surface: #111827;
         --surface-2: #1e293b;
-        --surface-glass: rgba(17, 24, 39, 0.86);
+        --surface-glass: rgba(17, 24, 39, 0.88);
         --text: #f8fafc;
         --muted: #94a3b8;
         --border: #1f2937;
         --brand-soft: rgba(16, 185, 129, 0.14);
         --brand-ink: #34d399;
         --emerald-soft: rgba(16, 185, 129, 0.16);
-        --rose-soft: rgba(244, 63, 94, 0.16);
+        --rose-soft: rgba(239, 68, 68, 0.18);
         --skeleton-a: #1e293b;
         --skeleton-b: #293548;
       }
@@ -141,7 +141,6 @@
       backdrop-filter: blur(18px) saturate(160%);
       -webkit-backdrop-filter: blur(18px) saturate(160%);
       border-bottom: 1px solid var(--border);
-      transition: box-shadow 0.2s ease;
     }
 
     .header-main {
@@ -176,21 +175,10 @@
       box-shadow: var(--shadow-sm);
     }
 
-    .store-avatar img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      background: #fff;
-    }
-
+    .store-avatar img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
     .brand-meta { min-width: 0; flex: 1; }
 
-    .store-title-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
+    .store-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
     .store-name {
       margin: 0;
@@ -217,10 +205,7 @@
       flex-shrink: 0;
     }
 
-    .status-pill.closed {
-      background: var(--rose-soft);
-      color: var(--rose);
-    }
+    .status-pill.closed { background: var(--rose-soft); color: var(--rose); }
 
     .status-dot {
       width: 6px;
@@ -246,9 +231,7 @@
       background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--muted);
-      letter-spacing: 0.01em;
     }
-
     .gstin-pill strong { color: var(--text); }
 
     .sub-meta-row {
@@ -271,12 +254,11 @@
       font-weight: 600;
       color: var(--muted);
       cursor: pointer;
-      max-width: 240px;
+      max-width: 220px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-
     .deliver-pill:hover { border-color: var(--brand); color: var(--text); }
 
     .eta-chip {
@@ -288,12 +270,7 @@
       color: var(--brand-ink);
     }
 
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
     .icon-btn {
       display: inline-flex;
@@ -310,11 +287,26 @@
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
-      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+      transition: transform 0.12s ease, border-color 0.15s ease;
     }
-
     .icon-btn:hover { border-color: var(--brand); }
     .icon-btn:active { transform: scale(0.96); }
+
+    .acct-avatar-img {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      object-fit: cover;
+    }
+
+    .mini-badge {
+      background: var(--brand-soft);
+      color: var(--brand-ink);
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-size: 10.5px;
+      font-weight: 900;
+    }
 
     .nav-cart-btn {
       display: inline-flex;
@@ -330,13 +322,11 @@
       font-weight: 800;
       cursor: pointer;
       box-shadow: 0 4px 14px color-mix(in srgb, var(--brand) 32%, transparent);
-      transition: transform 0.12s ease, opacity 0.15s ease;
     }
-
     .nav-cart-btn:active { transform: scale(0.96); }
 
     .nav-cart-badge {
-      background: rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.24);
       color: #fff;
       border-radius: 999px;
       padding: 1px 7px;
@@ -344,26 +334,16 @@
       font-weight: 900;
     }
 
-    @media (max-width: 560px) {
+    @media (max-width: 640px) {
       .hide-mobile { display: none; }
       .gstin-pill { display: none; }
+      .icon-btn { padding: 0 8px; }
     }
 
     /* Search Bar */
     .search-row { padding-bottom: 10px; position: relative; }
-
-    .search-wrap {
-      position: relative;
-      display: flex;
-      align-items: center;
-    }
-
-    .search-leading-icon {
-      position: absolute;
-      left: 13px;
-      color: var(--muted);
-      pointer-events: none;
-    }
+    .search-wrap { position: relative; display: flex; align-items: center; }
+    .search-leading-icon { position: absolute; left: 13px; color: var(--muted); pointer-events: none; }
 
     .search-input {
       width: 100%;
@@ -375,9 +355,7 @@
       color: var(--text);
       font-size: 13.5px;
       outline: none;
-      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
     }
-
     .search-input:focus {
       background: var(--surface);
       border-color: var(--brand);
@@ -394,7 +372,6 @@
       background: var(--border);
       color: var(--text);
       font-weight: 800;
-      font-size: 13px;
       cursor: pointer;
       display: none;
       place-items: center;
@@ -426,13 +403,11 @@
       border-bottom: 1px solid var(--border);
       font-size: 13px;
     }
-
     .ac-item:last-child { border-bottom: none; }
     .ac-item:hover { background: var(--surface-2); }
 
-    /* ============ STORE HERO BANNER ============ */
+    /* ============ HERO BANNER ============ */
     .hero-wrap { padding-top: 12px; }
-
     .hero-banner {
       border-radius: 18px;
       background: var(--brand-hero);
@@ -448,7 +423,6 @@
       position: relative;
       overflow: hidden;
     }
-
     .hero-banner::after {
       content: "";
       position: absolute;
@@ -456,11 +430,9 @@
       background: radial-gradient(circle at 92% 15%, rgba(255, 255, 255, 0.16), transparent 52%);
       pointer-events: none;
     }
-
     .hero-copy { position: relative; z-index: 1; min-width: 0; flex: 1; }
     .hero-copy h2 { margin: 0; font-size: 18px; font-weight: 900; letter-spacing: -0.02em; }
     .hero-copy p { margin: 4px 0 0; font-size: 12.5px; opacity: 0.9; }
-
     .promo-chip {
       display: inline-flex;
       align-items: center;
@@ -473,15 +445,7 @@
       font-size: 11.5px;
       font-weight: 700;
     }
-
-    .hero-badges {
-      position: relative;
-      z-index: 1;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
+    .hero-badges { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; }
     .trust-pill {
       padding: 5px 10px;
       border-radius: 999px;
@@ -493,32 +457,9 @@
     }
 
     /* ============ CATEGORY PILLS & SORT BAR ============ */
-    .controls-band {
-      position: sticky;
-      top: 109px;
-      z-index: 30;
-      background: var(--bg);
-      padding-block: 10px 8px;
-      border-bottom: 1px solid transparent;
-    }
-
-    .controls-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .cat-rail {
-      display: flex;
-      gap: 7px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      padding-bottom: 2px;
-      flex: 1;
-      min-width: 0;
-    }
-
+    .controls-band { position: sticky; top: 109px; z-index: 30; background: var(--bg); padding-block: 10px 8px; }
+    .controls-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .cat-rail { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; flex: 1; min-width: 0; }
     .cat-rail::-webkit-scrollbar { display: none; }
 
     .cat-chip {
@@ -534,9 +475,7 @@
       font-weight: 700;
       white-space: nowrap;
       cursor: pointer;
-      transition: all 0.15s ease;
     }
-
     .cat-chip .cat-count {
       font-size: 10.5px;
       font-weight: 800;
@@ -545,26 +484,15 @@
       background: var(--surface-2);
       color: var(--muted);
     }
-
     .cat-chip.active {
       background: var(--brand);
       border-color: var(--brand);
       color: #fff;
       box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 28%, transparent);
     }
+    .cat-chip.active .cat-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
 
-    .cat-chip.active .cat-count {
-      background: rgba(255, 255, 255, 0.22);
-      color: #fff;
-    }
-
-    .sort-controls {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-
+    .sort-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .stock-chip {
       display: inline-flex;
       align-items: center;
@@ -576,12 +504,9 @@
       font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
-      user-select: none;
       white-space: nowrap;
     }
-
     .stock-chip input { accent-color: var(--brand); margin: 0; }
-
     .sort-select {
       height: 33px;
       padding: 0 10px;
@@ -593,63 +518,22 @@
       font-weight: 700;
       cursor: pointer;
     }
-
     @media (max-width: 720px) {
       .controls-row { flex-direction: column; align-items: stretch; gap: 8px; }
       .sort-controls { justify-content: space-between; }
     }
 
     /* ============ SPOTLIGHT RAIL & CATALOG GRID ============ */
-    .section-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      margin: 10px 0 10px;
-    }
-
-    .section-head h3 {
-      margin: 0;
-      font-size: 15.5px;
-      font-weight: 900;
-      letter-spacing: -0.015em;
-    }
-
-    .count-label {
-      font-size: 12px;
-      color: var(--muted);
-      font-weight: 700;
-    }
-
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 0; }
+    .section-head h3 { margin: 0; font-size: 15.5px; font-weight: 900; letter-spacing: -0.015em; }
+    .count-label { font-size: 12px; color: var(--muted); font-weight: 700; }
     .spotlight-section { display: none; margin-bottom: 14px; }
-    .spotlight-rail {
-      display: flex;
-      gap: 11px;
-      overflow-x: auto;
-      padding-bottom: 6px;
-      scrollbar-width: thin;
-    }
+    .spotlight-rail { display: flex; gap: 11px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
     .spotlight-rail .product-card { flex: 0 0 180px; }
 
-    /* Responsive 2-column mobile -> 3-col tablet -> 4-col desktop */
-    .catalog-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    @media (min-width: 640px) {
-      .catalog-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 14px;
-      }
-    }
-
-    @media (min-width: 1024px) {
-      .catalog-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 16px;
-      }
-    }
+    .catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 640px) { .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
+    @media (min-width: 1024px) { .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } }
 
     .product-card {
       background: var(--surface);
@@ -661,18 +545,10 @@
       justify-content: space-between;
       gap: 8px;
       box-shadow: var(--shadow-sm);
-      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-      position: relative;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
     }
-
-    .product-card:hover {
-      transform: translateY(-2px);
-      box-shadow: var(--shadow-md);
-      border-color: color-mix(in srgb, var(--brand) 35%, var(--border));
-    }
-
+    .product-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
     .product-card.is-oos { opacity: 0.72; }
-
     .card-hit { cursor: pointer; text-align: left; background: none; border: none; padding: 0; width: 100%; display: block; }
 
     .product-tile {
@@ -686,266 +562,42 @@
       overflow: hidden;
       margin-bottom: 8px;
     }
+    @media (min-width: 640px) { .product-tile { height: 118px; } }
 
-    @media (min-width: 640px) {
-      .product-tile { height: 118px; }
-    }
+    .tile-watermark { position: absolute; right: -8px; bottom: -12px; font-size: 54px; font-weight: 900; opacity: 0.16; pointer-events: none; }
+    .tile-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; position: relative; z-index: 1; }
+    .promo-badge { padding: 2px 7px; border-radius: 6px; font-size: 9.5px; font-weight: 900; text-transform: uppercase; background: #fef08a; color: #713f12; }
+    .discount-badge { padding: 2px 7px; border-radius: 6px; font-size: 9.5px; font-weight: 900; background: #2563eb; color: #fff; margin-inline-start: auto; }
+    .oos-overlay-badge { position: absolute; inset-inline: 8px; bottom: 8px; z-index: 2; text-align: center; padding: 3px 6px; border-radius: 7px; background: rgba(15, 23, 42, 0.84); color: #fff; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+    .tile-bottom { display: flex; align-items: center; gap: 6px; position: relative; z-index: 1; }
+    .tile-icon { width: 28px; height: 28px; border-radius: 8px; background: rgba(255, 255, 255, 0.24); display: grid; place-items: center; color: #fff; flex-shrink: 0; }
+    .tile-cat { font-size: 10.5px; font-weight: 800; color: rgba(255, 255, 255, 0.95); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .tile-watermark {
-      position: absolute;
-      right: -8px;
-      bottom: -12px;
-      font-size: 54px;
-      font-weight: 900;
-      line-height: 1;
-      opacity: 0.16;
-      letter-spacing: -0.04em;
-      pointer-events: none;
-      user-select: none;
-    }
+    .meta-tags { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 4px; }
+    .unit-tag { font-size: 10.5px; font-weight: 700; color: var(--muted); background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+    .gst-tag { font-size: 10px; font-weight: 700; color: var(--brand-ink); background: var(--brand-soft); padding: 1px 6px; border-radius: 5px; }
 
-    .tile-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 4px;
-      position: relative;
-      z-index: 1;
-    }
+    .item-title { margin: 0 0 3px; font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: hidden; min-height: 34px; }
+    .item-desc { margin: 0; font-size: 11px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; line-clamp: 1; overflow: hidden; }
 
-    .promo-badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 6px;
-      font-size: 9.5px;
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-      background: #fef08a;
-      color: #713f12;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
-    }
-
-    .discount-badge {
-      padding: 2px 7px;
-      border-radius: 6px;
-      font-size: 9.5px;
-      font-weight: 900;
-      background: #2563eb;
-      color: #fff;
-      margin-inline-start: auto;
-    }
-
-    .oos-overlay-badge {
-      position: absolute;
-      inset-inline: 8px;
-      bottom: 8px;
-      z-index: 2;
-      text-align: center;
-      padding: 3px 6px;
-      border-radius: 7px;
-      background: rgba(15, 23, 42, 0.84);
-      color: #fff;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
-    }
-
-    .tile-bottom {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      position: relative;
-      z-index: 1;
-    }
-
-    .tile-icon {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.24);
-      backdrop-filter: blur(6px);
-      display: grid;
-      place-items: center;
-      color: #fff;
-      flex-shrink: 0;
-    }
-
-    .tile-cat {
-      font-size: 10.5px;
-      font-weight: 800;
-      color: rgba(255, 255, 255, 0.95);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .meta-tags {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-wrap: wrap;
-      margin-bottom: 4px;
-    }
-
-    .unit-tag {
-      font-size: 10.5px;
-      font-weight: 700;
-      color: var(--muted);
-      background: var(--surface-2);
-      padding: 1px 6px;
-      border-radius: 5px;
-    }
-
-    .gst-tag {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--brand-ink);
-      background: var(--brand-soft);
-      padding: 1px 6px;
-      border-radius: 5px;
-    }
-
-    .item-title {
-      margin: 0 0 3px;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--text);
-      line-height: 1.3;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      line-clamp: 2;
-      overflow: hidden;
-      min-height: 34px;
-    }
-
-    .item-desc {
-      margin: 0;
-      font-size: 11px;
-      color: var(--muted);
-      display: -webkit-box;
-      -webkit-line-clamp: 1;
-      -webkit-box-orient: vertical;
-      line-clamp: 1;
-      overflow: hidden;
-    }
-
-    .card-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding-top: 4px;
-      border-top: 1px dashed var(--border);
-    }
-
+    .card-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 4px; border-top: 1px dashed var(--border); }
     .price-col { display: flex; flex-direction: column; min-width: 0; }
-    .price-now { font-size: 15px; font-weight: 900; color: var(--text); line-height: 1.1; }
+    .price-now { font-size: 15px; font-weight: 900; color: var(--text); }
     .price-mrp { font-size: 11px; color: var(--muted); text-decoration: line-through; }
 
-    /* Blinkit-style + ADD -> - 1 + Stepper */
-    .qty-control { flex-shrink: 0; }
+    .add-btn { height: 32px; min-width: 68px; padding: 0 12px; border-radius: 9px; border: 1.5px solid var(--brand); background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 900; cursor: pointer; }
+    .add-btn:hover:not(:disabled) { background: var(--brand); color: #fff; }
+    .add-btn:disabled { border-color: var(--border); background: var(--surface-2); color: var(--muted); cursor: not-allowed; font-size: 10.5px; padding: 0 8px; }
 
-    .add-btn {
-      height: 32px;
-      min-width: 68px;
-      padding: 0 12px;
-      border-radius: 9px;
-      border: 1.5px solid var(--brand);
-      background: var(--brand-soft);
-      color: var(--brand);
-      font-size: 12px;
-      font-weight: 900;
-      letter-spacing: 0.02em;
-      cursor: pointer;
-      transition: all 0.14s ease;
-    }
-
-    .add-btn:hover:not(:disabled) {
-      background: var(--brand);
-      color: #fff;
-    }
-
-    .add-btn:disabled {
-      border-color: var(--border);
-      background: var(--surface-2);
-      color: var(--muted);
-      cursor: not-allowed;
-      font-size: 10.5px;
-      padding: 0 8px;
-    }
-
-    .stepper {
-      display: inline-flex;
-      align-items: center;
-      justify-content: space-between;
-      height: 32px;
-      min-width: 78px;
-      border-radius: 9px;
-      background: var(--brand);
-      color: #fff;
-      font-weight: 900;
-      font-size: 13px;
-      box-shadow: 0 4px 10px color-mix(in srgb, var(--brand) 28%, transparent);
-      animation: popIn 0.14s ease-out;
-    }
-
-    @keyframes popIn {
-      from { transform: scale(0.92); opacity: 0.7; }
-      to { transform: scale(1); opacity: 1; }
-    }
-
-    .stepper button {
-      width: 26px;
-      height: 100%;
-      border: none;
-      background: transparent;
-      color: #fff;
-      font-size: 15px;
-      font-weight: 900;
-      cursor: pointer;
-      display: grid;
-      place-items: center;
-    }
-
+    .stepper { display: inline-flex; align-items: center; justify-content: space-between; height: 32px; min-width: 78px; border-radius: 9px; background: var(--brand); color: #fff; font-weight: 900; }
+    .stepper button { width: 26px; height: 100%; border: none; background: transparent; color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; }
     .stepper span { min-width: 20px; text-align: center; font-size: 12.5px; }
 
-    /* Skeleton Loader */
-    .skeleton-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-    }
-
-    .skel-box {
-      border-radius: 10px;
-      background: linear-gradient(90deg, var(--skeleton-a) 25%, var(--skeleton-b) 50%, var(--skeleton-a) 75%);
-      background-size: 200% 100%;
-      animation: shimmer 1.25s infinite linear;
-    }
-
-    @keyframes shimmer {
-      from { background-position: 200% 0; }
-      to { background-position: -200% 0; }
-    }
-
-    .empty-state {
-      text-align: center;
-      padding: 44px 20px;
-      background: var(--surface);
-      border: 1px dashed var(--border);
-      border-radius: 18px;
-      color: var(--muted);
-      margin-top: 12px;
-    }
+    /* Skeleton & Empty */
+    .skeleton-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+    .skel-box { border-radius: 10px; background: linear-gradient(90deg, var(--skeleton-a) 25%, var(--skeleton-b) 50%, var(--skeleton-a) 75%); background-size: 200% 100%; animation: shimmer 1.25s infinite linear; }
+    @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+    .empty-state { text-align: center; padding: 44px 20px; background: var(--surface); border: 1px dashed var(--border); border-radius: 18px; color: var(--muted); margin-top: 12px; }
 
     /* ============ FLOATING BOTTOM CART BAR ============ */
     .float-cart {
@@ -965,363 +617,235 @@
       gap: 12px;
       box-shadow: 0 18px 40px color-mix(in srgb, var(--brand) 38%, rgba(0, 0, 0, 0.35));
       cursor: pointer;
-      border: 1px solid rgba(255, 255, 255, 0.18);
     }
-
     .float-cart-info { display: flex; flex-direction: column; }
     .float-cart-meta { font-size: 11.5px; opacity: 0.9; font-weight: 700; }
     .float-cart-total { font-size: 16px; font-weight: 900; }
+    .float-cart-cta { border: none; background: #fff; color: var(--brand); border-radius: 11px; padding: 9px 15px; font-size: 13px; font-weight: 900; cursor: pointer; }
 
-    .float-cart-cta {
-      border: none;
-      background: #fff;
-      color: var(--brand);
-      border-radius: 11px;
-      padding: 9px 15px;
-      font-size: 13px;
-      font-weight: 900;
-      cursor: pointer;
-      white-space: nowrap;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-    }
-
-    /* ============ NATIVE TOP-LAYER DIALOGS & DRAWERS ============ */
-    dialog {
-      border: none;
-      padding: 0;
-      margin: auto;
-      background: transparent;
-      max-width: 100%;
-      max-height: 100dvh;
-      color: var(--text);
-    }
-
-    dialog:modal {
-      overscroll-behavior: contain;
-    }
-
-    dialog::backdrop {
-      background: rgba(15, 23, 42, 0.62);
-      backdrop-filter: blur(4px);
-      overflow: hidden;
-      overscroll-behavior: contain;
-    }
-
-    dialog.sheet-dialog {
-      width: min(560px, 100%);
-      margin-bottom: 0;
-    }
-
-    @media (min-width: 640px) {
-      dialog.sheet-dialog {
-        margin-bottom: auto;
-      }
-    }
-
-    dialog.compact-dialog {
-      width: min(460px, calc(100% - 24px));
-    }
+    /* ============ NATIVE DIALOGS ============ */
+    dialog { border: none; padding: 0; margin: auto; background: transparent; max-width: 100%; max-height: 100dvh; color: var(--text); }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.62); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
+    dialog.sheet-dialog { width: min(580px, 100%); margin-bottom: 0; }
+    @media (min-width: 640px) { dialog.sheet-dialog { margin-bottom: auto; } }
+    dialog.compact-dialog { width: min(460px, calc(100% - 24px)); }
 
     .dialog-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 20px 20px 0 0;
       width: 100%;
-      max-height: 90dvh;
+      max-height: 92dvh;
       overflow-y: auto;
       overscroll-behavior: contain;
       padding: 18px;
       box-shadow: var(--shadow-lg);
     }
-
-    @media (min-width: 640px) {
-      .dialog-card { border-radius: 20px; }
-    }
-
+    @media (min-width: 640px) { .dialog-card { border-radius: 20px; } }
     .compact-dialog .dialog-card { border-radius: 20px; }
 
-    .dialog-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 14px;
-    }
+    .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+    .dialog-head h1, .dialog-head h2 { margin: 0; font-size: 16.5px; font-weight: 900; }
 
-    .dialog-head h1, .dialog-head h2 {
-      margin: 0;
-      font-size: 16.5px;
-      font-weight: 900;
-    }
+    .close-btn { width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 18px; font-weight: 700; display: grid; place-items: center; cursor: pointer; }
 
-    .close-btn {
-      width: 32px;
-      height: 32px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 18px;
-      font-weight: 700;
-      display: grid;
-      place-items: center;
+    /* Tabs */
+    .tablist { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 14px; gap: 4px; }
+    .tab-btn {
+      flex: 1;
+      position: relative;
+      border: none;
+      background: transparent;
+      padding: 10px 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--muted);
       cursor: pointer;
     }
-
-    /* Checkout Drawer Pieces */
-    .fulfill-grid, .pay-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+    .tab-btn[aria-selected="true"] { color: var(--brand); }
+    .tab-btn[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--brand);
     }
 
+    /* Checkout & Forms */
+    .fulfill-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .seg-btn {
       padding: 10px 8px;
       border-radius: 12px;
       border: 1.5px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 800;
       cursor: pointer;
       text-align: center;
-      transition: all 0.14s ease;
     }
+    .seg-btn.active { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-ink); }
 
-    .seg-btn.active {
-      border-color: var(--brand);
-      background: var(--brand-soft);
-      color: var(--brand-ink);
-    }
-
-    .free-bar {
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: var(--brand-soft);
-      color: var(--brand-ink);
-      font-size: 12px;
-      font-weight: 700;
-      margin-bottom: 10px;
-    }
-
-    .cart-list {
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      overflow: hidden;
-      margin-bottom: 12px;
-    }
-
-    .cart-row {
+    .cod-badge-box {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
       padding: 10px 12px;
-      border-bottom: 1px solid var(--border);
-      font-size: 13px;
+      border-radius: 12px;
+      background: var(--brand-soft);
+      border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--brand-ink);
     }
 
+    .free-bar { padding: 8px 12px; border-radius: 10px; background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; font-weight: 700; margin-bottom: 10px; }
+    .cart-list { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin-bottom: 12px; }
+    .cart-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
     .cart-row:last-child { border-bottom: none; }
 
-    .mini-stepper {
-      display: inline-flex;
-      align-items: center;
-      border-radius: 8px;
-      border: 1px solid var(--brand);
-      background: var(--brand-soft);
-      color: var(--brand);
-      font-weight: 800;
-      height: 28px;
-    }
-
-    .mini-stepper button {
-      width: 24px;
-      height: 100%;
-      border: none;
-      background: transparent;
-      color: var(--brand);
-      font-weight: 900;
-      cursor: pointer;
-    }
-
+    .mini-stepper { display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand-soft); color: var(--brand); font-weight: 800; height: 28px; }
+    .mini-stepper button { width: 24px; height: 100%; border: none; background: transparent; color: var(--brand); font-weight: 900; cursor: pointer; }
     .mini-stepper span { min-width: 18px; text-align: center; font-size: 12px; }
 
-    .totals-box {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px;
-      font-size: 12.5px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-bottom: 14px;
-    }
-
+    .totals-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 12px; font-size: 12.5px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
     .total-line { display: flex; justify-content: space-between; align-items: center; }
-    .total-grand {
-      border-top: 1px solid var(--border);
-      padding-top: 7px;
-      margin-top: 2px;
-      font-size: 15px;
-      font-weight: 900;
-    }
+    .total-grand { border-top: 1px solid var(--border); padding-top: 7px; margin-top: 2px; font-size: 15px; font-weight: 900; }
 
     .form-stack { display: flex; flex-direction: column; gap: 11px; }
     .field-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
     @media (max-width: 480px) { .field-grid-2 { grid-template-columns: 1fr; } }
-
-    .field label {
-      display: block;
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-
-    .field input, .field textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 11px;
-      border: 1.5px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      font-size: 13.5px;
-      outline: none;
-    }
-
+    .field label { display: block; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field textarea { width: 100%; padding: 10px 12px; border-radius: 11px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); font-size: 13.5px; outline: none; }
     .field input:focus, .field textarea:focus { border-color: var(--brand); }
+    .field :is(input, textarea):is(:user-invalid, .user-invalid-fallback) { border-color: var(--rose); background: var(--rose-soft); }
+    .field-error { display: none; margin-top: 4px; font-size: 11.5px; font-weight: 700; color: var(--rose); }
+    .field :is(input, textarea):is(:user-invalid, .user-invalid-fallback) + .field-error { display: block; }
 
-    .field :is(input, textarea):is(:user-invalid, .user-invalid-fallback) {
-      border-color: var(--rose);
-      background: var(--rose-soft);
-    }
+    .addr-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+    .chip-btn { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 8px; padding: 5px 9px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .saved-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .err-banner { display: none; padding: 10px 12px; border-radius: 11px; background: var(--rose-soft); color: var(--rose); font-size: 12.5px; font-weight: 700; }
 
-    .field-error {
-      display: none;
-      margin-top: 4px;
-      font-size: 11.5px;
-      font-weight: 700;
-      color: var(--rose);
-    }
+    .btn-primary { width: 100%; height: 46px; border: none; border-radius: 13px; background: var(--brand); color: #fff; font-size: 14.5px; font-weight: 900; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 30%, transparent); }
+    .btn-primary:disabled { opacity: 0.65; cursor: wait; }
+    .btn-danger { width: 100%; height: 42px; border: none; border-radius: 12px; background: var(--rose); color: #fff; font-size: 13.5px; font-weight: 900; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn-danger:disabled { opacity: 0.65; cursor: wait; }
+    .btn-secondary { width: 100%; height: 40px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 800; cursor: pointer; }
 
-    .field :is(input, textarea):is(:user-invalid, .user-invalid-fallback) + .field-error {
-      display: block;
-    }
-
-    .addr-tools {
+    /* Profile Card & Google Sign-In */
+    .profile-banner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 4px;
-    }
-
-    .chip-btn {
-      border: 1px solid var(--border);
+      gap: 12px;
+      padding: 12px;
+      border-radius: 14px;
       background: var(--surface-2);
-      color: var(--text);
-      border-radius: 8px;
-      padding: 5px 9px;
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
     }
-
-    .saved-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-
-    .err-banner {
-      display: none;
-      padding: 10px 12px;
-      border-radius: 11px;
-      background: var(--rose-soft);
-      color: var(--rose);
-      font-size: 12.5px;
-      font-weight: 700;
-    }
-
-    .btn-primary {
-      width: 100%;
-      height: 46px;
-      border: none;
-      border-radius: 13px;
+    .profile-id-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .profile-avatar-lg {
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
       background: var(--brand);
       color: #fff;
-      font-size: 14.5px;
-      font-weight: 900;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 30%, transparent);
-    }
-
-    .btn-primary:disabled { opacity: 0.65; cursor: wait; }
-
-    .btn-wa {
-      width: 100%;
-      height: 42px;
-      border: none;
-      border-radius: 12px;
-      background: #16a34a;
-      color: #fff;
-      font-size: 13px;
-      font-weight: 800;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-    }
-
-    .btn-secondary {
-      width: 100%;
-      height: 40px;
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 13px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-
-    /* Confirmation Screen */
-    .confirm-box { display: none; text-align: center; padding: 8px 4px; }
-    .confirm-check {
-      width: 60px;
-      height: 60px;
-      border-radius: 999px;
-      background: var(--emerald-soft);
-      color: var(--emerald);
-      font-size: 30px;
       font-weight: 900;
       display: grid;
       place-items: center;
-      margin: 0 auto 12px;
+      overflow: hidden;
+      flex-shrink: 0;
     }
-    .order-code-pill {
+    .profile-avatar-lg img { width: 100%; height: 100%; object-fit: cover; }
+
+    .gsi-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 18px 12px;
+      border-radius: 14px;
+      border: 1px dashed var(--border);
+      background: var(--surface-2);
+      text-align: center;
+    }
+
+    /* Orders List & Details */
+    .order-row-card {
+      width: 100%;
+      text-align: left;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      margin-bottom: 8px;
+      transition: border-color 0.14s ease, transform 0.12s ease;
+    }
+    .order-row-card:hover { border-color: var(--brand); transform: translateY(-1px); }
+
+    .order-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 14px;
+      padding: 2px 8px;
       border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
-      font-weight: 800;
-      margin-bottom: 10px;
+      font-size: 10.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
     }
+    .order-pill.placed { background: var(--emerald-soft); color: var(--emerald); }
+    .order-pill.cancelled { background: var(--rose-soft); color: var(--rose); }
+
+    .items-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .items-table th, .items-table td { padding: 7px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    .items-table th { font-size: 10.5px; text-transform: uppercase; color: var(--muted); }
+    .items-table td:last-child, .items-table th:last-child { text-align: right; }
+
+    /* Confirmation */
+    .confirm-box { display: none; text-align: center; padding: 8px 4px; }
+    .confirm-check { width: 60px; height: 60px; border-radius: 999px; background: var(--emerald-soft); color: var(--emerald); font-size: 30px; font-weight: 900; display: grid; place-items: center; margin: 0 auto 12px; }
+    .order-code-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 800; margin-bottom: 10px; }
+
+    /* Top-layer Popover Toast */
+    .toast-region { position: fixed; top: 14px; right: 14px; z-index: 90; pointer-events: none; }
+    .toast-pill[popover] {
+      position: fixed;
+      inset: 14px 14px auto auto;
+      margin: 0;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: var(--shadow-lg);
+      display: none;
+      align-items: center;
+      gap: 10px;
+      max-width: min(360px, calc(100vw - 28px));
+    }
+    .toast-pill:is(:popover-open, .\:popover-open) { display: flex; }
+    .toast-pill button { border: none; background: rgba(255,255,255,0.16); color: #fff; border-radius: 7px; padding: 3px 7px; cursor: pointer; font-weight: 800; }
   </style>
 </head>
 <body>
+  <div class="toast-region" role="region" aria-label="Notifications">
+    <div id="toastBanner" class="toast-pill" popover="manual">
+      <span id="toastText"></span>
+      <button type="button" popovertarget="toastBanner" popovertargetaction="hide" aria-label="Dismiss notification">×</button>
+    </div>
+  </div>
+  <div id="srAnnouncer" class="visually-hidden" aria-live="polite"></div>
+
   <!-- Sticky Frosted Store Header -->
   <header class="store-header">
     <div class="container">
@@ -1354,9 +878,14 @@
           <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="Toggle color theme" title="Switch Light / Dark mode">
             <span id="themeIcon">🌙</span>
           </button>
-          <button type="button" class="icon-btn" id="accountBtn" aria-label="Account and Past Orders">
-            <span>👤</span>
-            <span class="hide-mobile" id="accountLabel">Orders</span>
+          <button type="button" class="icon-btn" id="myOrdersBtn" aria-label="My Orders">
+            <span>📦</span>
+            <span class="hide-mobile">My Orders</span>
+            <span class="mini-badge" id="navOrdersCount">0</span>
+          </button>
+          <button type="button" class="icon-btn" id="accountBtn" aria-label="Customer Profile and Login">
+            <span id="accountAvatarWrap">👤</span>
+            <span class="hide-mobile" id="accountLabel">Login</span>
           </button>
           <button type="button" class="nav-cart-btn" id="openCartBtn" aria-label="Open Cart">
             <span>🛒</span>
@@ -1387,7 +916,6 @@
   </header>
 
   <main class="container">
-    <!-- Hero Storefront Strip -->
     <section class="hero-wrap" id="heroSection">
       <div class="hero-banner">
         <div class="hero-copy">
@@ -1397,12 +925,11 @@
         </div>
         <div class="hero-badges">
           <span class="trust-pill" id="deliveryEtaBadge">🚚 Same-Day Delivery</span>
-          <span class="trust-pill">🧾 Official GST Bill</span>
+          <span class="trust-pill">💵 Cash on Delivery</span>
         </div>
       </div>
     </section>
 
-    <!-- Horizontal Scrollable Category Pills + Sort -->
     <section class="controls-band">
       <div class="controls-row">
         <div class="cat-rail" id="catChips" role="tablist" aria-label="Product Categories"></div>
@@ -1422,7 +949,6 @@
       </div>
     </section>
 
-    <!-- Featured Spotlight Rail -->
     <section class="spotlight-section" id="featuredSection">
       <div class="section-head">
         <h3>★ Featured Picks</h3>
@@ -1431,7 +957,6 @@
       <div class="spotlight-rail" id="featuredRail"></div>
     </section>
 
-    <!-- Catalog Product Grid -->
     <section>
       <div class="section-head">
         <h3 id="catalogHeading">All Products</h3>
@@ -1442,7 +967,6 @@
     </section>
   </main>
 
-  <!-- Floating Bottom Cart Bar -->
   <div class="float-cart" id="floatCartBar" role="region" aria-label="Cart summary">
     <div class="float-cart-info">
       <span class="float-cart-meta" id="floatCartItems">0 items</span>
@@ -1462,38 +986,136 @@
     </div>
   </dialog>
 
-  <!-- Account & Past Orders Native Dialog -->
+  <!-- Customer Login & Profile Native Dialog -->
   <dialog id="accountDialog" class="compact-dialog" closedby="any" aria-labelledby="accountDialogTitle">
     <div class="dialog-card">
       <div class="dialog-head">
-        <h1 id="accountDialogTitle">👤 Customer Profile &amp; Orders</h1>
+        <h1 id="accountDialogTitle">👤 Customer Account &amp; Profile</h1>
         <button type="button" class="close-btn" id="closeAccountBtn" aria-label="Close account dialog">×</button>
       </div>
-      <div class="form-stack">
-        <div class="field">
-          <label for="acctName">Full Name</label>
-          <input type="text" id="acctName" autocomplete="name" placeholder="e.g., Rahul Sharma" />
+
+      <!-- Logged-out Sign In / Sign Up Tabs -->
+      <div id="authSection">
+        <div class="tablist" role="tablist" aria-label="Sign in options">
+          <button type="button" class="tab-btn" id="tabBtnGoogle" role="tab" aria-selected="true">Continue with Google</button>
+          <button type="button" class="tab-btn" id="tabBtnPhone" role="tab" aria-selected="false">Phone Login / Sign Up</button>
         </div>
-        <div class="field">
-          <label for="acctPhone">10-Digit Mobile / WhatsApp</label>
-          <input type="tel" id="acctPhone" inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10-digit mobile number" />
-        </div>
-        <div class="field-grid-2">
-          <div class="field">
-            <label for="acctPincode">Delivery Pincode</label>
-            <input type="text" id="acctPincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="560001" />
-          </div>
-          <div class="field">
-            <label for="acctCity">City / State</label>
-            <input type="text" id="acctCity" autocomplete="address-level2" placeholder="Auto-filled from pincode" />
+
+        <div id="panelGoogle" role="tabpanel" aria-labelledby="tabBtnGoogle">
+          <div class="gsi-wrap">
+            <div style="font-size:13px;font-weight:800;">Sign in instantly with your Google Account</div>
+            <div style="font-size:11.5px;color:var(--muted);">Auto-syncs your name &amp; saved delivery details for 1-click checkout.</div>
+            <div id="googleBtnContainer" style="min-height:44px;display:grid;place-items:center;"></div>
+            <div id="googleFallbackMsg" style="font-size:11.5px;color:var(--muted);display:none;"></div>
           </div>
         </div>
-        <button type="button" class="btn-primary" id="saveAccountBtn">Save Details</button>
+
+        <div id="panelPhone" role="tabpanel" aria-labelledby="tabBtnPhone" hidden>
+          <form id="phoneLoginForm" class="form-stack" novalidate>
+            <div class="field">
+              <label for="loginPhone">10-Digit Mobile Number *</label>
+              <input type="tel" id="loginPhone" inputmode="numeric" maxlength="14" autocomplete="tel" required placeholder="e.g., 9876543210" data-error="loginPhoneErr" />
+              <div class="field-error" id="loginPhoneErr">Enter a valid 10-digit mobile number.</div>
+            </div>
+            <div class="field">
+              <label for="loginName">Full Name *</label>
+              <input type="text" id="loginName" autocomplete="name" required placeholder="e.g., Rahul Sharma" data-error="loginNameErr" />
+              <div class="field-error" id="loginNameErr">Please enter your full name.</div>
+            </div>
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="loginPincode">Pincode (Optional)</label>
+                <input type="text" id="loginPincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="560001" />
+              </div>
+              <div class="field">
+                <label for="loginCity">City / Area (Optional)</label>
+                <input type="text" id="loginCity" autocomplete="address-level2" placeholder="City" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="loginAddress">Default Address (Optional)</label>
+              <input type="text" id="loginAddress" autocomplete="street-address" placeholder="Flat / House No, Street" />
+            </div>
+            <button type="submit" class="btn-primary" id="phoneLoginSubmitBtn">Sign In &amp; Save Profile</button>
+          </form>
+        </div>
       </div>
 
-      <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
-        <div style="font-size:12px;font-weight:800;margin-bottom:8px;">Recent Orders on This Device</div>
-        <div id="pastOrdersList" style="font-size:12px;color:var(--muted);">No past orders on this browser yet.</div>
+      <!-- Logged-in Profile Editor -->
+      <div id="profileSection" style="display:none;">
+        <div class="profile-banner">
+          <div class="profile-id-left">
+            <div class="profile-avatar-lg" id="profileLargeAvatar">U</div>
+            <div style="min-width:0;">
+              <div id="profileBadgeTitle" style="font-size:14px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Customer</div>
+              <div id="profileBadgeSub" style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+            </div>
+          </div>
+          <button type="button" class="chip-btn" id="logoutCustomerBtn">Sign Out</button>
+        </div>
+
+        <form id="editProfileForm" class="form-stack">
+          <div class="field">
+            <label for="acctName">Full Name *</label>
+            <input type="text" id="acctName" autocomplete="name" required placeholder="e.g., Rahul Sharma" />
+          </div>
+          <div class="field">
+            <label for="acctPhone">10-Digit Mobile Number *</label>
+            <input type="tel" id="acctPhone" inputmode="numeric" maxlength="14" autocomplete="tel" required placeholder="10-digit mobile number" />
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="acctPincode">Delivery Pincode</label>
+              <input type="text" id="acctPincode" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="560001" />
+            </div>
+            <div class="field">
+              <label for="acctCity">City / State</label>
+              <input type="text" id="acctCity" autocomplete="address-level2" placeholder="Area / City" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="acctAddress">Delivery Address</label>
+            <textarea id="acctAddress" rows="2" autocomplete="street-address" placeholder="Flat, Building, Road / Landmark"></textarea>
+          </div>
+          <button type="submit" class="btn-primary" id="saveAccountBtn">Save Profile Changes</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- My Orders & Clickable Order Details Native Dialog -->
+  <dialog id="ordersDialog" class="sheet-dialog" closedby="any" aria-labelledby="ordersDialogTitle">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <button type="button" class="chip-btn" id="ordersBackBtn" style="display:none;">← Back</button>
+          <h1 id="ordersDialogTitle">📦 My Orders</h1>
+        </div>
+        <button type="button" class="close-btn" id="closeOrdersBtn" aria-label="Close My Orders">×</button>
+      </div>
+
+      <div id="ordersListSection">
+        <div id="ordersLoadingState" style="display:none;font-size:12.5px;color:var(--muted);padding:10px 0;">
+          Syncing latest order status...
+        </div>
+        <div id="ordersListHost"></div>
+      </div>
+
+      <div id="orderDetailsSection" style="display:none;"></div>
+    </div>
+  </dialog>
+
+  <!-- Cancel Order Confirmation Native Dialog -->
+  <dialog id="confirmCancelDialog" class="compact-dialog" closedby="any" aria-labelledby="cancelConfirmTitle">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <h1 id="cancelConfirmTitle">Cancel This Order?</h1>
+        <button type="button" class="close-btn" id="closeCancelConfirmBtn" aria-label="Dismiss cancel prompt">×</button>
+      </div>
+      <p id="cancelConfirmMsg" style="font-size:13px;color:var(--muted);margin:0 0 14px;"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="btn-secondary" id="keepOrderBtn" autofocus>Keep Order</button>
+        <button type="button" class="btn-danger" id="confirmCancelActionBtn">Yes, Cancel Order</button>
       </div>
     </div>
   </dialog>
@@ -1512,14 +1134,9 @@
         <div class="totals-box" id="totalsBox"></div>
 
         <form id="checkoutForm" class="form-stack" novalidate>
-          <div>
-            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;color:var(--muted);margin-bottom:5px;">
-              Fulfillment Option
-            </div>
-            <div class="fulfill-grid" id="fulfillGrid">
-              <button type="button" class="seg-btn active" data-fulfill="DELIVERY">🚚 Home Delivery</button>
-              <button type="button" class="seg-btn" data-fulfill="PICKUP">🏪 Store Pickup</button>
-            </div>
+          <div class="cod-badge-box">
+            <span>💵 Payment Method: <strong>Cash on Delivery (COD)</strong></span>
+            <span style="font-size:11px;opacity:0.85;">Pay at delivery / pickup</span>
           </div>
 
           <div class="field-grid-2">
@@ -1537,7 +1154,7 @@
               <div class="field-error" id="custNameError">Please enter your full name.</div>
             </div>
             <div class="field">
-              <label for="custPhone">Mobile / WhatsApp (10 digits) *</label>
+              <label for="custPhone">Mobile Number (10 digits) *</label>
               <input
                 type="tel"
                 id="custPhone"
@@ -1592,15 +1209,15 @@
             <input type="text" id="custNotes" placeholder="Landmark, delivery slot, or packing instructions" />
           </div>
 
-          <div>
-            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;color:var(--muted);margin-bottom:5px;">
-              Payment Method
+          <!-- Delivery vs Store Pickup at bottom directly above Place Order -->
+          <div style="padding-top:4px;border-top:1px dashed var(--border);">
+            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;color:var(--muted);margin-bottom:6px;">
+              Delivery Mode
             </div>
-            <div class="pay-grid" id="payGrid">
-              <button type="button" class="seg-btn active" data-pay="UPI">📱 UPI / QR on Delivery</button>
-              <button type="button" class="seg-btn" data-pay="COD">💵 Cash on Delivery</button>
+            <div class="fulfill-grid" id="fulfillGrid">
+              <button type="button" class="seg-btn active" data-fulfill="DELIVERY">🚚 Home Delivery</button>
+              <button type="button" class="seg-btn" data-fulfill="PICKUP">🏪 Store Pickup</button>
             </div>
-            <div id="upiHint" style="display:none;margin-top:5px;font-size:11.5px;color:var(--muted);"></div>
           </div>
 
           <div class="err-banner" id="checkoutError" role="alert"></div>
@@ -1608,13 +1225,10 @@
           <button type="submit" class="btn-primary" id="placeDirectOrderBtn">
             <span>Place Order</span>
           </button>
-          <button type="button" class="btn-wa" id="placeWhatsAppOrderBtn" style="display:none;">
-            💬 Send Order via WhatsApp Instead
-          </button>
         </form>
       </div>
 
-      <!-- Order Confirmation Receipt Screen -->
+      <!-- Order Confirmation Receipt Screen (COD / Store Order, No WhatsApp buttons) -->
       <div class="confirm-box" id="orderConfirmedSection">
         <div class="confirm-check">✓</div>
         <h2 style="margin:0 0 6px;font-size:19px;font-weight:900;">Order Confirmed!</h2>
@@ -1625,9 +1239,7 @@
         <p id="confirmedEtaText" style="font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.45;"></p>
         <div id="confirmedSummaryBox" class="totals-box" style="text-align:left;"></div>
         <div class="form-stack" style="margin-top:12px;">
-          <button type="button" class="btn-wa" id="confirmedWaCopyBtn" style="display:none;">
-            💬 Send Order on WhatsApp
-          </button>
+          <button type="button" class="btn-secondary" id="viewInMyOrdersBtn">View in My Orders</button>
           <button type="button" class="btn-primary" id="orderAgainBtn">Order Again</button>
         </div>
       </div>
@@ -1636,8 +1248,9 @@
 
   <script>
     const DEFAULT_RELAY_URL = 'https://bgs-order-relay.mrxunknowngaming.workers.dev';
-    const LS_PROFILE_KEY = 'bgs_storefront_customer_v1';
-    const LS_ORDERS_KEY = 'bgs_storefront_orders_v1';
+    const DEFAULT_GOOGLE_CLIENT_ID = '655126991651-5ji978obov5ff9ds3qh3tcjiv4ldkc11.apps.googleusercontent.com';
+    const LS_PROFILE_KEY = 'bgs_storefront_customer_v2';
+    const LS_ORDERS_KEY = 'bgs_storefront_orders_v2';
     const LS_THEME_KEY = 'bgs_store_theme_v1';
 
     const state = {
@@ -1649,10 +1262,23 @@
       sort: 'featured',
       inStockOnly: false,
       fulfillment: 'DELIVERY',
-      paymentMethod: 'UPI',
       cart: {},
-      profile: { name: '', phone: '', pincode: '', cityState: '', addresses: [] },
+      profile: {
+        loggedIn: false,
+        authType: '',
+        customerKey: '',
+        name: '',
+        phone: '',
+        email: '',
+        picture: '',
+        address: '',
+        pincode: '',
+        cityState: '',
+        addresses: [],
+      },
       pastOrders: [],
+      pendingCancelOrderCode: '',
+      gsiInitPromise: null,
     };
 
     const CATEGORY_GRADIENTS = [
@@ -1705,13 +1331,38 @@
       return digits;
     }
 
-    function normalizeWhatsAppTarget(raw) {
-      let digits = String(raw || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
-      if (digits.length === 10) digits = '91' + digits;
-      return digits;
+    function getActiveRelayBase() {
+      return String(state.store?.relayUrl || DEFAULT_RELAY_URL).replace(/\/+$/, '');
     }
 
-    /* ============ THEME TOGGLE (Light Default + Dark Override) ============ */
+    function getActiveStoreId() {
+      const { storeId: urlStoreId } = readUrlParamsCombined();
+      return String(state.store?.storeUid || state.store?.storeId || urlStoreId || '').trim();
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      const txt = document.getElementById('toastText');
+      const sr = document.getElementById('srAnnouncer');
+      txt.textContent = msg;
+      sr.textContent = msg;
+      try {
+        if (!document.querySelector('dialog[open]')) {
+          if (typeof banner.showPopover === 'function') banner.showPopover();
+          else banner.style.display = 'flex';
+        }
+      } catch {}
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        try {
+          if (typeof banner.hidePopover === 'function') banner.hidePopover();
+          else banner.style.display = 'none';
+        } catch {}
+      }, 3600);
+    }
+
+    /* ============ THEME TOGGLE ============ */
     function updateThemeUi() {
       const meta = document.querySelector('meta[name="color-scheme"]');
       const current = meta ? meta.content : 'light';
@@ -1734,7 +1385,7 @@
       updateThemeUi();
     };
 
-    /* ============ DIALOG LIGHT-DISMISS POLYFILL FOR OLDER SAFARI ============ */
+    /* ============ DIALOG LIGHT-DISMISS FALLBACK ============ */
     if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
       for (const dlg of document.querySelectorAll('dialog[closedby="any"]')) {
         let pressedOutside = false;
@@ -1747,82 +1398,486 @@
       }
     }
 
-    /* ============ CUSTOMER LOCAL PROFILE ============ */
+    /* ============ CUSTOMER LOCAL STATE & ORDERS ============ */
     function loadCustomerLocalState() {
       try {
-        const rawP = localStorage.getItem(LS_PROFILE_KEY);
-        if (rawP) Object.assign(state.profile, JSON.parse(rawP));
-        const rawO = localStorage.getItem(LS_ORDERS_KEY);
+        const rawP = localStorage.getItem(LS_PROFILE_KEY) || localStorage.getItem('bgs_storefront_customer_v1');
+        if (rawP) {
+          const parsed = JSON.parse(rawP);
+          if (parsed && typeof parsed === 'object') Object.assign(state.profile, parsed);
+        }
+        const rawO = localStorage.getItem(LS_ORDERS_KEY) || localStorage.getItem('bgs_storefront_orders_v1');
         if (rawO) {
           const parsedO = JSON.parse(rawO);
-          if (Array.isArray(parsedO)) state.pastOrders = parsedO;
+          if (Array.isArray(parsedO)) {
+            state.pastOrders = parsedO.map(normalizeOrderRecord);
+          }
         }
       } catch {}
       applyProfileUi();
+      updateOrdersBadge();
+    }
+
+    function normalizeOrderRecord(o) {
+      const statusRaw = String(o?.status || 'PLACED').toUpperCase();
+      return {
+        orderId: o?.orderId || o?.id || o?.orderCode || '',
+        orderCode: o?.orderCode || o?.orderId || ('ORD-' + Date.now().toString().slice(-6)),
+        storeId: o?.storeId || getActiveStoreId(),
+        customerKey: o?.customerKey || '',
+        status: statusRaw === 'CANCELLED' ? 'CANCELLED' : statusRaw || 'PLACED',
+        placedAt: o?.placedAt || o?.created_at || new Date().toISOString(),
+        date: o?.date || new Date(o?.placedAt || Date.now()).toLocaleString('en-IN'),
+        fulfillmentMode: o?.fulfillmentMode || 'DELIVERY',
+        paymentPreference: 'Cash on Delivery (COD)',
+        customerName: o?.customerName || '',
+        customerPhone: o?.customerPhone || '',
+        deliveryAddress: o?.deliveryAddress || '',
+        notes: o?.notes || '',
+        subtotal: Number(o?.subtotal || o?.total || o?.grandTotal || 0),
+        gstIncluded: Number(o?.gstIncluded || 0),
+        deliveryFee: Number(o?.deliveryFee || 0),
+        total: Number(o?.grandTotal ?? o?.total ?? 0),
+        itemsCount: Number(o?.itemsCount ?? (Array.isArray(o?.items) ? o.items.reduce((a, b) => a + Number(b.qty || 1), 0) : 0)),
+        items: Array.isArray(o?.items) ? o.items : [],
+      };
     }
 
     function saveCustomerLocalState() {
       try {
         localStorage.setItem(LS_PROFILE_KEY, JSON.stringify(state.profile));
-        localStorage.setItem(LS_ORDERS_KEY, JSON.stringify(state.pastOrders.slice(0, 20)));
+        localStorage.setItem(LS_ORDERS_KEY, JSON.stringify(state.pastOrders.slice(0, 40)));
       } catch {}
       applyProfileUi();
+      updateOrdersBadge();
+    }
+
+    function updateOrdersBadge() {
+      const activeCount = state.pastOrders.filter((o) => String(o.status || 'PLACED').toUpperCase() !== 'CANCELLED').length;
+      document.getElementById('navOrdersCount').textContent = String(activeCount);
     }
 
     function applyProfileUi() {
       const p = state.profile;
-      document.getElementById('accountLabel').textContent = p.name ? p.name.split(' ')[0] : 'Orders';
+      const avatarWrap = document.getElementById('accountAvatarWrap');
+      const labelEl = document.getElementById('accountLabel');
+      if (p.loggedIn && p.picture) {
+        avatarWrap.innerHTML = `<img src="${escapeHtml(p.picture)}" class="acct-avatar-img" alt="Avatar" />`;
+      } else if (p.loggedIn && p.name) {
+        avatarWrap.textContent = p.name.trim().charAt(0).toUpperCase();
+      } else {
+        avatarWrap.textContent = '👤';
+      }
+      labelEl.textContent = p.loggedIn && p.name ? p.name.split(' ')[0] : 'Login';
       document.getElementById('deliverText').textContent = p.pincode
         ? `📍 ${p.cityState ? p.cityState.split(',')[0] + ' ' : ''}${p.pincode}`
         : '📍 Select Delivery Area';
     }
 
-    /* ============ LEGACY DEFLATE-RAW DECODER & V2/V3 EXPANDER ============ */
+    async function syncProfileToRelay(profileObj) {
+      const storeId = getActiveStoreId();
+      if (!storeId || !profileObj.customerKey) return;
+      try {
+        const res = await fetch(`${getActiveRelayBase()}/customer/profile`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            storeId,
+            customerKey: profileObj.customerKey,
+            profile: {
+              authType: profileObj.authType,
+              name: profileObj.name,
+              phone: profileObj.phone,
+              email: profileObj.email,
+              picture: profileObj.picture,
+              address: profileObj.address,
+              pincode: profileObj.pincode,
+              cityState: profileObj.cityState,
+            },
+          }),
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (res.ok && ct.includes('application/json')) {
+          const data = await res.json().catch(() => null);
+          if (data?.ok && data.profile && typeof data.profile === 'object') {
+            state.profile = { ...state.profile, ...data.profile, loggedIn: true };
+            saveCustomerLocalState();
+          }
+        }
+      } catch {}
+    }
+
+    /* ============ GOOGLE IDENTITY SERVICES & PHONE AUTH ============ */
+    function decodeJwtPayload(token) {
+      const parts = String(token || '').split('.');
+      if (parts.length < 2) throw new Error('Invalid credential token');
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+      const bin = atob(b64 + pad);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    }
+
+    async function handleGoogleCredentialResponse(response) {
+      try {
+        const claims = decodeJwtPayload(response?.credential);
+        const sub = String(claims.sub || '').trim();
+        if (!sub) throw new Error('Missing Google user ID');
+        state.profile = {
+          ...state.profile,
+          loggedIn: true,
+          authType: 'GOOGLE',
+          customerKey: `google:${sub}`,
+          name: claims.name || state.profile.name || 'Google Customer',
+          email: claims.email || state.profile.email || '',
+          picture: claims.picture || state.profile.picture || '',
+        };
+        saveCustomerLocalState();
+        await syncProfileToRelay(state.profile);
+        renderAccountModalContent();
+        prefillCheckoutFromProfile();
+        showToast(`Signed in as ${state.profile.name}`);
+      } catch (err) {
+        document.getElementById('googleFallbackMsg').textContent = 'Google sign-in could not be completed. Use Phone Login tab.';
+        document.getElementById('googleFallbackMsg').style.display = 'block';
+      }
+    }
+
+    function ensureGoogleSignInButton() {
+      const clientId = String(state.store?.googleClientId || DEFAULT_GOOGLE_CLIENT_ID).trim();
+      const container = document.getElementById('googleBtnContainer');
+      const msgEl = document.getElementById('googleFallbackMsg');
+      if (!clientId) {
+        msgEl.textContent = 'Google Sign-In is not configured for this store. Use Phone Login tab.';
+        msgEl.style.display = 'block';
+        return;
+      }
+      const initGsi = () => {
+        if (!window.google?.accounts?.id) {
+          msgEl.textContent = 'Google Sign-In unavailable in this WebView/offline mode. Use Phone Login tab cleanly.';
+          msgEl.style.display = 'block';
+          return;
+        }
+        try {
+          window.google.accounts.id.initialize({
+            client_id: clientId,
+            callback: handleGoogleCredentialResponse,
+          });
+          container.innerHTML = '';
+          window.google.accounts.id.renderButton(container, {
+            theme: 'outline',
+            size: 'large',
+            width: 300,
+            text: 'continue_with',
+            shape: 'pill',
+          });
+          msgEl.style.display = 'none';
+        } catch {
+          msgEl.textContent = 'Google Sign-In button unavailable here. Use Phone Login tab.';
+          msgEl.style.display = 'block';
+        }
+      };
+
+      if (window.google?.accounts?.id) {
+        initGsi();
+        return;
+      }
+      if (!state.gsiInitPromise) {
+        state.gsiInitPromise = new Promise((resolve) => {
+          const s = document.createElement('script');
+          s.src = 'https://accounts.google.com/gsi/client';
+          s.async = true;
+          s.defer = true;
+          s.onload = () => resolve(true);
+          s.onerror = () => resolve(false);
+          document.head.appendChild(s);
+        });
+      }
+      void state.gsiInitPromise.then(() => initGsi());
+    }
+
+    function switchAccountTab(which) {
+      const isGoogle = which === 'google';
+      document.getElementById('tabBtnGoogle').ariaSelected = isGoogle ? 'true' : 'false';
+      document.getElementById('tabBtnPhone').ariaSelected = isGoogle ? 'false' : 'true';
+      document.getElementById('panelGoogle').hidden = !isGoogle;
+      document.getElementById('panelPhone').hidden = isGoogle;
+      if (isGoogle) ensureGoogleSignInButton();
+    }
+
+    function renderAccountModalContent() {
+      const p = state.profile;
+      const authSec = document.getElementById('authSection');
+      const profSec = document.getElementById('profileSection');
+      if (p.loggedIn) {
+        authSec.style.display = 'none';
+        profSec.style.display = 'block';
+        const av = document.getElementById('profileLargeAvatar');
+        if (p.picture) {
+          av.innerHTML = `<img src="${escapeHtml(p.picture)}" alt="${escapeHtml(p.name)}" />`;
+        } else {
+          av.textContent = (p.name || 'U').trim().charAt(0).toUpperCase();
+        }
+        document.getElementById('profileBadgeTitle').textContent = p.name || 'Customer';
+        document.getElementById('profileBadgeSub').textContent =
+          p.authType === 'GOOGLE'
+            ? `Google Account • ${p.email || p.customerKey}`
+            : `Mobile Account • ${p.phone || ''}`;
+        document.getElementById('acctName').value = p.name || '';
+        document.getElementById('acctPhone').value = p.phone || '';
+        document.getElementById('acctPincode').value = p.pincode || '';
+        document.getElementById('acctCity').value = p.cityState || '';
+        document.getElementById('acctAddress').value = p.address || '';
+      } else {
+        authSec.style.display = 'block';
+        profSec.style.display = 'none';
+        switchAccountTab('google');
+      }
+    }
+
+    function openAccountModal() {
+      renderAccountModalContent();
+      document.getElementById('accountDialog').showModal();
+    }
+
+    function prefillCheckoutFromProfile() {
+      const p = state.profile;
+      if (p.name && !document.getElementById('custName').value) document.getElementById('custName').value = p.name;
+      if (p.phone && !document.getElementById('custPhone').value) document.getElementById('custPhone').value = p.phone;
+      if (p.pincode && !document.getElementById('addrPincode').value) document.getElementById('addrPincode').value = p.pincode;
+      if (p.cityState && !document.getElementById('addrCityState').value) document.getElementById('addrCityState').value = p.cityState;
+      if (p.address && !document.getElementById('addrFull').value) document.getElementById('addrFull').value = p.address;
+    }
+
+    /* ============ MY ORDERS DRAWER & CANCEL ORDER ============ */
+    async function fetchRemoteCustomerOrders() {
+      const storeId = getActiveStoreId();
+      const key = state.profile.customerKey || (state.profile.phone ? `phone:${state.profile.phone}` : '');
+      const phone = state.profile.phone || '';
+      if (!storeId || (!key && !phone)) return [];
+      try {
+        const url = `${getActiveRelayBase()}/customer/orders?storeId=${encodeURIComponent(storeId)}&key=${encodeURIComponent(key)}&phone=${encodeURIComponent(phone)}`;
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 7000);
+        const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
+        clearTimeout(t);
+        const ct = res.headers.get('content-type') || '';
+        if (res.ok && ct.includes('application/json')) {
+          const json = await res.json();
+          if (json?.ok && Array.isArray(json.orders)) {
+            return json.orders.map(normalizeOrderRecord);
+          }
+        }
+      } catch {}
+      return [];
+    }
+
+    function mergeOrders(remoteOrders) {
+      const map = new Map();
+      for (const localOrd of state.pastOrders) {
+        map.set(localOrd.orderCode, normalizeOrderRecord(localOrd));
+      }
+      for (const rem of remoteOrders) {
+        const key = rem.orderCode || rem.orderId;
+        const prev = map.get(key);
+        map.set(key, prev ? { ...prev, ...rem, status: prev.status === 'CANCELLED' ? 'CANCELLED' : rem.status } : rem);
+      }
+      state.pastOrders = Array.from(map.values()).sort((a, b) => new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime());
+      saveCustomerLocalState();
+    }
+
+    function renderOrdersList() {
+      const host = document.getElementById('ordersListHost');
+      document.getElementById('ordersListSection').style.display = 'block';
+      document.getElementById('orderDetailsSection').style.display = 'none';
+      document.getElementById('ordersBackBtn').style.display = 'none';
+      document.getElementById('ordersDialogTitle').textContent = '📦 My Orders';
+
+      if (state.pastOrders.length === 0) {
+        host.innerHTML = `<div class="empty-state" style="padding:30px 16px;">
+          <div style="font-size:28px;margin-bottom:6px;">🛍️</div>
+          <strong>No orders yet</strong>
+          <p style="margin:4px 0 0;font-size:12.5px;">Place your first order or sign in to view previous orders.</p>
+        </div>`;
+        return;
+      }
+
+      host.innerHTML = '';
+      state.pastOrders.forEach((ord) => {
+        const isCancelled = String(ord.status || 'PLACED').toUpperCase() === 'CANCELLED';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'order-row-card';
+        btn.innerHTML = `
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <strong style="font-family:ui-monospace,monospace;font-size:13px;">${escapeHtml(ord.orderCode)}</strong>
+              <span class="order-pill ${isCancelled ? 'cancelled' : 'placed'}">${escapeHtml(ord.status || 'PLACED')}</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">
+              ${escapeHtml(ord.date)} • ${ord.itemsCount} item${ord.itemsCount === 1 ? '' : 's'} • ${ord.fulfillmentMode === 'PICKUP' ? 'Store Pickup' : 'Home Delivery'}
+            </div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="font-weight:900;font-size:14.5px;">₹${Number(ord.total || 0).toLocaleString('en-IN')}</div>
+            <div style="font-size:11px;color:var(--brand);font-weight:700;">View Details →</div>
+          </div>
+        `;
+        btn.onclick = () => openOrderDetails(ord.orderCode);
+        host.appendChild(btn);
+      });
+    }
+
+    function openOrderDetails(orderCode) {
+      const ord = state.pastOrders.find((o) => o.orderCode === orderCode);
+      if (!ord) return;
+      const isCancelled = String(ord.status || 'PLACED').toUpperCase() === 'CANCELLED';
+
+      document.getElementById('ordersListSection').style.display = 'none';
+      const detailSec = document.getElementById('orderDetailsSection');
+      detailSec.style.display = 'block';
+      document.getElementById('ordersBackBtn').style.display = 'inline-flex';
+      document.getElementById('ordersDialogTitle').textContent = `Order ${ord.orderCode}`;
+
+      const itemRows = ord.items.length
+        ? ord.items.map((it) => `
+            <tr>
+              <td><strong>${escapeHtml(it.name || it.item_name || 'Item')}</strong><div style="font-size:11px;color:var(--muted);">${escapeHtml(it.unit || '1 pc')}</div></td>
+              <td>${Number(it.qty || 1)}</td>
+              <td>₹${Number(it.price || it.rate || 0).toLocaleString('en-IN')}</td>
+              <td><strong>₹${Number(it.amt || it.amount || (Number(it.price || 0) * Number(it.qty || 1))).toLocaleString('en-IN')}</strong></td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="4" style="color:var(--muted);">Item breakdown unavailable</td></tr>';
+
+      detailSec.innerHTML = `
+        <div class="totals-box" style="margin-bottom:12px;">
+          <div class="total-line"><span>Order ID</span><strong style="font-family:ui-monospace,monospace;">${escapeHtml(ord.orderCode)}</strong></div>
+          <div class="total-line"><span>Status</span><span class="order-pill ${isCancelled ? 'cancelled' : 'placed'}">${escapeHtml(ord.status || 'PLACED')}</span></div>
+          <div class="total-line"><span>Date &amp; Time</span><strong>${escapeHtml(ord.date)}</strong></div>
+          <div class="total-line"><span>Delivery Mode</span><strong>${ord.fulfillmentMode === 'PICKUP' ? '🏪 Store Pickup' : '🚚 Home Delivery'}</strong></div>
+          <div class="total-line"><span>Payment</span><strong>💵 Cash on Delivery (COD)</strong></div>
+          ${ord.customerName ? `<div class="total-line"><span>Customer</span><strong>${escapeHtml(ord.customerName)}${ord.customerPhone ? ' (' + escapeHtml(ord.customerPhone) + ')' : ''}</strong></div>` : ''}
+          ${ord.deliveryAddress ? `<div class="total-line" style="align-items:flex-start;gap:12px;"><span>Address</span><strong style="text-align:right;max-width:65%;">${escapeHtml(ord.deliveryAddress)}</strong></div>` : ''}
+        </div>
+
+        <div class="cart-list" style="padding:4px 8px;">
+          <table class="items-table">
+            <thead>
+              <tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>
+            </thead>
+            <tbody>${itemRows}</tbody>
+          </table>
+        </div>
+
+        <div class="totals-box">
+          <div class="total-line"><span>Subtotal</span><strong>₹${Number(ord.subtotal || ord.total).toLocaleString('en-IN')}</strong></div>
+          ${ord.gstIncluded > 0 ? `<div class="total-line" style="color:var(--muted);font-size:11.5px;"><span>Tax / GST Component (Incl.)</span><span>₹${Number(ord.gstIncluded).toLocaleString('en-IN')}</span></div>` : ''}
+          <div class="total-line"><span>Delivery Charge</span><strong>${ord.deliveryFee > 0 ? '₹' + Number(ord.deliveryFee).toLocaleString('en-IN') : 'FREE'}</strong></div>
+          <div class="total-line total-grand"><span>Grand Total</span><strong>₹${Number(ord.total || 0).toLocaleString('en-IN')}</strong></div>
+        </div>
+
+        ${isCancelled ? `
+          <div class="err-banner" style="display:block;text-align:center;">This order has been cancelled.</div>
+        ` : `
+          <button type="button" class="btn-danger" id="cancelThisOrderBtn">Cancel Order</button>
+        `}
+      `;
+
+      const cancelBtn = document.getElementById('cancelThisOrderBtn');
+      if (cancelBtn) {
+        cancelBtn.onclick = () => promptCancelOrder(ord.orderCode);
+      }
+    }
+
+    function promptCancelOrder(orderCode) {
+      state.pendingCancelOrderCode = orderCode;
+      document.getElementById('cancelConfirmMsg').textContent = `Are you sure you want to cancel order ${orderCode}? This will update its status to CANCELLED immediately.`;
+      document.getElementById('confirmCancelDialog').showModal();
+    }
+
+    async function executeCancelOrder() {
+      const orderCode = state.pendingCancelOrderCode;
+      const ord = state.pastOrders.find((o) => o.orderCode === orderCode);
+      if (!ord) return;
+
+      const btn = document.getElementById('confirmCancelActionBtn');
+      btn.disabled = true;
+      btn.textContent = 'Cancelling...';
+
+      try {
+        const res = await fetch(`${getActiveRelayBase()}/customer/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderId: ord.orderId || ord.orderCode,
+            orderCode: ord.orderCode,
+            storeId: ord.storeId || getActiveStoreId(),
+            customerKey: state.profile.customerKey || ord.customerKey || (state.profile.phone ? `phone:${state.profile.phone}` : ''),
+          }),
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const json = await res.json().catch(() => null);
+          if (json && json.ok === false) {
+            throw new Error(json.error || 'Could not cancel order');
+          }
+        } else if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        ord.status = 'CANCELLED';
+        saveCustomerLocalState();
+        document.getElementById('confirmCancelDialog').close();
+        openOrderDetails(orderCode);
+        showToast(`Order ${orderCode} cancelled.`);
+      } catch (err) {
+        showToast(`Cancel failed: ${err?.message || 'Network error'}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Yes, Cancel Order';
+      }
+    }
+
+    async function openMyOrdersDrawer() {
+      renderOrdersList();
+      document.getElementById('ordersDialog').showModal();
+      const loadEl = document.getElementById('ordersLoadingState');
+      loadEl.style.display = 'block';
+      const remote = await fetchRemoteCustomerOrders();
+      loadEl.style.display = 'none';
+      if (remote.length > 0) {
+        mergeOrders(remote);
+        if (document.getElementById('ordersListSection').style.display !== 'none') {
+          renderOrdersList();
+        }
+      }
+    }
+
+    /* ============ LEGACY DEFLATE-RAW & PAYLOAD LOADER ============ */
     function inflateRawJS(buf) {
       let pos = 0, bitBuf = 0, bitCnt = 0;
       const out = [];
-      function needBits(n) {
-        while (bitCnt < n) {
-          if (pos >= buf.length) throw new Error('Unexpected EOF');
-          bitBuf |= buf[pos++] << bitCnt;
-          bitCnt += 8;
-        }
-      }
-      function takeBits(n) {
-        needBits(n);
-        const v = bitBuf & ((1 << n) - 1);
-        bitBuf >>>= n;
-        bitCnt -= n;
-        return v;
-      }
+      function needBits(n) { while (bitCnt < n) { if (pos >= buf.length) throw new Error('EOF'); bitBuf |= buf[pos++] << bitCnt; bitCnt += 8; } }
+      function takeBits(n) { needBits(n); const v = bitBuf & ((1 << n) - 1); bitBuf >>>= n; bitCnt -= n; return v; }
       function buildTree(lengths, numSyms) {
         const count = new Int32Array(16);
         let maxLen = 0;
-        for (let i = 0; i < numSyms; i++) {
-          if (lengths[i] > 0) { count[lengths[i]]++; if (lengths[i] > maxLen) maxLen = lengths[i]; }
-        }
+        for (let i = 0; i < numSyms; i++) if (lengths[i] > 0) { count[lengths[i]]++; if (lengths[i] > maxLen) maxLen = lengths[i]; }
         const offs = new Int32Array(16);
         for (let i = 1; i < 16; i++) offs[i] = (offs[i - 1] + count[i - 1]) << 1;
         const table = new Map();
         for (let sym = 0; sym < numSyms; sym++) {
           const len = lengths[sym];
-          if (len > 0) {
-            const code = offs[len]++;
-            let rev = 0;
-            for (let b = 0; b < len; b++) rev = (rev << 1) | ((code >>> b) & 1);
-            table.set((len << 16) | rev, sym);
-          }
+          if (len > 0) { const code = offs[len]++; let rev = 0; for (let b = 0; b < len; b++) rev = (rev << 1) | ((code >>> b) & 1); table.set((len << 16) | rev, sym); }
         }
         return { table, maxLen };
       }
       function decodeSym(tree) {
         let code = 0;
-        for (let len = 1; len <= tree.maxLen; len++) {
-          code |= takeBits(1) << (len - 1);
-          const sym = tree.table.get((len << 16) | code);
-          if (sym !== undefined) return sym;
-        }
-        throw new Error('Invalid Huffman symbol');
+        for (let len = 1; len <= tree.maxLen; len++) { code |= takeBits(1) << (len - 1); const sym = tree.table.get((len << 16) | code); if (sym !== undefined) return sym; }
+        throw new Error('Bad Huffman symbol');
       }
       const lenBase = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
       const lenExtra = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
@@ -1850,9 +1905,7 @@
             litTree = buildTree(ll, 288);
             distTree = buildTree(new Uint8Array(32).fill(5), 32);
           } else {
-            const hlit = takeBits(5) + 257;
-            const hdist = takeBits(5) + 1;
-            const hclen = takeBits(4) + 4;
+            const hlit = takeBits(5) + 257, hdist = takeBits(5) + 1, hclen = takeBits(4) + 4;
             const clLens = new Uint8Array(19);
             for (let i = 0; i < hclen; i++) clLens[clOrder[i]] = takeBits(3);
             const clTree = buildTree(clLens, 19);
@@ -1861,11 +1914,7 @@
             while (idx < hlit + hdist) {
               const s = decodeSym(clTree);
               if (s < 16) allLens[idx++] = s;
-              else {
-                const rep = s === 16 ? 3 + takeBits(2) : s === 17 ? 3 + takeBits(3) : 11 + takeBits(7);
-                const val = s === 16 ? allLens[idx - 1] : 0;
-                for (let r = 0; r < rep; r++) allLens[idx++] = val;
-              }
+              else { const rep = s === 16 ? 3 + takeBits(2) : s === 17 ? 3 + takeBits(3) : 11 + takeBits(7); const val = s === 16 ? allLens[idx - 1] : 0; for (let r = 0; r < rep; r++) allLens[idx++] = val; }
             }
             litTree = buildTree(allLens.subarray(0, hlit), hlit);
             distTree = buildTree(allLens.subarray(hlit), hdist);
@@ -1882,9 +1931,7 @@
               for (let k = 0; k < length; k++) out.push(out[out.length - dist]);
             }
           }
-        } else {
-          throw new Error('Invalid deflate block');
-        }
+        } else throw new Error('Invalid deflate block');
       } while (!bfinal);
       return new Uint8Array(out);
     }
@@ -1901,9 +1948,6 @@
           store: {
             name: s[0] || 'Online Store',
             tagline: s[1] || '',
-            whatsappNumber: s[2] || '',
-            whatsapp: s[2] || '',
-            upiId: s[3] || '',
             themeColor: s[4] || '#0c831f',
             themeSecondaryColor: s[5] || '#064e3b',
             themeGradientAngle: Number(s[6] ?? 135),
@@ -1919,10 +1963,8 @@
             relayUrl: s[15] || DEFAULT_RELAY_URL,
             bannerMessage: s[16] || '',
             gstin: s[17] || '',
-            enableDirectWebOrders: true,
             acceptCod: true,
             acceptPickup: true,
-            acceptUpi: true,
             isLive: true,
           },
           items: raw.i.map((row) => ({
@@ -1975,8 +2017,7 @@
           signal: ctrl.signal,
         });
         if (!res.ok) return null;
-        const json = await res.json();
-        return expandCatalogPayload(json);
+        return expandCatalogPayload(await res.json());
       } catch {
         return null;
       } finally {
@@ -1990,11 +2031,7 @@
         `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`,
       ];
       for (const u of directUrls) {
-        const proxies = [
-          `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
-          `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-        ];
-        for (const ep of proxies) {
+        for (const ep of [`https://corsproxy.io/?url=${encodeURIComponent(u)}`, `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`]) {
           try {
             const ctrl = new AbortController();
             const t = setTimeout(() => ctrl.abort(), 6000);
@@ -2013,7 +2050,6 @@
       return null;
     }
 
-    /* ============ SKELETON LOADING & DATA APPLICATION ============ */
     function renderSkeletons(count = 8) {
       const grid = document.getElementById('catalogGrid');
       document.getElementById('emptyState').style.display = 'none';
@@ -2036,9 +2072,7 @@
       if (!normalized || !normalized.store) return;
       state.store = normalized.store;
       state.items = Array.isArray(normalized.items) ? normalized.items : [];
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify(normalized));
-      } catch {}
+      try { localStorage.setItem(cacheKey, JSON.stringify(normalized)); } catch {}
       applyStoreHeader();
       renderCategories();
       renderFeaturedRail();
@@ -2063,12 +2097,8 @@
       const { storeId, d, driveId, relay } = readUrlParamsCombined();
       const cacheKey = `bgs_storefront_cache_v2_${storeId || 'local'}`;
       state.storeKey = cacheKey;
-
       renderSkeletons(8);
 
-      let loadedInstant = false;
-
-      // 1. Primary Mode: Cloudflare D1 Dynamic Catalog (?id=<STORE_ID> or ?store=<STORE_ID>)
       if (storeId) {
         const d1Catalog = await fetchD1Catalog(storeId, relay || DEFAULT_RELAY_URL);
         if (d1Catalog && d1Catalog.store) {
@@ -2076,58 +2106,35 @@
           return;
         }
       }
-
-      // 2. Legacy Fallback Mode: Compressed ?d= / ?s= / #... payload
       if (d) {
         try {
           const instant = await decodeCompressedParam(d);
-          if (instant && instant.store) {
-            applyCatalogData(instant, cacheKey);
-            loadedInstant = true;
-          }
+          if (instant && instant.store) { applyCatalogData(instant, cacheKey); return; }
         } catch {}
       }
-
-      // 3. Secondary Google Drive Fallback (for legacy Drive file IDs)
       const possibleDriveId = driveId || (storeId && /^[a-zA-Z0-9_-]{25,}$/.test(storeId) ? storeId : '');
-      if (possibleDriveId && !loadedInstant) {
+      if (possibleDriveId) {
         const cloudJson = await fetchDriveWithCorsFallback(possibleDriveId);
-        if (cloudJson && cloudJson.store) {
-          applyCatalogData(cloudJson, cacheKey);
-          return;
-        }
+        if (cloudJson && cloudJson.store) { applyCatalogData(cloudJson, cacheKey); return; }
       }
-      if (loadedInstant) return;
-
-      // 4. Local Desktop App Preview Mode (./catalog.json)
       try {
         const res = await fetch('./catalog.json', { cache: 'no-store' });
         if (res.ok) {
           const localData = expandCatalogPayload(await res.json());
-          if (localData && localData.store) {
-            applyCatalogData(localData, cacheKey);
-            return;
-          }
+          if (localData && localData.store) { applyCatalogData(localData, cacheKey); return; }
         }
       } catch {}
-
-      // 5. Offline Cache Fallback for the same Store ID
       try {
         const cachedRaw = localStorage.getItem(cacheKey);
         if (cachedRaw) {
           const cached = expandCatalogPayload(JSON.parse(cachedRaw));
-          if (cached && cached.store) {
-            applyCatalogData(cached, cacheKey);
-            return;
-          }
+          if (cached && cached.store) { applyCatalogData(cached, cacheKey); return; }
         }
       } catch {}
 
-      showError(
-        storeId
-          ? 'This store catalog has not synced yet or the link expired. Ask the store owner to open Online Storefront and click "Publish & Sync Live Store".'
-          : 'Open a valid store link (?id=<STORE_ID>) shared by your seller.'
-      );
+      showError(storeId
+        ? 'This store catalog has not synced yet or the link expired. Ask the seller to click "Publish & Sync Live Store".'
+        : 'Open a valid store link (?id=<STORE_ID>) shared by your seller.');
     }
 
     function showError(msg) {
@@ -2149,10 +2156,7 @@
 
       document.documentElement.style.setProperty('--brand', primary);
       document.documentElement.style.setProperty('--brand-2', secondary);
-      document.documentElement.style.setProperty(
-        '--brand-hero',
-        fillMode === 'SOLID' ? primary : `linear-gradient(${angle}deg, ${primary}, ${secondary})`
-      );
+      document.documentElement.style.setProperty('--brand-hero', fillMode === 'SOLID' ? primary : `linear-gradient(${angle}deg, ${primary}, ${secondary})`);
       document.documentElement.style.setProperty('--brand-opacity', String(opacity));
 
       document.title = `${s.name || 'Online Store'} — Shop Online`;
@@ -2165,8 +2169,7 @@
       document.getElementById('headerEta').textContent = '⚡ ' + etaText;
 
       const isOpen = s.isLive !== false;
-      const statusPill = document.getElementById('storeStatusPill');
-      statusPill.className = isOpen ? 'status-pill' : 'status-pill closed';
+      document.getElementById('storeStatusPill').className = isOpen ? 'status-pill' : 'status-pill closed';
       document.getElementById('storeStatusText').textContent = isOpen ? 'Open' : 'Closed';
 
       const gstinPill = document.getElementById('gstinPill');
@@ -2192,16 +2195,6 @@
       } else {
         bannerEl.style.display = 'none';
       }
-
-      const upiHint = document.getElementById('upiHint');
-      if (s.upiId && String(s.upiId).trim()) {
-        upiHint.textContent = `Payable via UPI ID: ${String(s.upiId).trim()} on delivery / confirmation.`;
-        upiHint.style.display = state.paymentMethod === 'UPI' ? 'block' : 'none';
-      }
-
-      const waBtn = document.getElementById('placeWhatsAppOrderBtn');
-      const waTarget = normalizeWhatsAppTarget(s.whatsappNumber || s.whatsapp || s.phone);
-      waBtn.style.display = waTarget ? 'flex' : 'none';
     }
 
     function renderCategories() {
@@ -2221,11 +2214,7 @@
         btn.className = 'cat-chip' + (state.category === c ? ' active' : '');
         const label = c === 'ALL' ? 'All' : c === 'FEATURED' ? '★ Featured' : c;
         btn.innerHTML = `<span>${escapeHtml(label)}</span><span class="cat-count">${count}</span>`;
-        btn.onclick = () => {
-          state.category = c;
-          renderCategories();
-          renderGrid();
-        };
+        btn.onclick = () => { state.category = c; renderCategories(); renderGrid(); };
         host.appendChild(btn);
       });
     }
@@ -2238,9 +2227,7 @@
       renderFeaturedRail();
       renderGrid();
       updateCartBar();
-      if (document.getElementById('cartDialog').open) {
-        renderDrawerSummary();
-      }
+      if (document.getElementById('cartDialog').open) renderDrawerSummary();
     }
 
     function buildProductCard(item) {
@@ -2272,7 +2259,6 @@
             </div>
             ${!inStock ? `<div class="oos-overlay-badge">Out of Stock</div>` : ''}
           </div>
-
           <div class="meta-tags">
             <span class="unit-tag">${escapeHtml(item.unit || '1 pc')}</span>
             <span class="gst-tag">${taxRate > 0 ? `+${taxRate}% GST` : 'GST Incl.'}</span>
@@ -2280,7 +2266,6 @@
           <h4 class="item-title">${escapeHtml(item.name)}</h4>
           ${itemDesc ? `<p class="item-desc">${escapeHtml(itemDesc)}</p>` : ''}
         </button>
-
         <div class="card-footer">
           <div class="price-col">
             <span class="price-now">₹${price.toLocaleString('en-IN')}</span>
@@ -2301,7 +2286,6 @@
           </div>
         </div>
       `;
-
       card.querySelector('[data-qv]').onclick = () => openQuickView(item);
       card.querySelectorAll('[data-act]').forEach((btn) => {
         btn.onclick = () => updateQty(item.id, btn.getAttribute('data-act') === 'inc' ? 1 : -1);
@@ -2332,20 +2316,15 @@
         if (state.category === 'FEATURED' && !i.featured) return false;
         if (state.category !== 'ALL' && state.category !== 'FEATURED' && (i.category || 'General') !== state.category) return false;
         if (!q) return true;
-        return (
-          (i.name || '').toLowerCase().includes(q) ||
-          (i.category || '').toLowerCase().includes(q) ||
-          (i.code || '').toLowerCase().includes(q)
-        );
+        return (i.name || '').toLowerCase().includes(q) || (i.category || '').toLowerCase().includes(q) || (i.code || '').toLowerCase().includes(q);
       });
 
       filtered = [...filtered].sort((a, b) => {
         if (state.sort === 'price-asc') return Number(a.price) - Number(b.price);
         if (state.sort === 'price-desc') return Number(b.price) - Number(a.price);
         if (state.sort === 'discount') {
-          const da = (Number(a.mrp || 0) - Number(a.price || 0)) / Math.max(1, Number(a.mrp || 1));
-          const db = (Number(b.mrp || 0) - Number(b.price || 0)) / Math.max(1, Number(b.mrp || 1));
-          return db - da;
+          return (Number(b.mrp || 0) - Number(b.price || 0)) / Math.max(1, Number(b.mrp || 1)) -
+                 (Number(a.mrp || 0) - Number(a.price || 0)) / Math.max(1, Number(a.mrp || 1));
         }
         if (state.sort === 'name') return String(a.name).localeCompare(String(b.name));
         return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
@@ -2409,12 +2388,8 @@
     }
 
     function computeTotals() {
-      let count = 0;
-      let subtotal = 0;
-      let mrpTotal = 0;
-      let includedGst = 0;
+      let count = 0, subtotal = 0, mrpTotal = 0, includedGst = 0;
       const lines = [];
-
       for (const [idStr, qty] of Object.entries(state.cart)) {
         const it = state.items.find((x) => String(x.id) === idStr);
         if (it && qty > 0) {
@@ -2422,45 +2397,19 @@
           const price = Number(it.price || 0);
           const amt = price * qty;
           const taxRate = Number(it.taxRate || 0);
-          if (taxRate > 0) {
-            includedGst += (amt * taxRate) / (100 + taxRate);
-          }
+          if (taxRate > 0) includedGst += (amt * taxRate) / (100 + taxRate);
           subtotal += amt;
           mrpTotal += Math.max(Number(it.mrp || 0), price) * qty;
-          lines.push({
-            id: it.id,
-            name: it.name,
-            qty,
-            price,
-            unit: it.unit || '1 pc',
-            taxRate,
-            amt: Math.round(amt * 100) / 100,
-          });
+          lines.push({ id: it.id, name: it.name, qty, price, unit: it.unit || '1 pc', taxRate, amt: Math.round(amt * 100) / 100 });
         }
       }
-
       const s = state.store || {};
       const feeBase = Number(s.deliveryCharge || 0);
       const freeAbove = Number(s.freeDeliveryAbove || 0);
-      const deliveryFee =
-        state.fulfillment === 'PICKUP'
-          ? 0
-          : feeBase > 0 && (freeAbove <= 0 || subtotal < freeAbove)
-            ? feeBase
-            : 0;
-
+      const deliveryFee = state.fulfillment === 'PICKUP' ? 0 : feeBase > 0 && (freeAbove <= 0 || subtotal < freeAbove) ? feeBase : 0;
       const total = Math.round((subtotal + deliveryFee) * 100) / 100;
       const totalSavings = Math.max(0, Math.round(mrpTotal - subtotal));
-      return {
-        count,
-        subtotal: Math.round(subtotal * 100) / 100,
-        includedGst: Math.round(includedGst * 100) / 100,
-        deliveryFee,
-        total,
-        lines,
-        freeAbove,
-        totalSavings,
-      };
+      return { count, subtotal: Math.round(subtotal * 100) / 100, includedGst: Math.round(includedGst * 100) / 100, deliveryFee, total, lines, freeAbove, totalSavings };
     }
 
     function updateCartBar() {
@@ -2496,17 +2445,14 @@
     function renderSavedAddressChips() {
       const box = document.getElementById('savedAddrChips');
       const addrs = state.profile.addresses || [];
-      if (addrs.length === 0) {
-        box.style.display = 'none';
-        return;
-      }
+      if (addrs.length === 0) { box.style.display = 'none'; return; }
       box.style.display = 'flex';
       box.innerHTML = '';
       addrs.slice(0, 3).forEach((a, idx) => {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'chip-btn';
-        chip.textContent = `🏠 ${a.pincode ? a.pincode + ' • ' : ''}${(a.full || 'Saved #' + (idx + 1)).slice(0, 24)}`;
+        chip.textContent = `🏠 ${a.pincode ? a.pincode + ' • ' : ''}${(a.street || a.full || 'Saved #' + (idx + 1)).slice(0, 24)}`;
         chip.onclick = () => {
           document.getElementById('addrPincode').value = a.pincode || '';
           document.getElementById('addrCityState').value = a.cityState || '';
@@ -2521,10 +2467,9 @@
       const freeBar = document.getElementById('freeDeliveryBar');
       if (freeAbove > 0 && state.fulfillment === 'DELIVERY') {
         freeBar.style.display = 'block';
-        freeBar.textContent =
-          subtotal >= freeAbove
-            ? '🎉 FREE Delivery unlocked on this order!'
-            : `🚚 Add ₹${Math.round(freeAbove - subtotal)} more for FREE delivery`;
+        freeBar.textContent = subtotal >= freeAbove
+          ? '🎉 FREE Delivery unlocked on this order!'
+          : `🚚 Add ₹${Math.round(freeAbove - subtotal)} more for FREE delivery`;
       } else {
         freeBar.style.display = 'none';
       }
@@ -2547,7 +2492,7 @@
               <span>${l.qty}</span>
               <button type="button" data-dact="inc" aria-label="Add one">+</button>
             </div>
-            <div style="font-weight:900;min-width:58px;text-align:right;">₹${l.amt.toLocaleString('en-IN')}</div>
+            <div style="font-weight:900;min-width:60px;text-align:right;">₹${l.amt.toLocaleString('en-IN')}</div>
           `;
           row.querySelector('[data-dact="dec"]').onclick = () => updateQty(l.id, -1);
           row.querySelector('[data-dact="inc"]').onclick = () => updateQty(l.id, 1);
@@ -2560,7 +2505,7 @@
         ${includedGst > 0 ? `<div class="total-line" style="color:var(--muted);font-size:11.5px;"><span>Tax / GST Component (Incl.)</span><span>₹${includedGst.toLocaleString('en-IN')}</span></div>` : ''}
         ${totalSavings > 0 ? `<div class="total-line" style="color:var(--emerald);"><span>Total Savings on MRP</span><strong>− ₹${totalSavings.toLocaleString('en-IN')}</strong></div>` : ''}
         <div class="total-line"><span>${state.fulfillment === 'PICKUP' ? 'Store Pickup' : 'Delivery Charge'}</span><strong>${deliveryFee === 0 ? 'FREE' : '₹' + deliveryFee.toLocaleString('en-IN')}</strong></div>
-        <div class="total-line total-grand"><span>Grand Total</span><strong>₹${total.toLocaleString('en-IN')}</strong></div>
+        <div class="total-line total-grand"><span>Grand Total (COD)</span><strong>₹${total.toLocaleString('en-IN')}</strong></div>
       `;
     }
 
@@ -2570,19 +2515,7 @@
       document.getElementById('drawerHeading').textContent = 'Your Cart & Checkout';
       document.getElementById('checkoutError').style.display = 'none';
 
-      if (!document.getElementById('custName').value && state.profile.name) {
-        document.getElementById('custName').value = state.profile.name;
-      }
-      if (!document.getElementById('custPhone').value && state.profile.phone) {
-        document.getElementById('custPhone').value = state.profile.phone;
-      }
-      if (!document.getElementById('addrPincode').value && state.profile.pincode) {
-        document.getElementById('addrPincode').value = state.profile.pincode;
-      }
-      if (!document.getElementById('addrCityState').value && state.profile.cityState) {
-        document.getElementById('addrCityState').value = state.profile.cityState;
-      }
-
+      prefillCheckoutFromProfile();
       renderSavedAddressChips();
       renderDrawerSummary();
       document.getElementById('cartDialog').showModal();
@@ -2590,9 +2523,7 @@
     }
 
     function assembleDeliveryAddress() {
-      if (state.fulfillment === 'PICKUP') {
-        return { full: 'Store Pickup', street: '', cityState: '', pincode: '' };
-      }
+      if (state.fulfillment === 'PICKUP') return { full: 'Store Pickup', street: '', cityState: '', pincode: '' };
       const street = document.getElementById('addrFull').value.trim();
       const cityState = document.getElementById('addrCityState').value.trim();
       const pin = document.getElementById('addrPincode').value.trim();
@@ -2602,29 +2533,6 @@
         cityState,
         pincode: pin,
       };
-    }
-
-    function buildWhatsAppOrderMessage(orderCode, snapshot) {
-      const s = state.store || {};
-      const totals = snapshot || computeTotals();
-      const name = document.getElementById('custName').value.trim();
-      const phone = normalizeDigitsPhone(document.getElementById('custPhone').value);
-      const addr = assembleDeliveryAddress().full;
-      const notes = document.getElementById('custNotes').value.trim();
-      const code = orderCode || ('ORD-' + Date.now().toString().slice(-6));
-      const itemLines = totals.lines.map((l, i) => `${i + 1}. ${l.name} × ${l.qty} = ₹${l.amt}`).join('\n');
-      return `🛍️ *NEW ONLINE ORDER (${code})*
-*Store:* ${s.name || 'Online Store'}
-*Customer:* ${name}
-*Phone:* ${phone}
-*Fulfillment:* ${state.fulfillment === 'PICKUP' ? 'Store Pickup' : 'Home Delivery'}
-*Address:* ${addr || 'Store Pickup'}
-*Payment:* ${state.paymentMethod === 'UPI' ? 'UPI / QR on Delivery' : 'Cash on Delivery'}
-
-*Items:*
-${itemLines}
-
-${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand Total:* ₹${totals.total.toFixed(2)}${notes ? `\n*Notes:* ${notes}` : ''}`;
     }
 
     function markFieldInvalid(inputEl, invalid) {
@@ -2643,7 +2551,6 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
         errEl.style.display = 'block';
         return null;
       }
-
       const minAmt = Number(s.minOrderAmount || s.minOrder || 0);
       if (minAmt > 0 && subtotal < minAmt) {
         errEl.textContent = `Minimum order amount for this store is ₹${minAmt.toLocaleString('en-IN')}.`;
@@ -2662,77 +2569,58 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
       let firstBad = null;
       markFieldInvalid(nameEl, !name);
       if (!name) firstBad = firstBad || nameEl;
-
       const phoneBad = phone.length !== 10;
       markFieldInvalid(phoneEl, phoneBad);
       if (phoneBad) firstBad = firstBad || phoneEl;
-
       const addrBad = state.fulfillment === 'DELIVERY' && addr.length < 4;
       markFieldInvalid(addrEl, addrBad);
       if (addrBad) firstBad = firstBad || addrEl;
 
-      if (firstBad) {
-        firstBad.focus();
-        return null;
-      }
-
+      if (firstBad) { firstBad.focus(); return null; }
       return { name, phone };
     }
 
-    function showConfirmationScreen(orderCode, snapshot) {
+    function showConfirmationScreen(orderRecord) {
       const s = state.store || {};
-      const payLabel = state.paymentMethod === 'UPI' ? 'UPI / QR on Delivery' : 'Cash on Delivery';
-
       document.getElementById('checkoutFormSection').style.display = 'none';
       document.getElementById('orderConfirmedSection').style.display = 'block';
       document.getElementById('drawerHeading').textContent = 'Order Receipt';
-      document.getElementById('confirmedOrderCode').textContent = orderCode;
+      document.getElementById('confirmedOrderCode').textContent = orderRecord.orderCode;
       document.getElementById('confirmedEtaText').textContent =
-        `${s.name || 'Store'} received your order & synced it live with billing (${state.fulfillment === 'PICKUP' ? 'Ready for Store Pickup' : (s.deliveryEta || 'Same-Day Delivery')}).`;
+        `${s.name || 'Store'} received your Cash on Delivery order (${orderRecord.fulfillmentMode === 'PICKUP' ? 'Ready for Store Pickup' : (s.deliveryEta || 'Same-Day Delivery')}).`;
 
       document.getElementById('confirmedSummaryBox').innerHTML = `
-        <div style="font-weight:900;margin-bottom:4px;">Items Summary (${snapshot.lines.length})</div>
-        ${snapshot.lines.map((l) => `<div class="total-line"><span>${escapeHtml(l.name)} × ${l.qty}</span><strong>₹${l.amt.toLocaleString('en-IN')}</strong></div>`).join('')}
-        ${snapshot.deliveryFee > 0 ? `<div class="total-line"><span>Delivery</span><strong>₹${snapshot.deliveryFee.toLocaleString('en-IN')}</strong></div>` : ''}
-        <div class="total-line total-grand"><span>Total (${escapeHtml(payLabel)})</span><strong>₹${snapshot.total.toLocaleString('en-IN')}</strong></div>
+        <div style="font-weight:900;margin-bottom:4px;">Items Summary (${orderRecord.items.length})</div>
+        ${orderRecord.items.map((l) => `<div class="total-line"><span>${escapeHtml(l.name)} × ${l.qty}</span><strong>₹${l.amt.toLocaleString('en-IN')}</strong></div>`).join('')}
+        ${orderRecord.deliveryFee > 0 ? `<div class="total-line"><span>Delivery</span><strong>₹${orderRecord.deliveryFee.toLocaleString('en-IN')}</strong></div>` : ''}
+        <div class="total-line total-grand"><span>Total (Cash on Delivery)</span><strong>₹${orderRecord.total.toLocaleString('en-IN')}</strong></div>
       `;
 
       const copyBtn = document.getElementById('copyOrderCodeBtn');
       copyBtn.onclick = async () => {
         try {
-          await navigator.clipboard.writeText(orderCode);
+          await navigator.clipboard.writeText(orderRecord.orderCode);
           copyBtn.textContent = 'Copied!';
           setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1600);
         } catch {}
       };
 
-      const waBtn = document.getElementById('confirmedWaCopyBtn');
-      const waTarget = normalizeWhatsAppTarget(s.whatsappNumber || s.whatsapp || s.phone);
-      if (waTarget) {
-        waBtn.style.display = 'flex';
-        const copyMsg = buildWhatsAppOrderMessage(orderCode, snapshot);
-        waBtn.onclick = () => window.open(`https://wa.me/${waTarget}?text=${encodeURIComponent(copyMsg)}`, '_blank');
-      } else {
-        waBtn.style.display = 'none';
-      }
-
       const addrObj = assembleDeliveryAddress();
-      state.profile.name = document.getElementById('custName').value.trim();
-      state.profile.phone = normalizeDigitsPhone(document.getElementById('custPhone').value);
+      state.profile.name = orderRecord.customerName;
+      state.profile.phone = orderRecord.customerPhone;
       if (addrObj.pincode) state.profile.pincode = addrObj.pincode;
       if (addrObj.cityState) state.profile.cityState = addrObj.cityState;
       if (addrObj.street) {
+        state.profile.address = addrObj.street;
         const dedup = (state.profile.addresses || []).filter((a) => a.street !== addrObj.street || a.pincode !== addrObj.pincode);
         state.profile.addresses = [addrObj, ...dedup].slice(0, 5);
       }
-      state.pastOrders.unshift({
-        orderCode,
-        total: snapshot.total,
-        paymentMode: payLabel,
-        date: new Date().toLocaleString('en-IN'),
-        itemsCount: snapshot.count,
-      });
+      if (!state.profile.customerKey) {
+        state.profile.customerKey = `phone:${orderRecord.customerPhone}`;
+      }
+      state.pastOrders.unshift(orderRecord);
       saveCustomerLocalState();
+      void syncProfileToRelay(state.profile);
 
       state.cart = {};
       renderFeaturedRail();
@@ -2748,12 +2636,11 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
       const s = state.store || {};
       const btn = document.getElementById('placeDirectOrderBtn');
       const errEl = document.getElementById('checkoutError');
-      const { storeId: urlStoreId } = readUrlParamsCombined();
-      const resolvedStoreId = s.storeUid || s.storeId || urlStoreId || '';
-      const resolvedRelayUrl = String(s.relayUrl || DEFAULT_RELAY_URL).replace(/\/+$/, '');
+      const resolvedStoreId = getActiveStoreId();
+      const resolvedRelayUrl = getActiveRelayBase();
 
       if (!resolvedStoreId || !s.storeSecret) {
-        errEl.textContent = 'Direct order credentials missing for this link. Use WhatsApp checkout below or ask the seller to republish.';
+        errEl.textContent = 'Direct store relay ID missing for this link. Ask the seller to republish.';
         errEl.style.display = 'block';
         return;
       }
@@ -2761,9 +2648,28 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
       const snapshot = computeTotals();
       const orderCode = 'ORD-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
       const addr = assembleDeliveryAddress().full;
+      const customerKey = state.profile.customerKey || `phone:${valid.phone}`;
 
       btn.disabled = true;
       btn.innerHTML = '<span>Placing Order...</span>';
+
+      const orderPayload = {
+        orderCode,
+        customerKey,
+        fulfillmentMode: state.fulfillment,
+        customerName: valid.name,
+        customerPhone: valid.phone,
+        deliveryAddress: addr || 'Store Pickup',
+        notes: document.getElementById('custNotes').value.trim(),
+        paymentPreference: 'COD',
+        subtotal: snapshot.subtotal,
+        gstIncluded: snapshot.includedGst,
+        deliveryFee: snapshot.deliveryFee,
+        grandTotal: snapshot.total,
+        items: snapshot.lines,
+        placedAt: new Date().toISOString(),
+        status: 'PLACED',
+      };
 
       try {
         const res = await fetch(`${resolvedRelayUrl}/order`, {
@@ -2772,30 +2678,15 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
           body: JSON.stringify({
             storeId: resolvedStoreId,
             storeSecret: s.storeSecret,
-            order: {
-              orderCode,
-              fulfillmentMode: state.fulfillment,
-              customerName: valid.name,
-              customerPhone: valid.phone,
-              deliveryAddress: addr || 'Store Pickup',
-              notes: document.getElementById('custNotes').value.trim(),
-              paymentPreference: state.paymentMethod,
-              subtotal: snapshot.subtotal,
-              gstIncluded: snapshot.includedGst,
-              deliveryFee: snapshot.deliveryFee,
-              grandTotal: snapshot.total,
-              items: snapshot.lines,
-              placedAt: new Date().toISOString(),
-            },
+            customerKey,
+            order: orderPayload,
           }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) {
-          throw new Error(data.error || `Order relay error (${res.status})`);
-        }
-        showConfirmationScreen(orderCode, snapshot);
+        if (!res.ok || !data.ok) throw new Error(data.error || `Order relay error (${res.status})`);
+        showConfirmationScreen(normalizeOrderRecord({ ...orderPayload, orderId: data.id || orderCode, storeId: resolvedStoreId }));
       } catch (err) {
-        errEl.textContent = 'Could not submit online order (' + (err.message || 'Network error') + '). You can tap "Send Order via WhatsApp Instead" below.';
+        errEl.textContent = 'Could not submit order (' + (err.message || 'Network error') + '). Please retry.';
         errEl.style.display = 'block';
       } finally {
         btn.disabled = false;
@@ -2816,9 +2707,7 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
       const q = state.search.trim().toLowerCase();
       if (!q) { acDrop.style.display = 'none'; return; }
       const matches = state.items.filter((i) =>
-        (i.name || '').toLowerCase().includes(q) ||
-        (i.category || '').toLowerCase().includes(q) ||
-        (i.code || '').toLowerCase().includes(q)
+        (i.name || '').toLowerCase().includes(q) || (i.category || '').toLowerCase().includes(q) || (i.code || '').toLowerCase().includes(q)
       ).slice(0, 6);
       if (matches.length === 0) { acDrop.style.display = 'none'; return; }
       acDrop.innerHTML = '';
@@ -2833,29 +2722,93 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
     };
 
     clearSearchBtn.onclick = () => {
-      searchEl.value = '';
-      state.search = '';
-      clearSearchBtn.style.display = 'none';
-      acDrop.style.display = 'none';
-      renderFeaturedRail();
-      renderGrid();
-      searchEl.focus();
+      searchEl.value = ''; state.search = ''; clearSearchBtn.style.display = 'none'; acDrop.style.display = 'none';
+      renderFeaturedRail(); renderGrid(); searchEl.focus();
     };
-
-    document.addEventListener('click', (e) => {
-      if (!searchEl.contains(e.target) && !acDrop.contains(e.target)) acDrop.style.display = 'none';
-    });
+    document.addEventListener('click', (e) => { if (!searchEl.contains(e.target) && !acDrop.contains(e.target)) acDrop.style.display = 'none'; });
 
     document.getElementById('sortSelect').onchange = (e) => { state.sort = e.target.value; renderGrid(); };
     document.getElementById('inStockOnlyToggle').onchange = (e) => { state.inStockOnly = e.target.checked; renderFeaturedRail(); renderGrid(); };
     document.getElementById('openCartBtn').onclick = openCartModal;
     document.getElementById('floatCartBar').onclick = openCartModal;
+    document.getElementById('myOrdersBtn').onclick = openMyOrdersDrawer;
+    document.getElementById('accountBtn').onclick = openAccountModal;
+    document.getElementById('deliverPillBtn').onclick = openAccountModal;
 
     document.getElementById('closeQuickViewBtn').onclick = () => document.getElementById('quickViewDialog').close();
     document.getElementById('closeAccountBtn').onclick = () => document.getElementById('accountDialog').close();
+    document.getElementById('closeOrdersBtn').onclick = () => document.getElementById('ordersDialog').close();
+    document.getElementById('ordersBackBtn').onclick = renderOrdersList;
+    document.getElementById('closeCancelConfirmBtn').onclick = () => document.getElementById('confirmCancelDialog').close();
+    document.getElementById('keepOrderBtn').onclick = () => document.getElementById('confirmCancelDialog').close();
+    document.getElementById('confirmCancelActionBtn').onclick = executeCancelOrder;
+
     document.getElementById('closeCartBtn').onclick = () => document.getElementById('cartDialog').close();
     document.getElementById('orderAgainBtn').onclick = () => document.getElementById('cartDialog').close();
+    document.getElementById('viewInMyOrdersBtn').onclick = () => {
+      document.getElementById('cartDialog').close();
+      void openMyOrdersDrawer();
+    };
     document.getElementById('cartDialog').addEventListener('close', updateCartBar);
+
+    document.getElementById('tabBtnGoogle').onclick = () => switchAccountTab('google');
+    document.getElementById('tabBtnPhone').onclick = () => switchAccountTab('phone');
+
+    document.getElementById('phoneLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const phoneEl = document.getElementById('loginPhone');
+      const nameEl = document.getElementById('loginName');
+      const phone = normalizeDigitsPhone(phoneEl.value);
+      const name = nameEl.value.trim();
+      markFieldInvalid(phoneEl, phone.length !== 10);
+      markFieldInvalid(nameEl, !name);
+      if (phone.length !== 10 || !name) return;
+
+      const btn = document.getElementById('phoneLoginSubmitBtn');
+      btn.disabled = true;
+      state.profile = {
+        ...state.profile,
+        loggedIn: true,
+        authType: 'PHONE',
+        customerKey: `phone:${phone}`,
+        phone,
+        name,
+        pincode: document.getElementById('loginPincode').value.trim(),
+        cityState: document.getElementById('loginCity').value.trim(),
+        address: document.getElementById('loginAddress').value.trim(),
+      };
+      saveCustomerLocalState();
+      await syncProfileToRelay(state.profile);
+      btn.disabled = false;
+      renderAccountModalContent();
+      prefillCheckoutFromProfile();
+      showToast(`Signed in as ${state.profile.name}`);
+    });
+
+    document.getElementById('editProfileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveAccountBtn');
+      btn.disabled = true;
+      const phone = normalizeDigitsPhone(document.getElementById('acctPhone').value);
+      state.profile.name = document.getElementById('acctName').value.trim();
+      if (phone.length === 10) state.profile.phone = phone;
+      state.profile.pincode = document.getElementById('acctPincode').value.trim();
+      state.profile.cityState = document.getElementById('acctCity').value.trim();
+      state.profile.address = document.getElementById('acctAddress').value.trim();
+      saveCustomerLocalState();
+      await syncProfileToRelay(state.profile);
+      btn.disabled = false;
+      document.getElementById('accountDialog').close();
+      prefillCheckoutFromProfile();
+      showToast('Profile saved');
+    });
+
+    document.getElementById('logoutCustomerBtn').onclick = () => {
+      state.profile = { loggedIn: false, authType: '', customerKey: '', name: '', phone: '', email: '', picture: '', address: '', pincode: '', cityState: '', addresses: [] };
+      saveCustomerLocalState();
+      renderAccountModalContent();
+      showToast('Signed out');
+    };
 
     document.querySelectorAll('#fulfillGrid [data-fulfill]').forEach((btn) => {
       btn.onclick = () => {
@@ -2864,16 +2817,6 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
         document.getElementById('deliveryAddressBlock').style.display = state.fulfillment === 'PICKUP' ? 'none' : 'block';
         renderDrawerSummary();
         updateCartBar();
-      };
-    });
-
-    document.querySelectorAll('#payGrid [data-pay]').forEach((btn) => {
-      btn.onclick = () => {
-        state.paymentMethod = btn.getAttribute('data-pay');
-        document.querySelectorAll('#payGrid [data-pay]').forEach((b) => b.classList.toggle('active', b === btn));
-        const upiHint = document.getElementById('upiHint');
-        if (state.store?.upiId && state.paymentMethod === 'UPI') upiHint.style.display = 'block';
-        else upiHint.style.display = 'none';
       };
     });
 
@@ -2887,47 +2830,13 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
       });
     });
 
-    function openAccountModal() {
-      document.getElementById('acctName').value = state.profile.name || '';
-      document.getElementById('acctPhone').value = state.profile.phone || '';
-      document.getElementById('acctPincode').value = state.profile.pincode || '';
-      document.getElementById('acctCity').value = state.profile.cityState || '';
-      const host = document.getElementById('pastOrdersList');
-      host.innerHTML = state.pastOrders.length === 0
-        ? 'No past orders placed on this browser yet.'
-        : state.pastOrders.slice(0, 6).map((o) => `
-            <div style="padding:9px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;display:flex;justify-content:space-between;background:var(--surface-2);">
-              <div><strong style="color:var(--text);">${escapeHtml(o.orderCode)}</strong><div style="font-size:11px;">${escapeHtml(o.date)} • ${o.itemsCount} items</div></div>
-              <strong style="color:var(--emerald);">₹${Number(o.total).toLocaleString('en-IN')}</strong>
-            </div>
-          `).join('');
-      document.getElementById('accountDialog').showModal();
-    }
-
-    document.getElementById('accountBtn').onclick = openAccountModal;
-    document.getElementById('deliverPillBtn').onclick = openAccountModal;
-    document.getElementById('acctPincode').oninput = (e) => {
-      if (e.target.value.replace(/\D/g, '').length === 6) void lookupPincode(e.target.value, 'acctCity');
-    };
-    document.getElementById('addrPincode').oninput = (e) => {
-      if (e.target.value.replace(/\D/g, '').length === 6) void lookupPincode(e.target.value, 'addrCityState');
-    };
-    document.getElementById('saveAccountBtn').onclick = () => {
-      state.profile.name = document.getElementById('acctName').value.trim();
-      state.profile.phone = normalizeDigitsPhone(document.getElementById('acctPhone').value);
-      state.profile.pincode = document.getElementById('acctPincode').value.trim();
-      state.profile.cityState = document.getElementById('acctCity').value.trim();
-      saveCustomerLocalState();
-      document.getElementById('accountDialog').close();
-    };
+    document.getElementById('loginPincode').oninput = (e) => { if (e.target.value.replace(/\D/g, '').length === 6) void lookupPincode(e.target.value, 'loginCity'); };
+    document.getElementById('acctPincode').oninput = (e) => { if (e.target.value.replace(/\D/g, '').length === 6) void lookupPincode(e.target.value, 'acctCity'); };
+    document.getElementById('addrPincode').oninput = (e) => { if (e.target.value.replace(/\D/g, '').length === 6) void lookupPincode(e.target.value, 'addrCityState'); };
 
     document.getElementById('gpsLocateBtn').onclick = () => {
       const msgEl = document.getElementById('gpsStatusMsg');
-      if (!navigator.geolocation) {
-        msgEl.textContent = 'GPS unavailable on this browser — enter 6-digit Pincode.';
-        msgEl.style.display = 'block';
-        return;
-      }
+      if (!navigator.geolocation) { msgEl.textContent = 'GPS unavailable — enter 6-digit Pincode.'; msgEl.style.display = 'block'; return; }
       msgEl.textContent = 'Detecting your current location...';
       msgEl.style.display = 'block';
       navigator.geolocation.getCurrentPosition(
@@ -2937,35 +2846,22 @@ ${totals.deliveryFee > 0 ? `*Delivery:* ₹${totals.deliveryFee}\n` : ''}*Grand 
             const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`);
             const data = await res.json();
             const a = data?.address || {};
-            const pin = a.postcode || '';
-            const street = [a.road, a.suburb || a.neighbourhood].filter(Boolean).join(', ');
+            if (a.postcode) document.getElementById('addrPincode').value = a.postcode;
             const cityState = [a.city || a.town || a.state_district, a.state].filter(Boolean).join(', ');
-            if (pin) document.getElementById('addrPincode').value = pin;
             if (cityState) document.getElementById('addrCityState').value = cityState;
+            const street = [a.road, a.suburb || a.neighbourhood].filter(Boolean).join(', ');
             if (street) document.getElementById('addrFull').value = street;
-            msgEl.textContent = '✓ Location detected! Add flat / house number below.';
+            msgEl.textContent = '✓ Location detected! Verify flat / house number below.';
           } catch {
             msgEl.textContent = 'Could not look up street address; enter 6-digit Pincode.';
           }
         },
-        () => { msgEl.textContent = 'Location access denied — enter your address manually.'; },
+        () => { msgEl.textContent = 'Location access denied — enter address manually.'; },
         { enableHighAccuracy: false, timeout: 7000 }
       );
     };
 
     document.getElementById('checkoutForm').addEventListener('submit', handleCheckoutSubmit);
-    document.getElementById('placeWhatsAppOrderBtn').onclick = () => {
-      const valid = validateCheckoutForm();
-      if (!valid) return;
-      const s = state.store || {};
-      const waTarget = normalizeWhatsAppTarget(s.whatsappNumber || s.whatsapp || s.phone);
-      if (!waTarget) return;
-      const snapshot = computeTotals();
-      const orderCode = 'ORD-' + Date.now().toString().slice(-6);
-      const msg = buildWhatsAppOrderMessage(orderCode, snapshot);
-      window.open(`https://wa.me/${waTarget}?text=${encodeURIComponent(msg)}`, '_blank');
-      showConfirmationScreen(orderCode, snapshot);
-    };
 
     updateThemeUi();
     loadCustomerLocalState();

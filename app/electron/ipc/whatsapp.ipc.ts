@@ -63,14 +63,16 @@ export function registerWhatsAppIPC(): void {
     }
   });
 
-  ipcMain.handle('whatsapp:reset-session', async (_, accountId?: string) => {
+  const resetHandler = async (_: any, accountId?: string) => {
     try {
       const state = await WhatsAppService.resetSession(accountId);
       return { success: true, state };
     } catch (err: any) {
       return { success: false, error: err?.message || String(err), state: WhatsAppService.getStatus() };
     }
-  });
+  };
+  ipcMain.handle('whatsapp:reset-session', resetHandler);
+  ipcMain.handle('whatsapp:resetSession', resetHandler);
 
   ipcMain.handle('whatsapp:send-self-test', async () => {
     return WhatsAppService.sendSelfTestMessage();

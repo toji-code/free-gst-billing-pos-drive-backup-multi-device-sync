@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { SalesRepository } from './sales.repo';
 import { PartyRepository } from './party.repo';
+import { SecureVaultService } from '../../services/secure-vault.service';
 import {
   OnlineStoreConfig,
   OnlineStoreItemRow,
@@ -548,6 +549,7 @@ export class OnlineStoreRepository {
         minOrderAmount: cfg.min_order_amount,
         deliveryCharge: cfg.delivery_charge,
         freeDeliveryAbove: cfg.free_delivery_above,
+        googleClientId: SecureVaultService.getGoogleOAuthClient()?.clientId || '',
         isLive: cfg.is_live,
       },
       items: mappedItems,

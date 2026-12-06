@@ -134,7 +134,7 @@ export const WhatsAppConnectView: React.FC = () => {
       if (res.success) {
         showToast(
           'info',
-          'Cleared stuck Chromium session cache. Click Connect / Generate QR to pair fresh.'
+          'Cleared stuck Chromium session cache and generating a fresh QR code...'
         );
       } else {
         showToast('error', res.error || 'Reset failed.');
