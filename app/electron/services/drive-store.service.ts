@@ -9,6 +9,7 @@ import { buildDriveMultipartBody } from './google-drive-backup.service';
 import {
   DEFAULT_PUBLIC_STORE_BASE_URL,
   OnlineStoreRepository,
+  sanitizeOrderRelayUrl,
   sanitizePublicBaseUrl,
 } from '../db/repositories/online-store.repo';
 
@@ -68,21 +69,17 @@ export class DriveStoreService {
     const defaultPagesBaseUrl = DEFAULT_PUBLIC_STORE_BASE_URL;
     const publicBase = sanitizePublicBaseUrl(cfg.custom_store_base_url || defaultPagesBaseUrl);
     const compressedParam = `d=${compressed}`;
-    const idParam = cfg.drive_file_id ? `id=${encodeURIComponent(cfg.drive_file_id)}` : '';
+    const storeId = String(cfg.store_uid || '').trim();
 
-    // Include short query link when URL fits comfortably in WhatsApp/QR (<2200 chars), plus #d= hash fallback if larger
+    // Primary URL is short & permanent (?id=<STORE_ID>) backed by Cloudflare D1
+    // so shopkeepers never have to reprint QR codes when updating prices or stock.
     const useHashForData = compressedParam.length > 1800;
-    const hostedUrl = idParam
-      ? useHashForData
-        ? `${publicBase}?${idParam}#${compressedParam}`
-        : `${publicBase}?${idParam}&${compressedParam}`
-      : useHashForData
-        ? `${publicBase}#${compressedParam}`
-        : `${publicBase}?${compressedParam}`;
-
     const compactLinkUrl = useHashForData
       ? `${publicBase}#${compressedParam}`
       : `${publicBase}?${compressedParam}`;
+    const hostedUrl = storeId
+      ? `${publicBase}?id=${encodeURIComponent(storeId)}`
+      : compactLinkUrl;
     const previewUrl = `http://127.0.0.1:${this.previewPort || 49152}/`;
     const driveDirectUrl = cfg.drive_file_id
       ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(cfg.drive_file_id)}`
@@ -139,6 +136,15 @@ export class DriveStoreService {
             res.end(JSON.stringify({ error: err?.message || 'Catalog error' }));
           }
           return;
+        }
+
+        if (reqUrl === '/logo.png') {
+          const logoPath = path.resolve(path.dirname(htmlPath), 'logo.png');
+          if (fs.existsSync(logoPath)) {
+            res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
+            fs.createReadStream(logoPath).pipe(res);
+            return;
+          }
         }
 
         try {
@@ -214,6 +220,8 @@ export class DriveStoreService {
     compactLinkUrl?: string;
     qrDataUrl?: string;
     itemsCount?: number;
+    cloudSynced?: boolean;
+    cloudError?: string;
     driveSynced?: boolean;
     error?: string;
   }> {
@@ -221,8 +229,43 @@ export class DriveStoreService {
     const cfg = repo.getConfig();
     const payload = repo.buildStoreCatalogPayload(false);
     const itemsCount = Array.isArray(payload.items) ? payload.items.length : 0;
+    const relayUrl = sanitizeOrderRelayUrl(cfg.order_relay_url);
 
     try {
+      // 1. Push full live catalog to Cloudflare D1 (/catalog) for instant short URL (?id=<STORE_ID>)
+      let cloudSynced = false;
+      let cloudError = '';
+      if (cfg.store_uid && cfg.store_api_secret) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 12000);
+        try {
+          const cfRes = await fetch(`${relayUrl}/catalog`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              storeId: cfg.store_uid,
+              storeSecret: cfg.store_api_secret,
+              catalog: payload,
+            }),
+            signal: ctrl.signal,
+          });
+          const cfJson = (await cfRes.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+          if (!cfRes.ok || cfJson.ok === false) {
+            cloudError = cfJson.error || `Cloudflare D1 HTTP ${cfRes.status}`;
+          } else {
+            cloudSynced = true;
+          }
+        } catch (netErr: any) {
+          const rawMsg = netErr?.name === 'AbortError'
+            ? 'Cloudflare D1 sync timed out'
+            : netErr?.message || String(netErr);
+          cloudError = `Offline or Cloudflare Worker unreachable (${rawMsg})`;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      // 2. Optional Google Drive JSON mirror when Google account is connected
       const accessToken = await SecureVaultService.getValidGoogleAccessToken();
       let fileId = cfg.drive_file_id;
       let folderId = cfg.drive_folder_id;
@@ -300,15 +343,17 @@ export class DriveStoreService {
       }
 
       const nowIso = new Date().toISOString();
-      repo.saveConfig(
-        {
-          drive_folder_id: folderId,
-          drive_file_id: fileId,
-          drive_public_url: drivePublicUrl,
-          last_published_at: nowIso,
-        },
-        false
-      );
+      if (cloudSynced || driveSynced) {
+        repo.saveConfig(
+          {
+            drive_folder_id: folderId,
+            drive_file_id: fileId,
+            drive_public_url: drivePublicUrl,
+            last_published_at: nowIso,
+          },
+          false
+        );
+      }
 
       await this.ensureLocalPreviewServer();
       const urls = this.buildShareUrls();
@@ -319,16 +364,31 @@ export class DriveStoreService {
         color: { dark: '#0f172a', light: '#ffffff' },
       });
 
+      const okOverall = cloudSynced || driveSynced;
       repo.addSyncLog({
-        action: driveSynced ? 'PUBLISH_DRIVE' : 'PUBLISH_PUBLIC_LINK',
-        status: 'SUCCESS',
+        action: cloudSynced ? 'PUBLISH_CLOUDFLARE_D1' : driveSynced ? 'PUBLISH_DRIVE' : 'PUBLISH_PUBLIC_LINK',
+        status: okOverall ? 'SUCCESS' : 'FAILED',
         itemsCount,
         driveFileId: fileId,
         shareUrl: targetForQr,
-        details: driveSynced
-          ? `Published ${itemsCount} catalog items to Google Drive & Cloudflare Pages public storefront`
-          : `Generated public HTTPS storefront link (${itemsCount} items). Connect Google Account in Sync & Backup to enable Drive JSON mirror.`,
+        details: cloudSynced
+          ? `Published ${itemsCount} live items to Cloudflare D1 (${urls.hostedUrl})${driveSynced ? ' + Google Drive mirror' : ''}`
+          : cloudError || `Generated public HTTPS storefront link (${itemsCount} items).`,
       });
+
+      if (!okOverall) {
+        return {
+          success: false,
+          cloudSynced: false,
+          cloudError,
+          driveSynced: false,
+          hostedUrl: urls.hostedUrl,
+          compactLinkUrl: urls.compactLinkUrl,
+          qrDataUrl,
+          itemsCount,
+          error: cloudError || 'Could not reach Cloudflare Worker to sync catalog. Check your internet connection.',
+        };
+      }
 
       return {
         success: true,
@@ -338,12 +398,14 @@ export class DriveStoreService {
         compactLinkUrl: urls.compactLinkUrl,
         qrDataUrl,
         itemsCount,
+        cloudSynced,
+        cloudError: cloudError || undefined,
         driveSynced,
       };
     } catch (err: any) {
       const msg = err?.message || String(err);
       repo.addSyncLog({
-        action: 'PUBLISH_DRIVE',
+        action: 'PUBLISH_CLOUDFLARE_D1',
         status: 'FAILED',
         itemsCount,
         details: msg,

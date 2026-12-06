@@ -478,11 +478,17 @@ export class OnlineStoreRepository {
     const items = this.listCatalogItems({ onlyVisible: true });
 
     let fallbackPhone = '';
+    let firmGstin = '';
+    let firmAddress = '';
     try {
-      const firm = conn.prepare('SELECT firm_phone FROM kb_firms LIMIT 1').get() as
-        | { firm_phone?: string }
+      const firm = conn
+        .prepare('SELECT firm_phone, firm_gstin_number, firm_address FROM kb_firms LIMIT 1')
+        .get() as
+        | { firm_phone?: string; firm_gstin_number?: string; firm_address?: string }
         | undefined;
       fallbackPhone = String(firm?.firm_phone || '').trim();
+      firmGstin = String(firm?.firm_gstin_number || '').trim();
+      firmAddress = String(firm?.firm_address || '').trim();
     } catch {
       // ignore if table not initialized
     }
@@ -522,8 +528,11 @@ export class OnlineStoreRepository {
         enableDirectWebOrders: cfg.enable_direct_web_orders !== false,
         name: cfg.store_name,
         tagline: cfg.tagline,
+        gstin: firmGstin,
+        address: firmAddress,
         whatsappNumber: effectiveWhatsapp,
         whatsapp: effectiveWhatsapp,
+        phone: effectiveWhatsapp,
         upiId: cfg.upi_id,
         themeColor: cfg.theme_color,
         themeFillMode: cfg.theme_fill_mode || 'GRADIENT',
@@ -533,8 +542,8 @@ export class OnlineStoreRepository {
         bannerMessage: cfg.banner_message,
         logoDataUrl: compact ? '' : cfg.logo_data_url,
         acceptCod: cfg.accept_cod,
-        acceptUpi: false,
-        acceptPickup: true,
+        acceptUpi: cfg.accept_upi !== false,
+        acceptPickup: cfg.accept_pickup !== false,
         deliveryEta: cfg.delivery_eta,
         minOrderAmount: cfg.min_order_amount,
         deliveryCharge: cfg.delivery_charge,
@@ -574,6 +583,7 @@ export class OnlineStoreRepository {
         s.storeSecret || '',
         s.relayUrl || DEFAULT_ORDER_RELAY_URL,
         s.bannerMessage || '',
+        s.gstin || '',
       ],
       i: items.map((it: any) => [
         it.id,

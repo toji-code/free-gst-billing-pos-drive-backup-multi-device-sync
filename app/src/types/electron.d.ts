@@ -824,6 +824,8 @@ export interface ElectronAPI {
     compactLinkUrl?: string;
     qrDataUrl?: string;
     itemsCount?: number;
+    cloudSynced?: boolean;
+    cloudError?: string;
     driveSynced?: boolean;
     error?: string;
   }>;

@@ -400,11 +400,12 @@ export const OnlineStoreView: React.FC = () => {
         setJustPublished(true);
         showToast(
           'success',
-          res.driveSynced
-            ? `Published ${res.itemsCount} live items to Google Drive & Cloudflare Pages!`
-            : `Live public store link updated (${res.itemsCount} items)!`
+          res.cloudSynced
+            ? `Synced ${res.itemsCount} live items to Cloudflare D1${res.driveSynced ? ' & Google Drive' : ''} — permanent QR link is up to date!`
+            : `Published ${res.itemsCount} items (${res.driveSynced ? 'Google Drive mirror synced' : 'link ready'})!`
         );
       } else {
+        await loadAllStoreData();
         showToast('error', res.error || 'Publish failed.');
       }
     } finally {
