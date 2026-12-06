@@ -1,0 +1,1687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <script>
+    try {
+      var savedScheme = localStorage.getItem("bgs-color-scheme") || "dark";
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').setAttribute("content", savedScheme);
+      }
+    } catch (e) {}
+  </script>
+  <title>Download BGS-BILLING-GST-SOFTWARE — 100% Free GST Billing, POS, Google Drive Backup &amp; Multi-Device Sync</title>
+  <meta name="description" content="Download BGS-BILLING-GST-SOFTWARE (100% Free &amp; Open-Source MIT Software) for Windows, macOS, and Linux. Offline-first GST invoicing, retail POS, double-entry accounting, encrypted Google Drive backup, and multi-device sync." />
+  <link rel="canonical" href="https://bgsbilling.pages.dev/download.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://bgsbilling.pages.dev/download.html" />
+  <meta property="og:title" content="Download BGS-BILLING-GST-SOFTWARE — 100% Free GST Billing, POS &amp; Sync" />
+  <meta property="og:description" content="Download native installers for Windows (.exe), macOS (.dmg Universal), and Linux (.AppImage / .deb) — 100% free forever under MIT License." />
+  <meta property="og:image" content="https://bgsbilling.pages.dev/logo.png" />
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="shortcut icon" href="./favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: light-dark(#fafaf9, #06070b);
+      --bg-elevated: light-dark(#ffffff, #0d0f17);
+      --bg-glass: light-dark(rgba(255, 255, 255, 0.84), rgba(10, 12, 20, 0.80));
+      --bg-subtle: light-dark(#f5f5f4, #141724);
+      --border: light-dark(rgba(120, 113, 108, 0.16), rgba(245, 158, 11, 0.16));
+      --border-strong: light-dark(rgba(185, 28, 28, 0.35), rgba(217, 119, 6, 0.42));
+      --text: light-dark(#18181b, #f8fafc);
+      --text-muted: light-dark(#52525b, #94a3b8);
+      --accent: light-dark(#b91c1c, #dc2626);
+      --accent-hover: light-dark(#991b1b, #ef4444);
+      --accent-soft: light-dark(rgba(185, 28, 28, 0.1), rgba(220, 38, 38, 0.18));
+      --gold: light-dark(#b45309, #f59e0b);
+      --gold-soft: light-dark(rgba(217, 119, 6, 0.12), rgba(245, 158, 11, 0.16));
+      --emerald: light-dark(#059669, #34d399);
+      --emerald-soft: light-dark(rgba(5, 150, 105, 0.12), rgba(52, 211, 153, 0.16));
+      --amber: light-dark(#d97706, #fbbf24);
+      --shadow-card: light-dark(0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 20px 44px -16px rgba(0, 0, 0, 0.78));
+      --terminal-bg: #080a10;
+      --terminal-border: rgba(245, 158, 11, 0.22);
+      --radius: 16px;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, light-dark(rgba(185, 28, 28, 0.08), rgba(185, 28, 28, 0.24)), transparent 70%),
+        radial-gradient(ellipse 60% 42% at 85% 15%, light-dark(rgba(217, 119, 6, 0.08), rgba(217, 119, 6, 0.16)), transparent 65%);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    code, pre {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin-inline: auto;
+      padding-inline: 1.25rem;
+    }
+
+    /* Sticky Navbar */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-block-size: 4.25rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-icon {
+      inline-size: 2.35rem;
+      block-size: 2.35rem;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.18));
+      flex-shrink: 0;
+    }
+
+    .hero-logo {
+      inline-size: 5.5rem;
+      block-size: 5.5rem;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto 1.15rem;
+      filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.24));
+    }
+
+    .version-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: var(--gold-soft);
+      color: var(--gold);
+      border: 1px solid light-dark(rgba(217, 119, 6, 0.3), rgba(245, 158, 11, 0.35));
+    }
+
+    .free-pill {
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border: 1px solid light-dark(rgba(5, 150, 105, 0.28), rgba(52, 211, 153, 0.32));
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .nav-links a {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .theme-btn {
+      inline-size: 2.35rem;
+      block-size: 2.35rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .theme-icon-sun, .theme-icon-moon {
+      display: none;
+    }
+
+    /* Respect OS theme + explicit meta override without JS flash */
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-icon-sun { display: block; }
+    }
+    @media (prefers-color-scheme: light) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="dark"])) .theme-icon-moon { display: block; }
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-sun { display: block; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-moon { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-icon-moon { display: block; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-icon-sun { display: none; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.62rem 1.15rem;
+      border-radius: 11px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #dc2626 0%, #991b1b 55%, #b45309 100%);
+      color: #ffffff;
+      border-color: rgba(251, 191, 36, 0.3);
+      box-shadow: 0 10px 26px -8px rgba(220, 38, 38, 0.58);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #ef4444 0%, #b91c1c 55%, #d97706 100%);
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-subtle);
+    }
+
+    .btn-lg {
+      padding: 0.88rem 1.55rem;
+      font-size: 0.98rem;
+      border-radius: 13px;
+    }
+
+    @media (max-width: 900px) {
+      .nav-links { display: none; }
+    }
+
+    /* Hero Section */
+    .hero {
+      padding-block: 4.5rem 3.5rem;
+      text-align: center;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.9rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--border-strong);
+      color: var(--accent);
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 1.4rem;
+    }
+
+    .hero h1 {
+      font-size: clamp(2rem, 4.4vw, 3.45rem);
+      font-weight: 900;
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+      max-inline-size: 920px;
+      margin: 0 auto 1.2rem;
+    }
+
+    .hero-gradient {
+      background: linear-gradient(135deg, #f87171 0%, #f59e0b 52%, #fde68a 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-sub {
+      font-size: clamp(1rem, 1.5vw, 1.18rem);
+      color: var(--text-muted);
+      max-inline-size: 740px;
+      margin: 0 auto 2rem;
+    }
+
+    .hero-ctas {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.85rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .os-detected-note {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 2.2rem;
+    }
+
+    /* Terminal Quick-Install Box */
+    .terminal-card {
+      max-inline-size: 760px;
+      margin: 0 auto;
+      background: var(--terminal-bg);
+      border: 1px solid var(--terminal-border);
+      border-radius: 16px;
+      overflow: hidden;
+      text-align: left;
+      box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.45);
+    }
+
+    .terminal-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.65rem 1rem;
+      background: rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .terminal-dots {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .terminal-dots span {
+      inline-size: 10px;
+      block-size: 10px;
+      border-radius: 50%;
+    }
+
+    .term-tabs {
+      display: inline-flex;
+      gap: 0.35rem;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 0.22rem;
+      border-radius: 9px;
+    }
+
+    .term-tab {
+      border: 0;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 0.35rem 0.75rem;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .term-tab[aria-selected="true"] {
+      background: linear-gradient(135deg, #dc2626, #b45309);
+      color: #ffffff;
+    }
+
+    .terminal-body {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      padding: 1rem 1.15rem;
+    }
+
+    .terminal-cmd {
+      margin: 0;
+      color: #e2e8f0;
+      font-size: 0.84rem;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: thin;
+      flex: 1;
+    }
+
+    .terminal-cmd .prompt-glyph {
+      color: #34d399;
+      margin-right: 0.5rem;
+      user-select: none;
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.45rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* Trust Strip */
+    .trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1.5rem 2.5rem;
+      padding-block: 1.75rem;
+      border-block: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .trust-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .trust-item svg {
+      color: var(--emerald);
+    }
+
+    /* Sections */
+    section.band {
+      padding-block: 4.25rem;
+    }
+
+    .section-head {
+      text-align: center;
+      max-inline-size: 700px;
+      margin: 0 auto 2.75rem;
+    }
+
+    .section-kicker {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 0.55rem;
+    }
+
+    .section-head h2 {
+      font-size: clamp(1.6rem, 3vw, 2.35rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      margin: 0 0 0.7rem;
+      line-height: 1.2;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    /* Interactive Showcase Tabs */
+    .showcase-shell {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .showcase-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+    }
+
+    @media (max-width: 780px) {
+      .showcase-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .showcase-tab {
+      border: 0;
+      background: transparent;
+      padding: 1rem;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .showcase-tab:hover {
+      color: var(--text);
+    }
+
+    .showcase-tab[aria-selected="true"] {
+      background: var(--bg-elevated);
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .showcase-panel {
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      gap: 2rem;
+      padding: 2.25rem;
+      align-items: center;
+    }
+
+    .showcase-panel[hidden] {
+      display: none;
+    }
+
+    @media (max-width: 900px) {
+      .showcase-panel {
+        grid-template-columns: 1fr;
+        padding: 1.4rem;
+      }
+    }
+
+    .showcase-copy h3 {
+      font-size: 1.45rem;
+      font-weight: 800;
+      margin: 0 0 0.7rem;
+      letter-spacing: -0.02em;
+    }
+
+    .showcase-copy p {
+      color: var(--text-muted);
+      margin: 0 0 1.25rem;
+    }
+
+    .check-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 0.65rem;
+    }
+
+    .check-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .check-list li svg {
+      color: var(--emerald);
+      flex-shrink: 0;
+      margin-top: 0.2rem;
+    }
+
+    .mockup-frame {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.25rem;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .mockup-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+      padding-bottom: 0.7rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .mockup-badge {
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .stat-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 0.75rem;
+    }
+
+    .stat-box .lbl {
+      display: block;
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .stat-box .val {
+      display: block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1rem;
+      font-weight: 800;
+      margin-top: 0.2rem;
+    }
+
+    .mockup-rows {
+      display: grid;
+      gap: 0.5rem;
+    }
+
+    .mockup-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.6rem 0.8rem;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* 6-Card Capabilities Bento */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    @media (max-width: 960px) {
+      .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .bento-grid { grid-template-columns: 1fr; }
+    }
+
+    .feature-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.6rem;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .feature-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-card);
+    }
+
+    .feature-icon {
+      inline-size: 2.65rem;
+      block-size: 2.65rem;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      margin-bottom: 1rem;
+    }
+
+    .feature-card h3 {
+      font-size: 1.08rem;
+      font-weight: 800;
+      margin: 0 0 0.5rem;
+      letter-spacing: -0.015em;
+    }
+
+    .feature-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    /* All Platforms Download Matrix */
+    .download-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    @media (max-width: 900px) {
+      .download-grid { grid-template-columns: 1fr; }
+    }
+
+    .os-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.75rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.25rem;
+      position: relative;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .os-card.is-recommended {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), var(--shadow-card);
+    }
+
+    .rec-badge {
+      position: absolute;
+      top: -0.7rem;
+      right: 1.25rem;
+      background: linear-gradient(135deg, #dc2626, #b45309);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      letter-spacing: 0.03em;
+    }
+
+    .os-title-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.45rem;
+    }
+
+    .os-title-row h3 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 800;
+    }
+
+    .os-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin: 0 0 0.85rem;
+    }
+
+    .asset-stats {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.76rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .os-links {
+      display: grid;
+      gap: 0.55rem;
+    }
+
+    /* Native Accessible FAQ Accordion */
+    .accordion {
+      max-inline-size: 840px;
+      margin: 0 auto;
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .accordion details {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .accordion summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 1.1rem 1.25rem;
+      font-weight: 700;
+      font-size: 0.96rem;
+      cursor: pointer;
+    }
+
+    .accordion summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .accordion summary::before {
+      content: "";
+      inline-size: 0.6rem;
+      block-size: 0.6rem;
+      border-right: 2px solid var(--accent);
+      border-bottom: 2px solid var(--accent);
+      transform: rotate(-45deg);
+      flex-shrink: 0;
+      transition: transform 0.2s ease;
+    }
+
+    .accordion details[open] > summary::before {
+      transform: rotate(45deg);
+    }
+
+    .accordion details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+    }
+
+    .accordion details:not([open])::details-content {
+      block-size: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .accordion details::details-content {
+        transition: block-size, content-visibility, display;
+        transition-duration: 0.25s;
+        transition-timing-function: ease-in-out;
+        transition-behavior: allow-discrete;
+      }
+    }
+
+    .faq-body {
+      padding: 0 1.25rem 1.15rem 2.6rem;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    /* Footer */
+    footer.site-footer {
+      border-top: 1px solid var(--border);
+      padding-block: 2.25rem;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      font-weight: 600;
+    }
+
+    .footer-links a:hover {
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="https://bgsbilling.pages.dev/">
+        <img class="brand-icon" src="./logo.png" alt="BGS-BILLING-GST-SOFTWARE logo" />
+        <span>BGS-BILLING-GST-SOFTWARE</span>
+        <span class="free-pill">100% FREE</span>
+        <span class="version-pill" data-release-version>v1.0.8</span>
+      </a>
+
+      <ul class="nav-links">
+        <li><a href="https://bgsbilling.pages.dev/">Home</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#download">Download</a></li>
+        <li><a href="https://bgsbilling.pages.dev/privacy.html">Privacy</a></li>
+        <li><a href="https://bgsbilling.pages.dev/terms.html">Terms</a></li>
+        <li><a href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button type="button" class="theme-btn" id="themeToggleBtn" aria-label="Toggle color scheme">
+          <svg class="theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+          <svg class="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+        <a href="#download" class="btn btn-primary">Download Free</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <img class="hero-logo" src="./logo.png" alt="BGS-BILLING-GST-SOFTWARE emblem" />
+        <div class="hero-eyebrow">
+          <span>100% Free &amp; Open-Source Software (MIT License)</span>
+          <span>•</span>
+          <span>Free Forever for Windows, macOS &amp; Linux</span>
+        </div>
+
+        <h1>
+          100% Free GST Billing, Retail POS, Drive Backup &amp;
+          <span class="hero-gradient">Multi-Device Sync Software.</span>
+        </h1>
+
+        <p class="hero-sub">
+          Zero monthly fees. Zero locked features. Offline-first SQLite speed with automated double-entry accounting, 56+ GST reports, AES-256 Google Drive backup, WhatsApp automation, and D2C storefront—100% free forever.
+        </p>
+
+        <div class="hero-ctas">
+          <a id="heroPrimaryDownload" href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS-BILLING-GST-SOFTWARE-Setup-1.0.8.exe" data-direct-url="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS-BILLING-GST-SOFTWARE-Setup-1.0.8.exe" data-download-platform="auto" class="btn btn-primary btn-lg">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span id="heroDownloadLabel">Download for Windows (.exe) (138.1 MB)</span>
+          </a>
+          <a href="#download" class="btn btn-secondary btn-lg">All Platforms &amp; Installers</a>
+          <a href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">Open-Source GitHub</a>
+        </div>
+
+        <p class="os-detected-note" id="osDetectedNote">
+          Detecting operating system... <span class="version-pill" data-release-version>v1.0.8</span> • 100% Free Forever • Google Drive Sync Ready
+        </p>
+
+        <!-- Terminal Quick-Install Box -->
+        <div class="terminal-card">
+          <div class="terminal-head">
+            <div class="terminal-dots" aria-hidden="true">
+              <span style="background:#ef4444"></span>
+              <span style="background:#f59e0b"></span>
+              <span style="background:#10b981"></span>
+            </div>
+            <div class="term-tabs" role="tablist" aria-label="Install Command OS">
+              <button type="button" class="term-tab" role="tab" id="termTabWin" aria-selected="true" data-term="win">Windows (PowerShell)</button>
+              <button type="button" class="term-tab" role="tab" id="termTabUnix" aria-selected="false" data-term="unix">macOS / Linux (Terminal)</button>
+            </div>
+          </div>
+          <div class="terminal-body">
+            <pre class="terminal-cmd" id="terminalCmdText"><span class="prompt-glyph">&gt;</span>irm https://raw.githubusercontent.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/main/scripts/install.ps1 | iex</pre>
+            <button type="button" class="copy-btn" id="copyCmdBtn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+              </svg>
+              <span id="copyBtnLabel">Copy</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trust Strip -->
+    <div class="container">
+      <div class="trust-strip">
+        <span class="trust-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> 100% Offline SQLite WAL Engine</span>
+        <span class="trust-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Zero Per-Invoice Cloud Fees</span>
+        <span class="trust-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> 56 Financial &amp; GST Reports</span>
+        <span class="trust-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Zero-Config Google Drive Backup</span>
+      </div>
+    </div>
+
+    <!-- Interactive Product Showcase -->
+    <section id="showcase" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Interactive Workspace Preview</span>
+          <h2>One Unified Suite From Counter POS to Balance Sheet</h2>
+          <p>Switch tabs below to explore how billing, double-entry accounting, your D2C online store, and multi-PC sync work together in real time.</p>
+        </div>
+
+        <div class="showcase-shell">
+          <div class="showcase-tabs" role="tablist" aria-label="Product Feature Showcase">
+            <button type="button" class="showcase-tab" role="tab" aria-selected="true" data-preview="pos">GST Billing &amp; POS</button>
+            <button type="button" class="showcase-tab" role="tab" aria-selected="false" data-preview="accounting">Double-Entry Accounting</button>
+            <button type="button" class="showcase-tab" role="tab" aria-selected="false" data-preview="store">Live Online Store &amp; WhatsApp</button>
+            <button type="button" class="showcase-tab" role="tab" aria-selected="false" data-preview="sync">BI Analytics &amp; Multi-PC Sync</button>
+          </div>
+
+          <!-- Panel 1: GST Billing & POS -->
+          <div class="showcase-panel" role="tabpanel" data-panel="pos">
+            <div class="showcase-copy">
+              <h3>Keyboard-First Billing &amp; Counter POS</h3>
+              <p>Create GST Tax Invoices, POS bills, Estimates, Proforma Invoices, Sale Orders, and Delivery Challans in seconds with Esc×2 exit, multi-currency FX support, and instant thermal printing.</p>
+              <ul class="check-list">
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>F1–F12 POS speed with USB barcode &amp; weight-scale integration</li>
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>58mm / 80mm Thermal &amp; A4 templates with live UPI QR &amp; signatures</li>
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>E-Way Bill &amp; E-Invoice NIC JSON generation built right in</li>
+              </ul>
+            </div>
+            <div class="mockup-frame">
+              <div class="mockup-topbar">
+                <span>POS Terminal • Register #01</span>
+                <span class="mockup-badge">UPI QR + Cash Split Ready</span>
+              </div>
+              <div class="stat-row">
+                <div class="stat-box"><span class="lbl">Cart Items</span><span class="val">4 SKUs</span></div>
+                <div class="stat-box"><span class="lbl">GST Tax</span><span class="val">₹486.00</span></div>
+                <div class="stat-box"><span class="lbl">Grand Total</span><span class="val" style="color:var(--emerald)">₹3,186.00</span></div>
+              </div>
+              <div class="mockup-rows">
+                <div class="mockup-line"><span><strong>INV-2026-0418</strong> • Apex Electronics</span><span class="mono">₹18,450.00 • Paid</span></div>
+                <div class="mockup-line"><span><strong>ORD-WEB-109</strong> • Online Store Order</span><span class="mono">₹1,499.00 • Sale Order</span></div>
+                <div class="mockup-line"><span><strong>POS-0884</strong> • Walk-In UPI QR</span><span class="mono">₹640.00 • Instant Print</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: Double-Entry Accounting -->
+          <div class="showcase-panel" role="tabpanel" data-panel="accounting" hidden>
+            <div class="showcase-copy">
+              <h3>Automated Real-Time Double-Entry General Ledger</h3>
+              <p>Every invoice, purchase bill, receipt, expense, cheque clearance, and loan EMI automatically posts balanced Debit/Credit vouchers to your General Ledger.</p>
+              <ul class="check-list">
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Live Trial Balance (6-column), Schedule III P&amp;L &amp; Balance Sheet</li>
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>GSTR-1 (B2B/B2CL/B2CS/CDNR), GSTR-2, GSTR-3B &amp; Form 27EQ</li>
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Financial Year Period Lock &amp; 4-Step Year-End Closing Wizard</li>
+              </ul>
+            </div>
+            <div class="mockup-frame">
+              <div class="mockup-topbar">
+                <span>General Ledger &amp; Statutory Suite</span>
+                <span class="mockup-badge">Dr = Cr Balanced</span>
+              </div>
+              <div class="stat-row">
+                <div class="stat-box"><span class="lbl">Total Debits</span><span class="val">₹42.80L</span></div>
+                <div class="stat-box"><span class="lbl">Total Credits</span><span class="val">₹42.80L</span></div>
+                <div class="stat-box"><span class="lbl">Net Input ITC</span><span class="val" style="color:var(--emerald)">₹1,24,600</span></div>
+              </div>
+              <div class="mockup-rows">
+                <div class="mockup-line"><span><strong>S-JV</strong> Sales &amp; Output CGST/SGST Auto-Post</span><span class="mono">Synced</span></div>
+                <div class="mockup-line"><span><strong>BRS</strong> Bank Reconciliation &amp; PDC Clearing</span><span class="mono">Matched</span></div>
+                <div class="mockup-line"><span><strong>CA Audit</strong> Trial Balance + Tally XML Export</span><span class="mono">Ready</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3: Online Store & WhatsApp -->
+          <div class="showcase-panel" role="tabpanel" data-panel="store" hidden>
+            <div class="showcase-copy">
+              <h3>1-Click D2C Online Store &amp; Multi-Account WhatsApp</h3>
+              <p>Publish your catalog to GitHub Pages with mobile fallback compression, Pincode/GPS address detection, COD / Store Pickup checkout, and instant order sync back into Sale Orders.</p>
+              <ul class="check-list">
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Direct Web Order API Relay + WhatsApp order fallback</li>
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Multi-Account WhatsApp Business with Primary + Failover slots</li>
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Built-in Poster Studio Pro &amp; segmented customer broadcasts</li>
+              </ul>
+            </div>
+            <div class="mockup-frame">
+              <div class="mockup-topbar">
+                <span>Online Store + WhatsApp Dispatch</span>
+                <span class="mockup-badge">2 Active Slots Connected</span>
+              </div>
+              <div class="stat-row">
+                <div class="stat-box"><span class="lbl">Catalog SKUs</span><span class="val">150 Live</span></div>
+                <div class="stat-box"><span class="lbl">Web Orders</span><span class="val">Auto-Sync 15s</span></div>
+                <div class="stat-box"><span class="lbl">WA Slot #1</span><span class="val" style="color:var(--emerald)">Online</span></div>
+              </div>
+              <div class="mockup-rows">
+                <div class="mockup-line"><span><strong>ORD-1042</strong> • Bengaluru 560064 (COD)</span><span class="mono">In Sale Orders</span></div>
+                <div class="mockup-line"><span><strong>PDF Invoice</strong> sent automatically via Slot #1</span><span class="mono">Delivered</span></div>
+                <div class="mockup-line"><span><strong>Storefront Theme</strong> Gradient + Live Branding</span><span class="mono">Published</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 4: BI Analytics & Multi-PC Sync -->
+          <div class="showcase-panel" role="tabpanel" data-panel="sync" hidden>
+            <div class="showcase-copy">
+              <h3>16-Metric BI Analytics &amp; Multi-PC Hybrid Sync</h3>
+              <p>Track cash runway, ABC inventory tiers, customer RFM cohorts, and DSO/DPO ageing while keeping multiple billing terminals synchronized over LAN or Google Drive Delta Sync.</p>
+              <ul class="check-list">
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Zero-config Google Sign-In for AES-256 encrypted `.bgsbak` backups</li>
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>LAN Sync, Google Drive Delta Sync &amp; Hybrid Sync modes</li>
+                <li><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>4-Tier RBAC (Owner, Manager, Accountant, Counter Biller) + 2FA</li>
+              </ul>
+            </div>
+            <div class="mockup-frame">
+              <div class="mockup-topbar">
+                <span>Business Hub • Hybrid Sync Active</span>
+                <span class="mockup-badge">AES-256 Encrypted</span>
+              </div>
+              <div class="stat-row">
+                <div class="stat-box"><span class="lbl">Sync Mode</span><span class="val">Hybrid</span></div>
+                <div class="stat-box"><span class="lbl">Cash Runway</span><span class="val">8.4 Mos</span></div>
+                <div class="stat-box"><span class="lbl">Drive Vault</span><span class="val" style="color:var(--emerald)">Healthy</span></div>
+              </div>
+              <div class="mockup-rows">
+                <div class="mockup-line"><span><strong>Class A Items</strong> generating 78% revenue</span><span class="mono">ABC Pareto</span></div>
+                <div class="mockup-line"><span><strong>Counter #2 (LAN)</strong> sub-second delta applied</span><span class="mono">Up to date</span></div>
+                <div class="mockup-line"><span><strong>Scheduled Backup</strong> Daily 21:00 → Google Drive</span><span class="mono">Verified</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6-Card Capabilities Grid -->
+    <section id="features" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Complete Business Suite</span>
+          <h2>Everything Built In — No Paid Add-Ons Required</h2>
+          <p>Engineered cleanly across 20 frontend modules, 25+ SQLite repositories, and cross-platform Electron IPC services.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            </div>
+            <h3>Lightning GST Billing &amp; Retail POS</h3>
+            <p>A4 &amp; 58mm/80mm Thermal printing, E-Way Bill &amp; E-Invoice JSON, barcode/weight scale scanning, multi-currency FX rates, and dynamic UPI QR checkout.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+            </div>
+            <h3>True Double-Entry General Ledger</h3>
+            <p>Automated Trial Balance, Profit &amp; Loss, Balance Sheet, Fixed Asset Depreciation, Financial Year Period Lock, and a 4-Step Year-End Closing Wizard.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+            </div>
+            <h3>Live D2C Online Storefront</h3>
+            <p>1-click storefront publishing with mobile decompression fallback, Pincode &amp; GPS address lookup, COD/Pickup checkout, and direct Sale Order sync.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            </div>
+            <h3>Omnichannel WhatsApp &amp; Poster Studio</h3>
+            <p>Auto-reconnect LocalAuth pairing, multi-number automatic failover, PDF invoice attachments, Poster Studio Pro templates, and bulk customer broadcasts.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            </div>
+            <h3>Multi-Godown Inventory &amp; BOM</h3>
+            <p>Warehouse transfers, Batch &amp; Expiry alerts, Serial/IMEI tracking, Manufacturing Bills of Material, Barcode Label Studio, and Bulk spreadsheet updates.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3>Enterprise Security &amp; Cloud Sync</h3>
+            <p>Built-in 1-click Google Drive AES-256 encrypted backups, LAN/Drive/Hybrid Live Multi-PC Sync, 4-tier RBAC with PIN/Password, TOTP/Email 2FA &amp; Auto-Heal.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- All Platforms Download Matrix -->
+    <section id="download" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Cross-Platform Releases</span>
+          <h2>Download BGS-BILLING-GST-SOFTWARE</h2>
+          <p>Choose your operating system below or use the 1-line terminal installer above. Live release links and metrics update automatically from GitHub Releases.</p>
+        </div>
+
+        <div class="download-grid">
+          <!-- Windows Card -->
+          <div class="os-card" id="cardWin">
+            <div>
+              <div class="os-title-row">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
+                </svg>
+                <h3>Windows 10 / 11</h3>
+              </div>
+              <p class="os-meta">64-bit NSIS Setup Installer Wizard (.exe) with Desktop &amp; Start Menu Shortcuts</p>
+              <div class="asset-stats" id="winStats">
+                <span>Format: .exe (x64)</span>
+                <span>Release: <span data-release-version>v1.0.8</span></span>
+              </div>
+            </div>
+            <div class="os-links">
+              <a id="winExeBtn" href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS-BILLING-GST-SOFTWARE-Setup-1.0.8.exe" data-direct-url="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS-BILLING-GST-SOFTWARE-Setup-1.0.8.exe" data-download-platform="win" class="btn btn-primary">Download Setup Wizard (.exe) (138.1 MB)</a>
+              <a id="winReleasesBtn" href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Release Notes</a>
+            </div>
+          </div>
+
+          <!-- macOS Card -->
+          <div class="os-card" id="cardMac">
+            <div>
+              <div class="os-title-row">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.09-.52 2.72-1.3z"/>
+                </svg>
+                <h3>macOS</h3>
+              </div>
+              <p class="os-meta">Apple Silicon (M1–M4 arm64) &amp; Intel (x64) Disk Image</p>
+              <div class="asset-stats" id="macStats">
+                <span>Format: .dmg (Universal)</span>
+                <span>Release: <span data-release-version>v1.0.8</span></span>
+              </div>
+            </div>
+            <div class="os-links">
+              <a id="macArmBtn" href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS.Billing.GST.Software-1.0.8-arm64.dmg" data-direct-url="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS.Billing.GST.Software-1.0.8-arm64.dmg" data-download-platform="mac-arm" class="btn btn-primary">Download Apple Silicon (.dmg) (153.1 MB)</a>
+              <a id="macIntelBtn" href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS.Billing.GST.Software-1.0.8.dmg" data-direct-url="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS.Billing.GST.Software-1.0.8.dmg" data-download-platform="mac-intel" class="btn btn-secondary">Download Intel Mac (.dmg) (157.0 MB)</a>
+            </div>
+          </div>
+
+          <!-- Linux Card -->
+          <div class="os-card" id="cardLinux">
+            <div>
+              <div class="os-title-row">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 2c2.5 0 4.5 2.2 4.5 5 0 1.4-.4 2.7-1 3.7l2.1 4.1c.6 1.2-.2 2.7-1.6 2.7h-8c-1.4 0-2.2-1.5-1.6-2.7l2.1-4.1c-.6-1-.9-2.3-.9-3.7 0-2.8 2-5 4.4-5z"/><path d="M8.5 17.5v2.5c0 1.1-1.5 2-2.5 2"/><path d="M15.5 17.5v2.5c0 1.1 1.5 2 2.5 2"/>
+                </svg>
+                <h3>Linux Desktop</h3>
+              </div>
+              <p class="os-meta">Universal AppImage &amp; Debian / Ubuntu Package (.deb)</p>
+              <div class="asset-stats" id="linuxStats">
+                <span>Format: .AppImage / .deb</span>
+                <span>Release: <span data-release-version>v1.0.8</span></span>
+              </div>
+            </div>
+            <div class="os-links">
+              <a id="linuxAppImageBtn" href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS.Billing.GST.Software-1.0.8.AppImage" data-direct-url="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/BGS.Billing.GST.Software-1.0.8.AppImage" data-download-platform="linux-appimage" class="btn btn-primary">Download AppImage (x64) (155.2 MB)</a>
+              <a id="linuxDebBtn" href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/billing-app_1.0.8_amd64.deb" data-direct-url="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/download/v1.0.8/billing-app_1.0.8_amd64.deb" data-download-platform="linux-deb" class="btn btn-secondary">Download Debian Package (.deb) (116.7 MB)</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section id="faq" class="band">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Answers &amp; Migration</span>
+          <h2>Frequently Asked Questions</h2>
+          <p>Everything you need to know about offline databases, backups, multi-PC terminals, and importing existing books.</p>
+        </div>
+
+        <section class="accordion" aria-labelledby="faq">
+          <details>
+            <summary>Does BGS Billing Software work 100% offline without an internet connection?</summary>
+            <div class="faq-body">
+              Yes. Every invoice, POS checkout, inventory ledger update, double-entry journal posting, and GST report runs locally inside your high-speed SQLite WAL database. Internet access is only needed when you trigger optional features like Google Drive backup uploads, Live Online Store publishing, or WhatsApp dispatch.
+            </div>
+          </details>
+
+          <details>
+            <summary>Who owns my accounting data, and how do backups work?</summary>
+            <div class="faq-body">
+              You retain 100% ownership of your local SQLite company databases and encrypted backups—nothing is stored on third-party SaaS billing servers. Built-in 1-click Google Sign-In lets you automate AES-256 encrypted <code>.bgsbak</code> snapshots directly into your private Google Drive folder and/or any local drive on custom schedules (Hourly, Every 6 Hours, Daily, Weekly, Monthly, or On Close).
+            </div>
+          </details>
+
+          <details>
+            <summary>Can I run multiple billing counters or sync my shop &amp; home laptops?</summary>
+            <div class="faq-body">
+              Yes. Use Live Multi-PC Sync with three flexible modes: <strong>LAN Sync</strong> for instant shop-floor synchronization over local Wi-Fi/Ethernet, <strong>Google Drive Delta Sync</strong> for remote synchronization across locations, or <strong>Hybrid Sync</strong> combining both seamlessly.
+            </div>
+          </details>
+
+          <details>
+            <summary>How can I migrate existing items, parties, and vouchers into BGS Billing?</summary>
+            <div class="faq-body">
+              Open <strong>Utilities → Import / Export Hub</strong> to run our read-only <code>.vyp</code> backup migration wizard, import Tally XML accounting masters/vouchers, or bulk import catalogs and party ledgers via <code>.xlsx</code> and <code>.csv</code> spreadsheets without modifying your original source files.
+            </div>
+          </details>
+
+          <details>
+            <summary>Do I need to configure my own Google Cloud keys to use Drive backups or Gmail?</summary>
+            <div class="faq-body">
+              No. Official desktop installers bundle an approved Desktop OAuth 2.0 PKCE Client ID so "Sign in with Google" works on first launch. Advanced developers or self-hosters can optionally specify their own Client ID in Settings or <code>.env</code> using our included <code>SETUP_GOOGLE_CLOUD.md</code> guide.
+            </div>
+          </details>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>BGS-BILLING-GST-SOFTWARE</strong> • <span class="version-pill" data-release-version>v1.0.8</span> • 100% Free MIT Open-Source Software
+      </div>
+      <div class="footer-links">
+        <a href="https://bgsbilling.pages.dev/">Home</a>
+        <a href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://bgsbilling.pages.dev/privacy.html">Privacy Policy</a>
+        <a href="https://bgsbilling.pages.dev/terms.html">Terms of Service</a>
+        <a href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var REPO = "toji-code/free-gst-billing-pos-drive-backup-multi-device-sync";
+      var RELEASES_FALLBACK = "https://github.com/" + REPO + "/releases/latest";
+      var API_RELEASES = "https://api.github.com/repos/" + REPO + "/releases?per_page=10";
+      var API_LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
+
+      // 1. Two-state dark/light toggle synced with meta[name="color-scheme"] (dark obsidian default)
+      var metaScheme = document.querySelector('meta[name="color-scheme"]');
+      var themeBtn = document.getElementById("themeToggleBtn");
+
+      function getSystemScheme() {
+        return "dark";
+      }
+
+      function getRenderedScheme() {
+        var c = metaScheme ? metaScheme.getAttribute("content") : "dark";
+        if (c === "light" || c === "dark") return c;
+        return getSystemScheme();
+      }
+
+      if (themeBtn && metaScheme) {
+        themeBtn.addEventListener("click", function () {
+          var next = getRenderedScheme() === "dark" ? "light" : "dark";
+          try {
+            localStorage.setItem("bgs-color-scheme", next);
+          } catch (e) {}
+          metaScheme.setAttribute("content", next);
+        });
+
+        window.addEventListener("storage", function (ev) {
+          if (ev.key === "bgs-color-scheme") {
+            var val = ev.newValue;
+            metaScheme.setAttribute("content", (val === "light" || val === "dark") ? val : "dark");
+          }
+        });
+      }
+
+      // 2. Terminal Quick-Install Tabs & Copy Button
+      var COMMANDS = {
+        win: "irm https://raw.githubusercontent.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/main/scripts/install.ps1 | iex",
+        unix: "curl -fsSL https://raw.githubusercontent.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/main/scripts/install.sh | bash"
+      };
+      var currentTermKey = "win";
+      var cmdEl = document.getElementById("terminalCmdText");
+      var copyBtn = document.getElementById("copyCmdBtn");
+      var copyLabel = document.getElementById("copyBtnLabel");
+
+      function selectTermTab(key) {
+        currentTermKey = key === "unix" ? "unix" : "win";
+        var tabs = document.querySelectorAll(".term-tab");
+        tabs.forEach(function (t) {
+          t.setAttribute("aria-selected", t.getAttribute("data-term") === currentTermKey ? "true" : "false");
+        });
+        if (cmdEl) {
+          var glyph = currentTermKey === "win" ? ">" : "$";
+          cmdEl.innerHTML = '<span class="prompt-glyph">' + glyph + "</span>" + COMMANDS[currentTermKey];
+        }
+      }
+
+      document.querySelectorAll(".term-tab").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          selectTermTab(btn.getAttribute("data-term"));
+        });
+      });
+
+      if (copyBtn) {
+        copyBtn.addEventListener("click", function () {
+          var text = COMMANDS[currentTermKey];
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              if (copyLabel) copyLabel.textContent = "Copied!";
+              setTimeout(function () { if (copyLabel) copyLabel.textContent = "Copy"; }, 1800);
+            }).catch(function () {});
+          }
+        });
+      }
+
+      // 3. Interactive Feature Showcase Tabs
+      var showcaseTabs = document.querySelectorAll(".showcase-tab");
+      var showcasePanels = document.querySelectorAll(".showcase-panel");
+      showcaseTabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          var target = tab.getAttribute("data-preview");
+          showcaseTabs.forEach(function (t) {
+            t.setAttribute("aria-selected", t === tab ? "true" : "false");
+          });
+          showcasePanels.forEach(function (p) {
+            if (p.getAttribute("data-panel") === target) {
+              p.removeAttribute("hidden");
+            } else {
+              p.setAttribute("hidden", "");
+            }
+          });
+        });
+      });
+
+      // 4. OS Detection + Hero Primary CTA + Terminal Auto-Select
+      function detectVisitorOS() {
+        var ua = (navigator.userAgent || "").toLowerCase();
+        var plat = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "").toLowerCase();
+        var isArm = ua.indexOf("arm") !== -1 || ua.indexOf("aarch64") !== -1;
+
+        if (plat.indexOf("mac") !== -1 || ua.indexOf("mac os") !== -1) {
+          return { os: "mac", label: "macOS (.dmg)", isArm: isArm };
+        }
+        if (plat.indexOf("linux") !== -1 || ua.indexOf("linux") !== -1) {
+          return { os: "linux", label: "Linux (.AppImage)", isArm: isArm };
+        }
+        return { os: "win", label: "Windows (.exe)", isArm: isArm };
+      }
+
+      var detected = detectVisitorOS();
+      var heroLabel = document.getElementById("heroDownloadLabel");
+      var noteEl = document.getElementById("osDetectedNote");
+
+      if (heroLabel) {
+        heroLabel.textContent = "Download for " + detected.label;
+      }
+      if (detected.os === "mac" || detected.os === "linux") {
+        selectTermTab("unix");
+      }
+
+      var cardMap = { win: "cardWin", mac: "cardMac", linux: "cardLinux" };
+      var osNames = { win: "Windows 10/11 (x64)", mac: "macOS", linux: "Linux (x64)" };
+      var activeCard = document.getElementById(cardMap[detected.os]);
+      if (activeCard) {
+        activeCard.classList.add("is-recommended");
+        var badge = document.createElement("span");
+        badge.className = "rec-badge";
+        badge.textContent = "Detected for Your Device";
+        activeCard.appendChild(badge);
+      }
+      if (noteEl) {
+        noteEl.innerHTML = "Detected: <strong>" + osNames[detected.os] + '</strong> • <span class="version-pill" data-release-version>v1.0.8</span> • 100% Free Forever';
+      }
+
+      // 5. Fetch Live GitHub Release List & Direct In-Place Binary Download
+      function fmtBytes(bytes) {
+        if (!bytes || bytes <= 0) return "";
+        return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+      }
+
+      function pickAsset(assets, regex, fallbackRegex) {
+        var clean = assets.filter(function (a) {
+          return a && a.browser_download_url && !/\.blockmap$/i.test(a.name || "");
+        });
+        var found = clean.find(function (a) { return regex.test(a.name); });
+        if (!found && fallbackRegex) {
+          found = clean.find(function (a) { return fallbackRegex.test(a.name); });
+        }
+        return found || null;
+      }
+
+      function resolvePlatformAssets(assets) {
+        var winSetup = pickAsset(assets, /setup.*\.exe$/i, /^(?!.*portable).*\.exe$/i) || pickAsset(assets, /\.exe$/i);
+        var macArm = pickAsset(assets, /(arm64|aarch64|universal).*\.dmg$/i, /\.dmg$/i);
+        var macIntel = pickAsset(assets, /(x64|x86_64|universal).*\.dmg$/i, /\.dmg$/i);
+        var linuxApp = pickAsset(assets, /\.AppImage$/i, /\.deb$/i);
+        var linuxDeb = pickAsset(assets, /\.deb$/i, /\.AppImage$/i);
+        var autoAsset =
+          detected.os === "mac"
+            ? (detected.isArm ? (macArm || macIntel) : (macIntel || macArm))
+            : detected.os === "linux"
+              ? (linuxApp || linuxDeb)
+              : winSetup;
+        return {
+          win: winSetup,
+          "mac-arm": macArm,
+          "mac-intel": macIntel,
+          mac: detected.isArm ? (macArm || macIntel) : (macIntel || macArm),
+          "linux-appimage": linuxApp,
+          "linux-deb": linuxDeb,
+          linux: linuxApp || linuxDeb,
+          auto: autoAsset
+        };
+      }
+
+      var resolvedRelease = null;
+      var resolvedAssetsMap = null;
+      var releasePromise = null;
+
+      var DIRECT_BASE = "https://github.com/" + REPO + "/releases/download/v1.0.8/";
+      var DIRECT_URLS = {
+        win: DIRECT_BASE + "BGS-BILLING-GST-SOFTWARE-Setup-1.0.8.exe",
+        "mac-arm": DIRECT_BASE + "BGS.Billing.GST.Software-1.0.8-arm64.dmg",
+        "mac-intel": DIRECT_BASE + "BGS.Billing.GST.Software-1.0.8.dmg",
+        mac: detected.isArm ? (DIRECT_BASE + "BGS.Billing.GST.Software-1.0.8-arm64.dmg") : (DIRECT_BASE + "BGS.Billing.GST.Software-1.0.8.dmg"),
+        "linux-appimage": DIRECT_BASE + "BGS.Billing.GST.Software-1.0.8.AppImage",
+        "linux-deb": DIRECT_BASE + "billing-app_1.0.8_amd64.deb",
+        linux: DIRECT_BASE + "BGS.Billing.GST.Software-1.0.8.AppImage"
+      };
+      DIRECT_URLS.auto = detected.os === "mac" ? DIRECT_URLS.mac : detected.os === "linux" ? DIRECT_URLS.linux : DIRECT_URLS.win;
+
+      var initHeroBtn = document.getElementById("heroPrimaryDownload");
+      if (initHeroBtn) {
+        initHeroBtn.setAttribute("href", DIRECT_URLS.auto);
+        initHeroBtn.setAttribute("data-direct-url", DIRECT_URLS.auto);
+      }
+
+      function loadPublishedRelease() {
+        if (resolvedRelease && resolvedAssetsMap) {
+          return Promise.resolve({ release: resolvedRelease, assetsMap: resolvedAssetsMap });
+        }
+        if (releasePromise) return releasePromise;
+
+        releasePromise = fetch(API_RELEASES, { headers: { Accept: "application/vnd.github+json" } })
+          .then(function (r) {
+            if (!r.ok) throw new Error("Releases HTTP " + r.status);
+            return r.json();
+          })
+          .then(function (list) {
+            if (Array.isArray(list)) {
+              var withBinaries = list.find(function (rel) {
+                if (!rel || rel.draft || !Array.isArray(rel.assets) || rel.assets.length === 0) return false;
+                return rel.assets.some(function (a) {
+                  return /\.(exe|dmg|AppImage|deb)$/i.test(a.name || "") && !/\.blockmap$/i.test(a.name || "");
+                });
+              });
+              if (withBinaries) return withBinaries;
+            }
+            return fetch(API_LATEST, { headers: { Accept: "application/vnd.github+json" } }).then(function (r2) {
+              return r2.ok ? r2.json() : null;
+            });
+          })
+          .then(function (rel) {
+            if (!rel || !Array.isArray(rel.assets) || rel.assets.length === 0) return null;
+            resolvedRelease = rel;
+            resolvedAssetsMap = resolvePlatformAssets(rel.assets);
+            return { release: resolvedRelease, assetsMap: resolvedAssetsMap };
+          })
+          .catch(function () {
+            releasePromise = null;
+            return null;
+          });
+
+        return releasePromise;
+      }
+
+      function setBtnLabel(btnEl, text) {
+        var labelSpan = btnEl.querySelector("#heroDownloadLabel");
+        if (labelSpan) {
+          labelSpan.textContent = text;
+        } else {
+          btnEl.textContent = text;
+        }
+      }
+
+      function getBtnLabel(btnEl) {
+        var labelSpan = btnEl.querySelector("#heroDownloadLabel");
+        return labelSpan ? labelSpan.textContent : btnEl.textContent;
+      }
+
+      function startDirectDownload(url, buttonEl) {
+        if (!url) return;
+        if (buttonEl) {
+          var origLabel = buttonEl.dataset.origLabel || getBtnLabel(buttonEl);
+          buttonEl.dataset.origLabel = origLabel;
+          var relTag = (resolvedRelease && resolvedRelease.tag_name) || "v1.0.8";
+          setBtnLabel(buttonEl, "Starting Download (" + relTag + ")...");
+          setTimeout(function () { setBtnLabel(buttonEl, "✓ Downloading..."); }, 450);
+          setTimeout(function () { setBtnLabel(buttonEl, buttonEl.dataset.origLabel || origLabel); }, 3400);
+        }
+        window.location.assign(url);
+      }
+
+      function triggerDirectInstallerDownload(platform, buttonEl) {
+        if (!buttonEl) return;
+        var resolvedAsset = resolvedAssetsMap && resolvedAssetsMap[platform];
+        var targetUrl =
+          (resolvedAsset && resolvedAsset.browser_download_url) ||
+          buttonEl.getAttribute("data-direct-url") ||
+          DIRECT_URLS[platform] ||
+          buttonEl.getAttribute("href");
+        startDirectDownload(targetUrl, buttonEl);
+      }
+
+      document.querySelectorAll("[data-download-platform]").forEach(function (btn) {
+        btn.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          triggerDirectInstallerDownload(btn.getAttribute("data-download-platform") || "auto", btn);
+        });
+      });
+
+      function updateBtnWithAsset(btnId, asset, baseText) {
+        var el = document.getElementById(btnId);
+        if (!el || !asset) return;
+        el.setAttribute("href", asset.browser_download_url);
+        el.setAttribute("data-direct-url", asset.browser_download_url);
+        var mb = fmtBytes(asset.size);
+        var fullText = mb ? (baseText + " (" + mb + ")") : baseText;
+        el.textContent = fullText;
+        el.dataset.origLabel = fullText;
+      }
+
+      loadPublishedRelease().then(function (result) {
+        if (!result || !result.release) return;
+        var rel = result.release;
+        var map = result.assetsMap;
+
+        if (rel.tag_name) {
+          document.querySelectorAll("[data-release-version]").forEach(function (el) {
+            el.textContent = rel.tag_name;
+          });
+        }
+
+        updateBtnWithAsset("winExeBtn", map.win, "Download Setup Wizard (.exe)");
+        var winRelBtn = document.getElementById("winReleasesBtn");
+        if (winRelBtn) {
+          winRelBtn.setAttribute("href", rel.html_url || RELEASES_FALLBACK);
+        }
+        updateBtnWithAsset("macArmBtn", map["mac-arm"], "Download Apple Silicon (.dmg)");
+        updateBtnWithAsset("macIntelBtn", map["mac-intel"], "Download Intel Mac (.dmg)");
+        updateBtnWithAsset("linuxAppImageBtn", map["linux-appimage"], "Download AppImage (x64)");
+        updateBtnWithAsset("linuxDebBtn", map["linux-deb"], "Download Debian Package (.deb)");
+
+        function setStats(id, asset, labelFmt) {
+          var box = document.getElementById(id);
+          if (!box || !asset) return;
+          var sizeStr = fmtBytes(asset.size) || "Binary";
+          var dlStr = typeof asset.download_count === "number" ? asset.download_count.toLocaleString() + " downloads" : rel.tag_name;
+          box.innerHTML = "<span>" + labelFmt + " • " + sizeStr + "</span><span>" + dlStr + "</span>";
+        }
+
+        setStats("winStats", map.win, ".exe (x64)");
+        setStats("macStats", map.mac, ".dmg");
+        setStats("linuxStats", map.linux, ".AppImage");
+
+        var heroBtn = document.getElementById("heroPrimaryDownload");
+        if (heroBtn && map.auto) {
+          heroBtn.setAttribute("href", map.auto.browser_download_url);
+          heroBtn.setAttribute("data-direct-url", map.auto.browser_download_url);
+          if (heroLabel && map.auto.size) {
+            var nextHeroText = "Download for " + detected.label + " (" + fmtBytes(map.auto.size) + ")";
+            heroLabel.textContent = nextHeroText;
+            heroBtn.dataset.origLabel = nextHeroText;
+          }
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

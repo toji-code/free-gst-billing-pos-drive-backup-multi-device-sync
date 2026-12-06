@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <script>
+    try {
+      var savedScheme = localStorage.getItem("bgs-color-scheme") || "dark";
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').setAttribute("content", savedScheme);
+      }
+    } catch (e) {}
+  </script>
+  <title>Privacy Policy — BGS-BILLING-GST-SOFTWARE</title>
+  <meta name="description" content="Privacy Policy for BGS-BILLING-GST-SOFTWARE — 100% Free &amp; Open-Source Local-First GST Billing, Accounting &amp; Google OAuth (drive.file, gmail.send) Limited Use guarantees." />
+  <link rel="canonical" href="https://bgsbilling.pages.dev/privacy.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://bgsbilling.pages.dev/privacy.html" />
+  <meta property="og:title" content="Privacy Policy — BGS-BILLING-GST-SOFTWARE" />
+  <meta property="og:description" content="Full Google OAuth API Limited Use compliance, local SQLite custody, OS-vault token encryption, and instant revocation details." />
+  <meta property="og:image" content="https://bgsbilling.pages.dev/logo.png" />
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="shortcut icon" href="./favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: light-dark(#fafaf9, #06070b);
+      --bg-elevated: light-dark(#ffffff, #0d0f17);
+      --bg-glass: light-dark(rgba(255, 255, 255, 0.84), rgba(10, 12, 20, 0.80));
+      --bg-subtle: light-dark(#f5f5f4, #141724);
+      --border: light-dark(rgba(120, 113, 108, 0.16), rgba(245, 158, 11, 0.16));
+      --border-strong: light-dark(rgba(185, 28, 28, 0.35), rgba(217, 119, 6, 0.42));
+      --text: light-dark(#18181b, #f8fafc);
+      --text-muted: light-dark(#52525b, #94a3b8);
+      --gold: light-dark(#b45309, #f59e0b);
+      --emerald: light-dark(#059669, #34d399);
+      --emerald-soft: light-dark(rgba(5, 150, 105, 0.12), rgba(52, 211, 153, 0.16));
+      --code-bg: light-dark(#f1f5f9, #151929);
+      --shadow-card: light-dark(0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 20px 44px -16px rgba(0, 0, 0, 0.78));
+      --radius: 16px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, light-dark(rgba(185, 28, 28, 0.08), rgba(185, 28, 28, 0.24)), transparent 70%),
+        radial-gradient(ellipse 60% 42% at 85% 15%, light-dark(rgba(217, 119, 6, 0.08), rgba(217, 119, 6, 0.16)), transparent 65%);
+      color: var(--text);
+      line-height: 1.7;
+    }
+    a { color: var(--gold); text-decoration: none; font-weight: 600; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--code-bg); padding: 0.14rem 0.42rem; border-radius: 6px; font-size: 0.86em;
+      border: 1px solid var(--border);
+    }
+    .container { width: 100%; max-width: 1120px; margin-inline: auto; padding-inline: 1.25rem; }
+    .site-header {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--bg-glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-block-size: 4.25rem; }
+    .brand { display: flex; align-items: center; gap: 0.7rem; font-weight: 800; font-size: 1.02rem; color: var(--text); text-decoration: none; white-space: nowrap; }
+    .brand:hover { text-decoration: none; }
+    .brand-icon { inline-size: 2.3rem; block-size: 2.3rem; object-fit: contain; }
+    .free-pill {
+      font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; padding: 0.2rem 0.55rem; border-radius: 999px;
+      background: var(--emerald-soft); color: var(--emerald); border: 1px solid light-dark(rgba(5, 150, 105, 0.28), rgba(52, 211, 153, 0.32));
+    }
+    .nav-links { display: flex; align-items: center; gap: 1.35rem; list-style: none; margin: 0; padding: 0; }
+    .nav-links a { font-size: 0.88rem; color: var(--text-muted); font-weight: 600; }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+    .nav-actions { display: flex; align-items: center; gap: 0.6rem; }
+    .theme-btn {
+      inline-size: 2.35rem; block-size: 2.35rem; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-elevated); color: var(--text); display: grid; place-items: center; cursor: pointer;
+    }
+    .theme-icon-sun, .theme-icon-moon { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-sun { display: block; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-icon-moon { display: block; }
+    @media (max-width: 900px) { .nav-links { display: none; } }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.6rem 1.15rem; border-radius: 11px;
+      font-weight: 700; font-size: 0.86rem; color: #fff; text-decoration: none;
+      background: linear-gradient(135deg, #dc2626 0%, #991b1b 55%, #b45309 100%);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+    }
+    .btn-primary:hover { text-decoration: none; opacity: 0.95; }
+
+    main { max-width: 960px; margin: 2.5rem auto 3.5rem; padding: 0 1.25rem; }
+    article {
+      background: var(--bg-glass); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: clamp(1.6rem, 3.2vw, 2.75rem); backdrop-filter: blur(14px); box-shadow: var(--shadow-card);
+    }
+    .doc-badge {
+      display: inline-block; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--gold); margin-bottom: 0.5rem;
+    }
+    h1 { margin: 0 0 0.5rem; font-size: clamp(1.75rem, 3.2vw, 2.4rem); font-weight: 900; letter-spacing: -0.025em; }
+    .meta { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
+    h2 { margin: 2rem 0 0.75rem; font-size: 1.22rem; font-weight: 800; color: var(--text); }
+    p, li { font-size: 0.95rem; color: var(--text); }
+    ul { padding-left: 1.35rem; }
+    li { margin-bottom: 0.55rem; }
+    table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; font-size: 0.9rem; }
+    th, td { border: 1px solid var(--border); padding: 0.75rem 0.9rem; text-align: left; vertical-align: top; }
+    th { background: var(--bg-subtle); color: var(--gold); font-weight: 700; }
+    .callout {
+      padding: 1rem 1.15rem; border-radius: 12px; border: 1px solid var(--border-strong);
+      background: light-dark(rgba(185, 28, 28, 0.06), rgba(220, 38, 38, 0.1)); margin: 1.25rem 0;
+    }
+    footer.site-footer { border-top: 1px solid var(--border); padding-block: 2rem; color: var(--text-muted); font-size: 0.85rem; }
+    .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 1.25rem; font-weight: 600; }
+    .footer-links a { color: var(--text-muted); }
+    .footer-links a:hover { color: var(--text); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="https://bgsbilling.pages.dev/">
+        <img class="brand-icon" src="./logo.png" alt="BGS-BILLING-GST-SOFTWARE logo" />
+        <span>BGS-BILLING-GST-SOFTWARE</span>
+        <span class="free-pill">100% FREE</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="https://bgsbilling.pages.dev/">Home</a></li>
+        <li><a href="https://bgsbilling.pages.dev/download.html">Download Free</a></li>
+        <li><a href="https://bgsbilling.pages.dev/privacy.html">Privacy Policy</a></li>
+        <li><a href="https://bgsbilling.pages.dev/terms.html">Terms of Service</a></li>
+        <li><a href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+      </ul>
+      <div class="nav-actions">
+        <button type="button" class="theme-btn" id="themeToggleBtn" aria-label="Toggle color scheme">
+          <svg class="theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg class="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <a href="https://bgsbilling.pages.dev/download.html" class="btn-primary">Download Free</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <article>
+      <span class="doc-badge">Google OAuth 2.0 Verification &amp; Local-First Privacy</span>
+      <h1>Privacy Policy</h1>
+      <div class="meta">
+        <strong>Effective Date:</strong> December 2026 &nbsp;•&nbsp;
+        <strong>Application:</strong> <code>BGS-BILLING-GST-SOFTWARE</code> (<code>com.bgs.billingsoftware</code>) &nbsp;•&nbsp;
+        <strong>License:</strong> 100% Free MIT Open Source &nbsp;•&nbsp;
+        <strong>Contact:</strong> <a href="mailto:toji.code.dev@gmail.com">toji.code.dev@gmail.com</a>
+      </div>
+
+      <h2>1. 100% Local-First Architecture &amp; Zero Developer Server Access</h2>
+      <p>
+        <strong>BGS-BILLING-GST-SOFTWARE</strong> is an offline-first desktop application for GST billing, retail POS, inventory control, double-entry accounting, multi-device sync, and encrypted cloud backups. All company databases (<code>*.sqlite</code>)—including customer and vendor ledgers, invoices, purchase bills, GST tax registers, and financial statements—remain <strong>100% locally on your computer</strong>.
+      </p>
+      <p>
+        The developer (<code>toji-code</code>) does <strong>not</strong> operate centralized servers storing your accounting data, does <strong>not</strong> collect telemetry, crash analytics, or usage tracking, and never sells, rents, or monetizes user data.
+      </p>
+
+      <h2>2. Google API Services User Data Policy &amp; Limited Use Compliance</h2>
+      <p>
+        When you optionally click <strong>Sign in with Google</strong>, BGS-BILLING-GST-SOFTWARE authenticates directly between your desktop computer and Google using <strong>OAuth 2.0 Authorization Code Flow with PKCE (<code>S256</code>)</strong> over an ephemeral local loopback callback (<code>http://127.0.0.1</code>). We request strictly scoped permissions only for features you enable:
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Google OAuth Scope</th>
+            <th>Exact Purpose &amp; Strict Boundary</th>
+            <th>Data Handling</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>openid</code>, <code>userinfo.email</code>, <code>userinfo.profile</code></td>
+            <td>Displays your signed-in Google account email, name, and avatar inside the desktop <em>Sync, Backup &amp; Accounts</em> panel and Top Header pill.</td>
+            <td>Stored locally only; never sent to developer servers.</td>
+          </tr>
+          <tr>
+            <td><code>https://www.googleapis.com/auth/drive.file</code></td>
+            <td>Strictly restricted to app-created files inside a dedicated <code>BGS_Billing_Backups</code> folder in your own Google Drive: (1) AES-256 encrypted <code>.bgsbak</code> backup archives, (2) optional Multi-PC Drive Delta Sync chunks, and (3) public Online Storefront JSON catalogs published by you.</td>
+            <td>Cannot read, browse, modify, or delete any unrelated Google Drive files or folders.</td>
+          </tr>
+          <tr>
+            <td><code>https://www.googleapis.com/auth/gmail.send</code></td>
+            <td>Strictly restricted to sending user-initiated GST invoice PDF emails, receipts, audit bundles, and user-requested 2FA/password-recovery OTP emails.</td>
+            <td>Send-only access. Never reads, searches, indexes, or scans Gmail inbox messages.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <strong>Affirmative Google Limited Use Statement:</strong> BGS-BILLING-GST-SOFTWARE's use and transfer to any other app of information received from Google APIs strictly adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. Google user data is never used for advertisements, third-party analytics, creditworthiness scoring, or training generalized AI / machine learning models.
+      </div>
+
+      <h2>3. Token Security, Encryption &amp; Password Protection</h2>
+      <ul>
+        <li><strong>Local OS-Encrypted Token Vault:</strong> Google OAuth access and refresh tokens are stored exclusively on your computer encrypted via <code>Electron safeStorage</code> (Windows DPAPI, macOS Keychain, or Linux Secret Service, with AES-256-GCM fallback).</li>
+        <li><strong>Client-Side Cloud Encryption:</strong> Backup snapshots (<code>.bgsbak</code>) uploaded to Google Drive are encrypted on your device using AES-256 before transmission.</li>
+        <li><strong>Role Access Security:</strong> User passwords/PINs use salted <code>scrypt</code> cryptographic hashing (<code>crypto.scryptSync</code>).</li>
+      </ul>
+
+      <h2>4. Optional Third-Party &amp; User-Configured Integrations</h2>
+      <ul>
+        <li><strong>WhatsApp Business Session:</strong> Stored locally in your app user-data directory (<code>whatsapp-session/</code>) and connects directly to WhatsApp Web only after you scan the pairing QR code.</li>
+        <li><strong>Online Storefront &amp; Order Relay:</strong> Static catalog exports include only catalog items and store details you choose to publish. Optional Cloudflare Worker + D1 relays hold incoming customer order payloads only until acknowledged into your local desktop database.</li>
+        <li><strong>Release Update Checks:</strong> Clicking <em>Check Updates</em> performs a read-only HTTPS GET request to GitHub's public Releases API with no personal or business data attached.</li>
+      </ul>
+
+      <h2>5. Data Retention &amp; Instant Revocation</h2>
+      <ul>
+        <li><strong>Disconnect Inside the App:</strong> Click <em>Sign Out / Disconnect Google</em> from the Top Header pill or <em>Sync, Backup &amp; Accounts</em> to wipe locally stored OAuth tokens immediately.</li>
+        <li><strong>Revoke at Google:</strong> Visit <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a> to revoke BGS-BILLING-GST-SOFTWARE's access at any time.</li>
+        <li><strong>Delete Local or Drive Data:</strong> Remove the <code>BGS_Billing_Backups</code> folder in Google Drive or delete your local company directory to permanently erase all backups and databases.</li>
+      </ul>
+
+      <h2>6. Children's Privacy &amp; Governing Law</h2>
+      <p>
+        This software is a commercial billing and accounting tool not intended for children under 13. This Privacy Policy is governed by the laws of <strong>India</strong> (including the Information Technology Act, 2000 and DPDPA, 2023 as applicable to client-side software).
+      </p>
+
+      <h2>7. Contact</h2>
+      <p>
+        For privacy inquiries, Google OAuth verification correspondence, or security reports: <a href="mailto:toji.code.dev@gmail.com">toji.code.dev@gmail.com</a> or <a href="https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.
+      </p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><strong>BGS-BILLING-GST-SOFTWARE</strong> • 100% Free MIT Open-Source Software</div>
+      <div class="footer-links">
+        <a href="https://bgsbilling.pages.dev/">Home</a>
+        <a href="https://bgsbilling.pages.dev/download.html">Download</a>
+        <a href="https://bgsbilling.pages.dev/terms.html">Terms of Service</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var meta = document.querySelector('meta[name="color-scheme"]');
+      var btn = document.getElementById("themeToggleBtn");
+      if (!btn || !meta) return;
+      btn.addEventListener("click", function () {
+        var next = meta.getAttribute("content") === "dark" ? "light" : "dark";
+        try { localStorage.setItem("bgs-color-scheme", next); } catch (e) {}
+        meta.setAttribute("content", next);
+      });
+    })();
+  </script>
+</body>
+</html>
