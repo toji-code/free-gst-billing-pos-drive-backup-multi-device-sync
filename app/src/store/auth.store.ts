@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { TwoFactorMethod, User } from '../types/user';
+import { SecurityLockMode, SecurityStatusSnapshot, TwoFactorMethod, User } from '../types/user';
+import { CompanyMeta, CompanyProfile } from '../types/company';
+import { DiscoveredCloudCompany } from '../types/sync';
 import { AppRoute } from './ui.store';
 import { canRoleAccessRoute, getDefaultRouteForRole } from '../utils/role-permissions';
 import { useUIStore } from './ui.store';
@@ -12,11 +14,18 @@ interface Pending2FAChallenge {
 
 interface AuthState {
   authInitialized: boolean;
+  zeroCompanies: boolean;
+  needsCompanyPicker: boolean;
   needsOnboarding: boolean;
   isAuthenticated: boolean;
   hasGoogleOAuthConfigured: boolean;
   smtpConfigured: boolean;
   pending2FA: Pending2FAChallenge | null;
+
+  companies: CompanyMeta[];
+  activeCompany: CompanyMeta | null;
+  lockMode: SecurityLockMode;
+  securityStatus: SecurityStatusSnapshot | null;
 
   currentUser: User | null;
   startupSuggestedUser: User | null;
@@ -26,6 +35,12 @@ interface AuthState {
   error: string | null;
 
   checkAuthStatus: () => Promise<void>;
+  pickStartupCompany: (companyId: string) => Promise<boolean>;
+  onboardingCreateCompany: (profile: CompanyProfile) => Promise<boolean>;
+  onboardingSkip: () => Promise<boolean>;
+  onboardingGoogle: () => Promise<{ googleUser?: any; cloudCompanies: DiscoveredCloudCompany[] } | null>;
+  refreshSecurityStatus: () => Promise<SecurityStatusSnapshot | null>;
+  completeRecoveryUnlock: (status?: SecurityStatusSnapshot) => Promise<void>;
   completeOnboarding: (input: {
     username: string;
     email: string;
@@ -42,6 +57,7 @@ interface AuthState {
     passwordOrPin?: string;
     rememberDevice?: boolean;
   }) => Promise<boolean>;
+  verifyAppLockPin: (pin: string) => Promise<boolean>;
   loginWithGoogle: (rememberDevice?: boolean) => Promise<boolean>;
   verify2FALogin: (code: string) => Promise<boolean>;
   resend2FAEmailOtp: () => Promise<boolean>;
@@ -59,11 +75,18 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   authInitialized: false,
+  zeroCompanies: false,
+  needsCompanyPicker: false,
   needsOnboarding: false,
   isAuthenticated: false,
   hasGoogleOAuthConfigured: false,
   smtpConfigured: false,
   pending2FA: null,
+
+  companies: [],
+  activeCompany: null,
+  lockMode: 'OFF',
+  securityStatus: null,
 
   currentUser: null,
   startupSuggestedUser: null,
@@ -75,16 +98,52 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   checkAuthStatus: async () => {
     set({ isLoading: true, error: null });
     try {
-      const status = await window.api.getAuthStatus();
-      const listRes = await window.api.listUsers();
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        window.setTimeout(() => reject(new Error('Startup security check timed out after 8s')), 8000)
+      );
+      const status = await Promise.race([window.api.getAuthStatus(), timeoutPromise]);
+      const listRes =
+        !status.zeroCompanies && !status.needsCompanyPicker
+          ? await window.api.listUsers().catch(() => ({ success: false, users: [] as User[] }))
+          : { success: false, users: [] as User[] };
       const users = listRes.success && listRes.users ? listRes.users : [];
+      const lockMode: SecurityLockMode = status.lockMode || 'OFF';
 
-      if (status.hasRememberedSession && status.rememberedUser) {
+      if (status.zeroCompanies || status.needsCompanyPicker) {
+        set({
+          authInitialized: true,
+          zeroCompanies: Boolean(status.zeroCompanies),
+          needsCompanyPicker: Boolean(status.needsCompanyPicker),
+          needsOnboarding: false,
+          isAuthenticated: false,
+          isLocked: false,
+          companies: status.companies || [],
+          activeCompany: status.activeCompany || null,
+          lockMode,
+          securityStatus: status.securityStatus || null,
+          currentUser: null,
+          startupSuggestedUser: null,
+          users: [],
+          hasGoogleOAuthConfigured: status.hasGoogleOAuthConfigured,
+          smtpConfigured: status.smtpConfigured,
+          isLoading: false,
+        });
+        return;
+      }
+
+      if (lockMode === 'OFF' && status.hasRememberedSession && status.rememberedUser) {
         const remembered = status.rememberedUser;
         set({
           authInitialized: true,
+          zeroCompanies: false,
+          needsCompanyPicker: false,
           needsOnboarding: false,
           isAuthenticated: true,
+          isLocked: false,
+          companies: status.companies || [],
+          activeCompany: status.activeCompany || null,
+          lockMode,
+          securityStatus: status.securityStatus || null,
           currentUser: remembered,
           startupSuggestedUser: status.startupSuggestedUser || remembered,
           users,
@@ -101,8 +160,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       set({
         authInitialized: true,
+        zeroCompanies: false,
+        needsCompanyPicker: false,
         needsOnboarding: status.needsOnboarding,
         isAuthenticated: false,
+        isLocked: false,
+        companies: status.companies || [],
+        activeCompany: status.activeCompany || null,
+        lockMode,
+        securityStatus: status.securityStatus || null,
         currentUser: null,
         startupSuggestedUser: status.startupSuggestedUser || null,
         users,
@@ -117,6 +183,139 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLoading: false,
         error: err.message || 'Failed to inspect security status.',
       });
+    }
+  },
+
+  pickStartupCompany: async (companyId: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const res = await window.api.pickStartupCompany(companyId);
+      if (!res.success) {
+        set({ isLoading: false, error: res.error || 'Could not open selected company.' });
+        return false;
+      }
+      await get().checkAuthStatus();
+      return true;
+    } catch (err: any) {
+      set({ isLoading: false, error: err.message || 'Could not open company.' });
+      return false;
+    }
+  },
+
+  onboardingCreateCompany: async (profile: CompanyProfile) => {
+    set({ isLoading: true, error: null });
+    try {
+      const res = await window.api.onboardingCreateCompany(profile);
+      if (!res.success) {
+        set({ isLoading: false, error: res.error || 'Failed to create company.' });
+        return false;
+      }
+      await get().checkAuthStatus();
+      return true;
+    } catch (err: any) {
+      set({ isLoading: false, error: err.message || 'Failed to create company.' });
+      return false;
+    }
+  },
+
+  onboardingSkip: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const res = await window.api.onboardingSkip();
+      if (!res.success) {
+        set({ isLoading: false, error: res.error || 'Failed to launch workspace.' });
+        return false;
+      }
+      await get().checkAuthStatus();
+      return true;
+    } catch (err: any) {
+      set({ isLoading: false, error: err.message || 'Failed to launch workspace.' });
+      return false;
+    }
+  },
+
+  onboardingGoogle: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const res = await window.api.onboardingGoogle();
+      if (!res.success) {
+        set({ isLoading: false, error: res.error || 'Google sign-in failed.' });
+        return null;
+      }
+      set({ isLoading: false, error: null });
+      return {
+        googleUser: res.googleUser,
+        cloudCompanies: res.cloudCompanies || [],
+      };
+    } catch (err: any) {
+      set({ isLoading: false, error: err.message || 'Google sign-in failed.' });
+      return null;
+    }
+  },
+
+  refreshSecurityStatus: async () => {
+    try {
+      const res = await window.api.getSecurityStatus();
+      if (res.success && res.status) {
+        set({ securityStatus: res.status, lockMode: res.status.activeMode });
+        return res.status;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  completeRecoveryUnlock: async (status?: SecurityStatusSnapshot) => {
+    if (status) {
+      set({ securityStatus: status, lockMode: status.activeMode, isLocked: false, error: null });
+    } else {
+      await get().refreshSecurityStatus();
+    }
+    const curUser = get().currentUser;
+    if (curUser) {
+      set({ isAuthenticated: true, isLocked: false, error: null });
+      return;
+    }
+    const listRes = await window.api.listUsers().catch(() => ({ success: false, users: [] as User[] }));
+    const users = listRes.success && listRes.users ? listRes.users : [];
+    const owner = users.find((u) => u.role === 'OWNER') || users[0] || null;
+    if (owner) {
+      set({
+        isAuthenticated: true,
+        isLocked: false,
+        currentUser: owner,
+        users,
+        error: null,
+      });
+    } else {
+      await get().checkAuthStatus();
+    }
+  },
+
+  verifyAppLockPin: async (pin: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const res = await window.api.verifyDevicePin(pin);
+      if (!res.valid) {
+        set({ isLoading: false, error: 'Incorrect App Lock PIN.' });
+        return false;
+      }
+      const listRes = await window.api.listUsers().catch(() => ({ success: false, users: [] as User[] }));
+      const users = listRes.success && listRes.users ? listRes.users : [];
+      const owner = users.find((u) => u.role === 'OWNER') || users[0] || get().startupSuggestedUser || null;
+      set({
+        isAuthenticated: true,
+        isLocked: false,
+        currentUser: owner,
+        users,
+        isLoading: false,
+        error: null,
+      });
+      return true;
+    } catch (err: any) {
+      set({ isLoading: false, error: err.message || 'PIN verification failed.' });
+      return false;
     }
   },
 
@@ -367,17 +566,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   lockScreen: () => set({ isLocked: true }),
 
   unlockScreen: async (pin: string) => {
-    const { currentUser } = get();
-    if (!currentUser) return false;
+    const { currentUser, lockMode, securityStatus } = get();
+    const activeMode = securityStatus?.activeMode || lockMode;
+    if (activeMode === 'APP_LOCK') {
+      const res = await window.api.verifyDevicePin(pin);
+      if (res.valid) {
+        set({ isLocked: false, error: null });
+        return true;
+      }
+      return false;
+    }
 
-    if (!currentUser.has_pin) {
-      set({ isLocked: false });
+    if (!currentUser) return false;
+    if (!currentUser.has_pin && !currentUser.has_password) {
+      set({ isLocked: false, error: null });
       return true;
     }
 
     const verifyRes = await window.api.verifyUserPin(currentUser.user_id, pin);
     if (verifyRes.isValid) {
-      set({ isLocked: false });
+      set({ isLocked: false, error: null });
       return true;
     }
     return false;

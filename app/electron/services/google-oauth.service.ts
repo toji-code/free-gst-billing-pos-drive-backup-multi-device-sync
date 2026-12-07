@@ -302,7 +302,7 @@ export class GoogleOAuthService {
       });
     });
 
-    // Exchange authorization code + code_verifier for live tokens
+    // Exchange authorization code + code_verifier for live tokens (zero-secret PKCE first)
     const tokenParams = new URLSearchParams({
       code,
       client_id: client.clientId,
@@ -310,19 +310,84 @@ export class GoogleOAuthService {
       redirect_uri: redirectUri,
       grant_type: 'authorization_code',
     });
-    if (client.clientSecret) {
-      tokenParams.set('client_secret', client.clientSecret);
+    if (client.clientSecret?.trim()) {
+      tokenParams.set('client_secret', client.clientSecret.trim());
     }
 
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    let tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: tokenParams.toString(),
     });
+    let tokenJson = (await tokenRes.json().catch(() => ({}))) as any;
 
-    const tokenJson = (await tokenRes.json()) as any;
-    if (!tokenRes.ok || !tokenJson.access_token) {
-      throw new Error(tokenJson.error_description || tokenJson.error || 'Failed to exchange OAuth code for tokens.');
+    // Self-heal if a stale/invalid custom client_secret was saved locally: retry cleanly with PKCE only
+    if (
+      (!tokenRes.ok || !tokenJson?.access_token) &&
+      client.clientSecret?.trim() &&
+      String(tokenJson?.error || '').toLowerCase() === 'invalid_client'
+    ) {
+      const pkceOnlyParams = new URLSearchParams({
+        code,
+        client_id: client.clientId,
+        code_verifier: codeVerifier,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      });
+      const retryRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: pkceOnlyParams.toString(),
+      });
+      const retryJson = (await retryRes.json().catch(() => ({}))) as any;
+      if (retryRes.ok && retryJson?.access_token) {
+        tokenRes = retryRes;
+        tokenJson = retryJson;
+        SecureVaultService.setGoogleOAuthClient({ clientId: client.clientId });
+      }
+    }
+
+    // Optional relay token-exchange fallback for zero-secret Desktop Client builds
+    if (
+      (!tokenRes.ok || !tokenJson?.access_token) &&
+      /client_secret is missing/i.test(String(tokenJson?.error_description || ''))
+    ) {
+      try {
+        const relayBase =
+          SecureVaultService.getEnvVarValue?.('GOOGLE_OAUTH_BROKER_URL') ||
+          'https://bgs-order-relay.mrxunknowngaming.workers.dev';
+        const brokerRes = await fetch(`${relayBase.replace(/\/+$/, '')}/oauth/token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            grant_type: 'authorization_code',
+            client_id: client.clientId,
+            code,
+            code_verifier: codeVerifier,
+            redirect_uri: redirectUri,
+          }),
+        });
+        const brokerCt = brokerRes.headers.get('content-type') || '';
+        if (brokerRes.ok && brokerCt.includes('application/json')) {
+          const brokerJson = (await brokerRes.json().catch(() => ({}))) as any;
+          if (brokerJson?.access_token) {
+            tokenRes = brokerRes;
+            tokenJson = brokerJson;
+          }
+        }
+      } catch {
+        // Fall through to descriptive guidance below
+      }
+    }
+
+    if (!tokenRes.ok || !tokenJson?.access_token) {
+      const rawErr = tokenJson?.error_description || tokenJson?.error || 'Failed to exchange OAuth code for tokens.';
+      if (/client_secret is missing/i.test(String(rawErr))) {
+        throw new Error(
+          'Google OAuth Desktop Client rejected zero-secret token exchange ("client_secret is missing"). Either add a secret-less Public OAuth Client ID (or your Desktop Client ID + Secret) via "Cloud API Setup", or deploy /oauth/token on your Cloudflare Relay Worker.'
+        );
+      }
+      throw new Error(rawErr);
     }
 
     // Fetch verified user profile

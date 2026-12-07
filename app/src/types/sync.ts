@@ -16,9 +16,35 @@ export interface SyncDeviceConfig {
   pairedHostDeviceId?: string;
   pairedHostName?: string;
   pairedHostToken?: string;
+  pairedCompanyUuid?: string;
+  lastSyncedSeq?: number;
+  autoSyncOnStartup?: boolean;
+  revokedDeviceIds?: string[];
   drivePollIntervalSec: DriveDeltaPollIntervalSec;
   lastDriveDeltaCursorUtc?: string;
   lastSuccessfulSyncUtc?: string;
+}
+
+export interface DiscoveredCloudCompany {
+  companyUuid: string;
+  companySlug: string;
+  companyName: string;
+  gstin?: string;
+  state?: string;
+  hostDeviceId?: string;
+  hostName?: string;
+  heartbeatMs?: number;
+  folderId: string;
+  isPrimaryHostAlive: boolean;
+}
+
+export interface SyncTransferProgressEvent {
+  direction: 'SEND' | 'RECEIVE';
+  peerName: string;
+  stage: string;
+  percent: number;
+  rowsProcessed?: number;
+  totalRows?: number;
 }
 
 export interface SyncOutboxEvent {
@@ -53,6 +79,8 @@ export interface DiscoveredLanHost {
   ip: string;
   port: number;
   companyName: string;
+  companyUuid?: string;
+  gstin?: string;
   lastSeenMs: number;
 }
 

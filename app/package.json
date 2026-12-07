@@ -59,7 +59,7 @@
       "signExecutable": false
     },
     "nsis": {
-      "artifactName": "BGS-BILLING-GST-SOFTWARE-Setup-${version}.${ext}",
+      "artifactName": "BGS-Billing-Setup-${version}-${arch}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

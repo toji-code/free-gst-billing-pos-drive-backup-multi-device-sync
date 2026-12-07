@@ -111,6 +111,16 @@ export class OnlineStoreRepository {
         .prepare('PRAGMA table_info(online_store_orders)')
         .all() as Array<{ name: string }>;
       const ordNames = new Set(ordCols.map((c) => c.name));
+      try {
+        const itemCols = conn
+          .prepare('PRAGMA table_info(online_store_items)')
+          .all() as Array<{ name: string }>;
+        if (!new Set(itemCols.map((c) => c.name)).has('tile_color')) {
+          conn.exec("ALTER TABLE online_store_items ADD COLUMN tile_color TEXT DEFAULT '';");
+        }
+      } catch {
+        // ignore if table not yet created
+      }
       if (!ordNames.has('fulfillment_mode')) {
         conn.exec("ALTER TABLE online_store_orders ADD COLUMN fulfillment_mode TEXT DEFAULT 'DELIVERY';");
       }
@@ -398,6 +408,7 @@ export class OnlineStoreRepository {
         osi.store_price_override,
         COALESCE(osi.store_description, '') AS store_description,
         COALESCE(osi.badge_text, '') AS badge_text,
+        COALESCE(osi.tile_color, '') AS tile_color,
         COALESCE(osi.sort_order, 0) AS sort_order
       FROM kb_items i
       LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
@@ -448,6 +459,7 @@ export class OnlineStoreRepository {
         store_price_override: override,
         store_description: String(r.store_description || ''),
         badge_text: String(r.badge_text || ''),
+        tile_color: String(r.tile_color || ''),
         sort_order: Number(r.sort_order || 0),
       };
     });
@@ -460,6 +472,7 @@ export class OnlineStoreRepository {
     storePriceOverride?: number | null;
     storeDescription?: string;
     badgeText?: string;
+    tileColor?: string;
     sortOrder?: number;
   }): OnlineStoreItemRow | null {
     const conn = this.getConn();
@@ -483,6 +496,8 @@ export class OnlineStoreRepository {
         : String(cur?.store_description || '');
     const nextBadge =
       input.badgeText !== undefined ? String(input.badgeText) : String(cur?.badge_text || '');
+    const nextTileColor =
+      input.tileColor !== undefined ? String(input.tileColor).trim() : String(cur?.tile_color || '');
     const nextSort =
       input.sortOrder !== undefined ? Number(input.sortOrder) : Number(cur?.sort_order || 0);
 
@@ -490,19 +505,20 @@ export class OnlineStoreRepository {
       .prepare(
         `
         INSERT INTO online_store_items (
-          item_id, is_visible, is_featured, store_price_override, store_description, badge_text, sort_order, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          item_id, is_visible, is_featured, store_price_override, store_description, badge_text, tile_color, sort_order, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(item_id) DO UPDATE SET
           is_visible = excluded.is_visible,
           is_featured = excluded.is_featured,
           store_price_override = excluded.store_price_override,
           store_description = excluded.store_description,
           badge_text = excluded.badge_text,
+          tile_color = excluded.tile_color,
           sort_order = excluded.sort_order,
           updated_at = CURRENT_TIMESTAMP
       `
       )
-      .run(input.itemId, nextVisible, nextFeatured, nextOverride, nextDesc, nextBadge, nextSort);
+      .run(input.itemId, nextVisible, nextFeatured, nextOverride, nextDesc, nextBadge, nextTileColor, nextSort);
 
     const rows = this.listCatalogItems({});
     return rows.find((r) => r.item_id === Number(input.itemId)) || null;
@@ -566,6 +582,7 @@ export class OnlineStoreRepository {
       if (it.mrp > it.effective_price) obj.mrp = it.mrp;
       if (it.is_featured) obj.featured = true;
       if (it.badge_text) obj.badge = it.badge_text;
+      if (it.tile_color) obj.tileColor = it.tile_color;
       if (it.item_code) obj.code = it.item_code;
       if (descText) {
         obj.desc = compact ? descText.slice(0, 180) : descText;
@@ -659,6 +676,7 @@ export class OnlineStoreRepository {
         it.badge || '',
         it.code || '',
         it.desc ? String(it.desc).slice(0, 90) : '',
+        it.tileColor || '',
       ]),
     };
   }
@@ -1704,5 +1722,16 @@ export class OnlineStoreRepository {
       details: String(r.details || ''),
       created_at: String(r.created_at || ''),
     }));
+  }
+
+  public hasPendingStatusOutbox(orderId: number): boolean {
+    try {
+      const row = this.getConn()
+        .prepare('SELECT COUNT(*) AS cnt FROM online_store_status_outbox WHERE order_id = ?')
+        .get(orderId) as { cnt: number } | undefined;
+      return Number(row?.cnt || 0) > 0;
+    } catch {
+      return false;
+    }
   }
 }

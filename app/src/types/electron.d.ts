@@ -149,10 +149,18 @@ import {
   CreateUserInput,
   CredentialType,
   CustomUserPermissions,
+  SecurityLockMode,
+  SecurityStatusSnapshot,
   TwoFactorMethod,
   User,
 } from './user';
-import { DiscoveredLanHost, SyncDeviceConfig, SyncStatusSnapshot } from './sync';
+import {
+  DiscoveredCloudCompany,
+  DiscoveredLanHost,
+  SyncDeviceConfig,
+  SyncStatusSnapshot,
+  SyncTransferProgressEvent,
+} from './sync';
 import { SearchResultItem } from './search';
 
 export interface ElectronAPI {
@@ -162,6 +170,7 @@ export interface ElectronAPI {
   getCompanyProfile: () => Promise<{ success: boolean; profile?: CompanyProfile | null; error?: string }>;
   updateCompanyProfile: (profile: CompanyProfile) => Promise<{ success: boolean; profile?: CompanyProfile; error?: string }>;
   createCompany: (profile: CompanyProfile) => Promise<{ success: boolean; company: CompanyMeta; error?: string }>;
+  pickStartupCompany: (companyId: string) => Promise<{ success: boolean; company?: CompanyMeta; error?: string }>;
   switchCompany: (companyId: string) => Promise<{ success: boolean; company: CompanyMeta; error?: string }>;
   backupCompany: (companyId?: string) => Promise<{ success: boolean; backupPath: string; error?: string }>;
   closeFiscalYearAndRollover: (input: CloseFiscalYearInput) => Promise<CloseFiscalYearResult>;
@@ -467,17 +476,86 @@ export interface ElectronAPI {
     error?: string;
   }>;
 
-  // Live App Auth & 2FA APIs
+  // Live App Auth, Onboarding, Security Lock & 4-Layer Recovery APIs
   getAuthStatus: () => Promise<{
     success: boolean;
+    zeroCompanies?: boolean;
+    needsCompanyPicker?: boolean;
     needsOnboarding: boolean;
     hasRememberedSession: boolean;
     rememberedUser: User | null;
     startupSuggestedUser?: User | null;
+    companies?: CompanyMeta[];
+    activeCompany?: CompanyMeta | null;
+    lockMode?: SecurityLockMode;
+    securityStatus?: SecurityStatusSnapshot;
     hasGoogleOAuthConfigured: boolean;
     smtpConfigured: boolean;
     error?: string;
   }>;
+  onboardingCreateCompany: (profile: CompanyProfile) => Promise<{
+    success: boolean;
+    company?: CompanyMeta;
+    needsOnboarding?: boolean;
+    hasRememberedSession?: boolean;
+    rememberedUser?: User | null;
+    lockMode?: SecurityLockMode;
+    error?: string;
+  }>;
+  onboardingSkip: () => Promise<{
+    success: boolean;
+    company?: CompanyMeta;
+    needsOnboarding?: boolean;
+    hasRememberedSession?: boolean;
+    rememberedUser?: User | null;
+    lockMode?: SecurityLockMode;
+    error?: string;
+  }>;
+  onboardingGoogle: () => Promise<{
+    success: boolean;
+    googleUser?: any;
+    cloudCompanies?: DiscoveredCloudCompany[];
+    error?: string;
+  }>;
+  getSecurityStatus: () => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
+  beginTotpSetup: (accountLabel?: string) => Promise<{
+    success: boolean;
+    secret?: string;
+    otpAuthUri?: string;
+    qrDataUrl?: string;
+    error?: string;
+  }>;
+  verifyTotpCode: (payload: { secret: string; code: string }) => Promise<{
+    success: boolean;
+    valid: boolean;
+    error?: string;
+  }>;
+  saveRecoveryKeyFile: (payload: { mode: 'APP_LOCK' | 'MULTI_USER_STAFF'; totpSecret: string }) => Promise<{
+    success: boolean;
+    canceled?: boolean;
+    filePath?: string;
+    recoveryKeyHash?: string;
+    error?: string;
+  }>;
+  activateSecurityMode: (input: {
+    mode: 'APP_LOCK' | 'MULTI_USER_STAFF';
+    pin: string;
+    idleLockMins?: number;
+    totpSecret: string;
+    totpCode: string;
+    questions: Array<{ question: string; answer: string }>;
+    recoveryKeyHash: string;
+    consentAccepted: boolean;
+  }) => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
+  disableAllLocks: () => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
+  verifyDevicePin: (pin: string) => Promise<{ success: boolean; valid: boolean; error?: string }>;
+  verifyRecoveryAndResetPin: (input: {
+    method: 'TOTP' | 'GOOGLE' | 'QUESTIONS' | 'BGSKEY' | 'OS_ADMIN';
+    code?: string;
+    answers?: string[];
+    newPin?: string;
+    disableLockAfterVerify?: boolean;
+  }) => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
   completeOnboarding: (input: {
     username: string;
     email: string;
@@ -803,6 +881,7 @@ export interface ElectronAPI {
     storePriceOverride?: number | null;
     storeDescription?: string;
     badgeText?: string;
+    tileColor?: string;
     sortOrder?: number;
   }) => Promise<{ success: boolean; item?: OnlineStoreItemRow | null; error?: string }>;
   bulkOnlineStoreVisibility: (payload: {
@@ -865,7 +944,7 @@ export interface ElectronAPI {
     status: OnlineStoreOrderStatus;
     paymentReceived?: boolean;
     gstBillSent?: boolean;
-  }) => Promise<{ success: boolean; order?: OnlineStoreOrder | null; error?: string }>;
+  }) => Promise<{ success: boolean; order?: OnlineStoreOrder | null; syncedToCustomer?: boolean; error?: string }>;
   getOnlineStorePendingCount: () => Promise<{ success: boolean; count: number }>;
   onStoreOrdersUpdated: (
     callback: (payload: { pendingCount: number }) => void
@@ -880,6 +959,7 @@ export interface ElectronAPI {
     order?: OnlineStoreOrder;
     txnId?: number;
     refNumber?: string;
+    syncedToCustomer?: boolean;
     error?: string;
   }>;
   listOnlineStoreSyncLogs: (limit?: number) => Promise<OnlineStoreSyncLog[]>;
@@ -916,8 +996,18 @@ export interface ElectronAPI {
     status?: SyncStatusSnapshot;
     error?: string;
   }>;
+  revokePeerAccess: (deviceId: string) => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
+  discoverCloudCompanies: () => Promise<{ success: boolean; companies: DiscoveredCloudCompany[]; error?: string }>;
+  joinCloudCompany: (payload: {
+    company: DiscoveredCloudCompany;
+    mode: 'JOIN_TERMINAL' | 'PROMOTE_HOST';
+  }) => Promise<{ success: boolean; upsertedRows?: number; status?: SyncStatusSnapshot; error?: string }>;
   onSyncStatusChanged: (callback: (status: SyncStatusSnapshot) => void) => () => void;
   onSyncRemoteApplied: (callback: (detail: any) => void) => () => void;
+  onSyncTransferProgress: (callback: (progress: SyncTransferProgressEvent) => void) => () => void;
+  onSyncPeerActivity: (
+    callback: (activity: { type: string; deviceId?: string; deviceName?: string; ip?: string; message?: string }) => void
+  ) => () => void;
 
   // Phase 30 / 39 / 40: Company Hub Analytics, Drilldowns & Social Connections
   getCompanyHubAnalytics: (

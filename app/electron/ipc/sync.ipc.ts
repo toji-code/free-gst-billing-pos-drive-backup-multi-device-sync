@@ -1,11 +1,13 @@
 import { ipcMain } from 'electron';
+import { CompanyManager } from '../main/company-manager';
+import { hasActiveDatabaseConnection } from '../db/connection';
 import { SecureVaultService } from '../services/secure-vault.service';
 import { SyncEngineService } from '../services/sync-engine.service';
 import { LanSyncService } from '../services/lan-sync.service';
 import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { normalizeRole } from '../../src/utils/role-permissions';
-import { SyncDeviceConfig, SyncStatusSnapshot } from '../../src/types/sync';
+import { DiscoveredCloudCompany, SyncDeviceConfig, SyncStatusSnapshot } from '../../src/types/sync';
 
 export async function applySyncRuntimeFromConfig(): Promise<void> {
   const cfg = SecureVaultService.getSyncConfig();
@@ -19,6 +21,13 @@ export async function applySyncRuntimeFromConfig(): Promise<void> {
     return;
   }
 
+  if (!hasActiveDatabaseConnection()) {
+    await LanSyncService.stopHost();
+    LanSyncService.disconnectClient();
+    DriveDeltaSyncService.stopPolling();
+    return;
+  }
+
   // LAN Engine
   if (cfg.syncMode === 'LAN_ONLY' || cfg.syncMode === 'HYBRID') {
     if (cfg.lanRole === 'HOST') {
@@ -28,7 +37,7 @@ export async function applySyncRuntimeFromConfig(): Promise<void> {
     } else {
       await LanSyncService.stopHost();
       LanSyncService.startLanDiscoveryListener();
-      if (cfg.pairedHostIp && cfg.pairedHostToken) {
+      if (cfg.pairedHostIp && cfg.pairedHostToken && cfg.autoSyncOnStartup !== false) {
         void LanSyncService.connectClient();
       }
     }
@@ -60,7 +69,18 @@ export function buildSyncStatusSnapshot(forOwner = true): SyncStatusSnapshot {
   const lan = LanSyncService.getLanRuntimeState();
   const drive = DriveDeltaSyncService.getRuntimeState();
   const pending = SyncEngineService.getPendingCounts();
-  const peers = SyncEngineService.listPeerDevices();
+  const activeClientIds = new Set(LanSyncService.getActiveConnectedClientIds());
+  const revokedIds = new Set(rawCfg.revokedDeviceIds || []);
+  const peers = SyncEngineService.listPeerDevices().map((p) => ({
+    ...p,
+    status: revokedIds.has(p.device_id)
+      ? 'REVOKED'
+      : activeClientIds.has(p.device_id)
+        ? 'ONLINE'
+        : p.transport === 'LAN' && rawCfg.lanRole === 'HOST'
+          ? 'OFFLINE'
+          : p.status,
+  }));
 
   return {
     config: cfg,
@@ -80,7 +100,7 @@ export function buildSyncStatusSnapshot(forOwner = true): SyncStatusSnapshot {
   };
 }
 
-export function registerSyncIPC(): void {
+export function registerSyncIPC(companyManager?: CompanyManager): void {
   ipcMain.handle('sync:getStatus', async () => {
     try {
       const actor = ActivityLoggerService.getCurrentActor();
@@ -154,7 +174,9 @@ export function registerSyncIPC(): void {
           input.hostIp.trim(),
           Number(input.hostPort || 47820),
           input.pairingPin.trim(),
-          input.bootstrap !== false
+          true,
+          undefined,
+          companyManager
         );
         if (res.success) {
           ActivityLoggerService.log({
@@ -232,4 +254,52 @@ export function registerSyncIPC(): void {
       return { success: false, error: err.message };
     }
   });
+
+  ipcMain.handle('sync:revokePeerAccess', async (_, deviceId: string) => {
+    try {
+      const actor = ActivityLoggerService.getCurrentActor();
+      if (normalizeRole(actor.userRole) !== 'OWNER') {
+        return { success: false, error: 'Only the Master Owner can revoke connected terminal access.' };
+      }
+      LanSyncService.revokeClientAccess(deviceId);
+      ActivityLoggerService.log({
+        actionType: 'AUTH',
+        moduleName: 'Sync & Accounts',
+        description: `Revoked LAN Sync access for terminal ${deviceId}`,
+        entityType: 'sync_peer',
+        entityId: deviceId,
+      });
+      return { success: true, status: buildSyncStatusSnapshot(true) };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('sync:discoverCloudCompanies', async () => {
+    try {
+      const companies = await DriveDeltaSyncService.discoverCloudCompanies();
+      return { success: true, companies };
+    } catch (err: any) {
+      return { success: false, companies: [], error: err.message };
+    }
+  });
+
+  ipcMain.handle(
+    'sync:joinCloudCompany',
+    async (_, payload: { company: DiscoveredCloudCompany; mode: 'JOIN_TERMINAL' | 'PROMOTE_HOST' }) => {
+      try {
+        if (!companyManager) {
+          return { success: false, error: 'CompanyManager unavailable.' };
+        }
+        const res = await DriveDeltaSyncService.joinOrPromoteCloudCompany(
+          payload.company,
+          payload.mode,
+          companyManager
+        );
+        return { ...res, status: buildSyncStatusSnapshot(true) };
+      } catch (err: any) {
+        return { success: false, error: err.message };
+      }
+    }
+  );
 }

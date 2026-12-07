@@ -10,6 +10,7 @@ import {
   UserRole,
 } from '../../../src/types/user';
 import { SecureVaultService } from '../../services/secure-vault.service';
+import { SecurityService } from '../../services/security.service';
 import { TwoFactorService } from '../../services/two-factor.service';
 import { GoogleOAuthService } from '../../services/google-oauth.service';
 import { GoogleCloudService } from '../../services/google-cloud.service';
@@ -770,78 +771,83 @@ export class UserRepository {
     startupSuggestedUser: User | null;
     hasGoogleOAuthConfigured: boolean;
     smtpConfigured: boolean;
+    lockMode: 'OFF' | 'APP_LOCK' | 'MULTI_USER_STAFF';
   } {
     const conn = this.getConn();
-    const adminRow = conn
+    this.ensureCredentialColumns(conn);
+
+    // Ensure at least one active OWNER row exists in this company database without requiring a password wall
+    let ownerRow = conn
       .prepare(
         `SELECT user_id FROM urp_users
-         WHERE is_active = 1 AND UPPER(role) IN ('OWNER', 'ADMIN') AND password_hash IS NOT NULL AND password_hash != ''
+         WHERE is_active = 1 AND UPPER(role) IN ('OWNER', 'ADMIN')
          ORDER BY user_id ASC
          LIMIT 1`
       )
       .get() as any;
 
-    const needsOnboarding = !adminRow;
-    let rememberedUser: User | null = null;
-    let startupSuggestedUser: User | null = null;
+    if (!ownerRow) {
+      const firm = conn.prepare('SELECT firm_name, firm_email FROM kb_firms WHERE firm_id = 1').get() as any;
+      const ins = conn
+        .prepare(
+          `INSERT INTO urp_users (username, email, role, credential_type, require_password, is_active, last_login_at)
+           VALUES (?, ?, 'OWNER', 'NONE', 0, 1, CURRENT_TIMESTAMP)`
+        )
+        .run(
+          String(firm?.firm_name || 'Owner').trim().slice(0, 48) || 'Owner',
+          String(firm?.firm_email || '').trim().toLowerCase() || null
+        );
+      ownerRow = { user_id: ins.lastInsertRowid };
+    }
 
-    if (!needsOnboarding) {
-      const startupDefaultId = this.readSetting(conn, 'startup_default_user_id', 'last');
-      const ownerLockOnLaunch = this.readSetting(conn, 'owner_require_password_on_startup', '0') === '1';
-      const globalPasscodeLock = this.readSetting(conn, 'app_passcode_enabled', '0') === '1';
+    const secSnap = SecurityService.getActiveSecurityStatus(conn);
+    const lockMode = secSnap.activeMode;
 
-      const sess = SecureVaultService.getValidRememberedSession();
-      const sessUser = sess?.userId ? this.getUser(sess.userId) : null;
-      const activeSessUser = sessUser && sessUser.is_active === 1 ? sessUser : null;
+    // Auto-login directly into Dashboard whenever BOTH App Lock and Multi-User Staff PIN are OFF
+    if (lockMode === 'OFF') {
+      const ownerUser = this.getUser(ownerRow.user_id)!;
+      ActivityLoggerService.setCurrentActor({
+        userId: ownerUser.user_id,
+        userName: ownerUser.username,
+        userRole: ownerUser.role,
+      });
+      return {
+        needsOnboarding: false,
+        hasRememberedSession: true,
+        rememberedUser: ownerUser,
+        startupSuggestedUser: ownerUser,
+        hasGoogleOAuthConfigured: Boolean(SecureVaultService.getGoogleOAuthClient()?.clientId),
+        smtpConfigured: Boolean(SecureVaultService.getSmtpConfig()),
+        lockMode: 'OFF',
+      };
+    }
 
-      let explicitTarget: User | null = null;
-      if (startupDefaultId === 'owner') {
-        explicitTarget = this.getUser(adminRow.user_id);
-      } else if (/^\d+$/.test(startupDefaultId)) {
+    const ownerUser = this.getUser(ownerRow.user_id);
+    const startupDefaultId = this.readSetting(conn, 'startup_default_user_id', 'last');
+    let startupSuggestedUser: User | null = ownerUser;
+    if (lockMode === 'MULTI_USER_STAFF') {
+      if (/^\d+$/.test(startupDefaultId)) {
         const candidate = this.getUser(Number(startupDefaultId));
         if (candidate && candidate.is_active === 1) {
-          explicitTarget = candidate;
+          startupSuggestedUser = candidate;
         }
-      }
-
-      const targetUser = explicitTarget || activeSessUser || this.getUser(adminRow.user_id);
-      startupSuggestedUser = targetUser || null;
-
-      if (targetUser) {
-        if (targetUser.role === 'OWNER') {
-          const ownerHasSecret = Boolean(targetUser.require_password || targetUser.has_pin || targetUser.has_password);
-          const mustPromptOwner = ownerHasSecret && (ownerLockOnLaunch || globalPasscodeLock);
-          if (!mustPromptOwner && activeSessUser?.user_id === targetUser.user_id) {
-            rememberedUser = targetUser;
-          }
-        } else {
-          const isPasswordlessBiller =
-            targetUser.role === 'COUNTER_BILLER' && !targetUser.require_password && !targetUser.has_pin;
-          if (isPasswordlessBiller && !globalPasscodeLock) {
-            rememberedUser = targetUser;
-            SecureVaultService.createRememberedSession(targetUser);
-          } else if (!globalPasscodeLock && activeSessUser?.user_id === targetUser.user_id) {
-            rememberedUser = targetUser;
-          }
+      } else {
+        const sess = SecureVaultService.getValidRememberedSession();
+        const sessUser = sess?.userId ? this.getUser(sess.userId) : null;
+        if (sessUser && sessUser.is_active === 1) {
+          startupSuggestedUser = sessUser;
         }
-      }
-
-      if (rememberedUser) {
-        ActivityLoggerService.setCurrentActor({
-          userId: rememberedUser.user_id,
-          userName: rememberedUser.username,
-          userRole: rememberedUser.role,
-        });
       }
     }
 
     return {
-      needsOnboarding,
-      hasRememberedSession: Boolean(rememberedUser),
-      rememberedUser,
+      needsOnboarding: false,
+      hasRememberedSession: false,
+      rememberedUser: ownerUser,
       startupSuggestedUser,
       hasGoogleOAuthConfigured: Boolean(SecureVaultService.getGoogleOAuthClient()?.clientId),
       smtpConfigured: Boolean(SecureVaultService.getSmtpConfig()),
+      lockMode,
     };
   }
 

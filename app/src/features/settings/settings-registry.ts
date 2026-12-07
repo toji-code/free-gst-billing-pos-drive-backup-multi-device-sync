@@ -12,6 +12,7 @@ export type SettingsCategoryId =
   | 'accounting'
   | 'multi-currency'
   | 'users'
+  | 'security-access'
   | 'shortcuts';
 
 export interface SettingsCategoryMeta {
@@ -312,6 +313,16 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
       'app_passcode_enabled',
       'app_inactivity_lock_mins',
       'users_mask_cost_margin_staff',
+    ],
+  },
+  {
+    id: 'security-access',
+    label: 'SECURITY & ACCESS',
+    subtitle: 'App Lock PIN, Multi-User Staff PIN, TOTP Authenticator & 4-layer offline recovery',
+    keys: [
+      'multi_user_pin_enabled',
+      'app_passcode_enabled',
+      'app_inactivity_lock_mins',
     ],
   },
   {

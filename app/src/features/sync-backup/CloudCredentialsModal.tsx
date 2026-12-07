@@ -217,13 +217,13 @@ export const CloudCredentialsModal: React.FC<CloudCredentialsModalProps> = ({ is
 
               <div>
                 <label className="block font-semibold mb-1">
-                  Client Secret {hasExistingSecret ? '(leave blank to keep existing)' : '(optional for Desktop PKCE)'}
+                  Client Secret {hasExistingSecret ? '(optional — leave blank to keep or clear for PKCE)' : '(optional — blank for Zero-Secret PKCE)'}
                 </label>
                 <input
                   type="password"
                   value={clientSecret}
                   onChange={(e) => setClientSecret(e.target.value)}
-                  placeholder="GOCSPX-..."
+                  placeholder="Optional GOCSPX-... (leave blank for Public/PKCE Client)"
                   className="w-full px-3 py-2 rounded-xl bg-background border border-border font-mono text-xs focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>

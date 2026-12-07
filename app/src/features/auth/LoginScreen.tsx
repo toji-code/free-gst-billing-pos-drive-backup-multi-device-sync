@@ -1,793 +1,714 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Building2,
+  Globe,
+  PlusCircle,
+  ArrowRight,
   Lock,
-  Mail,
-  User as UserIcon,
-  KeyRound,
-  AlertCircle,
-  CheckCircle2,
-  ArrowLeft,
-  Settings2,
-  Eye,
-  EyeOff,
-  Smartphone,
-  Zap,
-  Shield,
   Users,
+  ShieldCheck,
+  CheckCircle2,
+  Sparkles,
+  Laptop,
+  Server,
+  HardDrive,
+  HelpCircle,
+  ArrowLeft,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
-import { Button } from '../../components/ui/button';
-import { CloudCredentialsModal } from '../sync-backup/CloudCredentialsModal';
+import { DiscoveredCloudCompany } from '../../types/sync';
 import { User } from '../../types/user';
-import { ROLE_METADATA_MAP } from '../../utils/role-permissions';
+import { PinRecoveryPanel } from './PinRecoveryPanel';
+import { Button } from '../../components/ui/button';
 
-type ScreenMode = 'login' | 'forgot' | 'reset';
+const INDIAN_STATES = [
+  '01-Jammu & Kashmir',
+  '02-Himachal Pradesh',
+  '03-Punjab',
+  '04-Chandigarh',
+  '05-Uttarakhand',
+  '06-Haryana',
+  '07-Delhi',
+  '08-Rajasthan',
+  '09-Uttar Pradesh',
+  '10-Bihar',
+  '11-Sikkim',
+  '12-Arunachal Pradesh',
+  '13-Nagaland',
+  '14-Manipur',
+  '15-Mizoram',
+  '16-Tripura',
+  '17-Meghalaya',
+  '18-Assam',
+  '19-West Bengal',
+  '20-Jharkhand',
+  '21-Odisha',
+  '22-Chhattisgarh',
+  '23-Madhya Pradesh',
+  '24-Gujarat',
+  '27-Maharashtra',
+  '29-Karnataka',
+  '30-Goa',
+  '32-Kerala',
+  '33-Tamil Nadu',
+  '36-Telangana',
+  '37-Andhra Pradesh',
+  '38-Ladakh',
+];
+
+const getRoleBadge = (role?: string) => {
+  switch (role) {
+    case 'PRIMARY_HOST':
+      return {
+        label: 'Primary Host',
+        icon: <Server className="w-3 h-3" />,
+        className: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+      };
+    case 'SECONDARY_TERMINAL':
+      return {
+        label: 'Secondary Terminal',
+        icon: <Laptop className="w-3 h-3" />,
+        className: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
+      };
+    default:
+      return {
+        label: 'Offline',
+        icon: <HardDrive className="w-3 h-3" />,
+        className: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
+      };
+  }
+};
 
 export const LoginScreen: React.FC = () => {
   const {
-    needsOnboarding,
-    pending2FA,
+    zeroCompanies,
+    needsCompanyPicker,
+    companies,
+    activeCompany,
+    lockMode,
+    securityStatus,
     users,
     startupSuggestedUser,
+    pending2FA,
     isLoading,
     error,
-    checkAuthStatus,
-    completeOnboarding,
-    loginWithPassword,
+    pickStartupCompany,
+    onboardingCreateCompany,
+    onboardingSkip,
+    onboardingGoogle,
+    verifyAppLockPin,
     loginWithQuickUser,
-    loginWithGoogle,
     verify2FALogin,
     resend2FAEmailOtp,
     cancel2FAChallenge,
+    completeRecoveryUnlock,
+    checkAuthStatus,
   } = useAuthStore();
 
-  const [mode, setMode] = useState<ScreenMode>('login');
-  const [isCredModalOpen, setIsCredModalOpen] = useState(false);
-  const [selectedQuickUser, setSelectedQuickUser] = useState<User | null>(null);
-  const [quickSecret, setQuickSecret] = useState('');
-
-  useEffect(() => {
-    if (
-      startupSuggestedUser &&
-      !selectedQuickUser &&
-      (startupSuggestedUser.role !== 'COUNTER_BILLER' || startupSuggestedUser.require_password || startupSuggestedUser.has_pin)
-    ) {
-      setSelectedQuickUser(startupSuggestedUser);
-    }
-  }, [startupSuggestedUser, selectedQuickUser]);
-
-  // Onboarding state
-  const [adminName, setAdminName] = useState('');
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
-  const [adminConfirm, setAdminConfirm] = useState('');
+  // Welcome sub-panel state
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [forceWelcomeScreen, setForceWelcomeScreen] = useState(false);
+  const [firmName, setFirmName] = useState('');
+  const [firmState, setFirmState] = useState('29-Karnataka');
+  const [firmGstin, setFirmGstin] = useState('');
+  const [googleStep, setGoogleStep] = useState<{
+    email?: string;
+    name?: string;
+    cloudCompanies: DiscoveredCloudCompany[];
+  } | null>(null);
+  const [joiningCloudUuid, setJoiningCloudUuid] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [showPwd, setShowPwd] = useState(false);
 
-  // Login state
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [rememberDevice, setRememberDevice] = useState(true);
-
-  // 2FA state
+  // Lock screen PIN / Staff states
+  const [appLockPin, setAppLockPin] = useState('');
+  const [selectedStaff, setSelectedStaff] = useState<User | null>(null);
+  const [staffPin, setStaffPin] = useState('');
   const [twoFaCode, setTwoFaCode] = useState('');
-  const [resendInfo, setResendInfo] = useState<string | null>(null);
+  const [showRecovery, setShowRecovery] = useState(false);
 
-  // Password recovery state
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetOtp, setResetOtp] = useState('');
-  const [resetCredType, setResetCredType] = useState<'PASSWORD' | 'PIN_4' | 'PIN_6'>('PASSWORD');
-  const [resetNewPwd, setResetNewPwd] = useState('');
-  const [resetMessage, setResetMessage] = useState<string | null>(null);
-  const [resetLoading, setResetLoading] = useState(false);
+  const visibleCompanies = useMemo(
+    () => companies.filter((c) => !c.isFiscalArchive),
+    [companies]
+  );
 
-  const getPasswordStrength = (pwd: string) => {
-    let score = 0;
-    if (pwd.length >= 8) score++;
-    if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score++;
-    if (/\d/.test(pwd)) score++;
-    if (/[^A-Za-z0-9]/.test(pwd)) score++;
-    return score;
-  };
-
-  const pwdStrength = getPasswordStrength(adminPassword);
-
-  const handleOnboardingSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGoogleOnboarding = async () => {
     setLocalError(null);
-    if (adminPassword !== adminConfirm) {
-      setLocalError('Passwords do not match.');
-      return;
-    }
-    if (adminPassword.length < 8) {
-      setLocalError('Master password must be at least 8 characters long.');
-      return;
-    }
-    await completeOnboarding({
-      username: adminName,
-      email: adminEmail,
-      password: adminPassword,
-      rememberDevice,
+    const res = await onboardingGoogle();
+    if (!res) return;
+    setGoogleStep({
+      email: res.googleUser?.email,
+      name: res.googleUser?.name,
+      cloudCompanies: res.cloudCompanies || [],
     });
   };
 
-  const handleLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleJoinCloudCompany = async (
+    company: DiscoveredCloudCompany,
+    mode: 'JOIN_TERMINAL' | 'PROMOTE_HOST'
+  ) => {
     setLocalError(null);
-    await loginWithPassword({ identifier, password, rememberDevice });
+    setJoiningCloudUuid(company.companyUuid);
+    try {
+      const res = await window.api.joinCloudCompany({ company, mode });
+      if (!res.success) {
+        setLocalError(res.error || 'Could not sync cloud company.');
+        setJoiningCloudUuid(null);
+        return;
+      }
+      await checkAuthStatus();
+    } catch (err: any) {
+      setLocalError(err?.message || 'Cloud sync failed.');
+    } finally {
+      setJoiningCloudUuid(null);
+    }
   };
 
-  const handleQuickCardClick = async (u: User) => {
+  const handleCreateOfflineCompany = async (e: React.FormEvent) => {
+    e.preventDefault();
     setLocalError(null);
-    if (u.role === 'COUNTER_BILLER' && !u.require_password) {
-      setSelectedQuickUser(null);
-      setQuickSecret('');
-      await loginWithQuickUser({ userId: u.user_id, rememberDevice });
+    if (!firmName.trim()) {
+      setLocalError('Business Name is required.');
       return;
     }
-    setSelectedQuickUser(u);
-    setQuickSecret('');
-  };
-
-  const handleQuickSecretSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedQuickUser) return;
-    setLocalError(null);
-    await loginWithQuickUser({
-      userId: selectedQuickUser.user_id,
-      passwordOrPin: quickSecret,
-      rememberDevice,
+    await onboardingCreateCompany({
+      firm_name: firmName.trim(),
+      firm_state: firmState,
+      firm_gstin_number: firmGstin.trim().toUpperCase(),
+      firm_invoice_prefix: 'INV-',
+      firm_invoice_number: 1,
+      firm_tax_invoice_prefix: 'TAX-',
+      firm_business_type: 1,
     });
   };
 
-  const handleVerify2FA = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    await verify2FALogin(twoFaCode);
-  };
+  const displayError = localError || error;
 
-  const handleSendResetOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    setResetMessage(null);
-    setResetLoading(true);
-    try {
-      const targetEmail = resetEmail.trim();
-      const res = await window.api.sendPasswordResetOtp(targetEmail);
-      if (res.success) {
-        const dest = res.maskedEmail || targetEmail;
-        const via = res.provider ? ` via ${res.provider === 'gmail' ? 'Gmail' : 'SMTP'}` : '';
-        setResetMessage(`✓ 6-digit OTP sent to ${dest}${via}. Expires in 10 minutes.`);
-        setMode('reset');
-      } else {
-        setLocalError(res.error || 'Failed to dispatch password reset OTP.');
-      }
-    } catch (err: any) {
-      setLocalError(err.message || 'Error sending password reset OTP.');
-    } finally {
-      setResetLoading(false);
-    }
-  };
+  // ── 4-Layer Recovery View ──
+  if (showRecovery) {
+    return (
+      <div className="flex-1 min-h-0 flex items-center justify-center bg-[#060913] text-slate-100 p-6 overflow-y-auto">
+        <PinRecoveryPanel
+          securityStatus={securityStatus}
+          onCancel={() => setShowRecovery(false)}
+          onRecovered={async (status) => {
+            setShowRecovery(false);
+            await completeRecoveryUnlock(status);
+          }}
+        />
+      </div>
+    );
+  }
 
-  const handleConfirmReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    setResetLoading(true);
-    try {
-      const res = await window.api.resetPasswordWithOtp({
-        email: resetEmail.trim(),
-        otp: resetOtp.replace(/[\s]+/g, '').trim(),
-        newPassword: resetNewPwd,
-        credentialType: resetCredType,
-      });
-      if (res.success) {
-        setResetMessage('Login credential updated successfully! Sign in with your new credential.');
-        setMode('login');
-        if (resetEmail.trim()) setIdentifier(resetEmail.trim());
-        setPassword('');
-        setResetOtp('');
-        setResetNewPwd('');
-      } else {
-        setLocalError(res.error || 'Password reset failed.');
-      }
-    } catch (err: any) {
-      setLocalError(err.message || 'Password reset failed.');
-    } finally {
-      setResetLoading(false);
-    }
-  };
-
-  const activeError = localError || error;
-  const showQuickStaffGrid = !pending2FA && !needsOnboarding && mode === 'login' && users.length > 0;
-
-  return (
-    <div className="min-h-screen w-screen bg-gradient-to-br from-[#0B132B] via-[#0F172A] to-[#050816] flex items-center justify-center p-4 text-foreground select-none">
-      <div
-        className={`w-full ${
-          showQuickStaffGrid ? 'max-w-4xl' : 'max-w-md'
-        } bg-card border border-border rounded-3xl shadow-2xl overflow-hidden transition-all`}
-      >
-        {/* Top Brand Header */}
-        <div className="px-7 pt-7 pb-5 border-b border-border bg-secondary/20 flex items-center justify-between">
+  // ── 2FA Challenge Screen ──
+  if (pending2FA) {
+    return (
+      <div className="flex-1 min-h-0 flex items-center justify-center bg-[#060913] text-slate-100 p-6 overflow-y-auto">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await verify2FALogin(twoFaCode.trim());
+          }}
+          className="w-full max-w-md bg-[#0E1525] border border-white/10 rounded-3xl p-7 shadow-2xl space-y-5"
+        >
           <div className="flex items-center gap-3">
-            <img
-              src="./icon.png"
-              alt="BGS-BILLING-GST-SOFTWARE Logo"
-              className="w-11 h-11 object-contain shrink-0 drop-shadow-md"
-            />
+            <div className="w-11 h-11 rounded-2xl bg-red-600/20 text-red-400 flex items-center justify-center">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
             <div>
-              <h1 className="text-base font-bold tracking-tight text-foreground">BGS Billing &amp; Accounting</h1>
-              <p className="text-[11px] text-muted-foreground">
-                {pending2FA
-                  ? 'Two-Factor Security Verification'
-                  : needsOnboarding
-                  ? 'Initial Master Admin Setup'
-                  : mode === 'forgot' || mode === 'reset'
-                  ? 'Account Recovery via Gmail OTP'
-                  : 'Encrypted Workspace Sign-In'}
+              <h2 className="text-lg font-bold">Two-Factor Verification</h2>
+              <p className="text-xs text-slate-400">
+                Enter your 6-digit {pending2FA.method === 'EMAIL' ? `Email OTP (${pending2FA.maskedEmail})` : 'Authenticator code'}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsCredModalOpen(true)}
-            title="Configure Google OAuth 2.0 & SMTP Mailer"
-            className="p-2 rounded-xl border border-border bg-background hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <Settings2 className="w-4 h-4" />
-          </button>
-        </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoFocus
+            maxLength={6}
+            value={twoFaCode}
+            onChange={(e) => setTwoFaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="000000"
+            className="w-full h-12 text-center text-2xl font-mono tracking-[0.4em] bg-[#141D31] border border-white/15 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-red-500"
+          />
 
-        <div className="p-7 space-y-5">
-          {activeError && (
-            <div className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{activeError}</span>
+          {displayError && (
+            <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+              {displayError}
+            </p>
+          )}
+
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={cancel2FAChallenge} className="flex-1">
+              Cancel
+            </Button>
+            {pending2FA.method === 'EMAIL' && (
+              <Button type="button" variant="secondary" onClick={() => void resend2FAEmailOtp()} disabled={isLoading}>
+                Resend OTP
+              </Button>
+            )}
+            <Button type="submit" disabled={isLoading || twoFaCode.length < 6} className="flex-1 bg-red-600 hover:bg-red-700 text-white">
+              {isLoading ? 'Verifying...' : 'Verify'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // ── Case A: First-Run Welcome (Zero companies OR "+ Create / Join Company" clicked) ──
+  if (zeroCompanies || forceWelcomeScreen) {
+    return (
+      <div className="flex-1 min-h-0 flex items-center justify-center bg-gradient-to-br from-[#060913] via-[#0B1222] to-[#111827] text-slate-100 p-6 overflow-y-auto">
+        <div className="w-full max-w-2xl bg-[#0F172A]/95 border border-white/10 rounded-3xl p-8 shadow-2xl space-y-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/15 border border-red-500/25 text-red-300 text-[11px] font-semibold">
+                <Sparkles className="w-3.5 h-3.5" />
+                Zero-Friction Offline-First GST Billing
+              </div>
+              <h1 className="text-2xl font-extrabold tracking-tight text-white">
+                Welcome to BGS Billing Software
+              </h1>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Start immediately offline, restore a synced company from Google Drive, or create your business profile below. No mandatory passwords or 2FA required.
+              </p>
+            </div>
+            {forceWelcomeScreen && (
+              <button
+                type="button"
+                onClick={() => {
+                  setForceWelcomeScreen(false);
+                  setGoogleStep(null);
+                  setShowCreateForm(false);
+                }}
+                className="inline-flex items-center gap-1 text-xs text-slate-300 hover:text-white px-3 py-1.5 rounded-xl border border-white/10"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Companies
+              </button>
+            )}
+          </div>
+
+          {displayError && (
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+              {displayError}
             </div>
           )}
 
-          {resetMessage && (
-            <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{resetMessage}</span>
-            </div>
-          )}
-
-          {/* STATE 1: 2FA VERIFICATION GATE */}
-          {pending2FA ? (
-            <form onSubmit={handleVerify2FA} className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-secondary/40 border border-border flex items-start gap-3 text-xs">
-                {pending2FA.method === 'TOTP' ? (
-                  <Smartphone className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                ) : (
-                  <Mail className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                )}
+          {/* Google Cloud Discovery Results */}
+          {googleStep && (
+            <div className="p-4 rounded-2xl bg-[#131D33] border border-blue-500/25 space-y-3">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-foreground">
-                    {pending2FA.method === 'BOTH'
-                      ? '2FA Verification Required (Authenticator or Email OTP)'
-                      : pending2FA.method === 'TOTP'
-                      ? 'Authenticator App Code Required'
-                      : 'Email Verification Code Sent'}
+                  <p className="text-xs font-bold text-blue-300 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Signed in as {googleStep.email || 'Google Account'}
                   </p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    {pending2FA.method === 'BOTH'
-                      ? `Enter EITHER your 6-digit Authenticator App code OR the Email OTP sent to ${pending2FA.maskedEmail || 'your inbox'}.`
-                      : pending2FA.method === 'TOTP'
-                      ? 'Open Google Authenticator / Microsoft Authenticator / Authy and enter your 6-digit rolling code.'
-                      : `Enter the live 6-digit OTP emailed to ${pending2FA.maskedEmail || 'your inbox'}.`}
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {googleStep.cloudCompanies.length > 0
+                      ? 'Found synced company backups in /BGS_Live_Sync/:'
+                      : 'No existing /BGS_Live_Sync/ companies found on this Drive. Create your company below.'}
                   </p>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">6-Digit Security Code</label>
-                <input
-                  type="text"
-                  autoFocus
-                  required
-                  maxLength={6}
-                  inputMode="numeric"
-                  value={twoFaCode}
-                  onChange={(e) => setTwoFaCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="000000"
-                  className="w-full py-3 px-4 text-center text-2xl font-mono font-bold tracking-[0.5em] rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
-
-              {resendInfo && (
-                <p className="text-[11px] text-emerald-600 text-center font-medium">{resendInfo}</p>
-              )}
-
-              <Button type="submit" disabled={isLoading || twoFaCode.length !== 6} className="w-full h-11 font-bold">
-                {isLoading ? 'Verifying...' : 'Verify & Unlock Workspace'}
-              </Button>
-
-              <div className="flex items-center justify-between pt-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => {
-                    cancel2FAChallenge();
-                    setTwoFaCode('');
-                    setResendInfo(null);
-                  }}
-                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+                  onClick={() => setGoogleStep(null)}
+                  className="text-[11px] text-slate-400 hover:text-white"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Back to Login</span>
+                  Dismiss
                 </button>
-
-                {(pending2FA.method === 'EMAIL' || pending2FA.method === 'BOTH') && (
-                  <button
-                    type="button"
-                    disabled={isLoading}
-                    onClick={async () => {
-                      const ok = await resend2FAEmailOtp();
-                      if (ok) setResendInfo('Fresh 6-digit OTP dispatched to your inbox.');
-                    }}
-                    className="text-primary font-semibold hover:underline"
-                  >
-                    Resend Email OTP
-                  </button>
-                )}
               </div>
-            </form>
-          ) : needsOnboarding ? (
-            /* STATE 2: FIRST-RUN ADMIN ONBOARDING */
-            <div className="space-y-4">
-              <form onSubmit={handleOnboardingSubmit} className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1">Owner / Admin Full Name *</label>
-                  <div className="relative">
-                    <UserIcon className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      required
-                      value={adminName}
-                      onChange={(e) => setAdminName(e.target.value)}
-                      placeholder="e.g. Aditya Sharma"
-                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                    />
-                  </div>
-                </div>
 
-                <div>
-                  <label className="block font-semibold mb-1">Admin / Recovery Email *</label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
-                    <input
-                      type="email"
-                      required
-                      value={adminEmail}
-                      onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="owner@gmail.com"
-                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1">Master Password (min 8 characters) *</label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
-                    <input
-                      type={showPwd ? 'text' : 'password'}
-                      required
-                      minLength={8}
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="Strong password"
-                      className="w-full pl-9 pr-9 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPwd(!showPwd)}
-                      className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+              {googleStep.cloudCompanies.length > 0 && (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {googleStep.cloudCompanies.map((cc) => (
+                    <div
+                      key={cc.companyUuid}
+                      className="p-3 rounded-xl bg-[#0B1222] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1 mt-1.5">
-                    {[1, 2, 3, 4].map((lvl) => (
-                      <div
-                        key={lvl}
-                        className={`h-1 rounded-full transition-colors ${
-                          pwdStrength >= lvl
-                            ? pwdStrength <= 1
-                              ? 'bg-rose-500'
-                              : pwdStrength === 2
-                              ? 'bg-amber-500'
-                              : 'bg-emerald-500'
-                            : 'bg-border'
-                        }`}
-                      />
-                    ))}
-                  </div>
+                      <div>
+                        <p className="text-sm font-bold text-white">{cc.companyName}</p>
+                        <p className="text-[11px] text-slate-400 font-mono">
+                          {cc.gstin || 'No GSTIN'} • {cc.state || 'India'} •{' '}
+                          {cc.isPrimaryHostAlive
+                            ? `Active Host: ${cc.hostName || 'Online'}`
+                            : 'Primary Host offline / eligible to promote'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          size="sm"
+                          disabled={joiningCloudUuid === cc.companyUuid}
+                          onClick={() => void handleJoinCloudCompany(cc, 'JOIN_TERMINAL')}
+                          className="text-xs bg-blue-600 hover:bg-blue-700 text-white"
+                        >
+                          {joiningCloudUuid === cc.companyUuid
+                            ? 'Syncing...'
+                            : 'Join as Secondary Terminal (Recommended)'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={joiningCloudUuid === cc.companyUuid}
+                          onClick={() => void handleJoinCloudCompany(cc, 'PROMOTE_HOST')}
+                          className="text-xs border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10"
+                        >
+                          Promote Host
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
+              )}
+            </div>
+          )}
 
-                <div>
-                  <label className="block font-semibold mb-1">Confirm Password *</label>
-                  <input
-                    type={showPwd ? 'text' : 'password'}
-                    required
-                    value={adminConfirm}
-                    onChange={(e) => setAdminConfirm(e.target.value)}
-                    placeholder="Re-enter password"
-                    className="w-full px-3 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-
-                <label className="flex items-center gap-2 cursor-pointer pt-1 text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={rememberDevice}
-                    onChange={(e) => setRememberDevice(e.target.checked)}
-                    className="rounded border-border"
-                  />
-                  <span>Remember this device for 7 days (OS DPAPI vault)</span>
-                </label>
-
-                <Button type="submit" disabled={isLoading} className="w-full h-10 font-bold bg-red-600 hover:bg-red-700 text-white">
-                  {isLoading ? 'Securing Vault...' : 'Create Master Admin Account'}
-                </Button>
-              </form>
-
-              <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-border" />
-                <span className="shrink mx-3 text-[10px] uppercase font-bold text-muted-foreground">OR</span>
-                <div className="flex-grow border-t border-border" />
+          {/* Create New Company Inline Form */}
+          {showCreateForm ? (
+            <form onSubmit={handleCreateOfflineCompany} className="p-5 rounded-2xl bg-[#131D33] border border-white/10 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-red-400" />
+                  Create New Local Company Workspace
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateForm(false)}
+                  className="text-xs text-slate-400 hover:text-white"
+                >
+                  Cancel
+                </button>
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="text-[11px] text-slate-300 font-medium block mb-1">
+                    Business / Firm Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={firmName}
+                    onChange={(e) => setFirmName(e.target.value)}
+                    placeholder="e.g., Shree Ganesh Enterprises"
+                    className="w-full h-10 px-3 text-sm bg-[#0B1222] border border-white/15 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-slate-300 font-medium block mb-1">
+                    State / Place of Supply *
+                  </label>
+                  <select
+                    value={firmState}
+                    onChange={(e) => setFirmState(e.target.value)}
+                    className="w-full h-10 px-3 text-xs bg-[#0B1222] border border-white/15 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                  >
+                    {INDIAN_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] text-slate-300 font-medium block mb-1">
+                    GSTIN (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={firmGstin}
+                    onChange={(e) => setFirmGstin(e.target.value.toUpperCase())}
+                    placeholder="15-digit GSTIN (optional)"
+                    className="w-full h-10 px-3 text-xs font-mono uppercase bg-[#0B1222] border border-white/15 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                  />
+                </div>
+              </div>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="w-full h-10 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl"
+              >
+                {isLoading ? 'Creating Workspace...' : 'Create Company & Open Dashboard'}
+              </Button>
+            </form>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => void handleGoogleOnboarding()}
+                className="p-4 rounded-2xl bg-[#131D33] hover:bg-[#192642] border border-blue-500/30 text-left transition-all flex flex-col justify-between gap-4 cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                  <Globe className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">Continue with Google</p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Connect Drive &amp; restore synced cloud company
+                  </p>
+                </div>
+              </button>
 
               <button
                 type="button"
                 disabled={isLoading}
-                onClick={() => loginWithGoogle(rememberDevice)}
-                className="w-full h-10 px-4 rounded-xl border border-border bg-background hover:bg-secondary text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                onClick={() => setShowCreateForm(true)}
+                className="p-4 rounded-2xl bg-[#131D33] hover:bg-[#192642] border border-red-500/30 text-left transition-all flex flex-col justify-between gap-4 cursor-pointer"
               >
-                <KeyRound className="w-4 h-4 text-blue-600" />
-                <span>Continue with Google (OAuth 2.0)</span>
+                <div className="w-10 h-10 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center">
+                  <PlusCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">+ Create New Company</p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Enter Business Name, State &amp; optional GSTIN
+                  </p>
+                </div>
               </button>
-            </div>
-          ) : mode === 'forgot' ? (
-            /* STATE 3A: FORGOT PASSWORD REQUEST OTP */
-            <form onSubmit={handleSendResetOtp} className="space-y-4 text-xs">
-              <p className="text-muted-foreground leading-relaxed">
-                Enter your registered account email or configured Security Recovery Email to receive a 6-digit OTP (or proceed directly if using your offline Master Recovery Key).
-              </p>
-              <div>
-                <label className="block font-semibold mb-1">Registered / Recovery Email *</label>
-                <input
-                  type="email"
-                  required
-                  value={resetEmail}
-                  onChange={(e) => setResetEmail(e.target.value)}
-                  placeholder="owner@gmail.com"
-                  className="w-full px-3 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
-
-              <div className="flex gap-2">
-                <Button type="submit" disabled={resetLoading} className="flex-1 h-10 font-bold">
-                  {resetLoading ? 'Sending OTP...' : 'Send 6-Digit Recovery OTP'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setMode('reset')}
-                  className="h-10 text-xs font-semibold"
-                >
-                  Use Recovery Key
-                </Button>
-              </div>
 
               <button
                 type="button"
-                onClick={() => {
-                  setLocalError(null);
-                  setMode('login');
-                }}
-                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+                disabled={isLoading}
+                onClick={() => void onboardingSkip()}
+                className="p-4 rounded-2xl bg-[#131D33] hover:bg-[#192642] border border-emerald-500/30 text-left transition-all flex flex-col justify-between gap-4 cursor-pointer"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Sign In</span>
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                  <ArrowRight className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">Skip &amp; Explore App</p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Offline Mode — jump right into billing now
+                  </p>
+                </div>
               </button>
-            </form>
-          ) : mode === 'reset' ? (
-            /* STATE 3B: VERIFY OTP & SET NEW PASSWORD */
-            <form onSubmit={handleConfirmReset} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">6-Digit Email OTP or Master Recovery Key *</label>
-                <input
-                  type="text"
-                  required
-                  value={resetOtp}
-                  onChange={(e) => setResetOtp(e.target.value)}
-                  placeholder="000000 or BGS-XXXX-XXXX-XXXX"
-                  className="w-full py-2 px-3 rounded-xl bg-background border border-border text-center font-mono text-sm font-bold tracking-wider"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">New Credential Format</label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      ['PASSWORD', 'Password'],
-                      ['PIN_4', '4-Digit PIN'],
-                      ['PIN_6', '6-Digit PIN'],
-                    ] as const
-                  ).map(([val, lbl]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => {
-                        setResetCredType(val);
-                        setResetNewPwd('');
-                      }}
-                      className={`py-1.5 rounded-lg border text-[11px] font-bold ${
-                        resetCredType === val
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-secondary/40 text-muted-foreground border-border'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">
-                  {resetCredType === 'PIN_4'
-                    ? 'New 4-Digit PIN *'
-                    : resetCredType === 'PIN_6'
-                    ? 'New 6-Digit PIN *'
-                    : 'New Custom Password (min 4 chars) *'}
-                </label>
-                <input
-                  type={resetCredType === 'PASSWORD' ? 'password' : 'text'}
-                  inputMode={resetCredType === 'PASSWORD' ? 'text' : 'numeric'}
-                  maxLength={resetCredType === 'PIN_4' ? 4 : resetCredType === 'PIN_6' ? 6 : undefined}
-                  required
-                  value={resetNewPwd}
-                  onChange={(e) =>
-                    setResetNewPwd(
-                      resetCredType === 'PASSWORD' ? e.target.value : e.target.value.replace(/\D/g, '')
-                    )
-                  }
-                  placeholder={
-                    resetCredType === 'PIN_4'
-                      ? '••••'
-                      : resetCredType === 'PIN_6'
-                      ? '••••••'
-                      : 'Enter new password'
-                  }
-                  className="w-full py-2 px-3 rounded-xl bg-background border border-border"
-                />
-              </div>
-              <Button type="submit" disabled={resetLoading || !resetOtp.trim() || !resetNewPwd.trim()} className="w-full h-10 font-bold">
-                {resetLoading ? 'Updating...' : 'Verify & Reset Login Credential'}
-              </Button>
-              <button
-                type="button"
-                onClick={() => setMode('login')}
-                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Cancel</span>
-              </button>
-            </form>
-          ) : (
-            /* STATE 4: RETURNING USER SIGN IN + QUICK COUNTER & STAFF GRID */
-            <div className={showQuickStaffGrid ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : 'space-y-4'}>
-              {showQuickStaffGrid && (
-                <div className="lg:col-span-6 space-y-3 lg:border-r lg:border-border lg:pr-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                        <Users className="w-4 h-4 text-primary" />
-                        <span>Quick Counter &amp; Staff Sign-In</span>
-                      </h2>
-                      <p className="text-[11px] text-muted-foreground">
-                        1-click instant counter access or passworded staff login
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">
-                      {users.length} Users
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
-                    {users.map((u) => {
-                      const meta = ROLE_METADATA_MAP[u.role] || ROLE_METADATA_MAP.COUNTER_BILLER;
-                      const isPasswordlessBiller = u.role === 'COUNTER_BILLER' && !u.require_password;
-                      const isSelected = selectedQuickUser?.user_id === u.user_id;
-                      return (
-                        <button
-                          key={u.user_id}
-                          type="button"
-                          disabled={isLoading}
-                          onClick={() => handleQuickCardClick(u)}
-                          className={`p-3 rounded-2xl border text-left transition-all flex flex-col gap-1.5 ${
-                            isSelected
-                              ? 'border-primary bg-primary/10 ring-1 ring-primary'
-                              : 'border-border bg-secondary/30 hover:bg-secondary/70 hover:border-primary/40'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-xs text-foreground truncate">{u.username}</span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              {startupSuggestedUser?.user_id === u.user_id && (
-                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-primary/15 text-primary">
-                                  Startup
-                                </span>
-                              )}
-                              {isPasswordlessBiller ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full shrink-0">
-                                  <Zap className="w-2.5 h-2.5" /> 1-Click
-                                </span>
-                              ) : (
-                                <Lock className="w-3 h-3 text-muted-foreground shrink-0" />
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.badgeColor}`}>
-                              {meta.label}
-                            </span>
-                            {u.counter_terminal_name && (
-                              <span className="text-[10px] text-muted-foreground truncate">
-                                {u.counter_terminal_name}
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {selectedQuickUser && (
-                    <form
-                      onSubmit={handleQuickSecretSubmit}
-                      className="p-3 rounded-2xl border border-primary/40 bg-primary/5 space-y-2.5 text-xs animate-in fade-in duration-100"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-foreground flex items-center gap-1.5">
-                          <Shield className="w-3.5 h-3.5 text-primary" />
-                          Sign in as {selectedQuickUser.username}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedQuickUser(null)}
-                          className="text-[11px] text-muted-foreground hover:text-foreground"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                      <input
-                        type="password"
-                        autoFocus
-                        required
-                        value={quickSecret}
-                        onChange={(e) => setQuickSecret(e.target.value)}
-                        placeholder={
-                          selectedQuickUser.role === 'OWNER'
-                            ? 'Enter Master Password or Owner PIN'
-                            : 'Enter staff password'
-                        }
-                        className="w-full px-3 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                      />
-                      <Button type="submit" disabled={isLoading || !quickSecret} className="w-full h-9 text-xs font-bold">
-                        {isLoading ? 'Verifying...' : `Unlock ${selectedQuickUser.username}`}
-                      </Button>
-                    </form>
-                  )}
-                </div>
-              )}
-
-              <div className={showQuickStaffGrid ? 'lg:col-span-6 space-y-4' : 'space-y-4'}>
-                <form onSubmit={handleLoginSubmit} className="space-y-3 text-xs">
-                  <div>
-                    <label className="block font-semibold mb-1">Email or Username *</label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
-                      <input
-                        type="text"
-                        required
-                        autoFocus={!showQuickStaffGrid}
-                        value={identifier}
-                        onChange={(e) => setIdentifier(e.target.value)}
-                        placeholder="owner@gmail.com or Manager"
-                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="font-semibold">Password or Master PIN *</label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocalError(null);
-                          setResetMessage(null);
-                          setMode('forgot');
-                        }}
-                        className="text-[11px] text-primary hover:underline font-medium"
-                      >
-                        Forgot Password?
-                      </button>
-                    </div>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
-                      <input
-                        type={showPwd ? 'text' : 'password'}
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter password (or Owner PIN)"
-                        className="w-full pl-9 pr-9 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPwd(!showPwd)}
-                        className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
-                      >
-                        {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <label className="flex items-center gap-2 cursor-pointer pt-1 text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={rememberDevice}
-                      onChange={(e) => setRememberDevice(e.target.checked)}
-                      className="rounded border-border"
-                    />
-                    <span>Remember this device for 7 days</span>
-                  </label>
-
-                  <Button type="submit" disabled={isLoading} className="w-full h-10 font-bold bg-red-600 hover:bg-red-700 text-white">
-                    {isLoading ? 'Authenticating...' : 'Sign In'}
-                  </Button>
-                </form>
-
-                <div className="relative flex items-center py-0.5">
-                  <div className="flex-grow border-t border-border" />
-                  <span className="shrink mx-3 text-[10px] uppercase font-bold text-muted-foreground">OR</span>
-                  <div className="flex-grow border-t border-border" />
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isLoading}
-                  onClick={() => loginWithGoogle(rememberDevice)}
-                  className="w-full h-10 px-4 rounded-xl border border-border bg-background hover:bg-secondary text-xs font-bold flex items-center justify-center gap-2 transition-colors"
-                >
-                  <KeyRound className="w-4 h-4 text-blue-600" />
-                  <span>Continue with Google</span>
-                </button>
-
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={() => setIsCredModalOpen(true)}
-                    className="text-[11px] text-muted-foreground hover:text-foreground underline"
-                  >
-                    Configure Google OAuth Client / SMTP Settings
-                  </button>
-                </div>
-              </div>
             </div>
           )}
         </div>
       </div>
+    );
+  }
 
-      <CloudCredentialsModal
-        isOpen={isCredModalOpen}
-        onClose={() => setIsCredModalOpen(false)}
-        onSaved={() => checkAuthStatus()}
-      />
+  // ── Case B: Returning Company Picker (2+ companies) ──
+  if (needsCompanyPicker) {
+    return (
+      <div className="flex-1 min-h-0 flex items-center justify-center bg-[#060913] text-slate-100 p-6 overflow-y-auto">
+        <div className="w-full max-w-2xl bg-[#0E1525] border border-white/10 rounded-3xl p-8 shadow-2xl space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h1 className="text-xl font-extrabold text-white flex items-center gap-2">
+                <Building2 className="w-5 h-5 text-red-500" />
+                Select Company Workspace
+              </h1>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Each company runs in an isolated database. Choose a workspace or add a new one.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                setForceWelcomeScreen(true);
+                setShowCreateForm(false);
+              }}
+              className="bg-red-600 hover:bg-red-700 text-white text-xs rounded-xl"
+            >
+              + Create / Join Company
+            </Button>
+          </div>
+
+          {displayError && (
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+              {displayError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[58vh] overflow-y-auto pr-1">
+            {visibleCompanies.map((c) => {
+              const badge = getRoleBadge(c.deviceRole);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => void pickStartupCompany(c.id)}
+                  className="p-4 rounded-2xl bg-[#131D33] hover:bg-[#192642] border border-white/10 hover:border-red-500/40 text-left transition-all flex flex-col justify-between gap-3 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white truncate">{c.name}</p>
+                      <p className="text-[11px] font-mono text-slate-400 mt-0.5 truncate">
+                        {c.gstin ? `GSTIN: ${c.gstin}` : 'Unregistered / Non-GST'}
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${badge.className}`}
+                    >
+                      {badge.icon}
+                      {badge.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span className="truncate font-mono">ID: {c.companyUuid?.slice(0, 8) || c.id}</span>
+                    <span className="text-red-400 font-semibold flex items-center gap-1">
+                      Open <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Case C: Mode A — Device-Local App Lock PIN ──
+  if (lockMode === 'APP_LOCK') {
+    return (
+      <div className="flex-1 min-h-0 flex items-center justify-center bg-[#060913] text-slate-100 p-6 overflow-y-auto">
+        <div className="w-full max-w-sm bg-[#0E1525] border border-white/10 rounded-3xl p-8 shadow-2xl text-center space-y-5">
+          <div className="w-14 h-14 rounded-2xl bg-red-600/20 text-red-400 flex items-center justify-center mx-auto">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold text-white">App Lock Enabled</h2>
+            <p className="text-xs text-slate-400 mt-1">
+              {activeCompany ? `Opening ${activeCompany.name}` : 'Enter your device App Lock PIN'}
+            </p>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await verifyAppLockPin(appLockPin);
+            }}
+            className="space-y-4"
+          >
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              maxLength={8}
+              value={appLockPin}
+              onChange={(e) => setAppLockPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+              placeholder="Enter 4–8 digit PIN"
+              className="w-full h-12 text-center text-2xl font-mono tracking-[0.4em] bg-[#141D31] border border-white/15 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+            {displayError && (
+              <p className="text-xs text-red-400">{displayError}</p>
+            )}
+            <Button
+              type="submit"
+              disabled={isLoading || appLockPin.length < 4}
+              className="w-full h-11 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl"
+            >
+              {isLoading ? 'Unlocking...' : 'Unlock App'}
+            </Button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setShowRecovery(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-400 hover:text-blue-300"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            Forgot PIN? Recover via TOTP / Google / Key
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Case D: Mode B — Multi-User Staff PIN Tiles ──
+  const targetUser = selectedStaff || startupSuggestedUser || users[0] || null;
+  return (
+    <div className="flex-1 min-h-0 flex items-center justify-center bg-[#060913] text-slate-100 p-6 overflow-y-auto">
+      <div className="w-full max-w-lg bg-[#0E1525] border border-white/10 rounded-3xl p-8 shadow-2xl space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
+              <Users className="w-5 h-5 text-red-500" />
+              Staff Profile Sign-In
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {activeCompany?.name || 'Select staff profile and enter PIN'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowRecovery(true)}
+            className="text-xs font-medium text-blue-400 hover:text-blue-300 flex items-center gap-1"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            Forgot PIN?
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {users.map((u) => {
+            const active = targetUser?.user_id === u.user_id;
+            return (
+              <button
+                key={u.user_id}
+                type="button"
+                onClick={() => {
+                  setSelectedStaff(u);
+                  setStaffPin('');
+                  setLocalError(null);
+                }}
+                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                  active
+                    ? 'border-red-500 bg-red-500/15 text-white'
+                    : 'border-white/10 bg-[#131D33] text-slate-300 hover:bg-[#192642]'
+                }`}
+              >
+                <p className="text-xs font-bold truncate">{u.username}</p>
+                <p className="text-[10px] font-mono text-slate-400 mt-0.5">{u.role}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        {targetUser && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await loginWithQuickUser({
+                userId: targetUser.user_id,
+                passwordOrPin: staffPin,
+                rememberDevice: true,
+              });
+            }}
+            className="space-y-3"
+          >
+            <label className="text-xs font-medium text-slate-300 block">
+              Enter PIN / Password for <span className="font-bold text-white">{targetUser.username}</span>
+            </label>
+            <input
+              type="password"
+              autoFocus
+              value={staffPin}
+              onChange={(e) => setStaffPin(e.target.value)}
+              placeholder={targetUser.has_pin || targetUser.has_password ? 'Enter Staff PIN or Password' : 'No PIN set — click Sign In'}
+              className="w-full h-11 px-4 text-center text-lg font-mono tracking-widest bg-[#141D31] border border-white/15 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+            {displayError && (
+              <p className="text-xs text-red-400">{displayError}</p>
+            )}
+            <Button
+              type="submit"
+              disabled={isLoading || ((targetUser.has_pin || targetUser.has_password) && !staffPin)}
+              className="w-full h-11 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl"
+            >
+              {isLoading ? 'Verifying...' : `Continue as ${targetUser.username}`}
+            </Button>
+          </form>
+        )}
+      </div>
     </div>
   );
 };

@@ -56,6 +56,7 @@ import {
   PartySettingsTab,
   UsersSecuritySettingsTab,
 } from './SettingsAdvancedTabs';
+import { SecurityAccessSettingsTab } from './SecurityAccessSettingsTab';
 import { SidebarCustomizationPanel } from './SidebarCustomizationPanel';
 
 const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className?: string }>> = {
@@ -72,6 +73,7 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className
   accounting: BookOpen,
   'multi-currency': Globe,
   users: ShieldCheck,
+  'security-access': ShieldCheck,
   shortcuts: Keyboard,
 };
 
@@ -228,6 +230,8 @@ export const SettingsView: React.FC = () => {
         return <MultiCurrencySettingsTab highlightKey={highlightKey} />;
       case 'users':
         return <UsersSecuritySettingsTab highlightKey={highlightKey} />;
+      case 'security-access':
+        return <SecurityAccessSettingsTab highlightKey={highlightKey} />;
       case 'shortcuts':
         return <KeyboardShortcutsSettingsTab highlightKey={highlightKey} />;
       default:

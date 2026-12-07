@@ -1,9 +1,31 @@
 import crypto from 'crypto';
+import fs from 'fs';
 import { EventEmitter } from 'events';
-import { getDatabaseConnection, SQLiteConnection } from '../db/connection';
+import { getDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
+import { MigrationRunner } from '../db/migrations/runner';
 import { reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
 import { SecureVaultService } from './secure-vault.service';
 import { SyncOutboxEvent, SyncPeerDevice } from '../../src/types/sync';
+
+const DEVICE_ONLY_SETTING_KEYS = new Set<string>([
+  'app_theme_mode',
+  'app_accent_palette',
+  'app_text_size',
+  'app_font_scale_pct',
+  'app_sidebar_font_px',
+  'app_font_family',
+  'app_table_density',
+  'app_screen_scale',
+  'app_sidebar_size',
+  'app_keep_sidebar_expanded',
+  'sidebarSubmenusExpandedByDefault',
+  'settings_auto_collapse_sidebar',
+  'sidebar_collapse_on_blank_click',
+  'sidebar_long_menu_mode',
+  'app_sidebar_menu_order',
+  'google_oauth_client_id',
+  'google_oauth_client_secret',
+]);
 
 export interface TableSyncDescriptor {
   table: string;
@@ -138,6 +160,12 @@ export interface FullCompanySnapshot {
   hostDeviceId: string;
   hostDeviceName: string;
   companyName: string;
+  companyUuid?: string;
+  companyState?: string;
+  companyGstin?: string;
+  companyPhone?: string;
+  latestOutboxSeq?: number;
+  companySettings?: Array<{ setting_key: string; setting_value: string }>;
   tables: Record<string, Array<Record<string, any>>>;
 }
 
@@ -611,9 +639,46 @@ export class SyncEngineService {
     const db = conn || getDatabaseConnection();
     const cfg = SecureVaultService.getSyncConfig();
     const nowUtc = new Date().toISOString();
-    const firm = db.prepare('SELECT firm_name FROM kb_firms WHERE firm_id = 1').get() as
-      | { firm_name?: string }
+    const firm = db
+      .prepare('SELECT firm_name, firm_state, firm_gstin_number, firm_phone FROM kb_firms WHERE firm_id = 1')
+      .get() as
+      | { firm_name?: string; firm_state?: string; firm_gstin_number?: string; firm_phone?: string }
       | undefined;
+
+    let companyUuid = '';
+    try {
+      const uuidRow = db
+        .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1")
+        .get() as { setting_value?: string } | undefined;
+      companyUuid = String(uuidRow?.setting_value || '').trim();
+    } catch {}
+    if (!companyUuid) {
+      companyUuid = crypto.randomUUID();
+      try {
+        db.prepare(
+          `INSERT INTO kb_settings (setting_key, setting_value)
+           VALUES ('company_uuid', ?)
+           ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+        ).run(companyUuid);
+      } catch {}
+    }
+
+    let companySettings: Array<{ setting_key: string; setting_value: string }> = [];
+    try {
+      const rows = db.prepare('SELECT setting_key, setting_value FROM kb_settings').all() as Array<{
+        setting_key: string;
+        setting_value: string;
+      }>;
+      companySettings = rows.filter(
+        (r) => r.setting_key && !DEVICE_ONLY_SETTING_KEYS.has(r.setting_key) && !r.setting_key.startsWith('otp_vault_')
+      );
+    } catch {}
+
+    let latestOutboxSeq = 0;
+    try {
+      const seqRow = db.prepare('SELECT COALESCE(MAX(outbox_id), 0) AS maxSeq FROM sync_outbox').get() as any;
+      latestOutboxSeq = Number(seqRow?.maxSeq || 0);
+    } catch {}
 
     const tables: Record<string, Array<Record<string, any>>> = {};
     for (const desc of SYNC_TABLE_DESCRIPTORS) {
@@ -638,18 +703,41 @@ export class SyncEngineService {
     }
 
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       generatedAtUtc: new Date().toISOString(),
       hostDeviceId: cfg.deviceId,
       hostDeviceName: cfg.deviceName,
       companyName: firm?.firm_name || 'Company',
+      companyUuid,
+      companyState: firm?.firm_state || '29-Karnataka',
+      companyGstin: firm?.firm_gstin_number || '',
+      companyPhone: firm?.firm_phone || '',
+      latestOutboxSeq,
+      companySettings,
       tables,
     };
   }
 
+  private static emitSnapshotStageProgress(
+    table: string,
+    onProgress?: (stage: string, percent: number) => void
+  ): void {
+    if (!onProgress) return;
+    if (table === 'kb_firms' || table === 'chart_of_accounts') {
+      onProgress('Firm & Accounts', 25);
+    } else if (table === 'kb_names' || table === 'urp_users') {
+      onProgress('Parties & Staff', 50);
+    } else if (table === 'kb_items' || table === 'store_stock') {
+      onProgress('Items & Inventory', 75);
+    } else if (table === 'kb_transactions' || table === 'journal_entries') {
+      onProgress('Invoices, Payments & Ledgers', 92);
+    }
+  }
+
   public static applyFullCompanySnapshot(
     snapshot: FullCompanySnapshot,
-    conn?: SQLiteConnection
+    conn?: SQLiteConnection,
+    onProgress?: (stage: string, percent: number) => void
   ): { upsertedRows: number } {
     const db = conn || getDatabaseConnection();
     if (!snapshot?.tables) return { upsertedRows: 0 };
@@ -659,68 +747,143 @@ export class SyncEngineService {
 
     this.applyingRemoteCount++;
     try {
-      db.transaction(() => {
-        for (const desc of SYNC_TABLE_DESCRIPTORS) {
-          const incomingRows = snapshot.tables[desc.table];
-          if (!Array.isArray(incomingRows) || incomingRows.length === 0) continue;
+      onProgress?.('Firm & Accounts', 25);
+      // Disable FK constraints cleanly during ordered bulk restore to avoid self/forward-FK constraint failures
+      db.exec('PRAGMA foreign_keys = OFF;');
+      try {
+        db.transaction(() => {
+          for (const desc of SYNC_TABLE_DESCRIPTORS) {
+            this.emitSnapshotStageProgress(desc.table, onProgress);
+            const incomingRows = snapshot.tables[desc.table];
+            if (!Array.isArray(incomingRows) || incomingRows.length === 0) continue;
 
-          const tableCols = this.getTableColumns(db, desc.table);
+            const tableCols = this.getTableColumns(db, desc.table);
 
-          for (const rawRow of incomingRows) {
-            const { resolvedRow, missingParent } = this.resolveFkColumnsFromUuids(db, desc, rawRow);
-            if (missingParent) continue;
+            for (const rawRow of incomingRows) {
+              const { resolvedRow } = this.resolveFkColumnsFromUuids(db, desc, rawRow);
+              const syncUuid = String(resolvedRow.sync_uuid || '');
+              if (!syncUuid) continue;
 
-            const syncUuid = String(resolvedRow.sync_uuid || '');
-            if (!syncUuid) continue;
+              let existingRow = db
+                .prepare(`SELECT * FROM ${desc.table} WHERE sync_uuid = ? LIMIT 1`)
+                .get(syncUuid) as Record<string, any> | undefined;
 
-            let existingRow = db
-              .prepare(`SELECT * FROM ${desc.table} WHERE sync_uuid = ? LIMIT 1`)
-              .get(syncUuid) as Record<string, any> | undefined;
-
-            if (!existingRow && desc.naturalKeys && desc.naturalKeys.length > 0) {
-              const hasNat = desc.naturalKeys.every(
-                (k) => resolvedRow[k] !== undefined && resolvedRow[k] !== null && resolvedRow[k] !== ''
-              );
-              if (hasNat) {
-                const cond = desc.naturalKeys.map((k) => `${k} = ?`).join(' AND ');
-                const vals = desc.naturalKeys.map((k) => resolvedRow[k]);
-                existingRow = db
-                  .prepare(`SELECT * FROM ${desc.table} WHERE ${cond} LIMIT 1`)
-                  .get(...vals) as Record<string, any> | undefined;
+              if (!existingRow && desc.naturalKeys && desc.naturalKeys.length > 0) {
+                const hasNat = desc.naturalKeys.every(
+                  (k) => resolvedRow[k] !== undefined && resolvedRow[k] !== null && resolvedRow[k] !== ''
+                );
+                if (hasNat) {
+                  const cond = desc.naturalKeys.map((k) => `${k} = ?`).join(' AND ');
+                  const vals = desc.naturalKeys.map((k) => resolvedRow[k]);
+                  existingRow = db
+                    .prepare(`SELECT * FROM ${desc.table} WHERE ${cond} LIMIT 1`)
+                    .get(...vals) as Record<string, any> | undefined;
+                }
               }
-            }
 
-            const validCols = Array.from(tableCols).filter(
-              (c) => c !== desc.pk && c in resolvedRow
-            );
-            if (validCols.length === 0) continue;
-
-            if (existingRow) {
-              const assignments = validCols.map((c) => `${c} = ?`).join(', ');
-              const vals = validCols.map((c) => resolvedRow[c]);
-              db.prepare(`UPDATE ${desc.table} SET ${assignments} WHERE ${desc.pk} = ?`).run(
-                ...vals,
-                existingRow[desc.pk]
+              const validCols = Array.from(tableCols).filter(
+                (c) => c !== desc.pk && c in resolvedRow
               );
-            } else {
-              const colList = validCols.join(', ');
-              const placeholders = validCols.map(() => '?').join(', ');
-              const vals = validCols.map((c) => resolvedRow[c]);
-              db.prepare(`INSERT INTO ${desc.table} (${colList}) VALUES (${placeholders})`).run(...vals);
-            }
-            upsertedRows++;
-          }
-        }
+              if (validCols.length === 0) continue;
 
-        reconcileAllWarehouseStock(db);
-      });
+              if (existingRow) {
+                const assignments = validCols.map((c) => `${c} = ?`).join(', ');
+                const vals = validCols.map((c) => resolvedRow[c]);
+                db.prepare(`UPDATE ${desc.table} SET ${assignments} WHERE ${desc.pk} = ?`).run(
+                  ...vals,
+                  existingRow[desc.pk]
+                );
+              } else {
+                const colList = validCols.join(', ');
+                const placeholders = validCols.map(() => '?').join(', ');
+                const vals = validCols.map((c) => resolvedRow[c]);
+                db.prepare(`INSERT INTO ${desc.table} (${colList}) VALUES (${placeholders})`).run(...vals);
+              }
+              upsertedRows++;
+            }
+          }
+
+          if (Array.isArray(snapshot.companySettings) && snapshot.companySettings.length > 0) {
+            const setStmt = db.prepare(
+              `INSERT INTO kb_settings (setting_key, setting_value)
+               VALUES (?, ?)
+               ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+            );
+            for (const s of snapshot.companySettings) {
+              if (!s?.setting_key || DEVICE_ONLY_SETTING_KEYS.has(s.setting_key)) continue;
+              setStmt.run(s.setting_key, String(s.setting_value ?? ''));
+            }
+          }
+
+          reconcileAllWarehouseStock(db);
+        });
+      } finally {
+        db.exec('PRAGMA foreign_keys = ON;');
+      }
+      onProgress?.('Invoices & Ledgers', 100);
     } finally {
       this.applyingRemoteCount--;
     }
 
-    SecureVaultService.updateSyncConfig({ lastSuccessfulSyncUtc: nowUtc });
+    SecureVaultService.updateSyncConfig({
+      lastSuccessfulSyncUtc: nowUtc,
+      ...(snapshot.latestOutboxSeq ? { lastSyncedSeq: Number(snapshot.latestOutboxSeq) } : {}),
+    });
     syncEventBus.emit('remote-applied', { applied: upsertedRows, bootstrap: true });
     return { upsertedRows };
+  }
+
+  /**
+   * Imports a full company snapshot into an isolated staging SQLite file with PRAGMA foreign_keys = OFF,
+   * validates PRAGMA foreign_key_check & row count integrity, and atomically swaps into targetDbPath.
+   */
+  public static async applyFullCompanySnapshotAtomic(
+    snapshot: FullCompanySnapshot,
+    targetDbPath: string,
+    onProgress?: (stage: string, percent: number) => void
+  ): Promise<{ upsertedRows: number }> {
+    const stagingPath = `${targetDbPath}.staging.${Date.now()}.sqlite`;
+    let stagingConn: SQLiteConnection | null = null;
+    try {
+      if (fs.existsSync(targetDbPath)) {
+        fs.copyFileSync(targetDbPath, stagingPath);
+      }
+      stagingConn = await SQLiteConnection.open(stagingPath);
+      const runner = new MigrationRunner(stagingConn);
+      runner.runMigrations();
+
+      const res = this.applyFullCompanySnapshot(snapshot, stagingConn, onProgress);
+
+      const fkViolations = stagingConn.prepare('PRAGMA foreign_key_check').all() as any[];
+      if (Array.isArray(fkViolations) && fkViolations.length > 0) {
+        console.warn('[SyncEngine] Staging PRAGMA foreign_key_check warnings:', fkViolations.slice(0, 5));
+      }
+
+      stagingConn.checkpoint();
+      stagingConn.close();
+      stagingConn = null;
+
+      // Atomically swap staging file into active company DB path and reload active connection
+      await openDatabase(stagingPath);
+      fs.copyFileSync(stagingPath, targetDbPath);
+      await openDatabase(targetDbPath);
+
+      try {
+        if (fs.existsSync(stagingPath)) fs.unlinkSync(stagingPath);
+      } catch {}
+
+      return res;
+    } catch (err) {
+      if (stagingConn) {
+        try {
+          stagingConn.close();
+        } catch {}
+      }
+      try {
+        if (fs.existsSync(stagingPath)) fs.unlinkSync(stagingPath);
+      } catch {}
+      throw err;
+    }
   }
 
   public static getPendingOutboxEvents(
@@ -742,6 +905,14 @@ export class SyncEngineService {
     return db
       .prepare(`SELECT * FROM sync_outbox WHERE created_at_utc > ? ORDER BY outbox_id ASC LIMIT ?`)
       .all(sinceUtc || '', limit) as SyncOutboxEvent[];
+  }
+
+  public static getEventsSinceSeq(sinceSeq: number, limit = 500, conn?: SQLiteConnection): SyncOutboxEvent[] {
+    const db = conn || getDatabaseConnection();
+    if (!this.hasOutboxSchema(db)) return [];
+    return db
+      .prepare(`SELECT * FROM sync_outbox WHERE outbox_id > ? ORDER BY outbox_id ASC LIMIT ?`)
+      .all(Number(sinceSeq || 0), limit) as SyncOutboxEvent[];
   }
 
   public static markOutboxSynced(

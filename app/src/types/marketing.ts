@@ -370,6 +370,7 @@ export interface OnlineStoreItemRow {
   store_price_override: number | null;
   store_description: string;
   badge_text: string;
+  tile_color?: string;
   sort_order: number;
 }
 

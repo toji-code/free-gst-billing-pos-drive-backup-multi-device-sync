@@ -36,6 +36,7 @@ import { LanSyncService } from '../services/lan-sync.service';
 import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
 import { StoreOrderSyncService } from '../services/store-order-sync.service';
 import { WhatsAppService } from '../services/whatsapp.service';
+import { ActivityLoggerService } from '../services/activity-logger.service';
 
 let mainWindow: BrowserWindow | null = null;
 let companyManager: CompanyManager | null = null;
@@ -43,6 +44,108 @@ let autoBackupTimer: NodeJS.Timeout | null = null;
 let fullScreenTimer: NodeJS.Timeout | null = null;
 let closeBackupDone = false;
 let windowControlsRegistered = false;
+
+function getStartupPaths() {
+  let userDataDir = process.cwd();
+  try {
+    userDataDir = app.getPath('userData');
+  } catch {
+    userDataDir = path.join(process.cwd(), '.data');
+  }
+  const billingDir = path.join(userDataDir, 'BillingApp');
+  return {
+    userDataDir,
+    billingDir,
+    startupLogPath: path.join(userDataDir, 'startup.log'),
+    gpuFlagPath: path.join(billingDir, 'gpu_safety.json'),
+  };
+}
+
+function appendStartupLog(level: 'INFO' | 'WARN' | 'ERROR', message: string): void {
+  try {
+    const { userDataDir, startupLogPath } = getStartupPaths();
+    if (!fs.existsSync(userDataDir)) {
+      fs.mkdirSync(userDataDir, { recursive: true });
+    }
+    const line = `[${new Date().toISOString()}] [${level}] ${message}\n`;
+    fs.appendFileSync(startupLogPath, line, 'utf-8');
+  } catch {
+    // ignore logging failure
+  }
+}
+
+function isSafeGpuModeEnabled(): boolean {
+  if (process.env.BGS_SAFE_GPU === '1') return true;
+  try {
+    const { gpuFlagPath } = getStartupPaths();
+    if (!fs.existsSync(gpuFlagPath)) return false;
+    const raw = JSON.parse(fs.readFileSync(gpuFlagPath, 'utf-8'));
+    return Number(raw?.safe_gpu_mode || 0) === 1 || raw?.safeGpuMode === true;
+  } catch {
+    return false;
+  }
+}
+
+function persistSafeGpuMode(reason: string): void {
+  try {
+    const { billingDir, gpuFlagPath } = getStartupPaths();
+    if (!fs.existsSync(billingDir)) {
+      fs.mkdirSync(billingDir, { recursive: true });
+    }
+    fs.writeFileSync(
+      gpuFlagPath,
+      JSON.stringify({ safe_gpu_mode: 1, reason, updatedAt: new Date().toISOString() }, null, 2),
+      'utf-8'
+    );
+    appendStartupLog('WARN', `Persisted safe_gpu_mode=1 (${reason})`);
+  } catch {
+    // ignore write failure
+  }
+}
+
+process.on('uncaughtException', (err) => {
+  appendStartupLog('ERROR', `uncaughtException: ${err?.stack || err?.message || String(err)}`);
+  console.error('[Main] Uncaught exception:', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  const msg = reason instanceof Error ? reason.stack || reason.message : String(reason);
+  appendStartupLog('ERROR', `unhandledRejection: ${msg}`);
+  console.error('[Main] Unhandled rejection:', reason);
+});
+
+// Apply Chromium GPU resilience switches BEFORE app.whenReady()
+if (isSafeGpuModeEnabled()) {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch('disable-gpu');
+  app.commandLine.appendSwitch('disable-gpu-compositing');
+  appendStartupLog('INFO', 'Startup safe_gpu_mode=1 active (disabled GPU + GPU compositing)');
+} else if (process.platform === 'win32') {
+  app.commandLine.appendSwitch('disable-gpu-compositing');
+  appendStartupLog('INFO', 'Startup applied win32 disable-gpu-compositing switch for dual-GPU resilience');
+}
+
+const singleInstanceLock = app.requestSingleInstanceLock();
+if (!singleInstanceLock) {
+  appendStartupLog('INFO', 'Second instance detected while lock held; exiting cleanly.');
+  app.exit(0);
+}
+
+app.on('second-instance', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.focus();
+  } else if (app.isReady()) {
+    void createWindow();
+  }
+});
+
+app.on('child-process-gone', (_event, details) => {
+  if (details.type === 'GPU' && details.reason !== 'clean-exit') {
+    persistSafeGpuMode(`GPU process exited unexpectedly (${details.reason})`);
+  }
+});
 
 function notifyWindowState(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -165,11 +268,30 @@ async function createWindow(): Promise<BrowserWindow> {
   mainWindow.on('enter-full-screen', notifyWindowState);
   mainWindow.on('leave-full-screen', notifyWindowState);
 
+  let windowPainted = false;
+  const paintWatchdog = setTimeout(() => {
+    if (windowPainted) return;
+    persistSafeGpuMode('Main window failed to paint within 4000ms watchdog');
+    try {
+      app.disableHardwareAcceleration();
+    } catch {
+      // ignore if already past ready
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.maximize();
+      mainWindow.show();
+      notifyWindowState();
+    }
+  }, 4000);
+
   mainWindow.once('ready-to-show', () => {
+    windowPainted = true;
+    clearTimeout(paintWatchdog);
     if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.maximize();
     mainWindow.show();
     notifyWindowState();
+    appendStartupLog('INFO', 'Main window ready-to-show completed.');
     if (fullScreenTimer) clearTimeout(fullScreenTimer);
     fullScreenTimer = setTimeout(() => {
       if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFullScreen()) {
@@ -195,6 +317,7 @@ async function createWindow(): Promise<BrowserWindow> {
   }
 
   mainWindow.on('closed', () => {
+    clearTimeout(paintWatchdog);
     if (fullScreenTimer) {
       clearTimeout(fullScreenTimer);
       fullScreenTimer = null;
@@ -229,7 +352,7 @@ app.whenReady().then(async () => {
   registerLedgerIPC();
   registerReportsIPC();
   registerMigrationIPC(companyManager);
-  registerUserIPC();
+  registerUserIPC(companyManager);
   registerSearchIPC();
   registerPrintIPC();
   registerUtilitiesIPC();
@@ -237,7 +360,7 @@ app.whenReady().then(async () => {
   registerWhatsAppIPC();
   registerOnlineStoreIPC();
   registerActivityLogsIPC();
-  registerSyncIPC();
+  registerSyncIPC(companyManager);
   registerCompanyHubIPC();
 
   await createWindow();
@@ -263,6 +386,27 @@ app.whenReady().then(async () => {
   syncEventBus.on('remote-applied', (detail) => {
     BrowserWindow.getAllWindows().forEach((w) => {
       if (!w.isDestroyed()) w.webContents.send('sync:remote-applied', detail);
+    });
+  });
+  syncEventBus.on('transfer-progress', (progress) => {
+    BrowserWindow.getAllWindows().forEach((w) => {
+      if (!w.isDestroyed()) w.webContents.send('sync:transfer-progress', progress);
+    });
+  });
+  syncEventBus.on('peer-activity', (activity) => {
+    try {
+      ActivityLoggerService.log({
+        actionType: 'AUTH',
+        moduleName: 'Sync & Accounts',
+        description: activity?.message || `Peer ${activity?.deviceName || ''} ${activity?.type || ''}`,
+        entityType: 'sync_peer',
+        entityId: activity?.deviceId || null,
+      });
+    } catch {
+      /* ignore logger errors when no active DB */
+    }
+    BrowserWindow.getAllWindows().forEach((w) => {
+      if (!w.isDestroyed()) w.webContents.send('sync:peer-activity', activity);
     });
   });
 
@@ -335,7 +479,10 @@ app.on('before-quit', async (event) => {
     closeBackupDone = true;
     try {
       console.log('[AutoBackup] Performing backup-on-close to Google Drive...');
-      await GoogleDriveBackupService.uploadBackupToDrive(companyManager);
+      await Promise.race([
+        GoogleDriveBackupService.uploadBackupToDrive(companyManager),
+        new Promise<void>((resolve) => setTimeout(resolve, 12_000)),
+      ]);
     } catch (err) {
       console.warn('[AutoBackup] Backup-on-close failed:', err);
     } finally {

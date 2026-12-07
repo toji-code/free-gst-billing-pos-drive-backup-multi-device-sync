@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { CustomTitleBar } from './CustomTitleBar';
 import { TopHeader } from './TopHeader';
 import { LeftSidebar } from './LeftSidebar';
 import { TopQuickActions } from './TopQuickActions';
@@ -208,6 +207,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'k' || key === 'f')) {
         e.preventDefault();
         setSearchOpen(true);
+        return;
+      }
+
+      // 1.5 Ctrl/Cmd + L -> Switch User / Lock Terminal when lock mode enabled
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'l') {
+        e.preventDefault();
+        useAuthStore.getState().lockScreen();
         return;
       }
 
@@ -486,10 +492,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   }, [settingsMap]);
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-background text-foreground">
-      {/* 0. Auto-Hiding Floating Full-Screen Title Bar & Updater */}
-      <CustomTitleBar />
-
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-background text-foreground">
       {/* 1. Header Bar */}
       <TopHeader />
 

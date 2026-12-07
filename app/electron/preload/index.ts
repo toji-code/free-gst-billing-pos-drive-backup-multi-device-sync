@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   getCompanyProfile: () => ipcRenderer.invoke('company:getProfile'),
   updateCompanyProfile: (profile: CompanyProfile) => ipcRenderer.invoke('company:updateProfile', profile),
   createCompany: (profile: CompanyProfile) => ipcRenderer.invoke('company:create', profile),
+  pickStartupCompany: (companyId: string) => ipcRenderer.invoke('company:pickStartupCompany', companyId),
   switchCompany: (companyId: string) => ipcRenderer.invoke('company:switch', companyId),
   backupCompany: (companyId?: string) => ipcRenderer.invoke('company:backup', companyId),
   closeFiscalYearAndRollover: (input: CloseFiscalYearInput) => ipcRenderer.invoke('company:closeFiscalYear', input),
@@ -320,8 +321,20 @@ contextBridge.exposeInMainWorld('api', {
   getUserEditableCredential: (userId: number) =>
     ipcRenderer.invoke('user:getEditableCredential', userId),
 
-  // Live App Auth & 2FA APIs
+  // Live App Auth, Onboarding, Security Lock & 4-Layer Recovery APIs
   getAuthStatus: () => ipcRenderer.invoke('auth:getStatus'),
+  onboardingCreateCompany: (profile: CompanyProfile) => ipcRenderer.invoke('auth:onboardingCreateCompany', profile),
+  onboardingSkip: () => ipcRenderer.invoke('auth:onboardingSkip'),
+  onboardingGoogle: () => ipcRenderer.invoke('auth:onboardingGoogle'),
+  getSecurityStatus: () => ipcRenderer.invoke('security:getStatus'),
+  beginTotpSetup: (accountLabel?: string) => ipcRenderer.invoke('security:beginTotpSetup', accountLabel),
+  verifyTotpCode: (payload: { secret: string; code: string }) => ipcRenderer.invoke('security:verifyTotpCode', payload),
+  saveRecoveryKeyFile: (payload: { mode: 'APP_LOCK' | 'MULTI_USER_STAFF'; totpSecret: string }) =>
+    ipcRenderer.invoke('security:saveRecoveryKeyFile', payload),
+  activateSecurityMode: (input: any) => ipcRenderer.invoke('security:activateMode', input),
+  disableAllLocks: () => ipcRenderer.invoke('security:disableAllLocks'),
+  verifyDevicePin: (pin: string) => ipcRenderer.invoke('security:verifyDevicePin', pin),
+  verifyRecoveryAndResetPin: (input: any) => ipcRenderer.invoke('security:verifyRecoveryAndResetPin', input),
   completeOnboarding: (input: any) => ipcRenderer.invoke('auth:completeOnboarding', input),
   loginWithPassword: (input: any) => ipcRenderer.invoke('auth:loginWithPassword', input),
   loginWithQuickUser: (input: { userId: number; passwordOrPin?: string; rememberDevice?: boolean }) =>
@@ -525,6 +538,10 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('sync:pairLanHost', input),
   pullLanBootstrap: () => ipcRenderer.invoke('sync:pullBootstrap'),
   syncNow: () => ipcRenderer.invoke('sync:syncNow'),
+  revokePeerAccess: (deviceId: string) => ipcRenderer.invoke('sync:revokePeerAccess', deviceId),
+  discoverCloudCompanies: () => ipcRenderer.invoke('sync:discoverCloudCompanies'),
+  joinCloudCompany: (payload: { company: any; mode: 'JOIN_TERMINAL' | 'PROMOTE_HOST' }) =>
+    ipcRenderer.invoke('sync:joinCloudCompany', payload),
   onSyncStatusChanged: (callback: (status: any) => void) => {
     const handler = (_: any, status: any) => callback(status);
     ipcRenderer.on('sync:status-changed', handler);
@@ -534,6 +551,16 @@ contextBridge.exposeInMainWorld('api', {
     const handler = (_: any, detail: any) => callback(detail);
     ipcRenderer.on('sync:remote-applied', handler);
     return () => ipcRenderer.removeListener('sync:remote-applied', handler);
+  },
+  onSyncTransferProgress: (callback: (progress: any) => void) => {
+    const handler = (_: any, progress: any) => callback(progress);
+    ipcRenderer.on('sync:transfer-progress', handler);
+    return () => ipcRenderer.removeListener('sync:transfer-progress', handler);
+  },
+  onSyncPeerActivity: (callback: (activity: any) => void) => {
+    const handler = (_: any, activity: any) => callback(activity);
+    ipcRenderer.on('sync:peer-activity', handler);
+    return () => ipcRenderer.removeListener('sync:peer-activity', handler);
   },
 
   // Phase 30 / 39 / 40: Company Hub Analytics, Drilldowns & Social Connections

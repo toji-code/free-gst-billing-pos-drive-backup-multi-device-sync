@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { AppShell } from './components/layout/AppShell';
+import { CustomTitleBar } from './components/layout/CustomTitleBar';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { DashboardView } from './features/dashboard/DashboardView';
 import { SalesAnalyticsView } from './features/dashboard/SalesAnalyticsView';
@@ -49,7 +50,8 @@ import { getDefaultRouteForRole } from './utils/role-permissions';
 
 export const App: React.FC = () => {
   const { currentRoute, setCurrentRoute } = useUIStore();
-  const { authInitialized, isAuthenticated, currentUser, canAccessRoute, checkAuthStatus } = useAuthStore();
+  const { authInitialized, isAuthenticated, isLocked, currentUser, canAccessRoute, checkAuthStatus } =
+    useAuthStore();
   const settingsLoaded = useAppSettingsStore((s) => s.loaded);
   const startupPageSetting = useAppSettingsStore((s) => s.settings.app_startup_page);
   const startupAppliedRef = useRef(false);
@@ -86,18 +88,20 @@ export const App: React.FC = () => {
     }
   }, [isAuthenticated, currentUser, settingsLoaded, startupPageSetting, currentRoute, canAccessRoute, setCurrentRoute]);
 
-  if (!authInitialized) {
-    return (
-      <div className="h-screen w-screen bg-[#0B132B] text-white flex flex-col items-center justify-center gap-3 text-sm">
-        <div className="w-8 h-8 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs text-slate-300 font-mono">Decrypting OS credential vault...</p>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <LoginScreen />;
-  }
+  const renderMainViewport = () => {
+    if (!authInitialized) {
+      return (
+        <div className="flex-1 min-h-0 bg-[#0B132B] text-white flex flex-col items-center justify-center gap-3 text-sm">
+          <div className="w-8 h-8 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
+          <p className="text-xs text-slate-300 font-mono">Loading workspace...</p>
+        </div>
+      );
+    }
+    if (!isAuthenticated) {
+      return <LoginScreen />;
+    }
+    return <AppShell>{renderContent()}</AppShell>;
+  };
 
   const renderContent = () => {
     if (!routeAllowed && currentUser) {
@@ -235,5 +239,10 @@ export const App: React.FC = () => {
     }
   };
 
-  return <AppShell>{renderContent()}</AppShell>;
+  return (
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-background text-foreground">
+      <CustomTitleBar forceVisible={!authInitialized || !isAuthenticated || isLocked} />
+      {renderMainViewport()}
+    </div>
+  );
 };

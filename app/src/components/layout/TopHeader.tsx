@@ -50,7 +50,7 @@ export const TopHeader: React.FC = () => {
   const { companies, activeCompany, switchCompany, setCreateModalOpen, setFiscalYearModalOpen, backupCompany } =
     useCompanyStore();
   const { theme, toggleTheme, setCurrentRoute, setSearchOpen, setCompanyHubTargetTab } = useUIStore();
-  const { currentUser, users, loadUsers, switchUser, lockScreen, logout, setUserPin, canAccessRoute } = useAuthStore();
+  const { currentUser, users, securityStatus, loadUsers, switchUser, lockScreen, logout, setUserPin, canAccessRoute } = useAuthStore();
 
   const getRoleDotClass = (role?: string) => {
     const r = String(role || '').toUpperCase();
@@ -953,9 +953,32 @@ export const TopHeader: React.FC = () => {
               }}
             >
               <div className="px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-                <span>Switch User Role</span>
-                <span className="text-[10px] font-mono text-primary font-bold">RBAC</span>
+                <span>
+                  {securityStatus?.multiUserStaffEnabled ? 'Active Staff Session' : 'Session & Security'}
+                </span>
+                <span className="text-[10px] font-mono text-primary font-bold">
+                  {securityStatus?.activeMode === 'MULTI_USER_STAFF'
+                    ? 'STAFF PIN'
+                    : securityStatus?.activeMode === 'APP_LOCK'
+                      ? 'APP LOCK'
+                      : 'OPEN'}
+                </span>
               </div>
+              {securityStatus?.multiUserStaffEnabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsUserDropdownOpen(false);
+                    lockScreen();
+                  }}
+                  className="mx-1 mb-1 flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 transition-colors cursor-pointer"
+                >
+                  <span>Switch User</span>
+                  <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-background/70 border border-border">
+                    Ctrl+L
+                  </kbd>
+                </button>
+              )}
 
               {promptPinUser ? (
                 <form onSubmit={handleConfirmPinSwitch} className="p-2 space-y-2">
@@ -1135,39 +1158,47 @@ export const TopHeader: React.FC = () => {
                         <span>Account &amp; Security Settings</span>
                       </button>
                     )}
-                    <button
-                      onClick={() => {
-                        setIsSettingPin(true);
-                        setPinOwnerPassword('');
-                        setPinOwnerVerified(false);
-                        setPinSaveError(null);
-                        setNewPinInput('');
-                      }}
-                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-foreground hover:bg-secondary transition-colors"
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-amber-500" />
-                      <span>{currentUser?.has_pin ? 'Change / Remove PIN' : 'Set User PIN'}</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsUserDropdownOpen(false);
-                        lockScreen();
-                      }}
-                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-foreground hover:bg-secondary transition-colors"
-                    >
-                      <Lock className="w-3.5 h-3.5 text-primary" />
-                      <span>Lock Terminal Now</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsUserDropdownOpen(false);
-                        logout();
-                      }}
-                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-rose-600 hover:bg-rose-500/10 transition-colors font-semibold"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Sign Out</span>
-                    </button>
+                    {(securityStatus?.appLockEnabled || securityStatus?.multiUserStaffEnabled) && (
+                      <>
+                        <button
+                          onClick={() => {
+                            setIsSettingPin(true);
+                            setPinOwnerPassword('');
+                            setPinOwnerVerified(false);
+                            setPinSaveError(null);
+                            setNewPinInput('');
+                          }}
+                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-foreground hover:bg-secondary transition-colors"
+                        >
+                          <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                          <span>{currentUser?.has_pin ? 'Change / Remove PIN' : 'Set User PIN'}</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setIsUserDropdownOpen(false);
+                            lockScreen();
+                          }}
+                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-foreground hover:bg-secondary transition-colors"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-primary" />
+                          <span>
+                            {securityStatus?.multiUserStaffEnabled ? 'Switch User / Lock (Ctrl+L)' : 'Lock App Now'}
+                          </span>
+                        </button>
+                      </>
+                    )}
+                    {securityStatus?.activeMode !== 'OFF' && (
+                      <button
+                        onClick={() => {
+                          setIsUserDropdownOpen(false);
+                          logout();
+                        }}
+                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-rose-600 hover:bg-rose-500/10 transition-colors font-semibold"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sign Out</span>
+                      </button>
+                    )}
                   </div>
                 </>
               )}

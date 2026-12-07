@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import os from 'os';
+import { SecurityQuestionEntry } from '../../src/types/user';
 import { SyncDeviceConfig } from '../../src/types/sync';
 
 // Dynamically resolve Electron primitives so services also run in pure Node tests
@@ -79,6 +80,17 @@ export interface RememberedSession {
   expiresAt: number;
 }
 
+export interface DeviceLockVaultConfig {
+  enabled: boolean;
+  pinHash?: string;
+  pinSalt?: string;
+  idleLockMins?: number;
+  totpSecret?: string;
+  securityQuestions?: SecurityQuestionEntry[];
+  recoveryKeyHash?: string;
+  consentAcceptedAt?: string;
+}
+
 interface SecureVaultPayload {
   googleOAuthClient?: GoogleOAuthClientConfig;
   googleTokens?: GoogleTokenBundle;
@@ -86,6 +98,7 @@ interface SecureVaultPayload {
   driveBackupSettings?: DriveBackupSettings;
   rememberedSession?: RememberedSession;
   syncDeviceConfig?: SyncDeviceConfig;
+  deviceLockConfig?: DeviceLockVaultConfig;
   socialTokens?: Record<string, string>;
 }
 
@@ -145,6 +158,10 @@ export class SecureVaultService {
     if (process.env[name]) return process.env[name];
     const envMap = this.getEnvFileValues();
     return envMap[name];
+  }
+
+  public static getEnvVarValue(name: string): string | undefined {
+    return this.getEnvVar(name);
   }
 
   private static isDpapiAvailable(): boolean {
@@ -384,17 +401,70 @@ export class SecureVaultService {
           grant_type: 'refresh_token',
           refresh_token: latestRefresh,
         });
-        if (client.clientSecret) {
-          body.set('client_secret', client.clientSecret);
+        if (client.clientSecret?.trim()) {
+          body.set('client_secret', client.clientSecret.trim());
         }
 
-        const res = await fetch('https://oauth2.googleapis.com/token', {
+        let res = await fetch('https://oauth2.googleapis.com/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: body.toString(),
         });
+        let data = (await res.json().catch(() => ({}))) as any;
 
-        const data = (await res.json()) as any;
+        if (
+          (!res.ok || !data?.access_token) &&
+          client.clientSecret?.trim() &&
+          String(data?.error || '').toLowerCase() === 'invalid_client'
+        ) {
+          const pkceBody = new URLSearchParams({
+            client_id: client.clientId,
+            grant_type: 'refresh_token',
+            refresh_token: latestRefresh,
+          });
+          const retryRes = await fetch('https://oauth2.googleapis.com/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: pkceBody.toString(),
+          });
+          const retryData = (await retryRes.json().catch(() => ({}))) as any;
+          if (retryRes.ok && retryData?.access_token) {
+            res = retryRes;
+            data = retryData;
+            this.setGoogleOAuthClient({ clientId: client.clientId });
+          }
+        }
+
+        if (
+          (!res.ok || !data?.access_token) &&
+          /client_secret is missing/i.test(String(data?.error_description || ''))
+        ) {
+          try {
+            const relayBase =
+              this.getEnvVar('GOOGLE_OAUTH_BROKER_URL') ||
+              'https://bgs-order-relay.mrxunknowngaming.workers.dev';
+            const brokerRes = await fetch(`${relayBase.replace(/\/+$/, '')}/oauth/token`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                grant_type: 'refresh_token',
+                client_id: client.clientId,
+                refresh_token: latestRefresh,
+              }),
+            });
+            const brokerCt = brokerRes.headers.get('content-type') || '';
+            if (brokerRes.ok && brokerCt.includes('application/json')) {
+              const brokerJson = (await brokerRes.json().catch(() => ({}))) as any;
+              if (brokerJson?.access_token) {
+                res = brokerRes;
+                data = brokerJson;
+              }
+            }
+          } catch {
+            // fall through to standard error
+          }
+        }
+
         if (!res.ok || !data.access_token) {
           const errCode = String(data?.error || '').toLowerCase();
           if (errCode === 'invalid_grant') {
@@ -547,7 +617,14 @@ export class SecureVaultService {
   public static getSyncConfig(): SyncDeviceConfig {
     const vault = this.loadVault();
     if (vault.syncDeviceConfig && vault.syncDeviceConfig.deviceId) {
-      return vault.syncDeviceConfig;
+      return {
+        ...vault.syncDeviceConfig,
+        autoSyncOnStartup: vault.syncDeviceConfig.autoSyncOnStartup ?? true,
+        revokedDeviceIds: Array.isArray(vault.syncDeviceConfig.revokedDeviceIds)
+          ? vault.syncDeviceConfig.revokedDeviceIds
+          : [],
+        lastSyncedSeq: Number(vault.syncDeviceConfig.lastSyncedSeq || 0),
+      };
     }
 
     const fresh: SyncDeviceConfig = {
@@ -561,6 +638,10 @@ export class SecureVaultService {
       lanAuthToken: crypto.randomBytes(24).toString('hex'),
       pairedHostIp: '',
       pairedHostPort: 47820,
+      pairedCompanyUuid: '',
+      lastSyncedSeq: 0,
+      autoSyncOnStartup: true,
+      revokedDeviceIds: [],
       drivePollIntervalSec: 10,
     };
     vault.syncDeviceConfig = fresh;
@@ -586,6 +667,44 @@ export class SecureVaultService {
       lanPairingPin: this.generateRandomPin6(),
       lanAuthToken: crypto.randomBytes(24).toString('hex'),
     });
+  }
+
+  // =========================================================================
+  // Local Device-Only Security Lock (Mode A — Never Synced Across Devices)
+  // =========================================================================
+
+  public static getDeviceLockConfig(): DeviceLockVaultConfig {
+    const vault = this.loadVault();
+    return {
+      enabled: Boolean(vault.deviceLockConfig?.enabled),
+      pinHash: vault.deviceLockConfig?.pinHash,
+      pinSalt: vault.deviceLockConfig?.pinSalt,
+      idleLockMins: Number(vault.deviceLockConfig?.idleLockMins || 0),
+      totpSecret: vault.deviceLockConfig?.totpSecret,
+      securityQuestions: Array.isArray(vault.deviceLockConfig?.securityQuestions)
+        ? vault.deviceLockConfig!.securityQuestions
+        : [],
+      recoveryKeyHash: vault.deviceLockConfig?.recoveryKeyHash,
+      consentAcceptedAt: vault.deviceLockConfig?.consentAcceptedAt,
+    };
+  }
+
+  public static setDeviceLockConfig(cfg: DeviceLockVaultConfig | null): DeviceLockVaultConfig {
+    const vault = this.loadVault();
+    if (!cfg) {
+      delete vault.deviceLockConfig;
+    } else {
+      vault.deviceLockConfig = cfg;
+    }
+    this.saveVault(vault);
+    return this.getDeviceLockConfig();
+  }
+
+  public static verifyDeviceLockPin(pin: string): boolean {
+    const cfg = this.getDeviceLockConfig();
+    if (!cfg.enabled) return true;
+    if (!cfg.pinHash || !cfg.pinSalt) return false;
+    return this.verifySecret(String(pin || '').trim(), cfg.pinHash, cfg.pinSalt);
   }
 
   // =========================================================================

@@ -165,8 +165,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   const [selectedCatalogIds, setSelectedCatalogIds] = useState<number[]>([]);
   const [bulkDiscountPct, setBulkDiscountPct] = useState('10');
   const [itemEdits, setItemEdits] = useState<
-    Record<number, { priceOverride: string; badgeText: string }>
+    Record<number, { priceOverride: string; badgeText: string; tileColor?: string }>
   >({});
+  const [orderSyncState, setOrderSyncState] = useState<Record<number, boolean>>({});
 
   // Interactive Live Phone Preview State
   const [phoneSearch, setPhoneSearch] = useState('');
@@ -640,15 +641,36 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
     const overrideVal =
       draft && draft.priceOverride.trim() !== '' ? Number(draft.priceOverride) : null;
     const badgeVal = draft ? draft.badgeText : item.badge_text;
+    const tileColorVal = draft?.tileColor !== undefined ? draft.tileColor : item.tile_color || '';
     const res = await window.api.updateOnlineStoreItemConfig({
       itemId: item.item_id,
       storePriceOverride:
         Number.isFinite(overrideVal) && Number(overrideVal) > 0 ? overrideVal : null,
       badgeText: badgeVal,
+      tileColor: tileColorVal,
     });
     if (res.success && res.item) {
       setItems((prev) => prev.map((r) => (r.item_id === item.item_id ? res.item! : r)));
-      showToast('success', `Saved storefront pricing for ${item.item_name}`);
+      showToast('success', `Saved storefront config for ${item.item_name}`);
+    }
+  };
+
+  const handleQuickTileColor = async (item: OnlineStoreItemRow, colorHex: string) => {
+    const draft = itemEdits[item.item_id];
+    setItemEdits((m) => ({
+      ...m,
+      [item.item_id]: {
+        priceOverride: draft?.priceOverride ?? (item.store_price_override != null ? String(item.store_price_override) : ''),
+        badgeText: draft?.badgeText ?? item.badge_text,
+        tileColor: colorHex,
+      },
+    }));
+    const res = await window.api.updateOnlineStoreItemConfig({
+      itemId: item.item_id,
+      tileColor: colorHex,
+    });
+    if (res.success && res.item) {
+      setItems((prev) => prev.map((r) => (r.item_id === item.item_id ? res.item! : r)));
     }
   };
 
@@ -764,6 +786,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
       });
       if (res.success && res.order) {
         setOrders((prev) => prev.map((o) => (o.order_id === order.order_id ? res.order! : o)));
+        if (typeof res.syncedToCustomer === 'boolean') {
+          setOrderSyncState((m) => ({ ...m, [order.order_id]: res.syncedToCustomer! }));
+        }
         if (detailOrder?.order_id === order.order_id) {
           setDetailOrder(res.order);
         }
@@ -775,7 +800,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
               : status === 'DELIVERED'
                 ? 'Delivery Completed (Payment Received & GST Bill Sent)'
                 : status;
-        showToast('success', `Order ${order.order_code} → ${friendlyStatus}.`);
+        showToast(
+          'success',
+          res.syncedToCustomer === false
+            ? `Order ${order.order_code} → ${friendlyStatus} (saved locally; storefront sync queued — click Retry when online).`
+            : `Order ${order.order_code} → ${friendlyStatus} (Synced live to Customer)!`
+        );
 
         if (sendConfirmation && order.customer_phone) {
           const msg = `Hello *${order.customer_name}*,\n\nYour Online Store Order *${order.order_code}* with *${config?.store_name || branding.businessName}* is now *${friendlyStatus}*!\nOrder Total: ₹${order.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n\nThank you for shopping with us!`;
@@ -807,6 +837,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
       });
       if (res.success && res.order) {
         setOrders((prev) => prev.map((o) => (o.order_id === order.order_id ? res.order! : o)));
+        if (typeof res.syncedToCustomer === 'boolean') {
+          setOrderSyncState((m) => ({ ...m, [order.order_id]: res.syncedToCustomer! }));
+        }
         showToast(
           'success',
           `Converted Order ${order.order_code} -> GST Sale Invoice ${res.refNumber} (Stock & GL updated)!`
@@ -2224,6 +2257,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                   <th className="py-3 px-3 font-bold text-right">ERP Price / MRP</th>
                   <th className="py-3 px-3 font-bold">Store Price (₹)</th>
                   <th className="py-3 px-3 font-bold">Promo Tag</th>
+                  <th className="py-3 px-3 font-bold">Tile Color</th>
                   <th className="py-3 pl-3 pr-5 font-bold text-right">Save</th>
                 </tr>
               </thead>
@@ -2234,6 +2268,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     draft?.priceOverride ??
                     (it.store_price_override != null ? String(it.store_price_override) : '');
                   const badgeVal = draft?.badgeText ?? it.badge_text;
+                  const tileColorVal = draft?.tileColor ?? it.tile_color ?? '';
                   const previewPrice =
                     priceVal.trim() !== '' && Number(priceVal) > 0
                       ? Number(priceVal)
@@ -2358,12 +2393,37 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                           onChange={(e) =>
                             setItemEdits((m) => ({
                               ...m,
-                              [it.item_id]: { priceOverride: priceVal, badgeText: e.target.value },
+                              [it.item_id]: { priceOverride: priceVal, badgeText: e.target.value, tileColor: tileColorVal },
                             }))
                           }
                           placeholder="BESTSELLER"
                           className="w-32 h-9 px-2.5 text-sm bg-background border border-input rounded-lg uppercase"
                         />
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-1">
+                          {['', '#EEF2FF', '#ECFDF5', '#FEF3C7', '#FCE7F3', '#E0F2FE', '#F3E8FF', '#F1F5F9'].map(
+                            (sw) => (
+                              <button
+                                key={sw || 'default'}
+                                type="button"
+                                title={sw ? `Tile color ${sw}` : 'Default tile background'}
+                                onClick={() => void handleQuickTileColor(it, sw)}
+                                style={sw ? { backgroundColor: sw } : undefined}
+                                className={`w-4 h-4 rounded-full border cursor-pointer transition-transform ${
+                                  tileColorVal === sw ? 'ring-2 ring-primary scale-110' : 'border-border'
+                                } ${!sw ? 'bg-background' : ''}`}
+                              />
+                            )
+                          )}
+                          <input
+                            type="color"
+                            value={tileColorVal || '#EEF2FF'}
+                            title="Custom tile tint"
+                            onChange={(e) => void handleQuickTileColor(it, e.target.value)}
+                            className="w-5 h-5 rounded border border-border bg-transparent p-0 cursor-pointer"
+                          />
+                        </div>
                       </td>
                       <td className="py-3 pl-3 pr-5 text-right">
                         <Button
@@ -2626,6 +2686,20 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                               {order.converted_ref_number && (
                                 <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold inline-flex items-center gap-1">
                                   <FileCheck2 className="w-3 h-3" /> Invoice {order.converted_ref_number}
+                                </span>
+                              )}
+                              {orderSyncState[order.order_id] === false ? (
+                                <button
+                                  type="button"
+                                  disabled={busyAction !== null}
+                                  onClick={() => void handleOrderStatusChange(order, order.status, false)}
+                                  className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] font-bold hover:bg-amber-500/25 cursor-pointer"
+                                >
+                                  Sync Pending • Retry
+                                </button>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 text-[10px] font-semibold">
+                                  {orderSyncState[order.order_id] === true ? 'Synced Live ✓' : 'Live Sync Ready'}
                                 </span>
                               )}
                             </div>

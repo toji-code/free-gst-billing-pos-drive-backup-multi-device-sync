@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
@@ -19,6 +20,7 @@ export class CompanyManager {
   private registryFile: string;
   private backupsDir: string;
   private registry: CompanyRegistry = { activeCompanyId: null, companies: [] };
+  private startupCompanyPicked = false;
 
   constructor() {
     // Isolated application directory in local app data: %APPDATA%/BillingApp
@@ -49,6 +51,18 @@ export class CompanyManager {
       try {
         const raw = fs.readFileSync(this.registryFile, 'utf-8');
         this.registry = JSON.parse(raw);
+        let changed = false;
+        for (const c of this.registry.companies) {
+          if (!c.companyUuid) {
+            c.companyUuid = crypto.randomUUID();
+            changed = true;
+          }
+          if (!c.deviceRole) {
+            c.deviceRole = 'OFFLINE';
+            changed = true;
+          }
+        }
+        if (changed) this.saveRegistry();
       } catch (err) {
         console.error('[CompanyManager] Error parsing companies.json, creating new:', err);
         this.registry = { activeCompanyId: null, companies: [] };
@@ -88,18 +102,19 @@ export class CompanyManager {
     return this.registry.companies.find((c) => c.id === this.registry.activeCompanyId) || null;
   }
 
-  public async initialize(): Promise<CompanyMeta> {
+  public isStartupCompanyPicked(): boolean {
+    if (this.registry.companies.length <= 1) return true;
+    return this.startupCompanyPicked;
+  }
+
+  public markStartupCompanyPicked(): void {
+    this.startupCompanyPicked = true;
+  }
+
+  public async initialize(): Promise<CompanyMeta | null> {
     if (this.registry.companies.length === 0) {
-      console.log('[CompanyManager] No companies found. Creating default company...');
-      return await this.createCompany({
-        firm_name: 'My Business Enterprise',
-        firm_state: '29-Karnataka',
-        firm_phone: '9876543210',
-        firm_invoice_prefix: 'INV',
-        firm_invoice_number: 0,
-        firm_tax_invoice_prefix: 'TAX',
-        firm_business_type: 1,
-      });
+      console.log('[CompanyManager] Zero local companies found — awaiting non-blocking Welcome onboarding.');
+      return null;
     }
 
     let active = this.getActiveCompany();
@@ -111,6 +126,14 @@ export class CompanyManager {
 
     let changed = false;
     for (const c of this.registry.companies) {
+      if (!c.companyUuid) {
+        c.companyUuid = crypto.randomUUID();
+        changed = true;
+      }
+      if (!c.deviceRole) {
+        c.deviceRole = 'OFFLINE';
+        changed = true;
+      }
       if (!c.fiscalYearLabel && !c.isFiscalArchive) {
         c.fiscalYearLabel = computeDefaultFiscalYearLabel();
         changed = true;
@@ -118,18 +141,34 @@ export class CompanyManager {
     }
     if (changed) this.saveRegistry();
 
+    if (this.registry.companies.length === 1) {
+      this.startupCompanyPicked = true;
+    }
+
     await this.openCompanyDatabase(active);
     return active;
   }
 
-  public async createCompany(profile: CompanyProfile): Promise<CompanyMeta> {
+  public async createCompany(
+    profile: CompanyProfile,
+    options?: {
+      companyUuid?: string;
+      deviceRole?: 'HOST' | 'CLIENT' | 'OFFLINE';
+      googleEmail?: string;
+    }
+  ): Promise<CompanyMeta> {
     const id = 'COMP_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6);
+    const companyUuid = options?.companyUuid || crypto.randomUUID();
+    const deviceRole = options?.deviceRole || 'OFFLINE';
     const sanitizedName = profile.firm_name.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 24);
     const dbFileName = `${sanitizedName}_${id}.sqlite`;
     const dbPath = path.join(this.companiesDir, dbFileName);
 
     const meta: CompanyMeta = {
       id,
+      companyUuid,
+      deviceRole,
+      ...(options?.googleEmail ? { googleEmail: options.googleEmail } : {}),
       name: profile.firm_name,
       gstin: profile.firm_gstin_number || undefined,
       state: profile.firm_state,
@@ -146,16 +185,77 @@ export class CompanyManager {
     const runner = new MigrationRunner(conn);
     runner.runMigrations();
 
-    // Save profile to kb_firms
+    // Save profile to kb_firms and record immutable company_uuid
     const companyRepo = new CompanyRepository();
     companyRepo.saveProfile(profile);
+    conn
+      .prepare(
+        `INSERT INTO kb_settings (setting_key, setting_value)
+         VALUES ('company_uuid', ?)
+         ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+      )
+      .run(companyUuid);
 
     this.registry.companies.push(meta);
     this.registry.activeCompanyId = id;
+    this.startupCompanyPicked = true;
     this.saveRegistry();
 
-    console.log(`[CompanyManager] Company "${profile.firm_name}" created at ${dbPath}`);
+    console.log(`[CompanyManager] Company "${profile.firm_name}" (${companyUuid}) created at ${dbPath}`);
     return meta;
+  }
+
+  public async findOrCreateIsolatedWorkspaceForUuid(input: {
+    companyUuid: string;
+    companyName: string;
+    state?: string;
+    gstin?: string;
+    phone?: string;
+    deviceRole: 'HOST' | 'CLIENT' | 'OFFLINE';
+    googleEmail?: string;
+  }): Promise<CompanyMeta> {
+    const existing = this.registry.companies.find(
+      (c) => !c.isFiscalArchive && c.companyUuid === input.companyUuid
+    );
+    if (existing) {
+      existing.deviceRole = input.deviceRole;
+      if (input.googleEmail) existing.googleEmail = input.googleEmail;
+      this.saveRegistry();
+      return await this.switchCompany(existing.id);
+    }
+
+    return await this.createCompany(
+      {
+        firm_name: input.companyName || 'Synced Company',
+        firm_state: input.state || '29-Karnataka',
+        firm_gstin_number: input.gstin || '',
+        firm_phone: input.phone || '',
+        firm_invoice_prefix: 'INV',
+        firm_invoice_number: 0,
+        firm_tax_invoice_prefix: 'TAX',
+        firm_business_type: 1,
+      },
+      {
+        companyUuid: input.companyUuid,
+        deviceRole: input.deviceRole,
+        googleEmail: input.googleEmail,
+      }
+    );
+  }
+
+  public async createDefaultOfflineWorkspace(): Promise<CompanyMeta> {
+    return await this.createCompany(
+      {
+        firm_name: 'My Business Enterprise',
+        firm_state: '29-Karnataka',
+        firm_phone: '',
+        firm_invoice_prefix: 'INV',
+        firm_invoice_number: 0,
+        firm_tax_invoice_prefix: 'TAX',
+        firm_business_type: 1,
+      },
+      { deviceRole: 'OFFLINE' }
+    );
   }
 
   public async switchCompany(companyId: string): Promise<CompanyMeta> {
@@ -164,7 +264,9 @@ export class CompanyManager {
       throw new Error(`Company with id "${companyId}" not found in registry.`);
     }
 
-    if (this.registry.activeCompanyId === companyId) {
+    this.startupCompanyPicked = true;
+    if (this.registry.activeCompanyId === companyId && target.dbPath) {
+      await this.openCompanyDatabase(target);
       return target;
     }
 
@@ -176,6 +278,14 @@ export class CompanyManager {
     this.saveRegistry();
 
     return target;
+  }
+
+  public updateCompanyRole(companyId: string, role: 'HOST' | 'CLIENT' | 'OFFLINE', googleEmail?: string): void {
+    const target = this.registry.companies.find((c) => c.id === companyId);
+    if (!target) return;
+    target.deviceRole = role;
+    if (googleEmail) target.googleEmail = googleEmail;
+    this.saveRegistry();
   }
 
   private async openCompanyDatabase(meta: CompanyMeta): Promise<void> {

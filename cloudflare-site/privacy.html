@@ -204,11 +204,12 @@
         <strong>Affirmative Google Limited Use Statement:</strong> BGS-BILLING-GST-SOFTWARE's use and transfer to any other app of information received from Google APIs strictly adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. Google user data is never used for advertisements, third-party analytics, creditworthiness scoring, or training generalized AI / machine learning models.
       </div>
 
-      <h2>3. Token Security, Encryption &amp; Password Protection</h2>
+      <h2>3. Token Security, Encryption &amp; Zero-Knowledge Lock Policy</h2>
       <ul>
-        <li><strong>Local OS-Encrypted Token Vault:</strong> Google OAuth access and refresh tokens are stored exclusively on your computer encrypted via <code>Electron safeStorage</code> (Windows DPAPI, macOS Keychain, or Linux Secret Service, with AES-256-GCM fallback).</li>
+        <li><strong>Local OS-Encrypted Token Vault:</strong> Google OAuth access and refresh tokens and Device App Lock PINs are stored exclusively on your computer encrypted via <code>Electron safeStorage</code> (Windows DPAPI, macOS Keychain, or Linux Secret Service, with AES-256-GCM fallback).</li>
+        <li><strong>Zero-Knowledge PIN &amp; Password Policy:</strong> Security locks (Device App Lock and Multi-User Staff PIN) are optional and OFF by default. When enabled, all PINs, salted <code>scrypt</code> hashes, salted SHA-256 Security Question answers, and RFC 6238 TOTP secrets remain strictly local on your hardware or inside your private company database. The developers of BGS Billing Software maintain <strong>no central authentication server, no escrow copy of your PINs, and no technical ability to bypass or reset</strong> a local lock.</li>
+        <li><strong>4-Layer User-Controlled Recovery:</strong> Before enabling App Lock or Multi-User Staff PIN, users enroll (1) an offline Mobile Authenticator App (TOTP), (2) linked Google Account re-verification, (3) 3 Security Questions + a downloaded <code>.bgskey</code> recovery file, and (4) local OS Administrator account verification.</li>
         <li><strong>Client-Side Cloud Encryption:</strong> Backup snapshots (<code>.bgsbak</code>) uploaded to Google Drive are encrypted on your device using AES-256 before transmission.</li>
-        <li><strong>Role Access Security:</strong> User passwords/PINs use salted <code>scrypt</code> cryptographic hashing (<code>crypto.scryptSync</code>).</li>
       </ul>
 
       <h2>4. Optional Third-Party &amp; User-Configured Integrations</h2>

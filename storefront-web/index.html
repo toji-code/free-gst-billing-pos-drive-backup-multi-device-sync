@@ -905,6 +905,43 @@
     }
     .toast-pill:is(:popover-open, .\:popover-open) { display: flex; }
     .toast-pill button { border: none; background: rgba(255,255,255,0.16); color: #fff; border-radius: 7px; padding: 3px 7px; cursor: pointer; font-weight: 800; }
+
+    /* 4-Step Live Order Progress Tracker & Optional WhatsApp Share */
+    .order-tracker {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .tracker-step { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; }
+    .tracker-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--border); transition: background 0.25s; }
+    .tracker-step.done .tracker-bar { background: #16a34a; }
+    .tracker-step.current .tracker-bar { background: var(--brand); }
+    .tracker-label { font-size: 10.5px; font-weight: 700; color: var(--muted); line-height: 1.2; }
+    .tracker-step.done .tracker-label { color: #16a34a; }
+    .tracker-step.current .tracker-label { color: var(--brand); font-weight: 800; }
+    .tracker-time { font-size: 9.5px; color: var(--muted); font-family: ui-monospace, monospace; }
+    .btn-whatsapp-opt {
+      width: 100%;
+      border: 1.5px solid #16a34a;
+      background: rgba(22, 163, 74, 0.1);
+      color: #15803d;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+    }
+    html[data-theme="dark"] .btn-whatsapp-opt { color: #4ade80; }
   </style>
 </head>
 <body>
@@ -1418,7 +1455,7 @@
         </form>
       </div>
 
-      <!-- Order Confirmation Receipt Screen (COD / Store Order, No WhatsApp buttons) -->
+      <!-- Order Confirmation Receipt Screen (Direct Checkout + Optional WhatsApp Receipt) -->
       <div class="confirm-box" id="orderConfirmedSection">
         <div class="confirm-check">✓</div>
         <h2 style="margin:0 0 6px;font-size:19px;font-weight:900;">Order Confirmed!</h2>
@@ -1429,6 +1466,7 @@
         <p id="confirmedEtaText" style="font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.45;"></p>
         <div id="confirmedSummaryBox" class="totals-box" style="text-align:left;"></div>
         <div class="form-stack" style="margin-top:12px;">
+          <a id="sendOrderWhatsappOptBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn-whatsapp-opt" style="display:none;">💬 Also Send Order via WhatsApp (Optional)</a>
           <button type="button" class="btn-secondary" id="viewInMyOrdersBtn">View in My Orders</button>
           <button type="button" class="btn-primary" id="orderAgainBtn">Order Again</button>
         </div>
@@ -2238,19 +2276,50 @@
           `).join('')
         : '<tr><td colspan="4" style="color:var(--muted);">Item breakdown unavailable</td></tr>';
 
+      const trackerStepIdx =
+        meta.status === 'DELIVERED' || meta.status === 'CONVERTED'
+          ? 3
+          : meta.status === 'PACKED_DISPATCHED'
+            ? 2
+            : meta.status === 'ACCEPTED'
+              ? 1
+              : 0;
+      const fmtStepTime = (iso) => {
+        if (!iso) return '';
+        try { return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; }
+      };
+      const trackerHtml = meta.status === 'CANCELLED'
+        ? '<div class="err-banner" style="display:block;text-align:center;margin-bottom:12px;">❌ Order Cancelled</div>'
+        : `<div class="order-tracker" aria-label="Order Status Tracker">
+            ${[
+              { label: '1. Order Placed', ts: fmtStepTime(ord.placedAt) },
+              { label: '2. Order Accepted', ts: fmtStepTime(ord.acceptedAt) },
+              { label: '3. Packed & Dispatched', ts: fmtStepTime(ord.packedDispatchedAt) },
+              { label: '4. Delivered & Paid', ts: fmtStepTime(ord.deliveredAt) },
+            ].map((stepObj, idx) => {
+              const cls = idx < trackerStepIdx ? 'done' : idx === trackerStepIdx ? 'current' : '';
+              return `<div class="tracker-step ${cls}">
+                <div class="tracker-bar"></div>
+                <span class="tracker-label">${stepObj.label}</span>
+                ${stepObj.ts ? `<span class="tracker-time">${escapeHtml(stepObj.ts)}</span>` : ''}
+              </div>`;
+            }).join('')}
+          </div>`;
+
       const cancelFooter = meta.status === 'CANCELLED'
         ? '<div class="err-banner" style="display:block;text-align:center;">This order has been cancelled.</div>'
         : meta.canCancel
           ? '<button type="button" class="btn-danger" id="cancelThisOrderBtn">Cancel Order</button>'
           : `<div class="free-bar" style="display:block;text-align:center;margin:0;">${
               meta.status === 'PACKED_DISPATCHED'
-                ? '📦 Order packed & dispatched — online cancellation is closed. Contact the seller for assistance.'
+                ? '📦 Order cannot be cancelled after dispatch/delivery. Contact the seller for assistance.'
                 : meta.status === 'CONVERTED'
-                  ? '🧾 Order completed & GST Invoice generated' + (ord.invoiceNumber ? ` (${escapeHtml(ord.invoiceNumber)})` : '') + '.'
-                  : '✅ Order delivered and payment settled.'
+                  ? '🧾 Order cannot be cancelled after dispatch/delivery • GST Invoice generated' + (ord.invoiceNumber ? ` (${escapeHtml(ord.invoiceNumber)})` : '') + '.'
+                  : '✅ Order cannot be cancelled after dispatch/delivery.'
             }</div>`;
 
       detailSec.innerHTML = `
+        ${trackerHtml}
         <div class="totals-box" style="margin-bottom:12px;">
           <div class="total-line"><span>Order ID</span><strong style="font-family:ui-monospace,monospace;">${escapeHtml(ord.orderCode)}</strong></div>
           <div class="total-line"><span>Status</span><span class="order-pill ${meta.cls}">${escapeHtml(meta.label)}</span></div>
@@ -2383,7 +2452,7 @@
         } else {
           stopOrdersPolling();
         }
-      }, 12000);
+      }, 6000);
     }
 
     /* ============ LEGACY DEFLATE-RAW & PAYLOAD LOADER ============ */
@@ -2495,6 +2564,9 @@
           store: {
             name: s[0] || 'Online Store',
             tagline: s[1] || '',
+            whatsappNumber: s[2] || '',
+            phone: s[2] || '',
+            upiId: s[3] || '',
             themeColor: s[4] || '#0c831f',
             themeSecondaryColor: s[5] || '#064e3b',
             themeGradientAngle: Number(s[6] ?? 135),
@@ -2529,6 +2601,7 @@
             badge: row[9] || '',
             code: row[10] || '',
             desc: row[11] || '',
+            tileColor: row[12] || '',
           })),
         };
       }
@@ -2813,6 +2886,23 @@
       if (document.getElementById('cartDialog').open) renderDrawerSummary();
     }
 
+    function resolveProductTileVisual(item, cat) {
+      const custom = String(item?.tileColor || '').trim();
+      if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(custom)) {
+        const hex = custom.length === 4
+          ? custom.slice(1).split('').map((ch) => ch + ch).join('')
+          : custom.slice(1);
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const textColor = lum >= 165 ? '#0F172A' : '#FFFFFF';
+        return { bg: custom, fg: textColor };
+      }
+      const [g1, g2] = CATEGORY_GRADIENTS[hashString(cat) % CATEGORY_GRADIENTS.length];
+      return { bg: `linear-gradient(135deg, ${g1}, ${g2})`, fg: '#ffffff' };
+    }
+
     function buildProductCard(item) {
       const qty = state.cart[item.id] || 0;
       const price = Number(item.price || 0);
@@ -2822,7 +2912,7 @@
       const inStock = item.inStock !== false && stockNum > 0;
       const taxRate = Number(item.taxRate || 0);
       const cat = item.category || 'General';
-      const [g1, g2] = CATEGORY_GRADIENTS[hashString(cat) % CATEGORY_GRADIENTS.length];
+      const tileVis = resolveProductTileVisual(item, cat);
       const monogram = String(item.name || cat || 'P').trim().slice(0, 2).toUpperCase();
       const itemDesc = String(item.desc || item.description || '').trim();
 
@@ -2830,7 +2920,7 @@
       card.className = 'product-card' + (inStock ? '' : ' is-oos');
       card.innerHTML = `
         <button type="button" class="card-hit" data-qv="${escapeHtml(item.id)}">
-          <div class="product-tile" style="background:linear-gradient(135deg, ${g1}, ${g2});color:#fff;">
+          <div class="product-tile" style="background:${tileVis.bg};color:${tileVis.fg};">
             <span class="tile-watermark">${escapeHtml(monogram)}</span>
             <div class="tile-top">
               ${item.badge ? `<span class="promo-badge">${escapeHtml(item.badge)}</span>` : '<span></span>'}
@@ -2934,11 +3024,11 @@
       const stockNum = Number(item.stockQty ?? (item.inStock === false ? 0 : 1));
       const inStock = item.inStock !== false && stockNum > 0;
       const cat = item.category || 'Product Details';
-      const [g1, g2] = CATEGORY_GRADIENTS[hashString(cat) % CATEGORY_GRADIENTS.length];
+      const tileVis = resolveProductTileVisual(item, cat);
 
       document.getElementById('qvCategory').textContent = cat;
       document.getElementById('qvBody').innerHTML = `
-        <div class="product-tile" style="height:124px;background:linear-gradient(135deg, ${g1}, ${g2});color:#fff;">
+        <div class="product-tile" style="height:124px;background:${tileVis.bg};color:${tileVis.fg};">
           <div class="tile-top">
             ${item.badge ? `<span class="promo-badge">${escapeHtml(item.badge)}</span>` : '<span></span>'}
             ${pct > 0 ? `<span class="discount-badge">${pct}% OFF</span>` : ''}
@@ -3450,6 +3540,28 @@
         <div class="total-line total-grand"><span>Total (Cash on Delivery)</span><strong>₹${orderRecord.total.toLocaleString('en-IN')}</strong></div>
       `;
 
+      const waOptBtn = document.getElementById('sendOrderWhatsappOptBtn');
+      const rawSellerWa = String(s.whatsappNumber || s.whatsapp || s.phone || '').replace(/\D/g, '');
+      const sellerWaDigits = rawSellerWa.length === 10 ? `91${rawSellerWa}` : rawSellerWa;
+      if (waOptBtn && sellerWaDigits.length >= 10) {
+        const waLines = [
+          `🛍️ *ORDER CONFIRMATION COPY (${orderRecord.orderCode})*`,
+          `Store: ${s.name || 'Online Store'}`,
+          `Customer: ${orderRecord.customerName || 'Customer'} (${orderRecord.customerPhone || ''})`,
+          `Fulfillment: ${orderRecord.fulfillmentMode === 'PICKUP' ? 'Store Pickup' : 'Home Delivery'}`,
+          orderRecord.deliveryAddress ? `Address: ${orderRecord.deliveryAddress}` : '',
+          '',
+          '*Items:*',
+          ...orderRecord.items.map((l, idx) => `${idx + 1}. ${l.name} × ${l.qty} = ₹${Number(l.amt || 0).toLocaleString('en-IN')}`),
+          '',
+          `*Grand Total (COD): ₹${Number(orderRecord.total || 0).toLocaleString('en-IN')}*`,
+        ].filter(Boolean).join('\n');
+        waOptBtn.href = `https://wa.me/${sellerWaDigits}?text=${encodeURIComponent(waLines)}`;
+        waOptBtn.style.display = 'inline-flex';
+      } else if (waOptBtn) {
+        waOptBtn.style.display = 'none';
+      }
+
       const copyBtn = document.getElementById('copyOrderCodeBtn');
       copyBtn.onclick = async () => {
         try {
@@ -3598,6 +3710,16 @@
     document.getElementById('closeAccountBtn').onclick = () => document.getElementById('accountDialog').close();
     document.getElementById('closeOrdersBtn').onclick = () => document.getElementById('ordersDialog').close();
     document.getElementById('ordersDialog').addEventListener('close', stopOrdersPolling);
+    window.addEventListener('focus', () => {
+      if (document.getElementById('ordersDialog')?.open) {
+        void refreshRemoteCustomerOrders();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && document.getElementById('ordersDialog')?.open) {
+        void refreshRemoteCustomerOrders();
+      }
+    });
     document.getElementById('ordersBackBtn').onclick = () => {
       state.activeOrderDetailCode = '';
       renderOrdersList();

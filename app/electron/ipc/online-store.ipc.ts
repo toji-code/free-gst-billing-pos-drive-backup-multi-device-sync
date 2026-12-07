@@ -53,6 +53,7 @@ export function registerOnlineStoreIPC(): void {
         storePriceOverride?: number | null;
         storeDescription?: string;
         badgeText?: string;
+        tileColor?: string;
         sortOrder?: number;
       }
     ) => {
@@ -221,9 +222,10 @@ export function registerOnlineStoreIPC(): void {
           paymentReceived: payload.paymentReceived,
           gstBillSent: payload.gstBillSent,
         });
-        void StoreOrderSyncService.flushPendingStatusOutbox();
+        await StoreOrderSyncService.flushPendingStatusOutbox();
+        const syncedToCustomer = !repo.hasPendingStatusOutbox(payload.orderId);
         StoreOrderSyncService.broadcastOrdersUpdated();
-        return { success: true, order };
+        return { success: true, order, syncedToCustomer };
       } catch (err: any) {
         return { success: false, error: err?.message || String(err) };
       }
@@ -238,7 +240,8 @@ export function registerOnlineStoreIPC(): void {
     ) => {
       try {
         const res = repo.convertOrderToSaleInvoice(payload.orderId, payload);
-        void StoreOrderSyncService.flushPendingStatusOutbox();
+        await StoreOrderSyncService.flushPendingStatusOutbox();
+        const syncedToCustomer = !repo.hasPendingStatusOutbox(payload.orderId);
         StoreOrderSyncService.broadcastOrdersUpdated();
         try {
           ActivityLoggerService.log({
@@ -251,7 +254,7 @@ export function registerOnlineStoreIPC(): void {
         } catch {
           // ignore audit log failure
         }
-        return { success: true, ...res };
+        return { success: true, ...res, syncedToCustomer };
       } catch (err: any) {
         return { success: false, error: err?.message || String(err) };
       }

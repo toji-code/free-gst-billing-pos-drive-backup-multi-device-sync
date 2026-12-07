@@ -1,14 +1,22 @@
 import { ipcMain } from 'electron';
+import { CompanyManager } from '../main/company-manager';
+import { hasActiveDatabaseConnection } from '../db/connection';
 import { UserRepository } from '../db/repositories/user.repo';
+import { CompanyProfile } from '../../src/types/company';
 import { CreateUserInput, CredentialType } from '../../src/types/user';
 import { ActivityLoggerService } from '../services/activity-logger.service';
+import { SecurityService } from '../services/security.service';
+import { SecureVaultService } from '../services/secure-vault.service';
+import { GoogleOAuthService } from '../services/google-oauth.service';
+import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
 import { canRoleCreateStaff } from '../../src/utils/role-permissions';
 
-export function registerUserIPC(): void {
+export function registerUserIPC(companyManager?: CompanyManager): void {
   const repo = new UserRepository();
 
   ipcMain.handle('user:list', async (_, includeInactive = false) => {
     try {
+      if (!hasActiveDatabaseConnection()) return { success: true, users: [] };
       const users = repo.listUsers(Boolean(includeInactive));
       return { success: true, users };
     } catch (err: any) {
@@ -120,20 +128,181 @@ export function registerUserIPC(): void {
     }
   });
 
-  // Live App Auth & 2FA Endpoints
+  // Live App Auth, Onboarding, Company Picker & Multi-Layer Security IPC
   ipcMain.handle('auth:getStatus', async () => {
     try {
-      return { success: true, ...repo.getAuthBootstrapStatus() };
+      const companies = companyManager?.listCompanies() || [];
+      const activeCompany = companyManager?.getActiveCompany() || null;
+
+      if (companies.length === 0) {
+        return {
+          success: true,
+          zeroCompanies: true,
+          needsCompanyPicker: false,
+          needsOnboarding: true,
+          hasRememberedSession: false,
+          rememberedUser: null,
+          startupSuggestedUser: null,
+          companies: [],
+          activeCompany: null,
+          lockMode: 'OFF',
+          securityStatus: SecurityService.getActiveSecurityStatus(),
+          hasGoogleOAuthConfigured: Boolean(SecureVaultService.getGoogleOAuthClient()?.clientId),
+          smtpConfigured: Boolean(SecureVaultService.getSmtpConfig()),
+        };
+      }
+
+      if (companies.length >= 2 && companyManager && !companyManager.isStartupCompanyPicked()) {
+        return {
+          success: true,
+          zeroCompanies: false,
+          needsCompanyPicker: true,
+          needsOnboarding: false,
+          hasRememberedSession: false,
+          rememberedUser: null,
+          startupSuggestedUser: null,
+          companies,
+          activeCompany,
+          lockMode: 'OFF',
+          securityStatus: SecurityService.getActiveSecurityStatus(),
+          hasGoogleOAuthConfigured: Boolean(SecureVaultService.getGoogleOAuthClient()?.clientId),
+          smtpConfigured: Boolean(SecureVaultService.getSmtpConfig()),
+        };
+      }
+
+      const bootstrap = repo.getAuthBootstrapStatus();
+      return {
+        success: true,
+        zeroCompanies: false,
+        needsCompanyPicker: false,
+        companies,
+        activeCompany,
+        securityStatus: SecurityService.getActiveSecurityStatus(),
+        ...bootstrap,
+      };
     } catch (err: any) {
       return {
         success: false,
+        zeroCompanies: false,
+        needsCompanyPicker: false,
         needsOnboarding: false,
         hasRememberedSession: false,
         rememberedUser: null,
         hasGoogleOAuthConfigured: false,
         smtpConfigured: false,
+        lockMode: 'OFF',
         error: err.message,
       };
+    }
+  });
+
+  ipcMain.handle('auth:onboardingCreateCompany', async (_, profile: CompanyProfile) => {
+    try {
+      if (!companyManager) return { success: false, error: 'CompanyManager unavailable.' };
+      const company = await companyManager.createCompany(profile, { deviceRole: 'OFFLINE' });
+      const bootstrap = repo.getAuthBootstrapStatus();
+      return { success: true, company, ...bootstrap };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('auth:onboardingSkip', async () => {
+    try {
+      if (!companyManager) return { success: false, error: 'CompanyManager unavailable.' };
+      const company = await companyManager.createDefaultOfflineWorkspace();
+      const bootstrap = repo.getAuthBootstrapStatus();
+      return { success: true, company, ...bootstrap };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('auth:onboardingGoogle', async () => {
+    try {
+      const bundle = await GoogleOAuthService.startGoogleOAuthFlow();
+      const cloudCompanies = await DriveDeltaSyncService.discoverCloudCompanies().catch(() => []);
+      return { success: true, googleUser: bundle, cloudCompanies };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('security:getStatus', async () => {
+    try {
+      return { success: true, status: SecurityService.getActiveSecurityStatus() };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('security:beginTotpSetup', async (_, accountLabel?: string) => {
+    try {
+      const activeCompany = companyManager?.getActiveCompany();
+      const res = await SecurityService.beginTotpSetup(accountLabel || activeCompany?.name || 'Owner');
+      return { success: true, ...res };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('security:verifyTotpCode', async (_, payload: { secret: string; code: string }) => {
+    try {
+      const valid = SecurityService.verifyTotpToken(payload.secret, payload.code);
+      return { success: true, valid };
+    } catch (err: any) {
+      return { success: false, valid: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle(
+    'security:saveRecoveryKeyFile',
+    async (_, payload: { mode: 'APP_LOCK' | 'MULTI_USER_STAFF'; totpSecret: string }) => {
+      try {
+        const activeCompany = companyManager?.getActiveCompany();
+        return await SecurityService.saveRecoveryKeyFile({
+          companyUuid: activeCompany?.companyUuid,
+          companyName: activeCompany?.name,
+          mode: payload.mode,
+          totpSecret: payload.totpSecret,
+        });
+      } catch (err: any) {
+        return { success: false, error: err.message };
+      }
+    }
+  );
+
+  ipcMain.handle('security:activateMode', async (_, input: any) => {
+    try {
+      return SecurityService.activateSecurityMode(input);
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('security:disableAllLocks', async () => {
+    try {
+      const status = SecurityService.disableAllLocks();
+      return { success: true, status };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('security:verifyDevicePin', async (_, pin: string) => {
+    try {
+      const valid = SecureVaultService.verifyDeviceLockPin(pin);
+      return { success: true, valid };
+    } catch (err: any) {
+      return { success: false, valid: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('security:verifyRecoveryAndResetPin', async (_, input: any) => {
+    try {
+      return await SecurityService.verifyRecoveryAndResetPin(input);
+    } catch (err: any) {
+      return { success: false, error: err.message };
     }
   });
 

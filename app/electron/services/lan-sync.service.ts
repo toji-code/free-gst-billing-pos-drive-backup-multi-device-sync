@@ -4,7 +4,8 @@ import type { Duplex } from 'stream';
 import dgram from 'dgram';
 import crypto from 'crypto';
 import os from 'os';
-import { getDatabaseConnection, SQLiteConnection } from '../db/connection';
+import { getDatabaseConnection, hasActiveDatabaseConnection, SQLiteConnection } from '../db/connection';
+import { CompanyManager } from '../main/company-manager';
 import { SecureVaultService } from './secure-vault.service';
 import { SyncEngineService, syncEventBus } from './sync-engine.service';
 import { DiscoveredLanHost, SyncOutboxEvent } from '../../src/types/sync';
@@ -196,8 +197,32 @@ export class LanSyncService {
             ip: rinfo.address,
             port: Number(parsed.port || 47820),
             companyName: parsed.companyName || 'Company',
+            companyUuid: parsed.companyUuid || undefined,
+            gstin: parsed.gstin || undefined,
             lastSeenMs: Date.now(),
           });
+
+          // Auto-reconnect on DHCP IP change if this PC is permanently paired as CLIENT to this Host
+          if (
+            (myCfg.syncMode === 'LAN_ONLY' || myCfg.syncMode === 'HYBRID') &&
+            myCfg.lanRole === 'CLIENT' &&
+            myCfg.autoSyncOnStartup !== false &&
+            myCfg.pairedHostDeviceId &&
+            myCfg.pairedHostToken &&
+            parsed.deviceId === myCfg.pairedHostDeviceId
+          ) {
+            const newPort = Number(parsed.port || 47820);
+            const ipChanged = myCfg.pairedHostIp !== rinfo.address || myCfg.pairedHostPort !== newPort;
+            if (ipChanged) {
+              SecureVaultService.updateSyncConfig({
+                pairedHostIp: rinfo.address,
+                pairedHostPort: newPort,
+              });
+            }
+            if (!this.clientConnected || ipChanged) {
+              void this.connectClient();
+            }
+          }
         } catch {
           // ignore invalid datagrams
         }
@@ -267,9 +292,45 @@ export class LanSyncService {
             res.end(JSON.stringify({ success: false, error: 'Invalid 6-digit Pairing PIN.' }));
             return;
           }
-          const firm = db.prepare('SELECT firm_name FROM kb_firms WHERE firm_id = 1').get() as any;
+          const firm = db
+            .prepare('SELECT firm_name, firm_state, firm_gstin_number FROM kb_firms WHERE firm_id = 1')
+            .get() as any;
+          let companyUuid = '';
+          try {
+            const uuidRow = db
+              .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1")
+              .get() as { setting_value?: string } | undefined;
+            companyUuid = String(uuidRow?.setting_value || '').trim();
+          } catch {}
+          if (!companyUuid) {
+            companyUuid = crypto.randomUUID();
+            try {
+              db.prepare(
+                `INSERT INTO kb_settings (setting_key, setting_value)
+                 VALUES ('company_uuid', ?)
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+              ).run(companyUuid);
+            } catch {}
+          }
+
+          const clientDevId = String(body.deviceId || 'unknown').trim();
+          const clientDevName = String(body.deviceName || 'LAN Client').trim();
+          if (Array.isArray(liveCfg.revokedDeviceIds) && liveCfg.revokedDeviceIds.includes(clientDevId)) {
+            SecureVaultService.updateSyncConfig({
+              revokedDeviceIds: liveCfg.revokedDeviceIds.filter((id) => id !== clientDevId),
+            });
+          }
+
           const clientIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') || '';
-          this.upsertLanPeer(db, body.deviceId || 'unknown', body.deviceName || 'LAN Client', clientIp);
+          this.upsertLanPeer(db, clientDevId, clientDevName, clientIp);
+          syncEventBus.emit('peer-activity', {
+            deviceId: clientDevId,
+            deviceName: clientDevName,
+            ip: clientIp,
+            action: 'PAIRED',
+          });
+          syncEventBus.emit('status-changed');
+
           res.end(
             JSON.stringify({
               success: true,
@@ -277,6 +338,9 @@ export class LanSyncService {
               hostDeviceId: liveCfg.deviceId,
               hostDeviceName: liveCfg.deviceName,
               companyName: firm?.firm_name || 'Company',
+              companyUuid,
+              companyState: firm?.firm_state || '29-Karnataka',
+              companyGstin: firm?.firm_gstin_number || '',
             })
           );
           return;
@@ -285,6 +349,7 @@ export class LanSyncService {
         // Authenticate Bearer token for all data endpoints
         const authHeader = req.headers.authorization || '';
         const tokenParam = parsedUrl.searchParams.get('token') || '';
+        const clientIdHeader = String(req.headers['x-device-id'] || parsedUrl.searchParams.get('deviceId') || '').trim();
         const suppliedToken = authHeader.startsWith('Bearer ')
           ? authHeader.slice(7).trim()
           : tokenParam.trim();
@@ -293,17 +358,47 @@ export class LanSyncService {
           res.end(JSON.stringify({ success: false, error: 'Unauthorized LAN Sync token.' }));
           return;
         }
+        if (clientIdHeader && (liveCfg.revokedDeviceIds || []).includes(clientIdHeader)) {
+          res.statusCode = 403;
+          res.end(JSON.stringify({ success: false, error: 'Terminal access was revoked by Host PC. Re-pair with PIN.' }));
+          return;
+        }
+
+        if (req.method === 'POST' && parsedUrl.pathname === '/api/sync/progress') {
+          const body = await this.readJsonBody(req);
+          syncEventBus.emit('transfer-progress', {
+            direction: 'SEND',
+            peerName: String(body.peerName || 'Terminal'),
+            stage: String(body.stage || 'Syncing...'),
+            percent: Number(body.percent || 0),
+          });
+          res.end(JSON.stringify({ success: true }));
+          return;
+        }
 
         if (req.method === 'GET' && parsedUrl.pathname === '/api/sync/bootstrap') {
+          syncEventBus.emit('transfer-progress', {
+            direction: 'SEND',
+            peerName: 'LAN Terminal',
+            stage: 'Exporting Company Snapshot',
+            percent: 15,
+          });
           const snapshot = SyncEngineService.exportFullCompanySnapshot(db);
           res.end(JSON.stringify({ success: true, snapshot }));
           return;
         }
 
         if (req.method === 'GET' && parsedUrl.pathname === '/api/sync/pull') {
+          const sinceSeqRaw = parsedUrl.searchParams.get('sinceSeq');
           const since = parsedUrl.searchParams.get('since') || '';
-          const events = SyncEngineService.getEventsSince(since, 500, db);
-          res.end(JSON.stringify({ success: true, events }));
+          let events: SyncOutboxEvent[];
+          if (sinceSeqRaw !== null && sinceSeqRaw !== '' && Number(sinceSeqRaw) > 0) {
+            events = SyncEngineService.getEventsSinceSeq(Number(sinceSeqRaw), 500, db);
+          } else {
+            events = SyncEngineService.getEventsSince(since, 500, db);
+          }
+          const latestSeq = events.length > 0 ? Number(events[events.length - 1].outbox_id || 0) : Number(sinceSeqRaw || 0);
+          res.end(JSON.stringify({ success: true, events, latestSeq }));
           return;
         }
 
@@ -351,6 +446,13 @@ export class LanSyncService {
           return;
         }
 
+        const clientDeviceId = parsedUrl.searchParams.get('deviceId') || crypto.randomUUID();
+        if ((liveCfg.revokedDeviceIds || []).includes(clientDeviceId)) {
+          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+
         const key = req.headers['sec-websocket-key'];
         if (!key || typeof key !== 'string') {
           socket.destroy();
@@ -368,7 +470,6 @@ export class LanSyncService {
             `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
         );
 
-        const clientDeviceId = parsedUrl.searchParams.get('deviceId') || crypto.randomUUID();
         const clientDeviceName = parsedUrl.searchParams.get('deviceName') || 'Counter Terminal';
         const clientIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') || '';
         const clientId = `${clientDeviceId}:${crypto.randomBytes(4).toString('hex')}`;
@@ -384,6 +485,12 @@ export class LanSyncService {
         this.hostClients.set(clientId, clientObj);
         const db = this.hostDbOverride || getDatabaseConnection();
         this.upsertLanPeer(db, clientDeviceId, clientDeviceName, clientIp);
+        syncEventBus.emit('peer-activity', {
+          deviceId: clientDeviceId,
+          deviceName: clientDeviceName,
+          ip: clientIp,
+          action: 'CONNECTED',
+        });
         syncEventBus.emit('status-changed');
 
         attachWsFrameParser(
@@ -470,10 +577,19 @@ export class LanSyncService {
         if (!this.udpBroadcastSocket || !this.server) return;
         const cfg = SecureVaultService.getSyncConfig();
         let companyName = 'Company';
+        let companyUuid = '';
+        let gstin = '';
         try {
-          const db = this.hostDbOverride || getDatabaseConnection();
-          const row = db.prepare('SELECT firm_name FROM kb_firms WHERE firm_id = 1').get() as any;
-          if (row?.firm_name) companyName = row.firm_name;
+          if (this.hostDbOverride || hasActiveDatabaseConnection()) {
+            const db = this.hostDbOverride || getDatabaseConnection();
+            const row = db.prepare('SELECT firm_name, firm_gstin_number FROM kb_firms WHERE firm_id = 1').get() as any;
+            if (row?.firm_name) companyName = row.firm_name;
+            if (row?.firm_gstin_number) gstin = row.firm_gstin_number;
+            const uuidRow = db
+              .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1")
+              .get() as any;
+            if (uuidRow?.setting_value) companyUuid = String(uuidRow.setting_value);
+          }
         } catch {
           // ignore
         }
@@ -484,6 +600,8 @@ export class LanSyncService {
             deviceName: cfg.deviceName,
             port: this.hostPort,
             companyName,
+            companyUuid,
+            gstin,
           }),
           'utf-8'
         );
@@ -570,8 +688,9 @@ export class LanSyncService {
     hostPort: number,
     pairingPin: string,
     runBootstrap = true,
-    dbOverride?: SQLiteConnection
-  ): Promise<{ success: boolean; hostDeviceName?: string; upsertedRows?: number; error?: string }> {
+    dbOverride?: SQLiteConnection,
+    companyManager?: CompanyManager
+  ): Promise<{ success: boolean; hostDeviceName?: string; companyUuid?: string; upsertedRows?: number; error?: string }> {
     const cfg = SecureVaultService.getSyncConfig();
     const pairRes = await fetch(`http://${hostIp}:${hostPort}/api/sync/pair`, {
       method: 'POST',
@@ -587,43 +706,121 @@ export class LanSyncService {
       return { success: false, error: pairJson.error || `Pairing failed (HTTP ${pairRes.status})` };
     }
 
+    // Rule 5A: Isolate joined Host company into its own company_uuid workspace (never merge into unrelated company)
+    let targetDb = dbOverride;
+    let targetDbPath: string | undefined;
+    if (companyManager && pairJson.companyUuid) {
+      const workspace = await companyManager.findOrCreateIsolatedWorkspaceForUuid({
+        companyUuid: String(pairJson.companyUuid),
+        companyName: String(pairJson.companyName || 'Synced Company'),
+        state: String(pairJson.companyState || '29-Karnataka'),
+        gstin: String(pairJson.companyGstin || ''),
+        deviceRole: 'CLIENT',
+      });
+      targetDbPath = workspace.dbPath;
+      targetDb = getDatabaseConnection();
+    }
+
     SecureVaultService.updateSyncConfig({
+      syncMode: cfg.syncMode === 'HYBRID' ? 'HYBRID' : 'LAN_ONLY',
+      lanRole: 'CLIENT',
       pairedHostIp: hostIp,
       pairedHostPort: hostPort,
       pairedHostToken: pairJson.authToken,
       pairedHostDeviceId: pairJson.hostDeviceId,
       pairedHostName: pairJson.hostDeviceName,
+      pairedCompanyUuid: pairJson.companyUuid || cfg.pairedCompanyUuid,
+      autoSyncOnStartup: cfg.autoSyncOnStartup ?? true,
     });
 
+    // Always run full atomic snapshot bootstrap during Pair & Sync Full Company Data (Rule 5B)
     let upsertedRows = 0;
-    if (runBootstrap) {
-      const bootRes = await this.pullBootstrapFromHost(dbOverride);
+    if (runBootstrap !== false) {
+      const bootRes = await this.pullBootstrapFromHost(targetDb, targetDbPath);
+      if (!bootRes.success) {
+        return { success: false, error: bootRes.error || 'Full company snapshot sync failed.' };
+      }
       upsertedRows = bootRes.upsertedRows;
     }
 
-    await this.connectClient(dbOverride);
-    return { success: true, hostDeviceName: pairJson.hostDeviceName, upsertedRows };
+    await this.connectClient(targetDb);
+    return {
+      success: true,
+      hostDeviceName: pairJson.hostDeviceName,
+      companyUuid: pairJson.companyUuid,
+      upsertedRows,
+    };
+  }
+
+  private static async notifyProgress(stage: string, percent: number): Promise<void> {
+    const cfg = SecureVaultService.getSyncConfig();
+    syncEventBus.emit('transfer-progress', {
+      direction: 'RECEIVE',
+      peerName: cfg.pairedHostName || 'Host PC',
+      stage,
+      percent,
+    });
+    if (cfg.pairedHostIp && cfg.pairedHostToken) {
+      try {
+        await fetch(`http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/progress`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${cfg.pairedHostToken}`,
+            'x-device-id': cfg.deviceId,
+          },
+          body: JSON.stringify({
+            peerName: cfg.deviceName,
+            stage,
+            percent,
+          }),
+        });
+      } catch {
+        // non-fatal progress telemetry failure
+      }
+    }
   }
 
   public static async pullBootstrapFromHost(
-    dbOverride?: SQLiteConnection
+    dbOverride?: SQLiteConnection,
+    targetDbPath?: string
   ): Promise<{ success: boolean; upsertedRows: number; error?: string }> {
     const cfg = SecureVaultService.getSyncConfig();
     if (!cfg.pairedHostIp || !cfg.pairedHostToken) {
       return { success: false, upsertedRows: 0, error: 'Host IP or pairing token missing.' };
     }
+    await this.notifyProgress('Downloading Company Snapshot', 15);
     const res = await fetch(
       `http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/bootstrap`,
       {
-        headers: { Authorization: `Bearer ${cfg.pairedHostToken}` },
+        headers: {
+          Authorization: `Bearer ${cfg.pairedHostToken}`,
+          'x-device-id': cfg.deviceId,
+        },
       }
     );
     const json = (await res.json()) as any;
     if (!res.ok || !json.success || !json.snapshot) {
       return { success: false, upsertedRows: 0, error: json.error || 'Bootstrap download failed.' };
     }
+
+    const onStage = (stage: string, percent: number) => {
+      void this.notifyProgress(stage, percent);
+    };
+
+    if (targetDbPath) {
+      const applied = await SyncEngineService.applyFullCompanySnapshotAtomic(
+        json.snapshot,
+        targetDbPath,
+        onStage
+      );
+      await this.notifyProgress('Sync Complete', 100);
+      return { success: true, upsertedRows: applied.upsertedRows };
+    }
+
     const db = dbOverride || this.clientDbOverride || getDatabaseConnection();
-    const applied = SyncEngineService.applyFullCompanySnapshot(json.snapshot, db);
+    const applied = SyncEngineService.applyFullCompanySnapshot(json.snapshot, db, onStage);
+    await this.notifyProgress('Sync Complete', 100);
     return { success: true, upsertedRows: applied.upsertedRows };
   }
 
@@ -826,29 +1023,76 @@ export class LanSyncService {
     if (!cfg.pairedHostIp || !cfg.pairedHostToken) return 0;
     const db = dbOverride || this.clientDbOverride || getDatabaseConnection();
     const since = cfg.lastSuccessfulSyncUtc || '';
+    const sinceSeq = Number(cfg.lastSyncedSeq || 0);
     try {
+      const qs = new URLSearchParams();
+      if (since) qs.set('since', since);
+      if (sinceSeq > 0) qs.set('sinceSeq', String(sinceSeq));
       const res = await fetch(
-        `http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/pull?since=${encodeURIComponent(since)}`,
-        { headers: { Authorization: `Bearer ${cfg.pairedHostToken}` } }
+        `http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/pull?${qs.toString()}`,
+        {
+          headers: {
+            Authorization: `Bearer ${cfg.pairedHostToken}`,
+            'x-device-id': cfg.deviceId,
+          },
+        }
       );
       const json = (await res.json()) as any;
-      if (res.ok && json.success && Array.isArray(json.events) && json.events.length > 0) {
-        const applied = SyncEngineService.applyRemoteSyncBatch(
-          json.events,
-          {
-            deviceId: cfg.pairedHostDeviceId || 'lan-host',
-            deviceName: cfg.pairedHostName || 'LAN Host',
-            ipAddress: cfg.pairedHostIp,
-            transport: 'LAN',
-          },
-          db
-        );
-        return applied.applied;
+      if (res.ok && json.success && Array.isArray(json.events)) {
+        let appliedCount = 0;
+        if (json.events.length > 0) {
+          const applied = SyncEngineService.applyRemoteSyncBatch(
+            json.events,
+            {
+              deviceId: cfg.pairedHostDeviceId || 'lan-host',
+              deviceName: cfg.pairedHostName || 'LAN Host',
+              ipAddress: cfg.pairedHostIp,
+              transport: 'LAN',
+            },
+            db
+          );
+          appliedCount = applied.applied;
+        }
+        if (Number(json.latestSeq || 0) > sinceSeq) {
+          SecureVaultService.updateSyncConfig({ lastSyncedSeq: Number(json.latestSeq) });
+        }
+        return appliedCount;
       }
     } catch {
       // ignore catchup error if offline
     }
     return 0;
+  }
+
+  public static revokeClientAccess(deviceId: string, conn?: SQLiteConnection): void {
+    const cleanId = String(deviceId || '').trim();
+    if (!cleanId) return;
+    const cfg = SecureVaultService.getSyncConfig();
+    const existingRevoked = new Set(cfg.revokedDeviceIds || []);
+    existingRevoked.add(cleanId);
+    SecureVaultService.updateSyncConfig({
+      revokedDeviceIds: Array.from(existingRevoked),
+    });
+
+    for (const [key, client] of this.hostClients.entries()) {
+      if (client.deviceId === cleanId) {
+        try {
+          client.socket.destroy();
+        } catch {}
+        this.hostClients.delete(key);
+      }
+    }
+
+    try {
+      const db = conn || this.hostDbOverride || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+      db?.prepare(`UPDATE sync_peer_devices SET status = 'REVOKED' WHERE device_id = ?`).run(cleanId);
+    } catch {}
+
+    syncEventBus.emit('status-changed');
+  }
+
+  public static getActiveConnectedClientIds(): string[] {
+    return Array.from(new Set(Array.from(this.hostClients.values()).map((c) => c.deviceId)));
   }
 
   public static disconnectClient(clearReconnect = true): void {

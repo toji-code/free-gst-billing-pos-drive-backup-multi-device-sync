@@ -197,6 +197,10 @@ export class SQLiteConnection {
 // Global active database connection singleton
 let activeDbConnection: SQLiteConnection | null = null;
 
+export function hasActiveDatabaseConnection(): boolean {
+  return activeDbConnection !== null;
+}
+
 export function getDatabaseConnection(): SQLiteConnection {
   if (!activeDbConnection) {
     throw new Error('No active database connection is opened. Call initDatabase() first.');

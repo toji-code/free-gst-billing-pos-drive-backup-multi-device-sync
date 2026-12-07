@@ -12,7 +12,11 @@ interface UpdateInfo {
   assetName?: string;
 }
 
-export const CustomTitleBar: React.FC = () => {
+interface CustomTitleBarProps {
+  forceVisible?: boolean;
+}
+
+export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = false }) => {
   const [visible, setVisible] = useState(true);
   const [isFullScreen, setIsFullScreen] = useState(true);
   const [currentVersion, setCurrentVersion] = useState('1.0.10');
@@ -201,12 +205,14 @@ export const CustomTitleBar: React.FC = () => {
     | React.CSSProperties
     | undefined;
 
+  const isBarVisible = forceVisible || visible;
+
   return (
     <div
       onMouseEnter={handleBarMouseEnter}
       onMouseLeave={handleBarMouseLeave}
-      className={`fixed top-0 left-0 right-0 z-50 h-[34px] bg-slate-900/95 backdrop-blur-md text-slate-100 border-b border-slate-700/70 shadow-lg flex items-center justify-between pl-3 pr-0 select-none transition-all duration-300 ease-out ${
-        visible ? 'translate-y-0 opacity-100 pointer-events-auto' : '-translate-y-full opacity-0 pointer-events-none'
+      className={`fixed top-0 left-0 right-0 z-[9999] h-[34px] bg-slate-900/95 backdrop-blur-md text-slate-100 border-b border-slate-700/70 shadow-lg flex items-center justify-between pl-3 pr-0 select-none transition-all duration-300 ease-out ${
+        isBarVisible ? 'translate-y-0 opacity-100 pointer-events-auto' : '-translate-y-full opacity-0 pointer-events-none'
       }`}
     >
       {/* Left: Brand Icon + App Name + Version Pill + Compact Check Updates Button */}

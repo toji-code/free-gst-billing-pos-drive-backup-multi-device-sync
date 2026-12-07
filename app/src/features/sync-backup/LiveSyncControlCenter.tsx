@@ -19,11 +19,13 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import {
+  DiscoveredCloudCompany,
   DiscoveredLanHost,
   DriveDeltaPollIntervalSec,
   LanRole,
   SyncMode,
   SyncStatusSnapshot,
+  SyncTransferProgressEvent,
 } from '../../types/sync';
 
 interface LiveSyncControlCenterProps {
@@ -97,6 +99,12 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
   const [pairPort, setPairPort] = useState('47820');
   const [pairPin, setPairPin] = useState('');
 
+  // Live transfer progress, host peer activity notification & cloud discovery
+  const [transferProgress, setTransferProgress] = useState<SyncTransferProgressEvent | null>(null);
+  const [peerNotice, setPeerNotice] = useState<string | null>(null);
+  const [cloudCompanies, setCloudCompanies] = useState<DiscoveredCloudCompany[]>([]);
+  const [discoveringCloud, setDiscoveringCloud] = useState(false);
+
   const refreshStatus = useCallback(async () => {
     try {
       const [stRes, discRes] = await Promise.all([
@@ -126,6 +134,19 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
     const unsub = window.api.onSyncStatusChanged?.((next) => {
       setStatus(next);
     });
+    const unsubProgress = window.api.onSyncTransferProgress?.((prog) => {
+      setTransferProgress(prog.percent >= 100 ? null : prog);
+      if (prog.percent >= 100) {
+        void refreshStatus();
+      }
+    });
+    const unsubPeer = window.api.onSyncPeerActivity?.((act) => {
+      if (act?.message) {
+        setPeerNotice(act.message);
+        onFeedback('success', act.message);
+      }
+      void refreshStatus();
+    });
     const timer = setInterval(() => {
       void window.api.discoverLanHosts().then((r) => {
         if (r.success) setDiscoveredHosts(r.hosts || []);
@@ -133,9 +154,11 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
     }, 4000);
     return () => {
       unsub?.();
+      unsubProgress?.();
+      unsubPeer?.();
       clearInterval(timer);
     };
-  }, [refreshStatus]);
+  }, [refreshStatus, onFeedback]);
 
   const updateCfg = async (partial: Record<string, any>, message?: string) => {
     if (!isOwner) {
@@ -234,6 +257,63 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
     }
   };
 
+  const handleDiscoverCloud = async () => {
+    setDiscoveringCloud(true);
+    try {
+      const res = await window.api.discoverCloudCompanies();
+      if (res.success) {
+        setCloudCompanies(res.companies || []);
+        onFeedback(
+          'success',
+          `Found ${res.companies?.length || 0} synced company folder(s) in /BGS_Live_Sync/.`
+        );
+      } else {
+        onFeedback('error', res.error || 'Could not scan Google Drive.');
+      }
+    } finally {
+      setDiscoveringCloud(false);
+    }
+  };
+
+  const handleJoinCloud = async (
+    company: DiscoveredCloudCompany,
+    mode: 'JOIN_TERMINAL' | 'PROMOTE_HOST'
+  ) => {
+    setBusy(true);
+    try {
+      const res = await window.api.joinCloudCompany({ company, mode });
+      if (res.success) {
+        if (res.status) setStatus(res.status);
+        onFeedback(
+          'success',
+          mode === 'PROMOTE_HOST'
+            ? `Promoted to Primary Host for "${company.companyName}" (${res.upsertedRows || 0} rows synced).`
+            : `Joined "${company.companyName}" as Secondary Terminal (${res.upsertedRows || 0} rows synced).`
+        );
+        window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+      } else {
+        onFeedback('error', res.error || 'Could not join cloud company.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRevokePeer = async (deviceId: string, deviceNameLabel: string) => {
+    setBusy(true);
+    try {
+      const res = await window.api.revokePeerAccess(deviceId);
+      if (res.success && res.status) {
+        setStatus(res.status);
+        onFeedback('success', `Revoked sync access for terminal "${deviceNameLabel}".`);
+      } else {
+        onFeedback('error', res.error || 'Failed revoking peer access.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!status) {
     return (
       <div className="p-8 rounded-2xl border border-border bg-card text-center text-xs text-muted-foreground">
@@ -286,10 +366,12 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
           {SYNC_MODE_CARDS.map((card) => {
             const Icon = card.icon;
             const selected = cfg.syncMode === card.mode;
+            const needsGoogle =
+              (card.mode === 'DRIVE_DELTA' || card.mode === 'HYBRID') && !isGoogleConnected;
             return (
               <button
                 key={card.mode}
@@ -312,7 +394,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                       <Icon className="w-4 h-4" />
                     </div>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-secondary text-foreground font-mono">
-                      {card.badge}
+                      {needsGoogle ? 'Sign in with Google' : card.badge}
                     </span>
                   </div>
                   <div className="font-bold text-xs text-foreground">{card.title}</div>
@@ -325,6 +407,39 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
             );
           })}
         </div>
+
+        {/* Synchronized Live Snapshot Transfer Progress Bar (Host & Client) */}
+        {transferProgress && (
+          <div className="p-4 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              <span>
+                {transferProgress.direction === 'SEND' ? 'Streaming to' : 'Receiving from'}{' '}
+                {transferProgress.peerName}: {transferProgress.stage}
+              </span>
+              <span className="font-mono">{transferProgress.percent}%</span>
+            </div>
+            <div className="w-full h-2.5 rounded-full bg-background/70 overflow-hidden">
+              <div
+                className="h-full bg-emerald-500 transition-all duration-200"
+                style={{ width: `${Math.min(100, Math.max(0, transferProgress.percent))}%` }}
+              />
+            </div>
+            {transferProgress.rowsProcessed !== undefined && transferProgress.totalRows !== undefined && (
+              <p className="text-[11px] font-mono text-muted-foreground">
+                {transferProgress.rowsProcessed} / {transferProgress.totalRows} records processed atomically
+              </p>
+            )}
+          </div>
+        )}
+
+        {peerNotice && (
+          <div className="px-4 py-2.5 rounded-xl border border-blue-500/30 bg-blue-500/10 text-xs text-blue-700 dark:text-blue-300 flex items-center justify-between gap-2">
+            <span>{peerNotice}</span>
+            <button type="button" onClick={() => setPeerNotice(null)} className="text-[10px] underline">
+              Dismiss
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. Dynamic Configuration Grid */}
@@ -386,6 +501,27 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
               Assigning distinct prefixes (e.g., <code>T1-</code> on Host, <code>T2-</code> on Counter 2) guarantees simultaneous offline/LAN billing never creates duplicate invoice numbers.
             </p>
 
+            <label className="flex items-center justify-between p-2.5 rounded-xl bg-secondary/35 border border-border cursor-pointer">
+              <div>
+                <div className="font-semibold text-foreground">Auto-Sync on App Startup</div>
+                <div className="text-[10px] text-muted-foreground">
+                  Reconnect &amp; catch up missed deltas automatically on launch
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                disabled={!isOwner || busy}
+                checked={cfg.autoSyncOnStartup !== false}
+                onChange={(e) =>
+                  void updateCfg(
+                    { autoSyncOnStartup: e.target.checked },
+                    e.target.checked ? 'Enabled Auto-Sync on Startup' : 'Disabled Auto-Sync on Startup'
+                  )
+                }
+                className="rounded border-border"
+              />
+            </label>
+
             {isOwner && (
               <Button type="submit" size="sm" variant="outline" disabled={busy} className="w-full font-bold">
                 Save Device Identity &amp; Prefix
@@ -421,7 +557,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                     Delta packets are written cleanly to <code>/BGS_Live_Sync/</code> without overwriting your <code>.bgsbak</code> snapshots.
                   </p>
                   <Button type="button" size="sm" onClick={onConnectGoogle} className="w-full text-xs font-bold">
-                    Sign in with Google Now
+                    Sign in with Google to Unlock Cloud Sync
                   </Button>
                 </div>
               ) : (
@@ -479,6 +615,58 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                     <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
                     <span>Sync Delta Packets Now</span>
                   </Button>
+
+                  <div className="pt-2 border-t border-border/60 space-y-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={discoveringCloud || busy}
+                      onClick={() => void handleDiscoverCloud()}
+                      className="w-full text-xs font-semibold"
+                    >
+                      {discoveringCloud ? 'Scanning /BGS_Live_Sync/...' : 'Discover / Join Cloud Company'}
+                    </Button>
+                    {cloudCompanies.length > 0 && (
+                      <div className="space-y-2 max-h-52 overflow-y-auto">
+                        {cloudCompanies.map((cc) => (
+                          <div
+                            key={cc.companyUuid}
+                            className="p-2.5 rounded-xl bg-secondary/40 border border-border space-y-1.5"
+                          >
+                            <div className="font-bold text-foreground">{cc.companyName}</div>
+                            <div className="text-[10px] font-mono text-muted-foreground">
+                              {cc.gstin || 'No GSTIN'} •{' '}
+                              {cc.isPrimaryHostAlive
+                                ? `Active Primary Host: ${cc.hostName || 'Online'}`
+                                : 'Primary Host offline'}
+                            </div>
+                            <div className="flex gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() => void handleJoinCloud(cc, 'JOIN_TERMINAL')}
+                                className="flex-1 h-7 text-[10px]"
+                              >
+                                Join Secondary Terminal
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => void handleJoinCloud(cc, 'PROMOTE_HOST')}
+                                className="h-7 text-[10px]"
+                              >
+                                Promote Host
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -645,7 +833,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
 
                   {/* Manual Pairing Form */}
                   <form onSubmit={handlePairClient} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                    <div className="sm:col-span-5">
+                    <div className="sm:col-span-3">
                       <label className="block font-semibold mb-1">Host IP Address *</label>
                       <input
                         type="text"
@@ -680,9 +868,9 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                         className="w-full px-3 py-2 rounded-xl bg-background border border-border font-mono tracking-widest"
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <Button type="submit" disabled={!isOwner || busy} className="w-full font-bold h-9">
-                        Pair
+                    <div className="sm:col-span-4">
+                      <Button type="submit" disabled={!isOwner || busy} className="w-full font-bold h-9 text-[11px]">
+                        Pair &amp; Sync Full Company Data
                       </Button>
                     </div>
                   </form>
@@ -761,28 +949,69 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                   <thead className="bg-secondary/50 text-[10px] uppercase text-muted-foreground border-b border-border">
                     <tr>
                       <th className="p-2.5">Peer Device</th>
+                      <th className="p-2.5">Status</th>
                       <th className="p-2.5">Transport</th>
                       <th className="p-2.5">Address</th>
                       <th className="p-2.5 text-right">Received</th>
                       <th className="p-2.5">Last Seen</th>
+                      {isOwner && <th className="p-2.5 text-right">Access</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {status.peers.map((peer) => (
-                      <tr key={peer.device_id}>
-                        <td className="p-2.5 font-semibold text-foreground">{peer.device_name}</td>
-                        <td className="p-2.5">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary">
-                            {peer.transport}
-                          </span>
-                        </td>
-                        <td className="p-2.5 font-mono text-muted-foreground">{peer.ip_address || '-'}</td>
-                        <td className="p-2.5 text-right font-mono font-bold">{peer.events_received}</td>
-                        <td className="p-2.5 font-mono text-[11px] text-muted-foreground">
-                          {new Date(peer.last_seen_utc).toLocaleTimeString()}
-                        </td>
-                      </tr>
-                    ))}
+                    {status.peers.map((peer) => {
+                      const peerStatus = (peer.status || 'OFFLINE').toUpperCase();
+                      const isRevoked = peerStatus === 'REVOKED';
+                      const isOnline = peerStatus === 'ONLINE';
+                      return (
+                        <tr key={peer.device_id}>
+                          <td className="p-2.5 font-semibold text-foreground">{peer.device_name}</td>
+                          <td className="p-2.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                isOnline
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                  : isRevoked
+                                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                    : 'bg-slate-500/15 text-muted-foreground'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  isOnline ? 'bg-emerald-500' : isRevoked ? 'bg-rose-500' : 'bg-slate-400'
+                                }`}
+                              />
+                              {peerStatus}
+                            </span>
+                          </td>
+                          <td className="p-2.5">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary">
+                              {peer.transport}
+                            </span>
+                          </td>
+                          <td className="p-2.5 font-mono text-muted-foreground">{peer.ip_address || '-'}</td>
+                          <td className="p-2.5 text-right font-mono font-bold">{peer.events_received}</td>
+                          <td className="p-2.5 font-mono text-[11px] text-muted-foreground">
+                            {new Date(peer.last_seen_utc).toLocaleTimeString()}
+                          </td>
+                          {isOwner && (
+                            <td className="p-2.5 text-right">
+                              {!isRevoked && peer.transport === 'LAN' && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={busy}
+                                  onClick={() => void handleRevokePeer(peer.device_id, peer.device_name)}
+                                  className="h-6 px-2 text-[10px]"
+                                >
+                                  Revoke Access
+                                </Button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

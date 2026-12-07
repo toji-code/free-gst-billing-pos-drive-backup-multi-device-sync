@@ -35,6 +35,9 @@ export type CompanyProfileInput = z.input<typeof CompanyProfileSchema>;
 
 export interface CompanyMeta {
   id: string;
+  companyUuid?: string;
+  deviceRole?: 'HOST' | 'CLIENT' | 'OFFLINE';
+  googleEmail?: string;
   name: string;
   gstin?: string;
   state: string;

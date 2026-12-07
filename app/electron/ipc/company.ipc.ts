@@ -64,6 +64,15 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
     }
   });
 
+  ipcMain.handle('company:pickStartupCompany', async (_, companyId: string) => {
+    try {
+      const company = await companyManager.switchCompany(companyId);
+      return { success: true, company };
+    } catch (err: any) {
+      return { success: false, error: err.message || String(err) };
+    }
+  });
+
   ipcMain.handle('company:switch', async (_, companyId: string) => {
     try {
       const actor = ActivityLoggerService.getCurrentActor();

@@ -101,7 +101,7 @@ export function buildOtpAuthUri(accountLabel: string, base32Secret: string, issu
 export function verifyTotpCode(
   base32Secret: string,
   code: string,
-  window = 1,
+  window = 2,
   timestampMs = Date.now(),
   periodSec = 30
 ): boolean {
@@ -194,7 +194,7 @@ export class TwoFactorService {
   }
 
   public static verifyTotp(base32Secret: string, code: string, timestampMs = Date.now()): boolean {
-    return verifyTotpCode(base32Secret, code, 1, timestampMs);
+    return verifyTotpCode(base32Secret, code, 2, timestampMs);
   }
 
   /**

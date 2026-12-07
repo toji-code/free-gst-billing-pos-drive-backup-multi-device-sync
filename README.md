@@ -75,7 +75,12 @@ curl -fsSL https://raw.githubusercontent.com/toji-code/free-gst-billing-pos-driv
 
 ### 4. LAN Multi-Device / Multi-PC Real-Time Sync
 - Connect billing counters, godowns, and back-office laptops over **Local Area Network (LAN Sync)**, **Google Drive Delta Sync**, or **Hybrid Sync**—with zero paid cloud database servers.
-- Live pairing PIN verification, automatic host discovery, conflict-safe deterministic record merging, and live sync status telemetry in the header.
+- Live pairing PIN verification, automatic host discovery, company-UUID isolated sync workspaces, atomic snapshot transfer, and live sync status telemetry in the header.
+
+### Security & Zero-Knowledge Local Encryption Policy
+- **Zero-Friction Startup by Default:** Both **App Lock (Device-Only PIN)** and **Multi-User Staff PIN** are **OFF by default** so offline businesses launch straight into billing without mandatory sign-in walls.
+- **Zero-Knowledge Local Protection:** All PINs, passwords, Security Questions (salted SHA-256), and RFC 6238 TOTP secrets remain strictly encrypted on your hardware via OS DPAPI / Keychain / Secret Service—BGS Billing operates **no central password server** and cannot remotely unlock or reset forgotten PINs.
+- **4-Layer Offline-Capable Recovery:** Enabling any lock requires enrolling (1) Mobile Authenticator App (TOTP), (2) Google Account OAuth re-verification, (3) 3 Security Questions + `.bgskey` Recovery File download, and (4) Emergency OS Administrator verification.
 
 ### 5. Built-In WhatsApp Business Automation & Direct 1-Click PDF Email Dispatch
 - **WhatsApp Business Multi-Device:** Local QR pairing (`whatsapp-web.js`), automatic startup reconnect, **Primary + Failover Multi-Account** support, top-header connection popover, human-paced queuing, and automated PDF invoice attachment delivery.

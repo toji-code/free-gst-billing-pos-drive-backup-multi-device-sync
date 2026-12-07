@@ -80,6 +80,28 @@ export type ActivityActionType =
   | 'BACKUP'
   | 'EXPORT';
 
+export type SecurityLockMode = 'OFF' | 'APP_LOCK' | 'MULTI_USER_STAFF';
+
+export interface SecurityQuestionEntry {
+  question: string;
+  answerHash: string;
+  answerSalt: string;
+}
+
+export interface SecurityStatusSnapshot {
+  activeMode: SecurityLockMode;
+  appLockEnabled: boolean;
+  appLockIdleMins: number;
+  multiUserStaffEnabled: boolean;
+  hasTotpConfigured: boolean;
+  hasSecurityQuestions: boolean;
+  hasRecoveryKeyFile: boolean;
+  consentAcceptedAt?: string;
+  googleConnected: boolean;
+  googleEmail?: string;
+  questionsList: string[];
+}
+
 export interface ActivityLogRecord {
   log_id: number;
   user_id: number | null;
