@@ -27,10 +27,18 @@ function computeDefaultFiscalYearLabel(refDate = new Date()): string {
   return `FY ${fyStart}-${String(fyStart + 1).slice(-2)}`;
 }
 
+export interface DeletedCompanyTombstone {
+  companyUuid: string;
+  companyName: string;
+  slug: string;
+  deletedAt: string;
+}
+
 export class CompanyManager {
   private baseDir: string;
   private companiesDir: string;
   private registryFile: string;
+  private deletedCompaniesFile: string;
   private backupsDir: string;
   private registry: CompanyRegistry = { activeCompanyId: null, companies: [] };
   private startupCompanyPicked = false;
@@ -46,6 +54,7 @@ export class CompanyManager {
     this.companiesDir = path.join(this.baseDir, 'companies');
     this.backupsDir = path.join(this.baseDir, 'backups');
     this.registryFile = path.join(this.baseDir, 'companies.json');
+    this.deletedCompaniesFile = path.join(this.baseDir, 'deleted_companies.json');
 
     this.ensureDirectories();
     this.loadRegistry();
@@ -977,11 +986,53 @@ export class CompanyManager {
     return out;
   }
 
+  public getDeletedCompanyTombstones(): DeletedCompanyTombstone[] {
+    if (!fs.existsSync(this.deletedCompaniesFile)) return [];
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.deletedCompaniesFile, 'utf-8'));
+      return Array.isArray(parsed?.companies) ? parsed.companies : Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public recordDeletedCompanyTombstone(entry: { companyUuid: string; companyName: string }): DeletedCompanyTombstone[] {
+    const cleanUuid = String(entry.companyUuid || '').trim();
+    const cleanName = String(entry.companyName || '').trim();
+    const slug =
+      cleanName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 48) || 'default_company';
+
+    const list = this.getDeletedCompanyTombstones();
+    const nextItem: DeletedCompanyTombstone = {
+      companyUuid: cleanUuid,
+      companyName: cleanName,
+      slug,
+      deletedAt: new Date().toISOString(),
+    };
+    const filtered = list.filter(
+      (t) =>
+        !(cleanUuid && t.companyUuid === cleanUuid) &&
+        !(cleanName && t.companyName.trim().toLowerCase() === cleanName.toLowerCase())
+    );
+    filtered.unshift(nextItem);
+    fs.writeFileSync(
+      this.deletedCompaniesFile,
+      JSON.stringify({ updatedAt: nextItem.deletedAt, companies: filtered }, null, 2),
+      'utf-8'
+    );
+    return filtered;
+  }
+
   public async deleteCompanySafely(input: {
     companyId: string;
     typedConfirm: string;
     consentAccepted: boolean;
     ownerPin?: string;
+    deleteCloudData?: boolean;
   }): Promise<{ switchedToCompanyId?: string; zeroCompanies: boolean }> {
     const target = this.registry.companies.find((c) => c.id === input.companyId && !c.parentCompanyId);
     if (!target) {
@@ -1042,6 +1093,12 @@ export class CompanyManager {
     this.registry.companies = remaining;
     this.saveRegistry();
 
+    const targetUuid = target.companyUuid || target.id;
+    const tombstones = this.recordDeletedCompanyTombstone({
+      companyUuid: targetUuid,
+      companyName: target.name,
+    });
+
     const resolvedCompaniesDir = path.resolve(this.companiesDir);
     for (const book of groupBooks) {
       try {
@@ -1051,6 +1108,22 @@ export class CompanyManager {
         }
       } catch (err) {
         console.warn('[CompanyManager] Could not delete company DB file:', err);
+      }
+    }
+
+    if (input.deleteCloudData !== false) {
+      try {
+        const { DriveDeltaSyncService } = await import('../services/drive-delta-sync.service');
+        const { GoogleDriveBackupService } = await import('../services/google-drive-backup.service');
+        await Promise.all([
+          DriveDeltaSyncService.purgeDeletedCompanyFromCloud(
+            { companyUuid: targetUuid, companyName: target.name },
+            tombstones
+          ),
+          GoogleDriveBackupService.deleteCompanyDriveBackups(targetUuid, target.name),
+        ]);
+      } catch (err) {
+        console.warn('[CompanyManager] Cloud purge after local delete warning:', err);
       }
     }
 
@@ -1064,6 +1137,7 @@ export class CompanyManager {
       companyId,
       typedConfirm: 'CONFIRM',
       consentAccepted: true,
+      deleteCloudData: true,
     });
   }
 

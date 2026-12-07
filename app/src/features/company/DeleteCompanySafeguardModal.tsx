@@ -33,6 +33,7 @@ export const DeleteCompanySafeguardModal: React.FC<DeleteCompanySafeguardModalPr
   const [backupPath, setBackupPath] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [deleteCloudData, setDeleteCloudData] = useState(true);
   const [typedConfirm, setTypedConfirm] = useState('');
   const [ownerPin, setOwnerPin] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +68,7 @@ export const DeleteCompanySafeguardModal: React.FC<DeleteCompanySafeguardModalPr
       typedConfirm,
       consentAccepted,
       ownerPin: stats.requiresPin ? ownerPin : undefined,
+      deleteCloudData,
     });
     if (!res.success) {
       setError(res.error || 'Could not delete company.');
@@ -74,6 +76,7 @@ export const DeleteCompanySafeguardModal: React.FC<DeleteCompanySafeguardModalPr
     }
     setStage(1);
     setConsentAccepted(false);
+    setDeleteCloudData(true);
     setTypedConfirm('');
     setOwnerPin('');
     setBackupPath(null);
@@ -221,6 +224,18 @@ export const DeleteCompanySafeguardModal: React.FC<DeleteCompanySafeguardModalPr
                 />
                 <span className="text-xs font-semibold text-foreground leading-snug">
                   I understand that all local accounting &amp; GST records for this company will be permanently deleted and cannot be recovered
+                </span>
+              </label>
+
+              <label className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deleteCloudData}
+                  onChange={(e) => setDeleteCloudData(e.target.checked)}
+                  className="mt-0.5 accent-rose-600"
+                />
+                <span className="text-xs font-semibold text-foreground leading-snug">
+                  Also permanently delete this company&apos;s cloud sync folder &amp; Drive backups (prevents re-appearing in Cloud Discovery)
                 </span>
               </label>
             </div>

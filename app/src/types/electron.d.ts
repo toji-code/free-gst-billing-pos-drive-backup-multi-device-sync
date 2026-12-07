@@ -194,6 +194,7 @@ export interface ElectronAPI {
     typedConfirm: string;
     consentAccepted: boolean;
     ownerPin?: string;
+    deleteCloudData?: boolean;
   }) => Promise<{
     success: boolean;
     switchedToCompanyId?: string;
@@ -577,7 +578,14 @@ export interface ElectronAPI {
     recoveryKeyHash: string;
     consentAccepted: boolean;
   }) => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
-  disableAllLocks: () => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
+  getOsAdminInfo: () => Promise<{
+    success: boolean;
+    platform: string;
+    hostname: string;
+    username: string;
+    qualifiedUsername: string;
+  }>;
+  disableAllLocks: (currentPin?: string) => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
   verifyDevicePin: (pin: string) => Promise<{ success: boolean; valid: boolean; error?: string }>;
   verifyRecoveryAndResetPin: (input: {
     method: 'TOTP' | 'GOOGLE' | 'QUESTIONS' | 'BGSKEY' | 'OS_ADMIN';

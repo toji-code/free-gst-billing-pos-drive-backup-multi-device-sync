@@ -322,6 +322,65 @@ export class GoogleDriveBackupService {
   }
 
   /**
+   * Deletes all Drive backup snapshots & the per-company subfolder in BGS_Billing_Backups
+   * belonging to a permanently deleted company. Never throws if Google is disconnected.
+   */
+  public static async deleteCompanyDriveBackups(
+    companyUuid: string,
+    companyName?: string
+  ): Promise<number> {
+    const tokens = SecureVaultService.getGoogleTokens();
+    if (!tokens?.access_token && !tokens?.refresh_token) return 0;
+
+    let deletedCount = 0;
+    try {
+      const token = await SecureVaultService.getValidGoogleAccessToken();
+      const rootFolderId = await this.ensureBackupFolder(token);
+      const rootQ = `'${rootFolderId}' in parents and trashed = false`;
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+          rootQ
+        )}&fields=files(id,name,mimeType,appProperties)&pageSize=100`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!res.ok) return 0;
+      const json = (await res.json().catch(() => ({}))) as any;
+      const entries = Array.isArray(json.files) ? json.files : [];
+
+      for (const entry of entries) {
+        const entryId = String(entry?.id || '');
+        const entryName = String(entry?.name || '');
+        if (!entryId) continue;
+
+        if (entry.mimeType === 'application/vnd.google-apps.folder') {
+          if (companyUuid && entryName === companyUuid) {
+            await this.deleteDriveBackup(entryId, token).catch(() => undefined);
+            deletedCount += 1;
+          }
+          continue;
+        }
+
+        const item: DriveBackupItem & { companyId?: string } = {
+          id: entryId,
+          fileName: entryName,
+          createdTime: '',
+          sizeBytes: 0,
+          companyName: entry.appProperties?.companyName || '',
+          companyUuid: entry.appProperties?.companyUuid,
+          companyId: entry.appProperties?.companyId,
+        };
+        if (doesDriveBackupMatchCompany(item, { companyUuid, name: companyName })) {
+          await this.deleteDriveBackup(entryId, token).catch(() => undefined);
+          deletedCount += 1;
+        }
+      }
+    } catch (err) {
+      console.warn('[GoogleDriveBackup] Failed purging Drive backups for deleted company:', err);
+    }
+    return deletedCount;
+  }
+
+  /**
    * Lists live backup files stored inside BGS_Billing_Backups (both per-company subfolder
    * and legacy top-level snapshots), filtered cleanly to the requested company when provided.
    */

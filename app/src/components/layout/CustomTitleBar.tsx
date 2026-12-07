@@ -14,10 +14,14 @@ interface UpdateInfo {
 
 interface CustomTitleBarProps {
   forceVisible?: boolean;
+  lockOrLoginMode?: boolean;
 }
 
-export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = false }) => {
-  const [visible, setVisible] = useState(true);
+export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
+  forceVisible = false,
+  lockOrLoginMode = false,
+}) => {
+  const [visible, setVisible] = useState(!lockOrLoginMode);
   const [isFullScreen, setIsFullScreen] = useState(true);
   const [currentVersion, setCurrentVersion] = useState('1.0.10');
   const [updateState, setUpdateState] = useState<UpdateState>('idle');
@@ -27,10 +31,22 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = f
 
   const barHoveredRef = useRef(false);
   const busyRef = useRef(false);
-  const visibleRef = useRef(true);
+  const visibleRef = useRef(!lockOrLoginMode);
   const isFullScreenRef = useRef(true);
+  const lockOrLoginModeRef = useRef(lockOrLoginMode);
   const lastTaskbarRevealMsRef = useRef(0);
   const hideTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    lockOrLoginModeRef.current = lockOrLoginMode;
+    if (lockOrLoginMode && !barHoveredRef.current && !busyRef.current) {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+      setVisible(false);
+    }
+  }, [lockOrLoginMode]);
 
   useEffect(() => {
     visibleRef.current = visible;
@@ -66,7 +82,7 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = f
       clearHideTimer();
       setVisible(true);
     } else if (!barHoveredRef.current) {
-      scheduleHide(1800);
+      scheduleHide(lockOrLoginModeRef.current ? 600 : 1800);
     }
   }, [updateState, clearHideTimer, scheduleHide]);
 
@@ -99,8 +115,10 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = f
       }
     });
 
-    // Keep visible for first 3 seconds on startup so the user sees app name, Check Updates, and controls
-    scheduleHide(3000);
+    // Keep visible briefly on app workspace startup; hide immediately in full-bleed lock/login mode
+    if (!lockOrLoginModeRef.current) {
+      scheduleHide(3000);
+    }
 
     const handleMouseMove = (e: MouseEvent) => {
       if (e.clientY <= 14) {
@@ -116,7 +134,7 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = f
         }
         if (visibleRef.current && e.clientY > 40 && !barHoveredRef.current && !busyRef.current) {
           if (hideTimerRef.current === null) {
-            scheduleHide(1800);
+            scheduleHide(lockOrLoginModeRef.current ? 600 : 1800);
           }
         }
       }
@@ -141,7 +159,7 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = f
 
   const handleBarMouseLeave = () => {
     barHoveredRef.current = false;
-    scheduleHide(1800);
+    scheduleHide(lockOrLoginModeRef.current ? 600 : 1800);
   };
 
   const handleCheckOrInstallUpdate = async () => {
@@ -205,16 +223,25 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = f
     | React.CSSProperties
     | undefined;
 
-  const isBarVisible = forceVisible || visible;
+  const isBarVisible = lockOrLoginMode ? visible : forceVisible || visible;
 
   return (
-    <div
-      onMouseEnter={handleBarMouseEnter}
-      onMouseLeave={handleBarMouseLeave}
-      className={`fixed top-0 left-0 right-0 z-[9999] h-[34px] bg-slate-900/95 backdrop-blur-md text-slate-100 border-b border-slate-700/70 shadow-lg flex items-center justify-between pl-3 pr-0 select-none transition-all duration-300 ease-out ${
-        isBarVisible ? 'translate-y-0 opacity-100 pointer-events-auto' : '-translate-y-full opacity-0 pointer-events-none'
-      }`}
-    >
+    <>
+      {/* Dedicated top 14px hover zone for reliable hover-reveal even above full-screen overlays */}
+      <div
+        onMouseEnter={() => {
+          clearHideTimer();
+          setVisible(true);
+        }}
+        className="fixed top-0 left-0 right-0 h-[14px] z-[9998] bg-transparent pointer-events-auto"
+      />
+      <div
+        onMouseEnter={handleBarMouseEnter}
+        onMouseLeave={handleBarMouseLeave}
+        className={`fixed top-0 left-0 right-0 z-[9999] h-[34px] bg-slate-900/95 backdrop-blur-md text-slate-100 border-b border-slate-700/70 shadow-lg flex items-center justify-between pl-3 pr-0 select-none transition-all duration-300 ease-out ${
+          isBarVisible ? 'translate-y-0 opacity-100 pointer-events-auto' : '-translate-y-full opacity-0 pointer-events-none'
+        }`}
+      >
       {/* Left: Brand Icon + App Name + Version Pill + Compact Check Updates Button */}
       <div className="flex items-center gap-2.5 min-w-0" style={noDragStyle}>
         <div className="flex items-center gap-2 shrink-0">
@@ -326,5 +353,6 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({ forceVisible = f
         </button>
       </div>
     </div>
+    </>
   );
 };

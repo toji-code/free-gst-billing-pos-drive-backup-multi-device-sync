@@ -23,6 +23,7 @@ import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company
 import { DiscoveredCloudCompany } from '../../types/sync';
 import { User } from '../../types/user';
 import { PinRecoveryPanel } from './PinRecoveryPanel';
+import { LockLoginBottomStrip } from '../../components/layout/LockLoginBottomStrip';
 
 const INDIAN_STATES = [
   '01-Jammu & Kashmir',
@@ -243,13 +244,19 @@ export const LoginScreen: React.FC = () => {
 
   const displayError = localError || error;
 
-  // Ambient Red & Crisp White backdrop wrapper (keeps CustomTitleBar clickable at z-9999)
+  useEffect(() => {
+    setAppLockPin('');
+    setStaffPin('');
+    setLocalError(null);
+  }, [lockMode, activeCompany?.id]);
+
+  // Ambient Red & Crisp White full-bleed backdrop wrapper (hover top/bottom edges reveal controls)
   const renderBackdrop = (
     content: React.ReactNode,
     wide = false
   ) => (
     <div
-      className="relative flex-1 min-h-0 flex items-center justify-center bg-[#FAFAFC] text-slate-900 pt-12 pb-6 px-4 overflow-y-auto"
+      className="fixed inset-0 z-[9500] flex items-center justify-center bg-[#FAFAFC] text-slate-900 py-8 px-4 overflow-y-auto"
       style={{
         backgroundImage: [
           'radial-gradient(circle at 85% 12%, rgba(220, 38, 38, 0.08), transparent 42%)',
@@ -267,6 +274,7 @@ export const LoginScreen: React.FC = () => {
       >
         {content}
       </div>
+      <LockLoginBottomStrip />
     </div>
   );
 
@@ -805,7 +813,10 @@ export const LoginScreen: React.FC = () => {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await verifyAppLockPin(appLockPin);
+            const candidatePin = appLockPin;
+            setAppLockPin('');
+            setLocalError(null);
+            await verifyAppLockPin(candidatePin);
           }}
           className="space-y-4"
         >
@@ -945,9 +956,12 @@ export const LoginScreen: React.FC = () => {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              const entered = staffPin;
+              setStaffPin('');
+              setLocalError(null);
               await loginWithQuickUser({
                 userId: targetUser.user_id,
-                passwordOrPin: staffPin,
+                passwordOrPin: entered,
                 rememberDevice: true,
               });
             }}

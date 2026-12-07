@@ -8,6 +8,14 @@ import { FullCompanySnapshot, SyncEngineService, syncEventBus } from './sync-eng
 import { DiscoveredCloudCompany, SyncOutboxEvent } from '../../src/types/sync';
 
 const LIVE_SYNC_ROOT_FOLDER = 'BGS_Live_Sync';
+const TOMBSTONE_FILE_NAME = 'deleted_companies.json';
+
+export interface DeletedCompanyTombstone {
+  companyUuid: string;
+  companyName: string;
+  slug: string;
+  deletedAt: string;
+}
 
 export interface DriveDeltaPacket {
   schemaVersion: number;
@@ -180,9 +188,81 @@ export class DriveDeltaSyncService {
     await this.upsertCloudCompanyManifest(token, folderId, meta);
   }
 
+  private static async deleteDriveResource(token: string, fileId: string): Promise<void> {
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    if (!res.ok && res.status !== 204 && res.status !== 404) {
+      await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ trashed: true }),
+      }).catch(() => undefined);
+    }
+  }
+
+  private static async readDeletedTombstonesFromDrive(
+    token: string,
+    rootId: string
+  ): Promise<DeletedCompanyTombstone[]> {
+    try {
+      const q = `'${rootId}' in parents and name = '${TOMBSTONE_FILE_NAME}' and trashed = false`;
+      const listRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id)&spaces=drive`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!listRes.ok) return [];
+      const listJson = (await listRes.json().catch(() => ({}))) as any;
+      const fileId = listJson?.files?.[0]?.id;
+      if (!fileId) return [];
+      const dlRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!dlRes.ok) return [];
+      const parsed = (await dlRes.json().catch(() => null)) as any;
+      return Array.isArray(parsed?.companies) ? parsed.companies : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private static mergeTombstones(
+    ...lists: DeletedCompanyTombstone[][]
+  ): DeletedCompanyTombstone[] {
+    const byKey = new Map<string, DeletedCompanyTombstone>();
+    for (const list of lists) {
+      for (const item of list) {
+        if (!item) continue;
+        const uuid = String(item.companyUuid || '').trim();
+        const name = String(item.companyName || '').trim();
+        const slug = String(item.slug || this.buildCompanySlug(name)).trim().toLowerCase();
+        const key = uuid || slug;
+        if (!key) continue;
+        const prev = byKey.get(key);
+        if (!prev || String(item.deletedAt || '') > String(prev.deletedAt || '')) {
+          byKey.set(key, {
+            companyUuid: uuid,
+            companyName: name,
+            slug,
+            deletedAt: item.deletedAt || new Date().toISOString(),
+          });
+        }
+      }
+    }
+    return Array.from(byKey.values());
+  }
+
   /**
    * Immediately propagates a local company rename / GSTIN / state edit to /BGS_Live_Sync/<company_uuid>/
-   * (`manifest.json` + `host_lock.json`), and removes/updates any stale legacy slug folders matching the old name.
+   * (`manifest.json` + `host_lock.json`), migrating legacy slug folders cleanly and deleting stale duplicates.
    */
   public static async syncRenamedCompanyMetadata(meta: {
     companyUuid?: string;
@@ -218,6 +298,8 @@ export class DriveDeltaSyncService {
       const oldSlug = meta.oldName ? this.buildCompanySlug(meta.oldName) : '';
       const newSlug = this.buildCompanySlug(meta.companyName);
 
+      const inspected: Array<{ id: string; name: string; matchesUuid: boolean; matchesLegacySlug: boolean; lockData: any }> = [];
+
       for (const folder of folders) {
         const fName = String(folder.name || '');
         const fId = String(folder.id || '');
@@ -226,16 +308,19 @@ export class DriveDeltaSyncService {
         let matchesUuid = fName === meta.companyUuid;
         let lockData: any = null;
         if (!matchesUuid) {
-          const lockQ = `'${fId}' in parents and name = 'host_lock.json' and trashed = false`;
+          const lockQ = `'${fId}' in parents and (name = 'host_lock.json' or name = 'manifest.json') and trashed = false`;
           const lockRes = await fetch(
-            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(lockQ)}&fields=files(id)&spaces=drive`,
+            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(lockQ)}&fields=files(id,name)&spaces=drive`,
             { headers: { Authorization: `Bearer ${accessToken}` } }
           );
           const lockJson = (await lockRes.json().catch(() => ({}))) as any;
-          const lfId = lockJson?.files?.[0]?.id;
-          if (lfId) {
+          const filesArr: Array<{ id: string; name: string }> = Array.isArray(lockJson?.files) ? lockJson.files : [];
+          const targetMetaId =
+            filesArr.find((f) => f.name === 'host_lock.json')?.id ||
+            filesArr.find((f) => f.name === 'manifest.json')?.id;
+          if (targetMetaId) {
             const dl = await fetch(
-              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(lfId)}?alt=media`,
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(targetMetaId)}?alt=media`,
               { headers: { Authorization: `Bearer ${accessToken}` } }
             );
             if (dl.ok) {
@@ -247,50 +332,162 @@ export class DriveDeltaSyncService {
           }
         }
 
-        const matchesLegacySlug =
-          !matchesUuid && oldSlug && fName.toLowerCase() === oldSlug.toLowerCase();
+        const matchesLegacySlug = Boolean(
+          !matchesUuid &&
+            ((oldSlug && fName.toLowerCase() === oldSlug.toLowerCase()) ||
+              (newSlug && fName.toLowerCase() === newSlug.toLowerCase()))
+        );
 
         if (matchesUuid || matchesLegacySlug) {
-          await this.upsertCloudCompanyManifest(accessToken, fId, {
-            companyUuid: meta.companyUuid,
-            companyName: meta.companyName,
-            gstin: meta.gstin,
-            state: meta.state,
-            phone: meta.phone,
-          });
-          if (lockData) {
-            await this.upsertJsonFileInFolder(accessToken, fId, 'host_lock.json', {
-              ...lockData,
-              companyUuid: meta.companyUuid,
-              companyName: meta.companyName,
-              gstin: meta.gstin ?? lockData.gstin ?? '',
-              state: meta.state ?? lockData.state ?? '29-Karnataka',
-              updatedAtUtc: new Date().toISOString(),
-            });
-          } else {
-            await this.writeHostLeaseLock(accessToken, fId, {
-              companyUuid: meta.companyUuid,
-              companyName: meta.companyName,
-              gstin: meta.gstin,
-              state: meta.state,
-              phone: meta.phone,
-            });
-          }
-          // Migrate legacy mutable slug folder name -> immutable companyUuid folder name on Drive cleanly
-          if (fName !== meta.companyUuid && (fName === oldSlug || fName === newSlug)) {
-            await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fId)}`, {
-              method: 'PATCH',
-              headers: {
-                Authorization: `Bearer ${accessToken}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({ name: meta.companyUuid }),
-            }).catch(() => undefined);
-          }
+          inspected.push({ id: fId, name: fName, matchesUuid, matchesLegacySlug, lockData });
         }
       }
+
+      if (inspected.length === 0) return;
+
+      // Pick canonical UUID folder (or first matching folder to promote to companyUuid)
+      const canonical =
+        inspected.find((x) => x.name === meta.companyUuid) ||
+        inspected.find((x) => x.matchesUuid) ||
+        inspected[0];
+
+      if (canonical.name !== meta.companyUuid) {
+        await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(canonical.id)}`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ name: meta.companyUuid }),
+        }).catch(() => undefined);
+      }
+
+      await this.upsertCloudCompanyManifest(accessToken, canonical.id, {
+        companyUuid: meta.companyUuid,
+        companyName: meta.companyName,
+        gstin: meta.gstin,
+        state: meta.state,
+        phone: meta.phone,
+      });
+
+      const donorLock = canonical.lockData || inspected.find((x) => x.lockData)?.lockData;
+      if (donorLock) {
+        await this.upsertJsonFileInFolder(accessToken, canonical.id, 'host_lock.json', {
+          ...donorLock,
+          companyUuid: meta.companyUuid,
+          companyName: meta.companyName,
+          gstin: meta.gstin ?? donorLock.gstin ?? '',
+          state: meta.state ?? donorLock.state ?? '29-Karnataka',
+          updatedAtUtc: new Date().toISOString(),
+        });
+      } else {
+        await this.writeHostLeaseLock(accessToken, canonical.id, {
+          companyUuid: meta.companyUuid,
+          companyName: meta.companyName,
+          gstin: meta.gstin,
+          state: meta.state,
+          phone: meta.phone,
+        });
+      }
+
+      // Delete any stale legacy slug folders or duplicate UUID folders on Drive
+      for (const extra of inspected) {
+        if (extra.id === canonical.id) continue;
+        await this.deleteDriveResource(accessToken, extra.id).catch(() => undefined);
+      }
+
+      this.cachedCompanyFolderMap.set(meta.companyUuid, canonical.id);
+      if (oldSlug) this.cachedCompanyFolderMap.delete(oldSlug);
+      if (newSlug) this.cachedCompanyFolderMap.delete(newSlug);
     } catch (err) {
       console.warn('[DriveDeltaSync] Could not propagate company rename to Drive:', err);
+    }
+  }
+
+  /**
+   * Permanently removes a deleted company's /BGS_Live_Sync/<company_uuid>/ folder (plus any legacy
+   * slug folders) and writes deleted_companies.json tombstone to Drive so it never ghosts back.
+   */
+  public static async purgeDeletedCompanyFromCloud(
+    target: { companyUuid: string; companyName: string },
+    localTombstones: DeletedCompanyTombstone[] = []
+  ): Promise<void> {
+    try {
+      const tokens = SecureVaultService.getGoogleTokens();
+      if (!tokens?.access_token && !tokens?.refresh_token) return;
+      const accessToken = await SecureVaultService.getValidGoogleAccessToken();
+
+      const rootId = await this.findOrCreateDriveFolder(accessToken, LIVE_SYNC_ROOT_FOLDER);
+      const targetSlug = this.buildCompanySlug(target.companyName);
+      const targetNameNorm = target.companyName.trim().toLowerCase();
+
+      const remoteTombstones = await this.readDeletedTombstonesFromDrive(accessToken, rootId);
+      const merged = this.mergeTombstones(remoteTombstones, localTombstones, [
+        {
+          companyUuid: target.companyUuid,
+          companyName: target.companyName,
+          slug: targetSlug,
+          deletedAt: new Date().toISOString(),
+        },
+      ]);
+      await this.upsertJsonFileInFolder(accessToken, rootId, TOMBSTONE_FILE_NAME, {
+        schema: 'bgs-deleted-tombstones-v1',
+        updatedAtUtc: new Date().toISOString(),
+        companies: merged,
+      });
+
+      const foldersQ = `'${rootId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+      const foldersRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(foldersQ)}&fields=files(id,name)&spaces=drive`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      const foldersJson = (await foldersRes.json().catch(() => ({}))) as any;
+      const folders = Array.isArray(foldersJson?.files) ? foldersJson.files : [];
+
+      for (const folder of folders) {
+        const fId = String(folder.id || '');
+        const fName = String(folder.name || '').trim();
+        if (!fId) continue;
+
+        let shouldDelete =
+          (target.companyUuid && fName === target.companyUuid) ||
+          (targetSlug && fName.toLowerCase() === targetSlug.toLowerCase()) ||
+          (targetNameNorm && fName.toLowerCase() === targetNameNorm);
+
+        if (!shouldDelete) {
+          const metaQ = `'${fId}' in parents and (name = 'manifest.json' or name = 'host_lock.json') and trashed = false`;
+          const metaRes = await fetch(
+            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(metaQ)}&fields=files(id,name)&spaces=drive`,
+            { headers: { Authorization: `Bearer ${accessToken}` } }
+          );
+          const metaJson = (await metaRes.json().catch(() => ({}))) as any;
+          const filesArr: Array<{ id: string; name: string }> = Array.isArray(metaJson?.files) ? metaJson.files : [];
+          for (const mf of filesArr) {
+            const dl = await fetch(
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mf.id)}?alt=media`,
+              { headers: { Authorization: `Bearer ${accessToken}` } }
+            );
+            if (!dl.ok) continue;
+            const parsed = (await dl.json().catch(() => null)) as any;
+            if (
+              (target.companyUuid && parsed?.companyUuid === target.companyUuid) ||
+              (targetNameNorm && String(parsed?.companyName || '').trim().toLowerCase() === targetNameNorm)
+            ) {
+              shouldDelete = true;
+              break;
+            }
+          }
+        }
+
+        if (shouldDelete) {
+          await this.deleteDriveResource(accessToken, fId);
+        }
+      }
+
+      if (target.companyUuid) this.cachedCompanyFolderMap.delete(target.companyUuid);
+      if (targetSlug) this.cachedCompanyFolderMap.delete(targetSlug);
+    } catch (err) {
+      console.warn('[DriveDeltaSync] Could not purge deleted company from Drive:', err);
     }
   }
 
@@ -322,6 +519,21 @@ export class DriveDeltaSyncService {
     );
     const localUuids = new Set(localCompanies.map((c) => c.companyUuid).filter(Boolean) as string[]);
     const localNames = new Set(localCompanies.map((c) => c.name.trim().toLowerCase()));
+
+    const localTombstones = companyManager?.getDeletedCompanyTombstones?.() || [];
+    const driveTombstones = await this.readDeletedTombstonesFromDrive(accessToken, rootId);
+    const allTombstones = this.mergeTombstones(localTombstones, driveTombstones);
+    const deletedUuids = new Set(
+      allTombstones.map((t) => t.companyUuid).filter(Boolean)
+    );
+    const deletedSlugs = new Set(
+      allTombstones
+        .map((t) => (t.slug || this.buildCompanySlug(t.companyName)).toLowerCase())
+        .filter(Boolean)
+    );
+    const deletedNames = new Set(
+      allTombstones.map((t) => t.companyName.trim().toLowerCase()).filter(Boolean)
+    );
 
     const dedupedByUuid = new Map<string, DiscoveredCloudCompany>();
     for (const folder of folders) {
@@ -373,6 +585,18 @@ export class DriveDeltaSyncService {
         if (localBySlug?.companyUuid) {
           companyUuid = localBySlug.companyUuid;
         }
+      }
+
+      // Exclude deleted tombstones (UUID always; legacy folder slug/name when not bound to an active local UUID)
+      if (deletedUuids.has(companyUuid)) {
+        continue;
+      }
+      if (
+        !localUuids.has(companyUuid) &&
+        (deletedSlugs.has(rawFolderName.toLowerCase()) ||
+          deletedNames.has(resolvedName.toLowerCase()))
+      ) {
+        continue;
       }
 
       const heartbeatMs = Number(lockData?.heartbeatMs || 0);

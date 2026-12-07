@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Lock, Unlock, ShieldAlert, HelpCircle, Users, Delete, ChevronRight } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
 import { PinRecoveryPanel } from '../../features/auth/PinRecoveryPanel';
+import { LockLoginBottomStrip } from './LockLoginBottomStrip';
 
 const getMonogram = (name?: string) => {
   const words = String(name || 'U').trim().split(/\s+/).filter(Boolean);
@@ -25,6 +26,14 @@ export const LockScreenOverlay: React.FC = () => {
   const [isVerifying, setIsVerifying] = useState(false);
   const [showRecovery, setShowRecovery] = useState(false);
 
+  useEffect(() => {
+    if (isLocked) {
+      setPin('');
+      setError(null);
+      setShowRecovery(false);
+    }
+  }, [isLocked]);
+
   if (!isLocked) return null;
 
   const effectiveMode = securityStatus?.activeMode || lockMode;
@@ -32,10 +41,12 @@ export const LockScreenOverlay: React.FC = () => {
 
   const handleUnlock = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const candidatePin = pin;
     setIsVerifying(true);
+    setPin('');
     setError(null);
 
-    const success = await unlockScreen(pin);
+    const success = await unlockScreen(candidatePin);
     if (!success) {
       setError('Incorrect PIN. Please try again.');
       setPin('');
@@ -56,7 +67,7 @@ export const LockScreenOverlay: React.FC = () => {
   if (showRecovery) {
     return (
       <div
-        className="fixed inset-0 top-10 z-[9000] flex items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-md p-6 overflow-y-auto"
+        className="fixed inset-0 z-[9500] flex items-center justify-center bg-[#FAFAFC] p-6 overflow-y-auto"
         style={backdropStyle}
       >
         <div className="w-full max-w-[480px] my-auto">
@@ -66,17 +77,19 @@ export const LockScreenOverlay: React.FC = () => {
             onRecovered={async (status) => {
               setShowRecovery(false);
               setPin('');
+              setError(null);
               await completeRecoveryUnlock(status);
             }}
           />
         </div>
+        <LockLoginBottomStrip />
       </div>
     );
   }
 
   return (
     <div
-      className="fixed inset-0 top-10 z-[9000] flex items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-md animate-in fade-in-50 duration-200 p-4 overflow-y-auto"
+      className="fixed inset-0 z-[9500] flex items-center justify-center bg-[#FAFAFC] animate-in fade-in-50 duration-200 p-4 overflow-y-auto"
       style={backdropStyle}
     >
       <div className="w-full max-w-[440px] my-auto bg-white border border-slate-200/90 rounded-[28px] shadow-[0_24px_64px_-16px_rgba(220,38,38,0.16),0_6px_20px_-4px_rgba(15,23,42,0.06)] overflow-hidden animate-in zoom-in-95 duration-150">
@@ -255,6 +268,7 @@ export const LockScreenOverlay: React.FC = () => {
           </button>
         </div>
       </div>
+      <LockLoginBottomStrip />
     </div>
   );
 };

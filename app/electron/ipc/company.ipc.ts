@@ -216,7 +216,13 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
     'company:deleteSafely',
     async (
       _,
-      input: { companyId: string; typedConfirm: string; consentAccepted: boolean; ownerPin?: string }
+      input: {
+        companyId: string;
+        typedConfirm: string;
+        consentAccepted: boolean;
+        ownerPin?: string;
+        deleteCloudData?: boolean;
+      }
     ) => {
       try {
         const actor = ActivityLoggerService.getCurrentActor();

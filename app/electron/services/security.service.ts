@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { execFile } from 'child_process';
 import { app, BrowserWindow, dialog } from 'electron';
@@ -432,7 +433,24 @@ export class SecurityService {
     }
   }
 
+  public static getOsAdminInfo(): {
+    platform: string;
+    hostname: string;
+    username: string;
+    qualifiedUsername: string;
+  } {
+    const hostname = os.hostname();
+    const username = os.userInfo().username;
+    return {
+      platform: process.platform,
+      hostname,
+      username,
+      qualifiedUsername: process.platform === 'win32' ? `${hostname}\\${username}` : username,
+    };
+  }
+
   public static async verifyOsAdminCredentials(): Promise<{ valid: boolean; error?: string }> {
+    const osInfo = this.getOsAdminInfo();
     if (process.platform === 'win32') {
       const psScript = `
 Add-Type -TypeDefinition @"
@@ -450,6 +468,11 @@ public class BgsOsCred {
     public IntPtr hbmBanner;
   }
 
+  [DllImport("credui.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  public static extern bool CredPackAuthenticationBuffer(
+    int dwFlags, string pszUserName, string pszPassword,
+    IntPtr pPackedCredentials, ref uint pcbPackedCredentials);
+
   [DllImport("credui.dll", CharSet = CharSet.Unicode)]
   public static extern int CredUIPromptForWindowsCredentials(
     ref CREDUI_INFO pUiInfo, int dwAuthError, ref uint pulAuthPackage,
@@ -464,6 +487,9 @@ public class BgsOsCred {
     StringBuilder pszDomainName, ref int pcchMaxDomainName,
     StringBuilder pszPassword, ref int pcchMaxPassword);
 
+  [DllImport("ole32.dll")]
+  public static extern void CoTaskMemFree(IntPtr pv);
+
   [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
   public static extern bool LogonUser(string lpszUsername, string lpszDomain, string lpszPassword, int dwLogonType, int dwLogonProvider, out IntPtr phToken);
 
@@ -474,18 +500,37 @@ public class BgsOsCred {
 $info = New-Object BgsOsCred+CREDUI_INFO
 $info.cbSize = [System.Runtime.InteropServices.Marshal]::SizeOf($info)
 $info.pszCaptionText = "BGS Billing Emergency Owner Rescue"
-$info.pszMessageText = "Authenticate as a local Windows Administrator to reset your lock PIN."
+$info.pszMessageText = "Authenticate as Windows Administrator ($($env:BGS_OS_QUALIFIED_USER)) to recover or disable your lock PIN."
+$preUser = $env:BGS_OS_QUALIFIED_USER
+[IntPtr]$inBuf = [IntPtr]::Zero
+[uint32]$inSize = 0
+if (-not [string]::IsNullOrEmpty($preUser)) {
+  [void][BgsOsCred]::CredPackAuthenticationBuffer(0, $preUser, "", [IntPtr]::Zero, [ref]$inSize)
+  if ($inSize -gt 0) {
+    $inBuf = [System.Runtime.InteropServices.Marshal]::AllocHGlobal([int]$inSize)
+    if (-not [BgsOsCred]::CredPackAuthenticationBuffer(0, $preUser, "", $inBuf, [ref]$inSize)) {
+      [System.Runtime.InteropServices.Marshal]::FreeHGlobal($inBuf)
+      $inBuf = [IntPtr]::Zero
+      $inSize = 0
+    }
+  }
+}
 [uint32]$pkg = 0
 [IntPtr]$outBuf = [IntPtr]::Zero
 [uint32]$outSize = 0
 $save = $false
-$rc = [BgsOsCred]::CredUIPromptForWindowsCredentials([ref]$info, 0, [ref]$pkg, [IntPtr]::Zero, 0, [ref]$outBuf, [ref]$outSize, [ref]$save, 1)
+try {
+  $rc = [BgsOsCred]::CredUIPromptForWindowsCredentials([ref]$info, 0, [ref]$pkg, $inBuf, $inSize, [ref]$outBuf, [ref]$outSize, [ref]$save, 1)
+} finally {
+  if ($inBuf -ne [IntPtr]::Zero) { [System.Runtime.InteropServices.Marshal]::FreeHGlobal($inBuf) }
+}
 if ($rc -ne 0) { Write-Output "CANCELLED"; exit 2 }
 $u = New-Object System.Text.StringBuilder 256
 $d = New-Object System.Text.StringBuilder 256
 $p = New-Object System.Text.StringBuilder 256
 $ul = 256; $dl = 256; $pl = 256
 $unpacked = [BgsOsCred]::CredUnPackAuthenticationBuffer(0, $outBuf, $outSize, $u, [ref]$ul, $d, [ref]$dl, $p, [ref]$pl)
+if ($outBuf -ne [IntPtr]::Zero) { [BgsOsCred]::CoTaskMemFree($outBuf) }
 if (-not $unpacked) { Write-Output "UNPACK_FAILED"; exit 3 }
 $tok = [IntPtr]::Zero
 $dom = if ($d.Length -gt 0) { $d.ToString() } else { "." }
@@ -507,7 +552,10 @@ Write-Output "INVALID_CRED"; exit 5
         execFile(
           'powershell.exe',
           ['-NoProfile', '-NonInteractive', '-Command', psScript],
-          { timeout: 120_000 },
+          {
+            timeout: 120_000,
+            env: { ...process.env, BGS_OS_QUALIFIED_USER: osInfo.qualifiedUsername },
+          },
           (err, stdout) => {
             const out = String(stdout || '').trim();
             if (!err && out.includes('VERIFIED_ADMIN')) {

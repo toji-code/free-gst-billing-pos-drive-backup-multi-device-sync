@@ -35,6 +35,7 @@ interface CompanyState {
     typedConfirm: string;
     consentAccepted: boolean;
     ownerPin?: string;
+    deleteCloudData?: boolean;
   }) => Promise<{
     success: boolean;
     zeroCompanies?: boolean;
@@ -265,6 +266,7 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
     typedConfirm: string;
     consentAccepted: boolean;
     ownerPin?: string;
+    deleteCloudData?: boolean;
   }) => {
     set({ isLoading: true, error: null });
     try {

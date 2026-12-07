@@ -292,8 +292,33 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
     }
   });
 
-  ipcMain.handle('security:disableAllLocks', async () => {
+  ipcMain.handle('security:getOsAdminInfo', async () => {
     try {
+      return { success: true, ...SecurityService.getOsAdminInfo() };
+    } catch (err: any) {
+      return { success: false, platform: process.platform, hostname: '', username: '', qualifiedUsername: '', error: err.message };
+    }
+  });
+
+  ipcMain.handle('security:disableAllLocks', async (_, currentPin?: string) => {
+    try {
+      const current = SecurityService.getActiveSecurityStatus();
+      if (current.activeMode !== 'OFF') {
+        const cleanPin = String(currentPin || '').trim();
+        if (!cleanPin) {
+          return { success: false, error: 'Current Owner / App Lock PIN is required to disable security.' };
+        }
+        if (current.activeMode === 'APP_LOCK') {
+          if (!SecureVaultService.verifyDeviceLockPin(cleanPin)) {
+            return { success: false, error: 'Incorrect App Lock PIN.' };
+          }
+        } else if (current.activeMode === 'MULTI_USER_STAFF') {
+          const check = repo.verifyOwnerSecret(cleanPin);
+          if (!check.valid) {
+            return { success: false, error: check.error || 'Incorrect Owner PIN.' };
+          }
+        }
+      }
       const status = SecurityService.disableAllLocks();
       return { success: true, status };
     } catch (err: any) {

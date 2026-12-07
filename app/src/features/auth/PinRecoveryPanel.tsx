@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Smartphone,
   Globe,
@@ -14,6 +14,7 @@ import { SecurityStatusSnapshot } from '../../types/user';
 
 interface PinRecoveryPanelProps {
   securityStatus?: SecurityStatusSnapshot | null;
+  defaultDisableLockInstead?: boolean;
   onCancel: () => void;
   onRecovered: (status?: SecurityStatusSnapshot) => void | Promise<void>;
 }
@@ -22,6 +23,7 @@ type RecoveryMethodTab = 'TOTP' | 'GOOGLE' | 'QUESTIONS' | 'BGSKEY' | 'OS_ADMIN'
 
 export const PinRecoveryPanel: React.FC<PinRecoveryPanelProps> = ({
   securityStatus,
+  defaultDisableLockInstead = false,
   onCancel,
   onRecovered,
 }) => {
@@ -30,10 +32,27 @@ export const PinRecoveryPanel: React.FC<PinRecoveryPanelProps> = ({
   const [answers, setAnswers] = useState<[string, string, string]>(['', '', '']);
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
-  const [disableLockInstead, setDisableLockInstead] = useState(false);
+  const [disableLockInstead, setDisableLockInstead] = useState(Boolean(defaultDisableLockInstead));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [osAdminInfo, setOsAdminInfo] = useState<{
+    platform: string;
+    hostname: string;
+    username: string;
+    qualifiedUsername: string;
+  } | null>(null);
+
+  useEffect(() => {
+    window.api
+      ?.getOsAdminInfo?.()
+      .then((res) => {
+        if (res?.success) {
+          setOsAdminInfo(res);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const questions =
     securityStatus?.questionsList && securityStatus.questionsList.length >= 3
@@ -221,13 +240,19 @@ export const PinRecoveryPanel: React.FC<PinRecoveryPanelProps> = ({
           )}
 
           {tab === 'OS_ADMIN' && (
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-1.5">
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
               <p className="text-xs font-bold text-amber-800 flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 Layer 4: Emergency OS Administrator Rescue
               </p>
-              <p className="text-[11px] text-amber-900/80">
-                Verify your Windows / macOS / Linux computer Administrator password offline to reset access.
+              {osAdminInfo?.qualifiedUsername && (
+                <div className="px-2.5 py-1.5 rounded-xl bg-white border border-amber-300/80 text-[11px] font-bold text-slate-900 flex items-center justify-between gap-2">
+                  <span>Detected System Account:</span>
+                  <span className="font-mono text-[#DC2626] select-all">{osAdminInfo.qualifiedUsername}</span>
+                </div>
+              )}
+              <p className="text-[11px] text-amber-900/85 leading-relaxed">
+                Enter your Windows local account password (or Microsoft Account password if linked to Windows login) in the system prompt.
               </p>
             </div>
           )}

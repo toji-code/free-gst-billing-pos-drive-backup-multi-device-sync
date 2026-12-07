@@ -26,6 +26,7 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { normalizeRole, ROLE_SWITCH_RULES_SUMMARY } from '../../utils/role-permissions';
 import { SettingToggleRow } from './SettingsCoreTabs';
 import { SecuritySetupWizardModal } from './SecuritySetupWizardModal';
+import { PinRecoveryPanel } from '../auth/PinRecoveryPanel';
 
 export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null }> = ({
   highlightKey,
@@ -35,6 +36,10 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
   const { getBool, getVal, setSetting } = useAppSettingsStore();
   const [status, setStatus] = useState<SecurityStatusSnapshot | null>(null);
   const [wizardMode, setWizardMode] = useState<'APP_LOCK' | 'MULTI_USER_STAFF' | null>(null);
+  const [disableModalMode, setDisableModalMode] = useState<'APP_LOCK' | 'MULTI_USER_STAFF' | null>(null);
+  const [disablePin, setDisablePin] = useState('');
+  const [disableError, setDisableError] = useState<string | null>(null);
+  const [showDisableRecovery, setShowDisableRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showMatrixWhenOff, setShowMatrixWhenOff] = useState(false);
@@ -59,27 +64,46 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
     return counts;
   }, [users]);
 
-  const handleToggleMode = async (target: 'APP_LOCK' | 'MULTI_USER_STAFF') => {
+  const handleToggleMode = (target: 'APP_LOCK' | 'MULTI_USER_STAFF') => {
     setFeedback(null);
     if (!status) return;
     const isAlreadyActive = status.activeMode === target;
     if (isAlreadyActive) {
-      setBusy(true);
-      try {
-        const res = await window.api.disableAllLocks();
-        if (res.success && res.status) {
-          setStatus(res.status);
-          await refreshSecurityStatus();
-          await checkAuthStatus();
-          setFeedback('Security lock turned OFF — app opens directly into dashboard on startup.');
-        }
-      } finally {
-        setBusy(false);
-      }
+      setDisablePin('');
+      setDisableError(null);
+      setShowDisableRecovery(false);
+      setDisableModalMode(target);
       return;
     }
 
     setWizardMode(target);
+  };
+
+  const handleConfirmDisableWithPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDisableError(null);
+    const clean = disablePin.trim();
+    if (!clean) {
+      setDisableError('Enter your current PIN to disable security.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await window.api.disableAllLocks(clean);
+      if (res.success && res.status) {
+        setStatus(res.status);
+        setDisableModalMode(null);
+        setDisablePin('');
+        await refreshSecurityStatus();
+        await checkAuthStatus();
+        setFeedback('Security lock verified and turned OFF — app opens directly into dashboard on startup.');
+      } else {
+        setDisableError(res.error || 'Incorrect PIN. Please try again or use 4-Layer Recovery.');
+        setDisablePin('');
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const activeMode = status?.activeMode || 'OFF';
@@ -537,6 +561,122 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
           );
         }}
       />
+
+      {/* Verify PIN (or 4-Layer Recovery) Modal Before Disabling Lock */}
+      {disableModalMode && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => {
+            setDisableModalMode(null);
+            setShowDisableRecovery(false);
+            setDisablePin('');
+            setDisableError(null);
+          }}
+        >
+          <div className="my-auto w-full max-w-[480px]" onClick={(e) => e.stopPropagation()}>
+            {showDisableRecovery ? (
+              <PinRecoveryPanel
+                securityStatus={status}
+                defaultDisableLockInstead={true}
+                onCancel={() => setShowDisableRecovery(false)}
+                onRecovered={async (nextStatus) => {
+                  if (nextStatus) setStatus(nextStatus);
+                  setShowDisableRecovery(false);
+                  setDisableModalMode(null);
+                  setDisablePin('');
+                  await refreshSecurityStatus();
+                  await checkAuthStatus();
+                  setFeedback(
+                    nextStatus?.activeMode === 'OFF'
+                      ? '4-Layer Recovery verified — Security lock disabled.'
+                      : '4-Layer Recovery verified — PIN updated cleanly.'
+                  );
+                }}
+              />
+            ) : (
+              <div className="w-full max-w-[440px] mx-auto bg-card border border-border rounded-2xl shadow-2xl overflow-hidden text-foreground">
+                <div className="px-5 py-4 bg-gradient-to-r from-[#DC2626] to-[#B91C1C] text-white flex items-center gap-2.5">
+                  <Lock className="w-5 h-5 shrink-0" />
+                  <div>
+                    <h3 className="text-sm font-extrabold">
+                      Verify PIN to Disable{' '}
+                      {disableModalMode === 'APP_LOCK' ? 'App Lock' : 'Multi-User Staff PIN'}
+                    </h3>
+                    <p className="text-[11px] text-rose-100">
+                      Owner or App Lock authentication is required to turn off terminal security
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleConfirmDisableWithPin} className="p-5 space-y-4 text-xs">
+                  <div>
+                    <label className="block font-bold text-foreground mb-1.5">
+                      Enter Current {disableModalMode === 'APP_LOCK' ? 'App Lock PIN' : 'Owner PIN / Password'}:
+                    </label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      autoFocus
+                      maxLength={16}
+                      value={disablePin}
+                      onChange={(e) => {
+                        setDisablePin(e.target.value);
+                        setDisableError(null);
+                      }}
+                      placeholder="Enter current PIN"
+                      className="w-full h-11 px-3 text-center text-lg font-mono tracking-widest bg-background border border-border rounded-xl text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </div>
+
+                  {disableError && (
+                    <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-medium">
+                      {disableError}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setDisableModalMode(null);
+                        setDisablePin('');
+                        setDisableError(null);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="danger"
+                      disabled={busy || !disablePin.trim()}
+                      className="font-bold"
+                    >
+                      {busy ? 'Verifying...' : 'Verify PIN & Disable Lock'}
+                    </Button>
+                  </div>
+
+                  <div className="pt-3 border-t border-border text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDisableError(null);
+                        setShowDisableRecovery(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline cursor-pointer"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                      Forgot PIN? Use 4-Layer Recovery to Disable Lock →
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

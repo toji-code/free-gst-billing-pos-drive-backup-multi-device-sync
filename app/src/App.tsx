@@ -247,7 +247,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background text-foreground">
-      <CustomTitleBar forceVisible={!authInitialized || !isAuthenticated || isLocked} />
+      <CustomTitleBar lockOrLoginMode={!authInitialized || !isAuthenticated || isLocked} />
       {renderMainViewport()}
     </div>
   );

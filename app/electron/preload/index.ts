@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('api', {
     typedConfirm: string;
     consentAccepted: boolean;
     ownerPin?: string;
+    deleteCloudData?: boolean;
   }) => ipcRenderer.invoke('company:deleteSafely', input),
 
   // Settings APIs
@@ -350,7 +351,8 @@ contextBridge.exposeInMainWorld('api', {
   saveRecoveryKeyFile: (payload: { mode: 'APP_LOCK' | 'MULTI_USER_STAFF'; totpSecret: string }) =>
     ipcRenderer.invoke('security:saveRecoveryKeyFile', payload),
   activateSecurityMode: (input: any) => ipcRenderer.invoke('security:activateMode', input),
-  disableAllLocks: () => ipcRenderer.invoke('security:disableAllLocks'),
+  getOsAdminInfo: () => ipcRenderer.invoke('security:getOsAdminInfo'),
+  disableAllLocks: (currentPin?: string) => ipcRenderer.invoke('security:disableAllLocks', currentPin),
   verifyDevicePin: (pin: string) => ipcRenderer.invoke('security:verifyDevicePin', pin),
   verifyRecoveryAndResetPin: (input: any) => ipcRenderer.invoke('security:verifyRecoveryAndResetPin', input),
   completeOnboarding: (input: any) => ipcRenderer.invoke('auth:completeOnboarding', input),
