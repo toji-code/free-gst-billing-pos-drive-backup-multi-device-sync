@@ -11,7 +11,6 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { SecurityStatusSnapshot } from '../../types/user';
-import { Button } from '../../components/ui/button';
 
 interface PinRecoveryPanelProps {
   securityStatus?: SecurityStatusSnapshot | null;
@@ -108,200 +107,206 @@ export const PinRecoveryPanel: React.FC<PinRecoveryPanelProps> = ({
   ];
 
   return (
-    <div className="w-full max-w-xl bg-card border border-border rounded-2xl shadow-2xl p-6 space-y-5 text-left">
-      <div className="flex items-center justify-between gap-3">
+    <div className="w-full max-w-[480px] bg-white border border-slate-200/90 rounded-[28px] shadow-[0_24px_64px_-16px_rgba(220,38,38,0.16),0_6px_20px_-4px_rgba(15,23,42,0.06)] overflow-hidden text-left text-slate-900">
+      <div className="bg-gradient-to-r from-[#DC2626] via-[#E11D48] to-[#B91C1C] px-6 py-4 text-white flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-primary" />
+          <h3 className="text-base font-extrabold flex items-center gap-2">
+            <KeyRound className="w-4 h-4" />
             4-Layer PIN &amp; Lock Recovery
           </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Verify ownership using any of your 4 enrolled local recovery layers to reset your PIN offline or online.
+          <p className="text-[11px] text-rose-100/95 mt-0.5">
+            Verify identity using any enrolled recovery method below
           </p>
         </div>
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground px-2.5 py-1.5 rounded-lg border border-border"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-white bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-xl border border-white/25 cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Back
         </button>
       </div>
 
-      {/* Layer Selector */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-        {tabItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              setTab(item.id);
-              setError(null);
-            }}
-            className={`px-2 py-2 rounded-xl text-[11px] font-semibold border transition-all flex flex-col items-center gap-1 text-center cursor-pointer ${
-              tab === item.id
-                ? 'border-primary bg-primary/10 text-primary shadow-sm'
-                : 'border-border bg-secondary/30 text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {tab === 'TOTP' && (
-          <div className="p-3.5 rounded-xl bg-secondary/30 border border-border space-y-2">
-            <p className="text-xs font-semibold text-foreground">
-              Layer 1: Mobile Authenticator TOTP (Offline / No Internet Needed)
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Open Google Authenticator, Microsoft Authenticator, or Authy and enter the current 6-digit code.
-            </p>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              value={totpCode}
-              onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="6-digit TOTP code"
-              className="w-full h-10 px-3 text-center text-lg tracking-[0.35em] font-mono bg-background border border-border rounded-xl text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-        )}
-
-        {tab === 'GOOGLE' && (
-          <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 space-y-1.5">
-            <p className="text-xs font-semibold text-foreground">
-              Layer 2: Google Account Re-Verification
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Clicking Verify below opens your default browser to re-authenticate with Google OAuth PKCE. Requires active internet access.
-            </p>
-          </div>
-        )}
-
-        {tab === 'QUESTIONS' && (
-          <div className="p-3.5 rounded-xl bg-secondary/30 border border-border space-y-3">
-            <p className="text-xs font-semibold text-foreground">
-              Layer 3A: 3 Offline Security Questions
-            </p>
-            {questions.slice(0, 3).map((q, idx) => (
-              <div key={idx} className="space-y-1">
-                <label className="text-[11px] font-medium text-muted-foreground block">
-                  Q{idx + 1}: {q}
-                </label>
-                <input
-                  type="text"
-                  value={answers[idx]}
-                  onChange={(e) => {
-                    const next: [string, string, string] = [...answers] as [string, string, string];
-                    next[idx] = e.target.value;
-                    setAnswers(next);
-                  }}
-                  placeholder={`Answer for Question #${idx + 1}`}
-                  className="w-full h-9 px-3 text-xs bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'BGSKEY' && (
-          <div className="p-3.5 rounded-xl bg-secondary/30 border border-border space-y-1.5">
-            <p className="text-xs font-semibold text-foreground">
-              Layer 3B: Master <span className="font-mono">.bgskey</span> Recovery Key File
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Click the button below to browse and select your saved <span className="font-mono">.bgskey</span> recovery file.
-            </p>
-          </div>
-        )}
-
-        {tab === 'OS_ADMIN' && (
-          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
-            <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              Layer 4: Emergency OS Administrator Rescue
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              If your phone, Google access, Security Questions, and <span className="font-mono">.bgskey</span> file are unavailable, verify your Windows/macOS/Linux computer Administrator password to regain access.
-            </p>
-          </div>
-        )}
-
-        {/* New PIN or Disable Lock choice */}
-        <div className="p-3.5 rounded-xl border border-border bg-secondary/20 space-y-3">
-          <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={disableLockInstead}
-              onChange={(e) => setDisableLockInstead(e.target.checked)}
-              className="rounded border-border"
-            />
-            <span>Disable PIN Security Lock completely after verification</span>
-          </label>
-
-          {!disableLockInstead && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                  New PIN (4–8 digits)
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={8}
-                  value={newPin}
-                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                  placeholder="Enter new PIN"
-                  className="w-full h-9 px-3 text-sm font-mono tracking-widest bg-background border border-border rounded-lg text-foreground"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                  Confirm New PIN
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={8}
-                  value={confirmPin}
-                  onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                  placeholder="Re-enter PIN"
-                  className="w-full h-9 px-3 text-sm font-mono tracking-widest bg-background border border-border rounded-lg text-foreground"
-                />
-              </div>
-            </div>
-          )}
+      <div className="p-6 space-y-4">
+        {/* Layer Selector */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          {tabItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setTab(item.id);
+                setError(null);
+              }}
+              className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border transition-all flex items-center justify-center gap-1.5 text-center cursor-pointer ${
+                tab === item.id
+                  ? 'border-[#DC2626] bg-red-50 text-[#DC2626] shadow-xs'
+                  : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:border-red-200 hover:text-slate-900'
+              }`}
+            >
+              {item.icon}
+              <span className="truncate">{item.label}</span>
+            </button>
+          ))}
         </div>
 
-        {error && (
-          <div className="p-2.5 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive font-medium">
-            {error}
-          </div>
-        )}
-        {info && (
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4" />
-            {info}
-          </div>
-        )}
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          {tab === 'TOTP' && (
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <p className="text-xs font-bold text-slate-900">
+                Layer 1: Mobile Authenticator TOTP (Offline)
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Enter the current 6-digit code from Google / Microsoft Authenticator or Authy.
+              </p>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full h-11 px-3 text-center text-xl tracking-[0.4em] font-mono bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
+              />
+            </div>
+          )}
 
-        <Button type="submit" disabled={busy} className="w-full h-10 text-xs font-semibold rounded-xl">
-          {busy
-            ? 'Verifying Identity...'
-            : tab === 'GOOGLE'
-              ? 'Verify with Google & Unlock'
-              : tab === 'BGSKEY'
-                ? 'Choose .bgskey File & Unlock'
-                : tab === 'OS_ADMIN'
-                  ? 'Verify OS Admin & Unlock'
-                  : 'Verify & Unlock Workspace'}
-        </Button>
-      </form>
+          {tab === 'GOOGLE' && (
+            <div className="p-3.5 rounded-2xl bg-red-50/60 border border-red-200 space-y-1.5">
+              <p className="text-xs font-bold text-slate-900">
+                Layer 2: Google Account Re-Verification
+              </p>
+              <p className="text-[11px] text-slate-600">
+                Opens your default browser to verify ownership via Google OAuth PKCE.
+              </p>
+            </div>
+          )}
+
+          {tab === 'QUESTIONS' && (
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <p className="text-xs font-bold text-slate-900">
+                Layer 3A: 3 Offline Security Questions
+              </p>
+              {questions.slice(0, 3).map((q, idx) => (
+                <div key={idx} className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-600 block">
+                    Q{idx + 1}: {q}
+                  </label>
+                  <input
+                    type="text"
+                    value={answers[idx]}
+                    onChange={(e) => {
+                      const next: [string, string, string] = [...answers] as [string, string, string];
+                      next[idx] = e.target.value;
+                      setAnswers(next);
+                    }}
+                    placeholder={`Answer #${idx + 1}`}
+                    className="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === 'BGSKEY' && (
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+              <p className="text-xs font-bold text-slate-900">
+                Layer 3B: Master <span className="font-mono text-[#DC2626]">.bgskey</span> Recovery File
+              </p>
+              <p className="text-[11px] text-slate-600">
+                Click the button below to select your saved <span className="font-mono">.bgskey</span> recovery key file.
+              </p>
+            </div>
+          )}
+
+          {tab === 'OS_ADMIN' && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-1.5">
+              <p className="text-xs font-bold text-amber-800 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                Layer 4: Emergency OS Administrator Rescue
+              </p>
+              <p className="text-[11px] text-amber-900/80">
+                Verify your Windows / macOS / Linux computer Administrator password offline to reset access.
+              </p>
+            </div>
+          )}
+
+          {/* New PIN or Disable Lock choice */}
+          <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={disableLockInstead}
+                onChange={(e) => setDisableLockInstead(e.target.checked)}
+                className="rounded border-slate-300 accent-[#DC2626]"
+              />
+              <span>Disable PIN Security Lock completely after verification</span>
+            </label>
+
+            {!disableLockInstead && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] text-slate-600 font-semibold block mb-1">
+                    New PIN (4–8 digits)
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={newPin}
+                    onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                    placeholder="New PIN"
+                    className="w-full h-9 px-3 text-sm font-mono tracking-widest bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-slate-600 font-semibold block mb-1">
+                    Confirm New PIN
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={confirmPin}
+                    onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                    placeholder="Re-enter"
+                    className="w-full h-9 px-3 text-sm font-mono tracking-widest bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {error && (
+            <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#DC2626] font-medium">
+              {error}
+            </div>
+          )}
+          {info && (
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 font-medium flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {info}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full h-11 rounded-2xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-red-600/25 transition-all cursor-pointer"
+          >
+            {busy
+              ? 'Verifying Identity...'
+              : tab === 'GOOGLE'
+                ? 'Verify with Google & Unlock'
+                : tab === 'BGSKEY'
+                  ? 'Choose .bgskey File & Unlock'
+                  : tab === 'OS_ADMIN'
+                    ? 'Verify OS Admin & Unlock'
+                    : 'Verify & Unlock Workspace'}
+          </button>
+        </form>
+      </div>
     </div>
   );
 };

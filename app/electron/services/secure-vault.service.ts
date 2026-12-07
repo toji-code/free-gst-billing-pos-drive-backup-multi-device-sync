@@ -396,84 +396,13 @@ export class SecureVaultService {
           throw new Error('Google OAuth Client ID is not configured.');
         }
 
-        const body = new URLSearchParams({
-          client_id: client.clientId,
-          grant_type: 'refresh_token',
-          refresh_token: latestRefresh,
+        // Delegate to GoogleOAuthService.refreshAccessToken so built-in Desktop builds route through /oauth/token
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { GoogleOAuthService } = require('./google-oauth.service');
+        const data = await GoogleOAuthService.refreshAccessToken({
+          client,
+          refreshToken: latestRefresh,
         });
-        if (client.clientSecret?.trim()) {
-          body.set('client_secret', client.clientSecret.trim());
-        }
-
-        let res = await fetch('https://oauth2.googleapis.com/token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: body.toString(),
-        });
-        let data = (await res.json().catch(() => ({}))) as any;
-
-        if (
-          (!res.ok || !data?.access_token) &&
-          client.clientSecret?.trim() &&
-          String(data?.error || '').toLowerCase() === 'invalid_client'
-        ) {
-          const pkceBody = new URLSearchParams({
-            client_id: client.clientId,
-            grant_type: 'refresh_token',
-            refresh_token: latestRefresh,
-          });
-          const retryRes = await fetch('https://oauth2.googleapis.com/token', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: pkceBody.toString(),
-          });
-          const retryData = (await retryRes.json().catch(() => ({}))) as any;
-          if (retryRes.ok && retryData?.access_token) {
-            res = retryRes;
-            data = retryData;
-            this.setGoogleOAuthClient({ clientId: client.clientId });
-          }
-        }
-
-        if (
-          (!res.ok || !data?.access_token) &&
-          /client_secret is missing/i.test(String(data?.error_description || ''))
-        ) {
-          try {
-            const relayBase =
-              this.getEnvVar('GOOGLE_OAUTH_BROKER_URL') ||
-              'https://bgs-order-relay.mrxunknowngaming.workers.dev';
-            const brokerRes = await fetch(`${relayBase.replace(/\/+$/, '')}/oauth/token`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                grant_type: 'refresh_token',
-                client_id: client.clientId,
-                refresh_token: latestRefresh,
-              }),
-            });
-            const brokerCt = brokerRes.headers.get('content-type') || '';
-            if (brokerRes.ok && brokerCt.includes('application/json')) {
-              const brokerJson = (await brokerRes.json().catch(() => ({}))) as any;
-              if (brokerJson?.access_token) {
-                res = brokerRes;
-                data = brokerJson;
-              }
-            }
-          } catch {
-            // fall through to standard error
-          }
-        }
-
-        if (!res.ok || !data.access_token) {
-          const errCode = String(data?.error || '').toLowerCase();
-          if (errCode === 'invalid_grant') {
-            throw new Error(
-              'Google OAuth session expired or was revoked (invalid_grant). Please reconnect your Google Account in Sync & Accounts.'
-            );
-          }
-          throw new Error(data?.error_description || data?.error || 'Failed to refresh Google OAuth token.');
-        }
 
         const updated: GoogleTokenBundle = {
           ...(latestTokens || tokens),

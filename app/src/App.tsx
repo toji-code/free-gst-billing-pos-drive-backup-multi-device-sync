@@ -91,9 +91,15 @@ export const App: React.FC = () => {
   const renderMainViewport = () => {
     if (!authInitialized) {
       return (
-        <div className="flex-1 min-h-0 bg-[#0B132B] text-white flex flex-col items-center justify-center gap-3 text-sm">
-          <div className="w-8 h-8 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs text-slate-300 font-mono">Loading workspace...</p>
+        <div
+          className="flex-1 min-h-0 bg-[#FAFAFC] text-slate-800 flex flex-col items-center justify-center gap-3 pt-12 text-sm"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 80% 15%, rgba(220, 38, 38, 0.07), transparent 45%)',
+          }}
+        >
+          <div className="w-8 h-8 border-2 border-[#DC2626] border-t-transparent rounded-full animate-spin" />
+          <p className="text-xs text-slate-500 font-medium">Loading BGS Billing workspace...</p>
         </div>
       );
     }

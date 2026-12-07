@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
-import { Lock, Unlock, ShieldAlert, HelpCircle, Users } from 'lucide-react';
+import { Lock, Unlock, ShieldAlert, HelpCircle, Users, Delete, ChevronRight } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
 import { PinRecoveryPanel } from '../../features/auth/PinRecoveryPanel';
-import { Button } from '../ui/button';
+
+const getMonogram = (name?: string) => {
+  const words = String(name || 'U').trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return (words[0] || 'U').slice(0, 2).toUpperCase();
+};
 
 export const LockScreenOverlay: React.FC = () => {
   const {
@@ -38,125 +43,217 @@ export const LockScreenOverlay: React.FC = () => {
     setIsVerifying(false);
   };
 
+  const backdropStyle: React.CSSProperties = {
+    backgroundImage: [
+      'radial-gradient(circle at 85% 12%, rgba(220, 38, 38, 0.08), transparent 42%)',
+      'radial-gradient(circle at 12% 88%, rgba(225, 29, 72, 0.06), transparent 44%)',
+      'linear-gradient(to right, rgba(226, 232, 240, 0.45) 1px, transparent 1px)',
+      'linear-gradient(to bottom, rgba(226, 232, 240, 0.45) 1px, transparent 1px)',
+    ].join(', '),
+    backgroundSize: '100% 100%, 100% 100%, 28px 28px, 28px 28px',
+  };
+
   if (showRecovery) {
     return (
-      <div className="fixed inset-0 top-10 z-50 flex items-center justify-center bg-background/95 backdrop-blur-xl p-6 overflow-y-auto">
-        <PinRecoveryPanel
-          securityStatus={securityStatus}
-          onCancel={() => setShowRecovery(false)}
-          onRecovered={async (status) => {
-            setShowRecovery(false);
-            setPin('');
-            await completeRecoveryUnlock(status);
-          }}
-        />
+      <div
+        className="fixed inset-0 top-10 z-50 flex items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-md p-6 overflow-y-auto"
+        style={backdropStyle}
+      >
+        <div className="w-full max-w-[480px] my-auto">
+          <PinRecoveryPanel
+            securityStatus={securityStatus}
+            onCancel={() => setShowRecovery(false)}
+            onRecovered={async (status) => {
+              setShowRecovery(false);
+              setPin('');
+              await completeRecoveryUnlock(status);
+            }}
+          />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 top-10 z-50 flex items-center justify-center bg-background/95 backdrop-blur-xl animate-in fade-in-50 duration-200 p-4 overflow-y-auto">
-      <div className="w-full max-w-md p-8 bg-card border border-border shadow-2xl rounded-3xl text-center space-y-5 animate-in zoom-in-95 duration-150">
-        <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto shadow-inner">
-          <Lock className="w-8 h-8" />
-        </div>
-
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-foreground">
-            {isStaffMode ? 'Switch User / Terminal Locked' : 'App Locked'}
-          </h2>
-          <p className="text-xs text-muted-foreground mt-1">
-            {isStaffMode ? (
-              <>
-                Session active for <span className="font-semibold text-foreground">{currentUser?.username}</span> (
-                <span className="font-mono text-primary font-semibold">{currentUser?.role}</span>)
-              </>
-            ) : (
-              'Enter your device App Lock PIN to resume billing.'
-            )}
-          </p>
-        </div>
-
-        {isStaffMode && users.length > 1 && (
-          <div className="space-y-1.5 text-left">
-            <p className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5" />
-              Quick Switch Staff Profile
-            </p>
-            <div className="grid grid-cols-2 gap-1.5 max-h-32 overflow-y-auto">
-              {users.map((u) => {
-                const active = currentUser?.user_id === u.user_id;
-                return (
-                  <button
-                    key={u.user_id}
-                    type="button"
-                    onClick={async () => {
-                      if (u.user_id === currentUser?.user_id) return;
-                      if (!u.has_pin && !u.has_password) {
-                        await switchUser(u);
-                      } else {
-                        const ok = await switchUser(u, pin);
-                        if (!ok) {
-                          setError(`Enter PIN first, then click ${u.username} to switch.`);
-                        }
-                      }
-                    }}
-                    className={`px-2.5 py-1.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
-                      active
-                        ? 'border-primary bg-primary/10 text-primary font-semibold'
-                        : 'border-border bg-secondary/40 text-foreground hover:bg-secondary'
-                    }`}
-                  >
-                    <div className="truncate font-medium">{u.username}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">{u.role}</div>
-                  </button>
-                );
-              })}
+    <div
+      className="fixed inset-0 top-10 z-50 flex items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-md animate-in fade-in-50 duration-200 p-4 overflow-y-auto"
+      style={backdropStyle}
+    >
+      <div className="w-full max-w-[440px] my-auto bg-white border border-slate-200/90 rounded-[28px] shadow-[0_24px_64px_-16px_rgba(220,38,38,0.16),0_6px_20px_-4px_rgba(15,23,42,0.06)] overflow-hidden animate-in zoom-in-95 duration-150">
+        {/* Vibrant Crimson Lock Header */}
+        <div className="relative bg-gradient-to-r from-[#DC2626] via-[#E11D48] to-[#B91C1C] px-6 py-5 text-white overflow-hidden">
+          <div className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-white/10" />
+          <div className="relative flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5 text-white" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-white/90">
+                BGS Security Lock
+              </div>
+              <h2 className="text-lg font-extrabold tracking-tight text-white truncate">
+                {isStaffMode ? 'Switch User / Terminal Locked' : 'App Locked'}
+              </h2>
+              <p className="text-[11.5px] text-rose-100/95 truncate">
+                {isStaffMode
+                  ? `Active: ${currentUser?.username || 'Staff'} (${currentUser?.role || 'OWNER'})`
+                  : 'Enter your device App Lock PIN to resume billing'}
+              </p>
             </div>
           </div>
-        )}
+        </div>
 
-        <form onSubmit={handleUnlock} className="space-y-4">
-          <div className="space-y-2">
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={8}
-              autoFocus
-              value={pin}
-              onChange={(e) => {
-                setPin(e.target.value);
-                setError(null);
-              }}
-              placeholder="Enter PIN to unlock"
-              className="w-full h-12 text-center text-xl tracking-widest font-mono bg-secondary/50 border border-border rounded-xl text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-            />
+        {/* Crisp White Card Body */}
+        <div className="p-6 space-y-4 text-slate-900">
+          {isStaffMode && users.length > 1 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[#DC2626]" />
+                Quick Switch Staff Profile
+              </p>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                {users.map((u) => {
+                  const active = currentUser?.user_id === u.user_id;
+                  return (
+                    <button
+                      key={u.user_id}
+                      type="button"
+                      onClick={async () => {
+                        if (u.user_id === currentUser?.user_id) return;
+                        if (!u.has_pin && !u.has_password) {
+                          await switchUser(u);
+                        } else {
+                          const ok = await switchUser(u, pin);
+                          if (!ok) {
+                            setError(`Enter ${u.username}'s PIN below, then click their card to switch.`);
+                          }
+                        }
+                      }}
+                      className={`w-full p-2.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
+                        active
+                          ? 'border-[#DC2626] bg-red-50/60 ring-2 ring-red-500/15'
+                          : 'border-slate-200 bg-white hover:border-red-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-xl font-extrabold text-[11px] flex items-center justify-center shrink-0 ${
+                            active ? 'bg-[#DC2626] text-white' : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {getMonogram(u.username)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-900 truncate">{u.username}</div>
+                          <div className="text-[10px] text-slate-500 font-mono">{u.role}</div>
+                        </div>
+                      </div>
+                      {active ? (
+                        <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-bold">
+                          Current
+                        </span>
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleUnlock} className="space-y-3.5">
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                autoFocus
+                value={pin}
+                onChange={(e) => {
+                  setPin(e.target.value.replace(/\D/g, '').slice(0, 8));
+                  setError(null);
+                }}
+                placeholder="Enter PIN to unlock"
+                className="w-full h-11 text-center text-xl tracking-[0.4em] font-mono bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
+              />
+            </div>
+
+            {!isStaffMode && (
+              <div className="grid grid-cols-3 gap-2">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    onClick={() => {
+                      if (pin.length < 8) setPin((p) => p + digit);
+                      setError(null);
+                    }}
+                    className="h-10 rounded-xl border border-slate-200 bg-white hover:border-red-300 hover:bg-red-50/40 active:scale-95 text-sm font-extrabold text-slate-800 transition-all cursor-pointer"
+                  >
+                    {digit}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPin('');
+                    setError(null);
+                  }}
+                  className="h-10 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-600 cursor-pointer"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (pin.length < 8) setPin((p) => p + '0');
+                    setError(null);
+                  }}
+                  className="h-10 rounded-xl border border-slate-200 bg-white hover:border-red-300 hover:bg-red-50/40 active:scale-95 text-sm font-extrabold text-slate-800 transition-all cursor-pointer"
+                >
+                  0
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPin((p) => p.slice(0, -1));
+                    setError(null);
+                  }}
+                  aria-label="Backspace"
+                  className="h-10 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
+                >
+                  <Delete className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             {error && (
-              <p className="text-xs text-destructive flex items-center justify-center gap-1.5 font-medium">
-                <ShieldAlert className="w-3.5 h-3.5" />
+              <p className="text-xs text-[#DC2626] bg-red-50 border border-red-200 rounded-xl p-2.5 flex items-center justify-center gap-1.5 font-medium">
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
                 {error}
               </p>
             )}
-          </div>
 
-          <Button
-            type="submit"
-            disabled={isVerifying || ((effectiveMode === 'APP_LOCK' || currentUser?.has_pin) && !pin)}
-            className="w-full h-11 text-sm font-semibold flex items-center justify-center gap-2 rounded-xl"
+            <button
+              type="submit"
+              disabled={isVerifying || ((effectiveMode === 'APP_LOCK' || currentUser?.has_pin) && !pin)}
+              className="w-full h-11 rounded-2xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-red-600/25 flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <Unlock className="w-4 h-4" />
+              {isVerifying ? 'Verifying...' : 'Unlock Terminal'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setShowRecovery(true)}
+            className="w-full py-1 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#DC2626] hover:text-[#B91C1C] cursor-pointer"
           >
-            <Unlock className="w-4 h-4" />
-            {isVerifying ? 'Verifying...' : 'Unlock Terminal'}
-          </Button>
-        </form>
-
-        <button
-          type="button"
-          onClick={() => setShowRecovery(true)}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline cursor-pointer"
-        >
-          <HelpCircle className="w-3.5 h-3.5" />
-          Forgot PIN? Recover via TOTP / Google / Security Key
-        </button>
+            <HelpCircle className="w-3.5 h-3.5" />
+            Forgot PIN? (4-Layer Recovery)
+          </button>
+        </div>
       </div>
     </div>
   );

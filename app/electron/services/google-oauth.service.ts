@@ -4,11 +4,13 @@ import { AddressInfo } from 'net';
 import { URL } from 'url';
 import {
   DEFAULT_GOOGLE_DESKTOP_CLIENT_ID,
+  GoogleOAuthClientConfig,
   SecureVaultService,
   GoogleTokenBundle,
 } from './secure-vault.service';
 
 export { DEFAULT_GOOGLE_DESKTOP_CLIENT_ID };
+export const DEFAULT_GOOGLE_OAUTH_RELAY_BASE = 'https://bgs-order-relay.mrxunknowngaming.workers.dev';
 
 let electronShell: any = null;
 try {
@@ -170,6 +172,154 @@ export function buildRfc2822MimeMessage(input: {
 }
 
 export class GoogleOAuthService {
+  private static getOAuthRelayBase(): string {
+    return (
+      SecureVaultService.getEnvVarValue?.('GOOGLE_OAUTH_BROKER_URL') ||
+      DEFAULT_GOOGLE_OAUTH_RELAY_BASE
+    )
+      .trim()
+      .replace(/\/+$/, '');
+  }
+
+  private static async postTokenToRelay(payload: Record<string, string>): Promise<{
+    res: Response;
+    json: any;
+  }> {
+    const relayBase = this.getOAuthRelayBase();
+    const res = await fetch(`${relayBase}/oauth/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const ct = res.headers.get('content-type') || '';
+    const json = ct.includes('application/json') ? await res.json().catch(() => ({})) : {};
+    return { res, json };
+  }
+
+  private static async performTokenRequest(
+    client: GoogleOAuthClientConfig,
+    baseFields: Record<string, string>,
+    isRefresh = false
+  ): Promise<any> {
+    const hasCustomSecret = Boolean(client.clientSecret?.trim());
+    const usingBuiltInNoSecret =
+      !hasCustomSecret &&
+      (SecureVaultService.isUsingBuiltInGoogleOAuthClient() ||
+        client.clientId === DEFAULT_GOOGLE_DESKTOP_CLIENT_ID);
+
+    const buildError = (res: Response, json: any): Error => {
+      const errCode = String(json?.error || '').toLowerCase();
+      if (isRefresh && errCode === 'invalid_grant') {
+        return new Error(
+          'Google OAuth session expired or was revoked (invalid_grant). Please reconnect your Google Account in Sync & Accounts.'
+        );
+      }
+      const msg =
+        json?.error_description ||
+        json?.error ||
+        `Google OAuth token request failed (HTTP ${res.status}).`;
+      return new Error(msg);
+    };
+
+    if (usingBuiltInNoSecret) {
+      const { res, json } = await this.postTokenToRelay(baseFields);
+      if (!res.ok || !json?.access_token) {
+        throw buildError(res, json);
+      }
+      return json;
+    }
+
+    const tokenParams = new URLSearchParams(baseFields);
+    if (hasCustomSecret) {
+      tokenParams.set('client_secret', client.clientSecret!.trim());
+    }
+
+    let tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: tokenParams.toString(),
+    });
+    let tokenJson = (await tokenRes.json().catch(() => ({}))) as any;
+
+    if (
+      (!tokenRes.ok || !tokenJson?.access_token) &&
+      hasCustomSecret &&
+      String(tokenJson?.error || '').toLowerCase() === 'invalid_client'
+    ) {
+      const pkceOnlyParams = new URLSearchParams(baseFields);
+      const retryRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: pkceOnlyParams.toString(),
+      });
+      const retryJson = (await retryRes.json().catch(() => ({}))) as any;
+      if (retryRes.ok && retryJson?.access_token) {
+        tokenRes = retryRes;
+        tokenJson = retryJson;
+        SecureVaultService.setGoogleOAuthClient({ clientId: client.clientId });
+      }
+    }
+
+    if (
+      (!tokenRes.ok || !tokenJson?.access_token) &&
+      /client_secret is missing/i.test(String(tokenJson?.error_description || ''))
+    ) {
+      const broker = await this.postTokenToRelay(baseFields);
+      if (broker.json?.access_token || broker.json?.error) {
+        tokenRes = broker.res;
+        tokenJson = broker.json;
+      }
+    }
+
+    if (!tokenRes.ok || !tokenJson?.access_token) {
+      throw buildError(tokenRes, tokenJson);
+    }
+    return tokenJson;
+  }
+
+  /**
+   * Exchanges an authorization code + PKCE verifier for live Google OAuth tokens.
+   * Uses `${relayBase}/oauth/token` seamlessly whenever the built-in Desktop Client ID
+   * is active with no custom `clientSecret`.
+   */
+  public static async exchangeCodeForTokens(input: {
+    client: GoogleOAuthClientConfig;
+    code: string;
+    codeVerifier: string;
+    redirectUri: string;
+  }): Promise<any> {
+    return this.performTokenRequest(
+      input.client,
+      {
+        grant_type: 'authorization_code',
+        client_id: input.client.clientId,
+        code: input.code,
+        code_verifier: input.codeVerifier,
+        redirect_uri: input.redirectUri,
+      },
+      false
+    );
+  }
+
+  /**
+   * Refreshes an expired Google OAuth access_token seamlessly via `${relayBase}/oauth/token`
+   * when using the built-in Desktop Client ID with no custom `clientSecret`.
+   */
+  public static async refreshAccessToken(input: {
+    client: GoogleOAuthClientConfig;
+    refreshToken: string;
+  }): Promise<any> {
+    return this.performTokenRequest(
+      input.client,
+      {
+        grant_type: 'refresh_token',
+        client_id: input.client.clientId,
+        refresh_token: input.refreshToken,
+      },
+      true
+    );
+  }
+
   /**
    * Executes live Google OAuth 2.0 Authorization Code + PKCE flow via ephemeral localhost callback.
    */
@@ -302,93 +452,13 @@ export class GoogleOAuthService {
       });
     });
 
-    // Exchange authorization code + code_verifier for live tokens (zero-secret PKCE first)
-    const tokenParams = new URLSearchParams({
+    // Exchange authorization code + code_verifier via relay/OAuth helper
+    const tokenJson = await this.exchangeCodeForTokens({
+      client,
       code,
-      client_id: client.clientId,
-      code_verifier: codeVerifier,
-      redirect_uri: redirectUri,
-      grant_type: 'authorization_code',
+      codeVerifier,
+      redirectUri,
     });
-    if (client.clientSecret?.trim()) {
-      tokenParams.set('client_secret', client.clientSecret.trim());
-    }
-
-    let tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: tokenParams.toString(),
-    });
-    let tokenJson = (await tokenRes.json().catch(() => ({}))) as any;
-
-    // Self-heal if a stale/invalid custom client_secret was saved locally: retry cleanly with PKCE only
-    if (
-      (!tokenRes.ok || !tokenJson?.access_token) &&
-      client.clientSecret?.trim() &&
-      String(tokenJson?.error || '').toLowerCase() === 'invalid_client'
-    ) {
-      const pkceOnlyParams = new URLSearchParams({
-        code,
-        client_id: client.clientId,
-        code_verifier: codeVerifier,
-        redirect_uri: redirectUri,
-        grant_type: 'authorization_code',
-      });
-      const retryRes = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: pkceOnlyParams.toString(),
-      });
-      const retryJson = (await retryRes.json().catch(() => ({}))) as any;
-      if (retryRes.ok && retryJson?.access_token) {
-        tokenRes = retryRes;
-        tokenJson = retryJson;
-        SecureVaultService.setGoogleOAuthClient({ clientId: client.clientId });
-      }
-    }
-
-    // Optional relay token-exchange fallback for zero-secret Desktop Client builds
-    if (
-      (!tokenRes.ok || !tokenJson?.access_token) &&
-      /client_secret is missing/i.test(String(tokenJson?.error_description || ''))
-    ) {
-      try {
-        const relayBase =
-          SecureVaultService.getEnvVarValue?.('GOOGLE_OAUTH_BROKER_URL') ||
-          'https://bgs-order-relay.mrxunknowngaming.workers.dev';
-        const brokerRes = await fetch(`${relayBase.replace(/\/+$/, '')}/oauth/token`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            grant_type: 'authorization_code',
-            client_id: client.clientId,
-            code,
-            code_verifier: codeVerifier,
-            redirect_uri: redirectUri,
-          }),
-        });
-        const brokerCt = brokerRes.headers.get('content-type') || '';
-        if (brokerRes.ok && brokerCt.includes('application/json')) {
-          const brokerJson = (await brokerRes.json().catch(() => ({}))) as any;
-          if (brokerJson?.access_token) {
-            tokenRes = brokerRes;
-            tokenJson = brokerJson;
-          }
-        }
-      } catch {
-        // Fall through to descriptive guidance below
-      }
-    }
-
-    if (!tokenRes.ok || !tokenJson?.access_token) {
-      const rawErr = tokenJson?.error_description || tokenJson?.error || 'Failed to exchange OAuth code for tokens.';
-      if (/client_secret is missing/i.test(String(rawErr))) {
-        throw new Error(
-          'Google OAuth Desktop Client rejected zero-secret token exchange ("client_secret is missing"). Either add a secret-less Public OAuth Client ID (or your Desktop Client ID + Secret) via "Cloud API Setup", or deploy /oauth/token on your Cloudflare Relay Worker.'
-        );
-      }
-      throw new Error(rawErr);
-    }
 
     // Fetch verified user profile
     const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
