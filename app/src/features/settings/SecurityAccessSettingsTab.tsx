@@ -91,7 +91,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
   const showStaffMatrix = activeMode === 'MULTI_USER_STAFF' || showMatrixWhenOff || isStaffMatrixHighlighted;
 
   const isCostMasked =
-    getBool('hide_cost_for_counter_staff', false) || getBool('users_mask_cost_margin_staff', false);
+    getBool('hide_cost_for_counter_staff', true) || getBool('users_mask_cost_margin_staff', false);
 
   const handleCostMaskToggle = async (enabled: boolean) => {
     await Promise.all([

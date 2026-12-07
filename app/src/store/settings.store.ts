@@ -279,8 +279,7 @@ export const DEFAULT_SETTINGS_MAP: SettingsMap = {
 
   // 14. SECURITY & ACCESS EXTRAS
   security_mode: 'NONE',
-  hide_cost_for_counter_staff: '0',
-  users_mask_cost_margin_staff: '0',
+  hide_cost_for_counter_staff: '1',
 };
 
 const FONT_FAMILY_STACKS: Record<string, string> = {

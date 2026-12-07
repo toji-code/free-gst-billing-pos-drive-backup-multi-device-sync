@@ -22,7 +22,6 @@ import { Input } from '../../components/ui/input';
 import { ACCENT_PALETTES, useAppSettingsStore } from '../../store/settings.store';
 import { SidebarSizeOption, TextSizeOption, useUIStore } from '../../store/ui.store';
 import { useCompanyStore } from '../../store/company.store';
-import { useAuthStore } from '../../store/auth.store';
 import { useTaxStore } from '../../store/tax.store';
 import { usePrintStore } from '../../store/print.store';
 import { PaperSizeThermal, THERMAL_THEMES, ThermalThemeId } from '../../types/print';
@@ -68,7 +67,6 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
   const { getBool, getVal, setSetting } = useAppSettingsStore();
   const { textSize, setTextSize, sidebarSize, setSidebarSize, setCurrentRoute } = useUIStore();
   const { activeCompany } = useCompanyStore();
-  const { users } = useAuthStore();
 
   const isHi = (k: string) => highlightKey === k;
 
@@ -523,53 +521,6 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               label="Multi-Warehouse & Godown Transfers"
               description="Track inventory per warehouse & inter-godown stock transfers"
             />
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Default User Opened on App Startup
-              </label>
-              <select
-                value={getVal('startup_default_user_id', 'last')}
-                onChange={(e) => void setSetting('startup_default_user_id', e.target.value)}
-                className={`w-full h-8 px-2.5 text-xs border rounded-md bg-background text-foreground ${
-                  isHi('startup_default_user_id') ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-border'
-                }`}
-              >
-                <option value="last">Remember Last Active User</option>
-                <option value="owner">Always Start on Master Owner</option>
-                {users
-                  .filter((u) => u.is_active !== 0)
-                  .map((u) => (
-                    <option key={u.user_id} value={String(u.user_id)}>
-                      {u.username} ({u.role})
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            <SettingToggleRow
-              checked={getBool('owner_require_password_on_startup', false)}
-              onChange={(val) => void setSetting('owner_require_password_on_startup', val)}
-              label="Require Owner PIN / Password on Every Startup"
-              description="OFF by default. When turned ON, launching on Master Owner requires Owner Password/PIN first"
-              highlight={isHi('owner_require_password_on_startup')}
-            />
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Auto-Lock Screen on Inactivity
-              </label>
-              <select
-                value={getVal('app_inactivity_lock_mins', '0')}
-                onChange={(e) => void setSetting('app_inactivity_lock_mins', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-              >
-                <option value="0">Never Auto-Lock</option>
-                <option value="5">After 5 Minutes Idle</option>
-                <option value="15">After 15 Minutes Idle</option>
-                <option value="30">After 30 Minutes Idle</option>
-              </select>
-            </div>
 
             <SettingToggleRow
               checked={getBool('app_auto_backup', true)}

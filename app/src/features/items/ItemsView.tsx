@@ -29,6 +29,9 @@ import { useItemStore } from '../../store/item.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useTaxStore } from '../../store/tax.store';
 import { useUIStore } from '../../store/ui.store';
+import { useAuthStore } from '../../store/auth.store';
+import { useAppSettingsStore } from '../../store/settings.store';
+import { normalizeRole } from '../../utils/role-permissions';
 import { Item } from '../../types/item';
 import { AdjustStockModal } from './AdjustStockModal';
 import { BarcodeLabelModal } from './BarcodeLabelModal';
@@ -90,6 +93,12 @@ function getTxnLabel(txnType: number): string {
 
 export const ItemsView: React.FC = () => {
   const { openEditableTransaction, setCurrentRoute } = useUIStore();
+  const currentUserRole = useAuthStore((s) => s.currentUser?.role);
+  const appSettings = useAppSettingsStore((s) => s.settings);
+  const maskCounterCost =
+    normalizeRole(currentUserRole) === 'COUNTER_BILLER' &&
+    (appSettings.hide_cost_for_counter_staff === '1' ||
+      appSettings.users_mask_cost_margin_staff === '1');
   const { taxCodes, loadTaxCodes } = useTaxStore();
   const {
     stores,
@@ -1190,7 +1199,9 @@ export const ItemsView: React.FC = () => {
                                 )}
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono">₹{(b.mrp || 0).toFixed(2)}</td>
-                              <td className="py-2.5 px-3 text-right font-mono">₹{(b.purchase_price || 0).toFixed(2)}</td>
+                              <td className="py-2.5 px-3 text-right font-mono">
+                                {maskCounterCost ? '••••' : `₹${(b.purchase_price || 0).toFixed(2)}`}
+                              </td>
                               <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">{b.available_qty}</td>
                               <td className="py-2.5 px-3 text-right">
                                 <button

@@ -77,7 +77,7 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className
 
 export const SettingsView: React.FC = () => {
   const { activeCompany } = useCompanyStore();
-  const { setCurrentRoute } = useUIStore();
+  const { setCurrentRoute, settingsTargetTab, setSettingsTargetTab } = useUIStore();
   const { loadTaxCodes } = useTaxStore();
   const { loadUnits, loadCategories } = useItemStore();
   const { loadUsers } = useAuthStore();
@@ -96,6 +96,14 @@ export const SettingsView: React.FC = () => {
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!settingsTargetTab) return;
+    if (SETTINGS_CATEGORIES.some((c) => c.id === settingsTargetTab)) {
+      setActiveCategory(settingsTargetTab as SettingsCategoryId);
+    }
+    setSettingsTargetTab(null);
+  }, [settingsTargetTab, setSettingsTargetTab]);
 
   useEffect(() => {
     void Promise.all([

@@ -3,7 +3,6 @@ import {
   BatteryCharging,
   CheckCircle2,
   Cpu,
-  History,
   Loader2,
   LogOut,
   MessageSquare,
@@ -12,7 +11,6 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  Search,
   Send,
   Settings2,
   ShieldAlert,
@@ -26,20 +24,14 @@ import {
 import { Button } from '../../components/ui/button';
 import { InteractiveQrCode } from '../../components/shared/InteractiveQrCode';
 import { useAppSettingsStore } from '../../store/settings.store';
-import {
-  WhatsAppAutomationSettings,
-  WhatsAppSessionLogRecord,
-} from '../../types/marketing';
+import { WhatsAppAutomationSettings } from '../../types/marketing';
 import {
   MarketingPageHeader,
   useMarketingToast,
   useWhatsAppLiveStatus,
 } from './marketing-shared';
 
-type ConnectTab = 'device' | 'logs';
-
 export const WhatsAppConnectView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<ConnectTab>('device');
   const waState = useWhatsAppLiveStatus();
   const { toast, showToast } = useMarketingToast();
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -56,12 +48,6 @@ export const WhatsAppConnectView: React.FC = () => {
     autoListenStoreOrders: true,
   });
 
-  // Scoped Connection & Session Logs
-  const [sessionLogs, setSessionLogs] = useState<WhatsAppSessionLogRecord[]>([]);
-  const [logsStatus, setLogsStatus] = useState('ALL');
-  const [logsSearch, setLogsSearch] = useState('');
-  const [loadingLogs, setLoadingLogs] = useState(false);
-
   const loadSettings = useCallback(async () => {
     try {
       const s = await window.api.getWhatsAppAutomationSettings();
@@ -71,29 +57,9 @@ export const WhatsAppConnectView: React.FC = () => {
     }
   }, []);
 
-  const loadSessionLogs = useCallback(async () => {
-    setLoadingLogs(true);
-    try {
-      const rows = await window.api.listWhatsAppSessionLogs({
-        status: logsStatus,
-        search: logsSearch.trim() || undefined,
-        limit: 200,
-      });
-      setSessionLogs(Array.isArray(rows) ? rows : []);
-    } finally {
-      setLoadingLogs(false);
-    }
-  }, [logsStatus, logsSearch]);
-
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
-
-  useEffect(() => {
-    if (activeTab === 'logs') {
-      void loadSessionLogs();
-    }
-  }, [activeTab, loadSessionLogs]);
 
   const handleInitSession = async () => {
     setBusyAction('init');
@@ -121,7 +87,6 @@ export const WhatsAppConnectView: React.FC = () => {
       } else {
         showToast('error', res.error || 'Logout warning');
       }
-      if (activeTab === 'logs') void loadSessionLogs();
     } finally {
       setBusyAction(null);
     }
@@ -139,7 +104,6 @@ export const WhatsAppConnectView: React.FC = () => {
       } else {
         showToast('error', res.error || 'Reset failed.');
       }
-      if (activeTab === 'logs') void loadSessionLogs();
     } finally {
       setBusyAction(null);
     }
@@ -157,7 +121,6 @@ export const WhatsAppConnectView: React.FC = () => {
       } else {
         showToast('error', res.error || 'Test message failed.');
       }
-      if (activeTab === 'logs') void loadSessionLogs();
     } finally {
       setBusyAction(null);
     }
@@ -215,8 +178,7 @@ export const WhatsAppConnectView: React.FC = () => {
         </span>
       </div>
 
-      {activeTab === 'device' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left: Device Pairing & Profile Status */}
           <div className="lg:col-span-6 space-y-4">
             <div className="bg-card border border-border rounded-xl p-6 shadow-sm space-y-5">
@@ -755,120 +717,6 @@ export const WhatsAppConnectView: React.FC = () => {
             </div>
           </div>
         </div>
-      ) : (
-        <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <History className="w-4 h-4 text-primary" />
-              <div>
-                <h2 className="text-sm font-extrabold text-foreground">
-                  Connection & Session Logs (`whatsapp_session_logs`)
-                </h2>
-                <p className="text-[11px] text-muted-foreground">
-                  Device pairing, QR generation, disconnections, self-tests & incoming store order
-                  listener events.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={logsSearch}
-                  onChange={(e) => setLogsSearch(e.target.value)}
-                  placeholder="Filter events or phone..."
-                  className="pl-8 pr-3 py-1.5 text-xs bg-background border border-input rounded-lg focus:outline-none focus:border-primary w-52"
-                />
-              </div>
-              <div className="flex items-center gap-1">
-                {(['ALL', 'SUCCESS', 'INFO', 'WARNING', 'ERROR'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setLogsStatus(st)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${
-                      logsStatus === st
-                        ? 'bg-primary text-white'
-                        : 'bg-background border border-input text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void loadSessionLogs()}
-                disabled={loadingLogs}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loadingLogs ? 'animate-spin' : ''}`} />
-                Refresh
-              </Button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto max-h-[540px]">
-            <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
-                <tr>
-                  <th className="py-3 px-4 font-bold">Timestamp</th>
-                  <th className="py-2.5 px-4 font-bold">Event</th>
-                  <th className="py-2.5 px-4 font-bold">Device / Phone</th>
-                  <th className="py-2.5 px-4 font-bold">Details</th>
-                  <th className="py-2.5 px-4 font-bold text-right">Severity</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-xs">
-                {sessionLogs.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-12 text-center text-muted-foreground">
-                      No WhatsApp connection or session events logged yet.
-                    </td>
-                  </tr>
-                ) : (
-                  sessionLogs.map((log) => (
-                    <tr key={log.session_log_id} className="hover:bg-muted/40">
-                      <td className="py-2.5 px-4 whitespace-nowrap text-[11px] text-muted-foreground">
-                        {log.created_at}
-                      </td>
-                      <td className="py-2.5 px-4 whitespace-nowrap font-mono text-[11px] font-bold text-foreground">
-                        {log.event_type}
-                      </td>
-                      <td className="py-2.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                        {log.push_name || '—'}
-                        {log.phone_number && (
-                          <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
-                            (+{log.phone_number})
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">{log.details || '—'}</td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                            log.status === 'SUCCESS'
-                              ? 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30'
-                              : log.status === 'ERROR'
-                                ? 'bg-rose-500/15 text-rose-600 border-rose-500/30'
-                                : log.status === 'WARNING'
-                                  ? 'bg-amber-500/15 text-amber-600 border-amber-500/30'
-                                  : 'bg-blue-500/15 text-blue-600 border-blue-500/30'
-                          }`}
-                        >
-                          {log.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

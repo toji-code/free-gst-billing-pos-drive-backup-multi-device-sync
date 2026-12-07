@@ -3,7 +3,7 @@
 **Last Updated:** December 2026  
 **Effective Date:** December 2026  
 **Application Name:** `BGS-BILLING-GST-SOFTWARE` (`com.bgs.billingsoftware`)  
-**Official Portal:** [https://toji-code.github.io/](https://toji-code.github.io/)  
+**Official Portal:** [https://bgsbilling.pages.dev/](https://bgsbilling.pages.dev/)  
 **Source Repository:** [https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync](https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync)  
 **Developer Contact:** `toji.code.dev@gmail.com`
 
@@ -49,11 +49,12 @@ BGS-BILLING-GST-SOFTWARE's use and transfer to any other app of information rece
 
 ---
 
-## 4. Credential Security, Encryption & Storage
+## 4. Credential Security, Encryption & Zero-Knowledge Lock Policy
 
-- **OS-Backed Token Vault:** Google OAuth 2.0 access and refresh tokens are encrypted locally using operating-system credential protection (`Electron safeStorage` backed by **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service**, with authenticated AES-256-GCM fallback).
+- **OS-Backed Token Vault (`Electron safeStorage`):** Google OAuth 2.0 access and refresh tokens and Device App Lock PINs are stored exclusively on your computer encrypted using operating-system credential protection (`Electron safeStorage` backed by **Windows DPAPI**, **macOS Keychain**, or **Linux Secret Service**, with authenticated AES-256-GCM fallback).
+- **Zero-Knowledge App Lock & Multi-User Staff PIN Policy:** Security locks (`Device App Lock` and `Multi-User Staff PIN`) are optional and **OFF by default**. When enabled, all PINs, salted `scrypt` hashes (`crypto.scryptSync`), salted SHA-256 Security Question answers, and RFC-6238 Authenticator App (TOTP) secrets remain strictly local on your hardware or inside your private company database. The developers of BGS-BILLING-GST-SOFTWARE maintain **no central authentication server, no escrow copy of your PINs or passwords, and no technical ability to bypass or reset** a local lock.
+- **4-Layer User-Controlled Offline Recovery:** Before enabling Device App Lock or Multi-User Staff PIN, you enroll and control: (1) an offline Mobile Authenticator App (`TOTP`), (2) linked Google Account re-verification, (3) 3 Security Questions paired with a downloaded `.bgskey` recovery key file, and (4) local OS Administrator account rescue verification.
 - **Encrypted Cloud Backups (`.bgsbak`):** Google Drive backup archives are encrypted client-side on your machine using **AES-256** before upload.
-- **Local Access Control & Hashing:** Multi-user passwords and PINs (`Owner`, `Manager`, `Accountant`, `Counter Biller`) use salted cryptographic `scrypt` hashing (`crypto.scryptSync`), and optional 2FA secrets are stored encrypted inside your local vault.
 
 ---
 
@@ -84,7 +85,7 @@ BGS-BILLING-GST-SOFTWARE is a business accounting and point-of-sale utility inte
 
 ## 8. Governing Law & Policy Changes
 
-This Privacy Policy is governed by the laws of **India**, including applicable provisions of the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023 (DPDPA) as applicable to client-side software. Updates to this policy will be published at [**https://toji-code.github.io/privacy.html**](https://toji-code.github.io/privacy.html) and inside this repository with an updated effective date.
+This Privacy Policy is governed by the laws of **India**, including applicable provisions of the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023 (DPDPA) as applicable to client-side software. Updates to this policy will be published at [**https://bgsbilling.pages.dev/privacy**](https://bgsbilling.pages.dev/privacy) and inside this repository with an updated effective date.
 
 ---
 
@@ -93,5 +94,5 @@ This Privacy Policy is governed by the laws of **India**, including applicable p
 For privacy inquiries, Google OAuth verification correspondence, or security vulnerability reports:
 
 - **Developer Email:** `toji.code.dev@gmail.com`
-- **Website:** [https://toji-code.github.io/privacy.html](https://toji-code.github.io/privacy.html)
+- **Website:** [https://bgsbilling.pages.dev/privacy](https://bgsbilling.pages.dev/privacy)
 - **GitHub Issue Tracker:** [https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/issues](https://github.com/toji-code/free-gst-billing-pos-drive-backup-multi-device-sync/issues)
