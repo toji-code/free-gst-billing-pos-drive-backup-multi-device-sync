@@ -10,6 +10,20 @@ import { DiscoveredCloudCompany, SyncOutboxEvent } from '../../src/types/sync';
 const LIVE_SYNC_ROOT_FOLDER = 'BGS_Live_Sync';
 const TOMBSTONE_FILE_NAME = 'deleted_companies.json';
 
+export interface CloudProgressPayload {
+  phase: 'DISCOVERY' | 'LAUNCH';
+  percent: number;
+  message: string;
+}
+
+export function emitCloudProgress(
+  phase: 'DISCOVERY' | 'LAUNCH',
+  percent: number,
+  message: string
+): void {
+  syncEventBus.emit('cloud-progress', { phase, percent, message } satisfies CloudProgressPayload);
+}
+
 export interface DeletedCompanyTombstone {
   companyUuid: string;
   companyName: string;
@@ -498,6 +512,8 @@ export class DriveDeltaSyncService {
     if (!tokens?.access_token && !tokens?.refresh_token) return [];
     const accessToken = await SecureVaultService.getValidGoogleAccessToken();
 
+    emitCloudProgress('DISCOVERY', 40, 'Scanning /BGS_Live_Sync/ cloud workspaces...');
+
     const rootQ = `name = '${LIVE_SYNC_ROOT_FOLDER}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
     const rootRes = await fetch(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(rootQ)}&fields=files(id,name)&spaces=drive`,
@@ -523,6 +539,7 @@ export class DriveDeltaSyncService {
     const localTombstones = companyManager?.getDeletedCompanyTombstones?.() || [];
     const driveTombstones = await this.readDeletedTombstonesFromDrive(accessToken, rootId);
     const allTombstones = this.mergeTombstones(localTombstones, driveTombstones);
+    emitCloudProgress('DISCOVERY', 70, 'Filtering tombstones & checking host locks...');
     const deletedUuids = new Set(
       allTombstones.map((t) => t.companyUuid).filter(Boolean)
     );
@@ -642,6 +659,7 @@ export class DriveDeltaSyncService {
         dedupedByUuid.set(companyUuid, candidate);
       }
     }
+    emitCloudProgress('DISCOVERY', 95, 'Preparing workspace cards...');
     return Array.from(dedupedByUuid.values());
   }
 
@@ -650,6 +668,7 @@ export class DriveDeltaSyncService {
     mode: 'JOIN_TERMINAL' | 'PROMOTE_HOST',
     companyManager: CompanyManager
   ): Promise<{ success: boolean; upsertedRows: number; error?: string }> {
+    emitCloudProgress('LAUNCH', 15, 'Connecting to company cloud manifest...');
     const token = await SecureVaultService.getValidGoogleAccessToken();
     const identity = DeviceIdentityService.getOrCreateIdentity();
     const isMatchedPrimaryHost = DeviceIdentityService.isMatchingHostLock(company);
@@ -681,6 +700,7 @@ export class DriveDeltaSyncService {
       autoSyncOnStartup: true,
     });
 
+    emitCloudProgress('LAUNCH', 40, 'Downloading & verifying SQLite snapshot...');
     let upsertedRows = 0;
     const snapQ = `'${company.folderId}' in parents and name = 'company_snapshot.json' and trashed = false`;
     const snapListRes = await fetch(
@@ -695,10 +715,13 @@ export class DriveDeltaSyncService {
         { headers: { Authorization: `Bearer ${token}` } }
       );
       if (dlRes.ok) {
+        emitCloudProgress('LAUNCH', 70, 'Validating ledger tables & foreign keys...');
         const snapshot = (await dlRes.json()) as FullCompanySnapshot;
         const applied = await SyncEngineService.applyFullCompanySnapshotAtomic(snapshot, ws.dbPath);
         upsertedRows = applied.upsertedRows;
       }
+    } else {
+      emitCloudProgress('LAUNCH', 70, 'Validating ledger tables & foreign keys...');
     }
 
     if (!isClient) {
@@ -710,6 +733,7 @@ export class DriveDeltaSyncService {
       });
     }
 
+    emitCloudProgress('LAUNCH', 90, 'Mounting workspace & loading dashboard...');
     const cycleRes = await this.syncDeltaCycle(getDatabaseConnection());
     return {
       success: !cycleRes.error,

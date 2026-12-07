@@ -394,6 +394,11 @@ app.whenReady().then(async () => {
       if (!w.isDestroyed()) w.webContents.send('sync:transfer-progress', progress);
     });
   });
+  syncEventBus.on('cloud-progress', (progress) => {
+    BrowserWindow.getAllWindows().forEach((w) => {
+      if (!w.isDestroyed()) w.webContents.send('auth:cloud-progress', progress);
+    });
+  });
   syncEventBus.on('peer-activity', (activity) => {
     try {
       ActivityLoggerService.log({

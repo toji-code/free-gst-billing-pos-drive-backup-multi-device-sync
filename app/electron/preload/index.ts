@@ -577,6 +577,13 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('sync:transfer-progress', handler);
     return () => ipcRenderer.removeListener('sync:transfer-progress', handler);
   },
+  onCloudProgress: (
+    callback: (progress: { phase: 'DISCOVERY' | 'LAUNCH'; percent: number; message: string }) => void
+  ) => {
+    const handler = (_: any, progress: any) => callback(progress);
+    ipcRenderer.on('auth:cloud-progress', handler);
+    return () => ipcRenderer.removeListener('auth:cloud-progress', handler);
+  },
   onSyncPeerActivity: (callback: (activity: any) => void) => {
     const handler = (_: any, activity: any) => callback(activity);
     ipcRenderer.on('sync:peer-activity', handler);

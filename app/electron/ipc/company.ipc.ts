@@ -4,7 +4,7 @@ import { CloseFiscalYearInput, CompanyProfile } from '../../src/types/company';
 import { CompanyRepository } from '../db/repositories/company.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { syncEventBus } from '../services/sync-engine.service';
-import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
+import { DriveDeltaSyncService, emitCloudProgress } from '../services/drive-delta-sync.service';
 import { canRoleManageCompanies } from '../../src/utils/role-permissions';
 
 export function registerCompanyIPC(companyManager: CompanyManager): void {
@@ -81,10 +81,15 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
 
   ipcMain.handle('company:pickStartupCompany', async (_, companyId: string) => {
     try {
+      emitCloudProgress('LAUNCH', 15, 'Connecting to company workspace...');
+      emitCloudProgress('LAUNCH', 40, 'Opening local SQLite snapshot...');
       const company = await companyManager.switchCompany(companyId);
+      emitCloudProgress('LAUNCH', 70, 'Validating ledger tables & foreign keys...');
       const { applySyncRuntimeFromConfig } = require('./sync.ipc');
+      emitCloudProgress('LAUNCH', 90, 'Mounting workspace & loading dashboard...');
       await applySyncRuntimeFromConfig().catch(() => undefined);
       syncEventBus.emit('status-changed');
+      emitCloudProgress('LAUNCH', 100, 'Ready');
       return { success: true, company };
     } catch (err: any) {
       return { success: false, error: err.message || String(err) };

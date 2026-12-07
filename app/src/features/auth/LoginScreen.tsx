@@ -17,6 +17,7 @@ import {
   Cloud,
   Wifi,
   Database,
+  Loader2,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
 import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
@@ -158,6 +159,15 @@ export const LoginScreen: React.FC = () => {
   } | null>(null);
   const [joiningCloudUuid, setJoiningCloudUuid] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [cloudProgress, setCloudProgress] = useState<{
+    phase: 'DISCOVERY' | 'LAUNCH';
+    title: string;
+    subtitle: string;
+    targetPercent: number;
+    displayPercent: number;
+    message: string;
+    startedAtMs: number;
+  } | null>(null);
 
   const [appLockPin, setAppLockPin] = useState('');
   const [selectedStaff, setSelectedStaff] = useState<User | null>(null);
@@ -186,41 +196,158 @@ export const LoginScreen: React.FC = () => {
       .catch(() => undefined);
   }, [zeroCompanies, needsCompanyPicker, forceWelcomeScreen]);
 
+  useEffect(() => {
+    const unsub = window.api?.onCloudProgress?.((ev) => {
+      setCloudProgress((prev) => {
+        if (!prev) return prev;
+        if (ev.phase !== prev.phase) return prev;
+        return {
+          ...prev,
+          targetPercent: Math.max(prev.targetPercent, Math.min(100, Number(ev.percent || 0))),
+          message: ev.message || prev.message,
+        };
+      });
+    });
+    return () => unsub?.();
+  }, []);
+
+  const isCloudProgressActive = Boolean(cloudProgress);
+  useEffect(() => {
+    if (!isCloudProgressActive) return;
+    const timer = window.setInterval(() => {
+      setCloudProgress((prev) => {
+        if (!prev) return null;
+        if (prev.targetPercent >= 100) {
+          if (prev.displayPercent >= 100) return prev;
+          return { ...prev, displayPercent: Math.min(100, prev.displayPercent + 5) };
+        }
+        const softCeiling =
+          prev.targetPercent >= 95
+            ? 98
+            : prev.targetPercent >= 70
+              ? 89
+              : prev.targetPercent >= 40
+                ? 65
+                : prev.targetPercent >= 15
+                  ? 36
+                  : 22;
+        const desired = Math.max(prev.targetPercent, Math.min(softCeiling, prev.displayPercent + 0.45));
+        const delta = desired - prev.displayPercent;
+        const step = delta > 4 ? delta * 0.28 : Math.max(0.25, delta);
+        return { ...prev, displayPercent: Math.min(softCeiling, prev.displayPercent + step) };
+      });
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [isCloudProgressActive]);
+
+  const beginCloudProgress = (
+    phase: 'DISCOVERY' | 'LAUNCH',
+    title: string,
+    subtitle: string,
+    message: string
+  ) => {
+    setCloudProgress({
+      phase,
+      title,
+      subtitle,
+      targetPercent: 12,
+      displayPercent: 4,
+      message,
+      startedAtMs: Date.now(),
+    });
+  };
+
+  const finishCloudProgress = async (finalMessage: string) => {
+    setCloudProgress((prev) =>
+      prev ? { ...prev, targetPercent: 100, displayPercent: 100, message: finalMessage } : null
+    );
+    await new Promise((r) => setTimeout(r, 220));
+  };
+
   const handleGoogleOnboarding = async (forceReauth = false) => {
     setLocalError(null);
-    if (!forceReauth) {
-      await window.api?.getGoogleAuthStatus?.().catch(() => null);
+    beginCloudProgress(
+      'DISCOVERY',
+      'Connecting to Google Drive',
+      forceReauth ? 'Switching Google account & scanning workspaces' : 'Scanning your synced cloud workspaces',
+      'Verifying Google Drive credentials...'
+    );
+    try {
+      if (!forceReauth) {
+        await window.api?.getGoogleAuthStatus?.().catch(() => null);
+      }
+      const res = await onboardingGoogle(forceReauth);
+      if (!res) {
+        setCloudProgress(null);
+        return;
+      }
+      await finishCloudProgress('Cloud discovery complete');
+      setCloudProgress(null);
+      setConnectedGoogleEmail(res.googleUser?.email || connectedGoogleEmail);
+      setForceWelcomeScreen(true);
+      setShowCreateForm(false);
+      setGoogleStep({
+        email: res.googleUser?.email,
+        name: res.googleUser?.name,
+        cloudCompanies: res.cloudCompanies || [],
+      });
+    } catch {
+      setCloudProgress(null);
     }
-    const res = await onboardingGoogle(forceReauth);
-    if (!res) return;
-    setConnectedGoogleEmail(res.googleUser?.email || connectedGoogleEmail);
-    setForceWelcomeScreen(true);
-    setShowCreateForm(false);
-    setGoogleStep({
-      email: res.googleUser?.email,
-      name: res.googleUser?.name,
-      cloudCompanies: res.cloudCompanies || [],
-    });
   };
 
   const handleJoinCloudCompany = async (
     company: DiscoveredCloudCompany,
     mode: 'JOIN_TERMINAL' | 'PROMOTE_HOST'
   ) => {
+    if (joiningCloudUuid) return;
     setLocalError(null);
     setJoiningCloudUuid(company.companyUuid);
+    beginCloudProgress(
+      'LAUNCH',
+      `Opening ${company.companyName}`,
+      mode === 'JOIN_TERMINAL' ? 'Joining as synced terminal' : 'Restoring Primary Host workspace',
+      'Connecting to company cloud manifest...'
+    );
     try {
       const res = await window.api.joinCloudCompany({ company, mode });
       if (!res.success) {
+        setCloudProgress(null);
         setLocalError(res.error || 'Could not sync cloud company.');
         setJoiningCloudUuid(null);
         return;
       }
+      await finishCloudProgress('Ready — opening dashboard...');
       await checkAuthStatus();
     } catch (err: any) {
+      setCloudProgress(null);
       setLocalError(err?.message || 'Cloud sync failed.');
     } finally {
       setJoiningCloudUuid(null);
+      setCloudProgress(null);
+    }
+  };
+
+  const handlePickStartupCompany = async (companyId: string, companyName: string) => {
+    if (isLoading || cloudProgress) return;
+    setLocalError(null);
+    beginCloudProgress(
+      'LAUNCH',
+      `Opening ${companyName}`,
+      'Mounting isolated SQLite accounting workspace',
+      'Connecting to company workspace...'
+    );
+    try {
+      const ok = await pickStartupCompany(companyId);
+      if (!ok) {
+        setCloudProgress(null);
+        return;
+      }
+      await finishCloudProgress('Ready — opening dashboard...');
+    } catch {
+      setCloudProgress(null);
+    } finally {
+      setCloudProgress(null);
     }
   };
 
@@ -329,6 +456,94 @@ export const LoginScreen: React.FC = () => {
         }}
       />,
       true
+    );
+  }
+
+  // ── Real-Time Sliding Progress Card (Cloud Discovery OR Company Launch) ──
+  if (cloudProgress) {
+    const pct = Math.min(100, Math.max(0, Math.round(cloudProgress.displayPercent)));
+    const elapsedSec = Math.max(0, (Date.now() - cloudProgress.startedAtMs) / 1000);
+    const etaText =
+      pct >= 98
+        ? 'Finishing up...'
+        : elapsedSec < 1.5
+          ? 'Usually takes 3–6 seconds'
+          : `~${Math.max(1, Math.round(((100 - pct) / Math.max(pct, 12)) * elapsedSec))}s remaining`;
+    const stages =
+      cloudProgress.phase === 'DISCOVERY'
+        ? [
+            { label: 'Credentials', threshold: 15 },
+            { label: 'Drive Scan', threshold: 40 },
+            { label: 'Host Check', threshold: 70 },
+            { label: 'Ready', threshold: 95 },
+          ]
+        : [
+            { label: 'Manifest', threshold: 15 },
+            { label: 'Snapshot', threshold: 40 },
+            { label: 'Verify DB', threshold: 70 },
+            { label: 'Dashboard', threshold: 90 },
+          ];
+
+    return renderBackdrop(
+      renderCardFrame(
+        cloudProgress.title,
+        cloudProgress.subtitle,
+        <div className="space-y-5 py-1">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+                {cloudProgress.phase === 'DISCOVERY' ? (
+                  <GoogleColorLogo className="w-5 h-5" />
+                ) : (
+                  <Loader2 className="w-5 h-5 text-[#DC2626] animate-spin" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 truncate">
+                  {cloudProgress.message}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">{etaText}</div>
+              </div>
+            </div>
+            <div className="text-2xl font-black text-[#DC2626] tabular-nums shrink-0">
+              {pct}%
+            </div>
+          </div>
+
+          {/* Sliding Crimson Gradient Progress Bar with Shimmer */}
+          <div className="h-3 w-full rounded-full bg-red-50 border border-red-200/80 overflow-hidden p-0.5">
+            <div
+              className="relative h-full rounded-full bg-gradient-to-r from-[#DC2626] via-[#E11D48] to-[#B91C1C] transition-all duration-300 ease-out overflow-hidden shadow-xs"
+              style={{ width: `${Math.max(4, pct)}%` }}
+            >
+              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-pulse" />
+            </div>
+          </div>
+
+          {/* Live Stage Indicators */}
+          <div className="grid grid-cols-4 gap-1.5 pt-1">
+            {stages.map((st, idx) => {
+              const done = pct >= st.threshold;
+              const active = !done && (idx === 0 || pct >= stages[idx - 1].threshold);
+              return (
+                <div
+                  key={st.label}
+                  className={`px-2 py-1.5 rounded-xl border text-center text-[10px] font-bold transition-colors ${
+                    done
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : active
+                        ? 'bg-red-50 border-red-300 text-[#DC2626]'
+                        : 'bg-slate-50 border-slate-200 text-slate-400'
+                  }`}
+                >
+                  {done ? '✓ ' : ''}
+                  {st.label}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )
     );
   }
 
@@ -717,8 +932,8 @@ export const LoginScreen: React.FC = () => {
                 <button
                   key={c.id}
                   type="button"
-                  disabled={isLoading}
-                  onClick={() => void pickStartupCompany(c.id)}
+                  disabled={isLoading || Boolean(cloudProgress)}
+                  onClick={() => void handlePickStartupCompany(c.id, c.name)}
                   className="w-full p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-red-400 hover:bg-red-50/35 hover:shadow-md hover:shadow-red-500/5 text-left transition-all flex items-center gap-3.5 group cursor-pointer shadow-xs"
                 >
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#DC2626] to-[#B91C1C] text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">

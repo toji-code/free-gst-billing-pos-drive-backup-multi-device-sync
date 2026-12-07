@@ -341,6 +341,10 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
           payload.mode,
           companyManager
         );
+        if (res.success) {
+          const { emitCloudProgress } = require('../services/drive-delta-sync.service');
+          emitCloudProgress('LAUNCH', 100, 'Ready');
+        }
         return { ...res, status: buildSyncStatusSnapshot(true, companyManager) };
       } catch (err: any) {
         return { success: false, error: err.message };

@@ -1043,6 +1043,9 @@ export interface ElectronAPI {
   onSyncStatusChanged: (callback: (status: SyncStatusSnapshot) => void) => () => void;
   onSyncRemoteApplied: (callback: (detail: any) => void) => () => void;
   onSyncTransferProgress: (callback: (progress: SyncTransferProgressEvent) => void) => () => void;
+  onCloudProgress: (
+    callback: (progress: { phase: 'DISCOVERY' | 'LAUNCH'; percent: number; message: string }) => void
+  ) => () => void;
   onSyncPeerActivity: (
     callback: (activity: { type: string; deviceId?: string; deviceName?: string; ip?: string; message?: string }) => void
   ) => () => void;

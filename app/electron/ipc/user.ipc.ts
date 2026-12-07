@@ -8,7 +8,7 @@ import { ActivityLoggerService } from '../services/activity-logger.service';
 import { SecurityService } from '../services/security.service';
 import { SecureVaultService } from '../services/secure-vault.service';
 import { GoogleOAuthService } from '../services/google-oauth.service';
-import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
+import { DriveDeltaSyncService, emitCloudProgress } from '../services/drive-delta-sync.service';
 import { canRoleCreateStaff } from '../../src/utils/role-permissions';
 
 export function registerUserIPC(companyManager?: CompanyManager): void {
@@ -220,6 +220,7 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('auth:onboardingGoogle', async (_event, options?: { forceReauth?: boolean }) => {
     try {
+      emitCloudProgress('DISCOVERY', 15, 'Verifying Google Drive credentials...');
       let bundle = !options?.forceReauth ? SecureVaultService.getGoogleTokens() : null;
       if (bundle) {
         try {
@@ -232,8 +233,10 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
       const reusedSession = Boolean(bundle?.access_token);
       if (!bundle) {
         bundle = await GoogleOAuthService.startGoogleOAuthFlow();
+        emitCloudProgress('DISCOVERY', 28, 'Google sign-in verified — preparing workspace scan...');
       }
       const cloudCompanies = await DriveDeltaSyncService.discoverCloudCompanies(companyManager).catch(() => []);
+      emitCloudProgress('DISCOVERY', 100, 'Cloud discovery complete');
       return { success: true, googleUser: bundle, cloudCompanies, reusedSession };
     } catch (err: any) {
       return { success: false, error: err.message };
