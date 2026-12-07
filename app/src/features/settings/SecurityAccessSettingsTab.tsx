@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -10,6 +10,11 @@ import {
   FileKey2,
   ShieldAlert,
   ArrowUpRight,
+  KeyRound,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  EyeOff,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -17,15 +22,24 @@ import { Badge } from '../../components/ui/badge';
 import { SecurityStatusSnapshot } from '../../types/user';
 import { useAuthStore } from '../../store/auth.store';
 import { useUIStore } from '../../store/ui.store';
+import { useAppSettingsStore } from '../../store/settings.store';
+import { normalizeRole, ROLE_SWITCH_RULES_SUMMARY } from '../../utils/role-permissions';
+import { SettingToggleRow } from './SettingsCoreTabs';
 import { SecuritySetupWizardModal } from './SecuritySetupWizardModal';
 
-export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null }> = () => {
-  const { refreshSecurityStatus, checkAuthStatus } = useAuthStore();
+export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null }> = ({
+  highlightKey,
+}) => {
+  const { refreshSecurityStatus, checkAuthStatus, users, currentUser } = useAuthStore();
   const { setCurrentRoute } = useUIStore();
+  const { getBool, getVal, setSetting } = useAppSettingsStore();
   const [status, setStatus] = useState<SecurityStatusSnapshot | null>(null);
   const [wizardMode, setWizardMode] = useState<'APP_LOCK' | 'MULTI_USER_STAFF' | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [showMatrixWhenOff, setShowMatrixWhenOff] = useState(false);
+
+  const isOwner = normalizeRole(currentUser?.role) === 'OWNER';
 
   const loadStatus = async () => {
     const snap = await refreshSecurityStatus();
@@ -35,6 +49,15 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
   useEffect(() => {
     void loadStatus();
   }, []);
+
+  const roleCounts = useMemo(() => {
+    const counts = { OWNER: 0, MANAGER: 0, ACCOUNTANT: 0, COUNTER_BILLER: 0 };
+    for (const u of users) {
+      const r = normalizeRole(u.role);
+      if (r in counts) (counts as any)[r]++;
+    }
+    return counts;
+  }, [users]);
 
   const handleToggleMode = async (target: 'APP_LOCK' | 'MULTI_USER_STAFF') => {
     setFeedback(null);
@@ -47,6 +70,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
         if (res.success && res.status) {
           setStatus(res.status);
           await refreshSecurityStatus();
+          await checkAuthStatus();
           setFeedback('Security lock turned OFF — app opens directly into dashboard on startup.');
         }
       } finally {
@@ -59,9 +83,26 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
   };
 
   const activeMode = status?.activeMode || 'OFF';
+  const anyLockEnabled = activeMode === 'APP_LOCK' || activeMode === 'MULTI_USER_STAFF';
+  const isStaffMatrixHighlighted =
+    highlightKey === 'startup_default_user_id' ||
+    highlightKey === 'owner_require_password_on_startup' ||
+    highlightKey === 'users_summary';
+  const showStaffMatrix = activeMode === 'MULTI_USER_STAFF' || showMatrixWhenOff || isStaffMatrixHighlighted;
+
+  const isCostMasked =
+    getBool('hide_cost_for_counter_staff', false) || getBool('users_mask_cost_margin_staff', false);
+
+  const handleCostMaskToggle = async (enabled: boolean) => {
+    await Promise.all([
+      setSetting('hide_cost_for_counter_staff', enabled),
+      setSetting('users_mask_cost_margin_staff', enabled),
+    ]);
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 max-w-5xl">
+      {/* 1. Primary Security Mode Card (Mode A / Mode B + 4-Layer Recovery) */}
       <Card className="border-border/80 bg-card/90">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,13 +157,15 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                 </p>
                 {activeMode === 'APP_LOCK' && (
                   <p className="text-[11px] font-mono text-primary">
-                    Idle Auto-Lock:{' '}
-                    {status?.appLockIdleMins ? `${status.appLockIdleMins} minutes` : 'Startup only'}
+                    Active Auto-Lock:{' '}
+                    {Number(getVal('app_inactivity_lock_mins', String(status?.appLockIdleMins || 0))) > 0
+                      ? `${getVal('app_inactivity_lock_mins', String(status?.appLockIdleMins || 0))} minutes`
+                      : 'Startup / Manual Lock'}
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -166,7 +209,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Enables PIN-protected role accounts (Admin / Manager / Cashier / Accountant) stored inside the company database and synced across LAN &amp; Drive terminals. Adds <strong>Switch User (Ctrl+L)</strong> to top bar.
+                  Enables PIN-protected role accounts (Owner / Manager / Accountant / Counter Biller) stored inside the company database and synced across LAN &amp; Drive terminals. Enables top-bar <strong>Lock App (Ctrl+L)</strong> &amp; Switch User.
                 </p>
               </div>
 
@@ -244,6 +287,237 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
               </div>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* 2. Consolidated Terminal Inactivity Auto-Lock & Cost Margin Privacy */}
+      <Card className="border-border/80 bg-card/90">
+        <CardContent className="p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Clock className="w-4 h-4 text-primary" />
+                Terminal Inactivity Lock &amp; Counter Margin Privacy
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Configure idle screen locking (active whenever App Lock or Multi-User Staff PIN is ON) and Counter Staff cost visibility.
+              </p>
+            </div>
+            <Badge variant={anyLockEnabled ? 'success' : 'outline'} className="text-[10px]">
+              {anyLockEnabled ? 'Idle Auto-Lock Armed' : 'Enable a Lock Mode Above to Arm Idle Lock'}
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+            <div
+              className={`p-3.5 rounded-xl border ${
+                highlightKey === 'app_inactivity_lock_mins'
+                  ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/5'
+                  : 'border-border bg-secondary/20'
+              } space-y-1.5`}
+            >
+              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-primary" />
+                Auto-Lock Terminal on Inactivity
+              </label>
+              <select
+                value={getVal('app_inactivity_lock_mins', '0')}
+                onChange={(e) => void setSetting('app_inactivity_lock_mins', e.target.value)}
+                disabled={!anyLockEnabled}
+                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground disabled:opacity-60"
+              >
+                <option value="0">Never Auto-Lock</option>
+                <option value="5">After 5 Minutes Idle</option>
+                <option value="15">After 15 Minutes Idle</option>
+                <option value="30">After 30 Minutes Idle</option>
+              </select>
+              <p className="text-[11px] text-muted-foreground">
+                {anyLockEnabled
+                  ? 'Automatically opens the Lock App overlay without closing unsaved bills after idle timeout.'
+                  : 'Active whenever App Lock (Mode A) or Multi-User Staff PIN (Mode B) is enabled above.'}
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-border bg-secondary/20">
+              <SettingToggleRow
+                checked={isCostMasked}
+                onChange={(v) => void handleCostMaskToggle(v)}
+                label="Mask Purchase Cost & Profit Margins for Counter Staff"
+                description="Hides buying cost & profit badges for Counter Billers on Sale & POS views (hide_cost_for_counter_staff)"
+                highlight={
+                  highlightKey === 'hide_cost_for_counter_staff' ||
+                  highlightKey === 'users_mask_cost_margin_staff'
+                }
+              />
+              <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                <EyeOff className="w-3 h-3 shrink-0" />
+                <span>Owners, Managers &amp; Accountants retain full profit visibility.</span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 3. Staff Accounts & Role Permission Matrix (Auto-Expanded in Multi-User Mode, Collapsible Otherwise) */}
+      <Card className="border-border/80 bg-card/90">
+        <CardContent className="p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Users className="w-4 h-4 text-primary" />
+                Staff Accounts &amp; Role Permission Matrix
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {activeMode === 'MULTI_USER_STAFF'
+                  ? 'Multi-User Staff PIN is active — review role distribution, startup operator policy, and credential rules.'
+                  : 'Optional reference & operator settings for Owner, Manager, Accountant, and Counter Biller profiles.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {isOwner && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setCurrentRoute('sync-manage-users')}
+                  className="h-8 text-xs gap-1.5"
+                >
+                  Manage Staff Profiles
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Button>
+              )}
+              {activeMode !== 'MULTI_USER_STAFF' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setShowMatrixWhenOff((v) => !v)}
+                  className="h-8 text-xs gap-1"
+                >
+                  {showMatrixWhenOff ? (
+                    <>
+                      Hide Matrix <ChevronUp className="w-3.5 h-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      Expand Matrix <ChevronDown className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {showStaffMatrix && (
+            <div className="space-y-4 pt-2 border-t border-border/60">
+              {/* 4 Role Summary Cards */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {[
+                  { label: 'Owners', count: roleCounts.OWNER, cls: 'text-primary' },
+                  { label: 'Managers', count: roleCounts.MANAGER, cls: 'text-emerald-600' },
+                  { label: 'Accountants', count: roleCounts.ACCOUNTANT, cls: 'text-amber-600' },
+                  { label: 'Counter Billers', count: roleCounts.COUNTER_BILLER, cls: 'text-sky-600' },
+                ].map((box) => (
+                  <div key={box.label} className="p-3.5 rounded-xl border border-border bg-secondary/20">
+                    <div className="text-[11px] text-muted-foreground font-semibold">{box.label}</div>
+                    <div className={`text-2xl font-black font-mono mt-0.5 ${box.cls}`}>{box.count}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Startup User & Owner Prompt Policy */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Default Startup User on App Open
+                  </label>
+                  <select
+                    value={getVal('startup_default_user_id', 'last')}
+                    onChange={(e) => void setSetting('startup_default_user_id', e.target.value)}
+                    className={`w-full h-8 px-2.5 text-xs border rounded-md bg-background text-foreground ${
+                      highlightKey === 'startup_default_user_id'
+                        ? 'border-amber-400 ring-2 ring-amber-400/30'
+                        : 'border-border'
+                    }`}
+                  >
+                    <option value="last">Remember Last Active Session</option>
+                    <option value="owner">Always Load Master Owner First</option>
+                    {users
+                      .filter((u) => u.is_active !== 0)
+                      .map((u) => (
+                        <option key={u.user_id} value={String(u.user_id)}>
+                          {u.username} ({normalizeRole(u.role)})
+                          {normalizeRole(u.role) === 'COUNTER_BILLER' && !u.require_password && !u.has_pin
+                            ? ' — 1-Click Start'
+                            : ' — PIN/Pass Login'}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <SettingToggleRow
+                    checked={getBool('owner_require_password_on_startup', false)}
+                    onChange={(v) => void setSetting('owner_require_password_on_startup', v)}
+                    label="Require Owner PIN / Password Every Startup"
+                    description="OFF by default unless Multi-User Staff PIN is active"
+                    highlight={highlightKey === 'owner_require_password_on_startup'}
+                  />
+                </div>
+              </div>
+
+              {/* Active Staff List */}
+              <div className="divide-y divide-border rounded-xl border border-border px-3.5 bg-background/40">
+                {users.map((u) => (
+                  <div key={u.user_id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold text-foreground truncate">{u.username}</span>
+                      <Badge variant={normalizeRole(u.role) === 'OWNER' ? 'default' : 'secondary'} className="text-[10px]">
+                        {normalizeRole(u.role)}
+                      </Badge>
+                      {u.has_pin && (
+                        <span className="text-[11px] text-emerald-600 font-medium flex items-center gap-1">
+                          <KeyRound className="w-3 h-3" /> PIN Protected
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground font-mono shrink-0">
+                      {u.is_active ? 'Active' : 'Disabled'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* 4-Role Switching & Credential Policy Rules */}
+              <div className="space-y-2.5 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-primary" />
+                    4-Role Switching &amp; Credential Policy Rules
+                  </h4>
+                  <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    Owner Password Required Before Resetting Any Role&apos;s PIN / Password
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {ROLE_SWITCH_RULES_SUMMARY.map((rule) => (
+                    <div key={rule.role} className="p-3.5 rounded-xl border border-border bg-secondary/20 space-y-1.5">
+                      <div className="font-bold text-xs text-foreground">{rule.title}</div>
+                      <div className="text-[11px] text-muted-foreground leading-relaxed">
+                        <strong className="text-foreground">Role Switching:</strong> {rule.switchRule}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground leading-relaxed">
+                        <strong className="text-foreground">Password / PIN:</strong> {rule.protection}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground leading-relaxed">
+                        <strong className="text-foreground">Access Scope:</strong> {rule.restrictions}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

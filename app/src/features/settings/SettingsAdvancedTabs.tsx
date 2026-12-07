@@ -5,7 +5,6 @@ import {
   ExternalLink,
   FileText,
   Globe,
-  KeyRound,
   Keyboard,
   Lock,
   Mail,
@@ -29,7 +28,6 @@ import { SettingToggleRow } from './SettingsCoreTabs';
 import { DEFAULT_FOREIGN_CURRENCIES, useAppSettingsStore } from '../../store/settings.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
-import { useAuthStore } from '../../store/auth.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useLedgerStore } from '../../store/ledger.store';
 import { useBankingStore } from '../../store/banking.store';
@@ -37,7 +35,6 @@ import { usePrintStore } from '../../store/print.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { ForeignCurrencyConfig } from '../../types/settings';
 import { resolveEffectiveUpi } from '../../utils/print-calculations';
-import { normalizeRole, ROLE_SWITCH_RULES_SUMMARY } from '../../utils/role-permissions';
 import { BASE_CURRENCY_OPTIONS } from '../../utils/currency';
 import {
   CUSTOMIZABLE_SHORTCUT_ACTIONS,
@@ -1518,199 +1515,6 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
               <Plus className="w-3.5 h-3.5" />
               Add Currency
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-};
-
-export const UsersSecuritySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
-  const { users, lockScreen, currentUser } = useAuthStore();
-  const { setCurrentRoute } = useUIStore();
-  const { getBool, getVal, setSetting } = useAppSettingsStore();
-  const isOwner = normalizeRole(currentUser?.role) === 'OWNER';
-
-  const roleCounts = useMemo(() => {
-    const counts = { OWNER: 0, MANAGER: 0, ACCOUNTANT: 0, COUNTER_BILLER: 0 };
-    for (const u of users) {
-      if (u.role in counts) (counts as any)[u.role]++;
-    }
-    return counts;
-  }, [users]);
-
-  return (
-    <div className="space-y-5 max-w-5xl text-xs">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          { label: 'Owners', count: roleCounts.OWNER, cls: 'text-primary' },
-          { label: 'Managers', count: roleCounts.MANAGER, cls: 'text-emerald-600' },
-          { label: 'Accountants', count: roleCounts.ACCOUNTANT, cls: 'text-amber-600' },
-          { label: 'Counter Billers', count: roleCounts.COUNTER_BILLER, cls: 'text-sky-600' },
-        ].map((box) => (
-          <Card key={box.label} className="border-border bg-card">
-            <CardContent className="p-4">
-              <div className="text-[11px] text-muted-foreground font-semibold">{box.label}</div>
-              <div className={`text-2xl font-black font-mono mt-1 ${box.cls}`}>{box.count}</div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <Card className="border-border shadow-sm bg-card">
-        <CardContent className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-            <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-primary" />
-                User Roles &amp; Session Lock Summary (`urp_users`)
-              </h3>
-              <p className="text-[11px] text-muted-foreground">
-                Add/edit staff accounts, reset passwords/PINs, or inspect 2FA in Sync, Backup &amp; Manage Accounts.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                onClick={lockScreen}
-                className="h-8 text-xs gap-1.5 bg-rose-600 hover:bg-rose-700 text-white"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                Lock Terminal
-              </Button>
-              {isOwner && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setCurrentRoute('sync-manage-users')}
-                  className="h-8 text-xs gap-1.5"
-                >
-                  Open Full User &amp; Role Access Manager →
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Default Startup User on App Open
-              </label>
-              <select
-                value={getVal('startup_default_user_id', 'last')}
-                onChange={(e) => void setSetting('startup_default_user_id', e.target.value)}
-                className={`w-full h-8 px-2.5 text-xs border rounded-md bg-background text-foreground ${
-                  highlightKey === 'startup_default_user_id' ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-border'
-                }`}
-              >
-                <option value="last">Remember Last Active Session</option>
-                <option value="owner">Always Load Master Owner First</option>
-                {users
-                  .filter((u) => u.is_active !== 0)
-                  .map((u) => (
-                    <option key={u.user_id} value={String(u.user_id)}>
-                      {u.username} ({normalizeRole(u.role)})
-                      {u.role === 'COUNTER_BILLER' && !u.require_password && !u.has_pin ? ' — 1-Click Start' : ' — PIN/Pass Login'}
-                    </option>
-                  ))}
-              </select>
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Select which operator opens first when launching the software. Passwordless Counter Billers start directly; passworded accounts prompt first.
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <SettingToggleRow
-                checked={getBool('owner_require_password_on_startup', false)}
-                onChange={(v) => void setSetting('owner_require_password_on_startup', v)}
-                label="Require Owner PIN / Password Every Time Owner Opens App"
-                description="OFF by default. Toggle ON if you want Master Owner prompted for PIN/Password every startup"
-                highlight={highlightKey === 'owner_require_password_on_startup'}
-              />
-            </div>
-          </div>
-
-          <SettingToggleRow
-            checked={getBool('app_passcode_enabled', false)}
-            onChange={(v) => void setSetting('app_passcode_enabled', v)}
-            label="Require User PIN / Passcode on Terminal Launch & Unlock (All Roles)"
-          />
-
-          <SettingToggleRow
-            checked={getBool('users_mask_cost_margin_staff', false)}
-            onChange={(v) => void setSetting('users_mask_cost_margin_staff', v)}
-            label="Mask Purchase Cost & Profit Margins for Counter Staff"
-            description="Hide buying cost & profit badges for Counter Billers on Sale & POS views"
-          />
-
-          <div>
-            <label className="text-xs font-semibold text-foreground block mb-1">
-              Auto-Lock Terminal on Inactivity
-            </label>
-            <select
-              value={getVal('app_inactivity_lock_mins', '0')}
-              onChange={(e) => void setSetting('app_inactivity_lock_mins', e.target.value)}
-              className="w-full max-w-xs h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-            >
-              <option value="0">Never Auto-Lock</option>
-              <option value="5">After 5 Minutes Idle</option>
-              <option value="15">After 15 Minutes Idle</option>
-              <option value="30">After 30 Minutes Idle</option>
-            </select>
-          </div>
-
-          <div className="divide-y divide-border">
-            {users.map((u) => (
-              <div key={u.user_id} className="py-2.5 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-foreground">{u.username}</span>
-                  <Badge variant={u.role === 'OWNER' ? 'default' : 'secondary'} className="text-[10px]">
-                    {u.role}
-                  </Badge>
-                  {u.has_pin && (
-                    <span className="text-[11px] text-emerald-600 font-medium flex items-center gap-1">
-                      <KeyRound className="w-3 h-3" /> PIN Protected
-                    </span>
-                  )}
-                </div>
-                <span className="text-[11px] text-muted-foreground font-mono">
-                  {u.is_active ? 'Active' : 'Disabled'}
-                </span>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Clear Role Switching & Password Authorization Matrix */}
-      <Card className="border-border shadow-sm bg-card">
-        <CardContent className="p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-primary" />
-              Role Switching &amp; Credential Policy Rules
-            </h3>
-            <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-              Owner Password Required Before Resetting Any Role&apos;s PIN / Password
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {ROLE_SWITCH_RULES_SUMMARY.map((rule) => (
-              <div key={rule.role} className="p-3.5 rounded-xl border border-border bg-secondary/20 space-y-1.5">
-                <div className="font-bold text-xs text-foreground">{rule.title}</div>
-                <div className="text-[11px] text-muted-foreground leading-relaxed">
-                  <strong className="text-foreground">Role Switching:</strong> {rule.switchRule}
-                </div>
-                <div className="text-[11px] text-muted-foreground leading-relaxed">
-                  <strong className="text-foreground">Password / PIN:</strong> {rule.protection}
-                </div>
-                <div className="text-[11px] text-muted-foreground leading-relaxed">
-                  <strong className="text-foreground">Access Scope:</strong> {rule.restrictions}
-                </div>
-              </div>
-            ))}
           </div>
         </CardContent>
       </Card>

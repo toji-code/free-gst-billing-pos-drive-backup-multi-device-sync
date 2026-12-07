@@ -277,7 +277,9 @@ export const DEFAULT_SETTINGS_MAP: SettingsMap = {
   store_show_stock_badges: '1',
   store_auto_sync_interval_sec: '15', // '15' | '30' | '60'
 
-  // 14. USERS & SECURITY EXTRAS
+  // 14. SECURITY & ACCESS EXTRAS
+  security_mode: 'NONE',
+  hide_cost_for_counter_staff: '0',
   users_mask_cost_margin_staff: '0',
 };
 

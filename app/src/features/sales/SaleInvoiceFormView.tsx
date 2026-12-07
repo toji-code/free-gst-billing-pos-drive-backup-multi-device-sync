@@ -30,9 +30,11 @@ import { useTaxStore } from '../../store/tax.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useUIStore } from '../../store/ui.store';
+import { useAuthStore } from '../../store/auth.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useEmailShareStore } from '../../store/email-share.store';
 import { useAppSettingsStore } from '../../store/settings.store';
+import { normalizeRole } from '../../utils/role-permissions';
 import { CurrencySelectorPill } from '../../components/common/CurrencySelectorPill';
 import {
   buildCurrencyNoteTag,
@@ -178,11 +180,16 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [salesmen, setSalesmen] = useState<Array<{ salesman_id: number; name: string }>>([]);
   const appSettings = useAppSettingsStore((s) => s.settings);
+  const currentUserRole = useAuthStore((s) => s.currentUser?.role);
+  const maskCounterCostProfit =
+    normalizeRole(currentUserRole) === 'COUNTER_BILLER' &&
+    (appSettings.hide_cost_for_counter_staff === '1' ||
+      appSettings.users_mask_cost_margin_staff === '1');
 
   const showFreeQty = appSettings.txn_item_free_qty !== '0';
   const showDiscountCols = appSettings.txn_show_discount_column !== '0';
   const showMrpHint = appSettings.txn_show_mrp_column === '1';
-  const showProfitHint = appSettings.txn_item_show_profit === '1';
+  const showProfitHint = appSettings.txn_item_show_profit === '1' && !maskCounterCostProfit;
   const showSalesmanSelector = appSettings.txn_show_salesman !== '0';
   const mergeDuplicateItems = appSettings.txn_merge_duplicate_items === '1';
   const blockAdhocItems = appSettings.item_block_adhoc_creation === '1';

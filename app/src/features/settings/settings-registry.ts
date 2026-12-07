@@ -11,7 +11,6 @@ export type SettingsCategoryId =
   | 'item'
   | 'accounting'
   | 'multi-currency'
-  | 'users'
   | 'security-access'
   | 'shortcuts';
 
@@ -304,25 +303,17 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
     ],
   },
   {
-    id: 'users',
-    label: 'USERS & SECURITY',
-    subtitle: 'Startup user policy, owner launch lock, role rules & PIN/password security',
-    keys: [
-      'startup_default_user_id',
-      'owner_require_password_on_startup',
-      'app_passcode_enabled',
-      'app_inactivity_lock_mins',
-      'users_mask_cost_margin_staff',
-    ],
-  },
-  {
     id: 'security-access',
     label: 'SECURITY & ACCESS',
-    subtitle: 'App Lock PIN, Multi-User Staff PIN, TOTP Authenticator & 4-layer offline recovery',
+    subtitle: 'App Lock PIN, Multi-User Staff PIN, inactivity lock, TOTP recovery & staff role access',
     keys: [
       'multi_user_pin_enabled',
       'app_passcode_enabled',
       'app_inactivity_lock_mins',
+      'hide_cost_for_counter_staff',
+      'users_mask_cost_margin_staff',
+      'startup_default_user_id',
+      'owner_require_password_on_startup',
     ],
   },
   {
@@ -356,7 +347,7 @@ export const SETTINGS_SEARCH_INDEX: SettingSearchEntry[] = [
   { key: 'app_amount_decimals', category: 'general', section: 'Regional & Formatting', title: 'Amount Decimal Precision', description: '0, 2, or 3 decimal places for currency values', keywords: 'decimal precision currency paisa' },
   { key: 'app_qty_decimals', category: 'general', section: 'Regional & Formatting', title: 'Quantity Decimal Precision', description: '0, 2, or 3 decimal places for item quantities', keywords: 'quantity decimal weight' },
   { key: 'app_multi_firm_enabled', category: 'general', section: 'Business & Security', title: 'Multi-Firm Support', description: 'Manage multiple business entities and financial years', keywords: 'company multi firm entity' },
-  { key: 'app_inactivity_lock_mins', category: 'general', section: 'Business & Security', title: 'Auto-Lock Screen on Inactivity', description: 'Never, 5 Minutes, 15 Minutes, or 30 Minutes idle timeout', keywords: 'lock idle timer timeout passcode security' },
+  { key: 'app_inactivity_lock_mins', category: 'security-access', section: 'Terminal Auto-Lock & Privacy', title: 'Auto-Lock Terminal on Inactivity', description: 'Never Auto-Lock, 5 Minutes, 15 Minutes, or 30 Minutes idle timeout', keywords: 'lock idle timer timeout passcode security' },
   { key: 'app_auto_backup', category: 'general', section: 'Business & Security', title: 'Auto-Backup on App Exit', description: 'Save SQLite snapshot automatically on close', keywords: 'backup snapshot close' },
   { key: 'app_audit_trail', category: 'general', section: 'Business & Security', title: 'Statutory MCA Audit Trail', description: 'Record forensic edit log in compliance with MCA norms', keywords: 'mca audit trail forensics log' },
 
@@ -445,10 +436,11 @@ export const SETTINGS_SEARCH_INDEX: SettingSearchEntry[] = [
   // Multi Currency
   { key: 'currency_multi_enabled', category: 'multi-currency', section: 'Foreign Exchange & Rates', title: 'Multi-Currency Billing & Foreign Currency Rate Table', description: 'Enable export/import currencies (USD, EUR, GBP, AED, SGD), rates & forex gain/loss', keywords: 'currency usd eur gbp aed sgd forex exchange rate export import' },
 
-  // Users & Security
-  { key: 'startup_default_user_id', category: 'users', section: 'Startup User & RBAC Policy', title: 'Default App Startup User', description: 'Choose which user loads first on launch (Remember Last, Owner, or a Staff/Counter User)', keywords: 'startup default user launch first boot login owner biller' },
-  { key: 'owner_require_password_on_startup', category: 'users', section: 'Startup User & RBAC Policy', title: 'Require Owner Password / PIN Every Time Owner Logs In', description: 'Prompt Owner Password or PIN at every app startup once Owner password is configured', keywords: 'owner password startup login lock pin launch' },
-  { key: 'users_summary', category: 'users', section: 'RBAC & Session Lock', title: 'User Roles Summary & Manager Jump', description: 'Review Owner, Manager, Accountant & Biller accounts or open User Manager', keywords: 'users role owner manager accountant counter biller rbac pin' },
+  // Security & Access
+  { key: 'hide_cost_for_counter_staff', category: 'security-access', section: 'Terminal Auto-Lock & Privacy', title: 'Mask Purchase Cost & Profit Margins for Counter Staff', description: 'Hide buying cost and profit badges for Counter Billers on Sale & POS views', keywords: 'mask purchase cost profit margin counter staff biller hide' },
+  { key: 'startup_default_user_id', category: 'security-access', section: 'Staff Accounts & Role Permission Matrix', title: 'Default App Startup User', description: 'Choose which user loads first on launch (Remember Last, Owner, or a Staff/Counter User)', keywords: 'startup default user launch first boot login owner biller' },
+  { key: 'owner_require_password_on_startup', category: 'security-access', section: 'Staff Accounts & Role Permission Matrix', title: 'Require Owner Password / PIN Every Time Owner Logs In', description: 'Prompt Owner Password or PIN at every app startup once Owner password is configured', keywords: 'owner password startup login lock pin launch' },
+  { key: 'users_summary', category: 'security-access', section: 'Staff Accounts & Role Permission Matrix', title: 'Staff Accounts & Role Permission Matrix', description: 'Review Owner, Manager, Accountant & Biller accounts or open Staff Profiles Manager', keywords: 'users role owner manager accountant counter biller rbac pin' },
 
   // Shortcuts
   { key: 'shortcuts_double_esc_exit', category: 'shortcuts', section: 'Keyboard Shortcuts', title: 'Double-Press Esc Twice to Exit Full-Screen Bill / POS Pages', description: 'Quickly close Sale Bill, Purchase Bill, and POS views by pressing Esc twice (enabled by default)', keywords: 'esc escape double press close exit bill pos overlay' },

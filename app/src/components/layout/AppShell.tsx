@@ -212,8 +212,16 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
       // 1.5 Ctrl/Cmd + L -> Switch User / Lock Terminal when lock mode enabled
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'l') {
-        e.preventDefault();
-        useAuthStore.getState().lockScreen();
+        const authState = useAuthStore.getState();
+        const lockActive = Boolean(
+          authState.securityStatus?.appLockEnabled ||
+            authState.securityStatus?.multiUserStaffEnabled ||
+            authState.lockMode !== 'OFF'
+        );
+        if (lockActive) {
+          e.preventDefault();
+          authState.lockScreen();
+        }
         return;
       }
 
@@ -471,7 +479,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       if (lockMins > 0) {
         idleTimer = window.setTimeout(() => {
           const authState = useAuthStore.getState();
-          if (authState.isAuthenticated && !authState.isLocked) {
+          const lockActive = Boolean(
+            authState.securityStatus?.appLockEnabled ||
+              authState.securityStatus?.multiUserStaffEnabled ||
+              authState.lockMode !== 'OFF'
+          );
+          if (lockActive && authState.isAuthenticated && !authState.isLocked) {
             authState.lockScreen();
           }
         }, lockMins * 60 * 1000);

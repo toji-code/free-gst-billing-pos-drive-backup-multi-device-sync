@@ -52,6 +52,43 @@ export class SecurityService {
       .run(key, value);
   }
 
+  /**
+   * One-time idempotent migration for legacy SQLite security flags (`require_owner_pin`, `require_user_pin`).
+   * Maps legacy values into unified `security_mode` ('NONE' | 'APP_LOCK' | 'MULTI_USER') and clears stale invisible locks.
+   */
+  public static migrateLegacySecurityFlags(conn?: SQLiteConnection): void {
+    const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+    if (!db) return;
+    try {
+      if (this.getDbSetting(db, 'security_flags_migrated_v2', '0') === '1') {
+        return;
+      }
+      const deviceLock = SecureVaultService.getDeviceLockConfig();
+      const multiUserEnabled = this.getDbSetting(db, 'multi_user_pin_enabled', '0') === '1';
+      const existingMode = this.getDbSetting(db, 'security_mode', '');
+      const resolvedMode =
+        multiUserEnabled
+          ? 'MULTI_USER'
+          : deviceLock.enabled
+            ? 'APP_LOCK'
+            : existingMode === 'MULTI_USER' || existingMode === 'APP_LOCK'
+              ? 'NONE'
+              : 'NONE';
+
+      db.transaction(() => {
+        this.setDbSetting(db, 'security_mode', resolvedMode);
+        if (!multiUserEnabled) {
+          this.setDbSetting(db, 'require_owner_pin', '0');
+          this.setDbSetting(db, 'require_user_pin', '0');
+          this.setDbSetting(db, 'app_passcode_enabled', '0');
+        }
+        this.setDbSetting(db, 'security_flags_migrated_v2', '1');
+      });
+    } catch (err) {
+      console.warn('[SecurityService] Legacy security flag migration skipped:', err);
+    }
+  }
+
   public static getActiveSecurityStatus(conn?: SQLiteConnection): SecurityStatusSnapshot {
     const deviceLock = SecureVaultService.getDeviceLockConfig();
     const googleTokens = SecureVaultService.getGoogleTokens();
@@ -63,6 +100,7 @@ export class SecurityService {
 
     const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
     if (db) {
+      this.migrateLegacySecurityFlags(db);
       multiUserEnabled = this.getDbSetting(db, 'multi_user_pin_enabled', '0') === '1';
       companyTotpEnc = this.getDbSetting(db, 'owner_totp_secret_enc', '');
       companyQuestionsRaw = this.getDbSetting(db, 'security_questions_json', '');
@@ -267,6 +305,7 @@ export class SecurityService {
 
       // Enforce mutual exclusivity: turn off company-wide Multi-User Staff PIN
       if (db) {
+        this.setDbSetting(db, 'security_mode', 'APP_LOCK');
         this.setDbSetting(db, 'multi_user_pin_enabled', '0');
         this.setDbSetting(db, 'app_passcode_enabled', '0');
         this.setDbSetting(db, 'owner_require_password_on_startup', '0');
@@ -289,6 +328,7 @@ export class SecurityService {
     const plainEnc = SecureVaultService.encryptSecret(cleanPin);
 
     db.transaction(() => {
+      this.setDbSetting(db, 'security_mode', 'MULTI_USER');
       this.setDbSetting(db, 'multi_user_pin_enabled', '1');
       this.setDbSetting(db, 'app_passcode_enabled', '1');
       this.setDbSetting(db, 'owner_totp_secret_enc', encTotp);
@@ -341,9 +381,12 @@ export class SecurityService {
     const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
     if (db) {
       db.transaction(() => {
+        this.setDbSetting(db, 'security_mode', 'NONE');
         this.setDbSetting(db, 'multi_user_pin_enabled', '0');
         this.setDbSetting(db, 'app_passcode_enabled', '0');
         this.setDbSetting(db, 'owner_require_password_on_startup', '0');
+        this.setDbSetting(db, 'require_owner_pin', '0');
+        this.setDbSetting(db, 'require_user_pin', '0');
       });
     }
     return this.getActiveSecurityStatus(db || undefined);

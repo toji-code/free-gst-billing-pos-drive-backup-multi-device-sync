@@ -56,7 +56,7 @@ export const LockScreenOverlay: React.FC = () => {
   if (showRecovery) {
     return (
       <div
-        className="fixed inset-0 top-10 z-50 flex items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-md p-6 overflow-y-auto"
+        className="fixed inset-0 top-10 z-[9000] flex items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-md p-6 overflow-y-auto"
         style={backdropStyle}
       >
         <div className="w-full max-w-[480px] my-auto">
@@ -76,7 +76,7 @@ export const LockScreenOverlay: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 top-10 z-50 flex items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-md animate-in fade-in-50 duration-200 p-4 overflow-y-auto"
+      className="fixed inset-0 top-10 z-[9000] flex items-center justify-center bg-[#FAFAFC]/95 backdrop-blur-md animate-in fade-in-50 duration-200 p-4 overflow-y-auto"
       style={backdropStyle}
     >
       <div className="w-full max-w-[440px] my-auto bg-white border border-slate-200/90 rounded-[28px] shadow-[0_24px_64px_-16px_rgba(220,38,38,0.16),0_6px_20px_-4px_rgba(15,23,42,0.06)] overflow-hidden animate-in zoom-in-95 duration-150">

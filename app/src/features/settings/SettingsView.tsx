@@ -54,7 +54,6 @@ import {
   MessageSettingsTab,
   MultiCurrencySettingsTab,
   PartySettingsTab,
-  UsersSecuritySettingsTab,
 } from './SettingsAdvancedTabs';
 import { SecurityAccessSettingsTab } from './SecurityAccessSettingsTab';
 import { SidebarCustomizationPanel } from './SidebarCustomizationPanel';
@@ -72,7 +71,6 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className
   item: Package,
   accounting: BookOpen,
   'multi-currency': Globe,
-  users: ShieldCheck,
   'security-access': ShieldCheck,
   shortcuts: Keyboard,
 };
@@ -228,8 +226,6 @@ export const SettingsView: React.FC = () => {
         return <AccountingSettingsTab highlightKey={highlightKey} />;
       case 'multi-currency':
         return <MultiCurrencySettingsTab highlightKey={highlightKey} />;
-      case 'users':
-        return <UsersSecuritySettingsTab highlightKey={highlightKey} />;
       case 'security-access':
         return <SecurityAccessSettingsTab highlightKey={highlightKey} />;
       case 'shortcuts':
@@ -420,7 +416,7 @@ export const SettingsView: React.FC = () => {
                       Search Results for "{searchQuery.trim()}"
                     </h2>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Found {searchResults.length} matching setting{searchResults.length === 1 ? '' : 's'} across all 12 categories. Click any result to jump directly to it.
+                      Found {searchResults.length} matching setting{searchResults.length === 1 ? '' : 's'} across all {SETTINGS_CATEGORIES.length} categories. Click any result to jump directly to it.
                     </p>
                   </div>
                   <Button

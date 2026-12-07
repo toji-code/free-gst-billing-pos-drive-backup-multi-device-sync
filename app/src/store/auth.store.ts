@@ -563,7 +563,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  lockScreen: () => set({ isLocked: true }),
+  lockScreen: () => {
+    if (get().isLocked) return;
+    set({ isLocked: true });
+  },
 
   unlockScreen: async (pin: string) => {
     const { currentUser, lockMode, securityStatus } = get();
