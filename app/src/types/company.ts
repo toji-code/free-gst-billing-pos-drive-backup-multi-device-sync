@@ -33,11 +33,15 @@ export const CompanyProfileSchema = z.object({
 export type CompanyProfile = z.infer<typeof CompanyProfileSchema>;
 export type CompanyProfileInput = z.input<typeof CompanyProfileSchema>;
 
+export type CompanySyncKindCanonical = 'LOCAL_ONLY' | 'LAN_SYNCED' | 'CLOUD_SYNCED' | 'CLOUD' | 'LAN' | 'LOCAL';
+export type CompanyDeviceRole = 'STANDALONE' | 'HOST' | 'CLIENT' | 'OFFLINE';
+
 export interface CompanyMeta {
   id: string;
   companyUuid?: string;
-  deviceRole?: 'HOST' | 'CLIENT' | 'OFFLINE';
-  syncKind?: 'CLOUD' | 'LAN' | 'LOCAL';
+  deviceRole?: CompanyDeviceRole;
+  syncKind?: CompanySyncKindCanonical;
+  primaryHostDeviceId?: string;
   isDemo?: boolean;
   googleEmail?: string;
   name: string;
@@ -77,10 +81,15 @@ export interface CloseFiscalYearResult {
 
 export interface CompanyDeletionStats {
   companyId: string;
+  companyName: string;
   invoiceCount: number;
+  partiesCount: number;
+  itemsCount: number;
+  totalTurnover: number;
   isDuplicateOrDemo: boolean;
   isDemo: boolean;
   canDelete: boolean;
+  requiresPin: boolean;
 }
 
 export interface CompanyRegistry {

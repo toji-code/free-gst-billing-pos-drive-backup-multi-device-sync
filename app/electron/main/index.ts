@@ -37,6 +37,7 @@ import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
 import { StoreOrderSyncService } from '../services/store-order-sync.service';
 import { WhatsAppService } from '../services/whatsapp.service';
 import { ActivityLoggerService } from '../services/activity-logger.service';
+import { StorageHiveService, hiveEventBus } from '../services/storage-hive.service';
 
 let mainWindow: BrowserWindow | null = null;
 let companyManager: CompanyManager | null = null;
@@ -378,7 +379,7 @@ app.whenReady().then(async () => {
     console.warn('[Sync] Failed initializing Multi-PC sync runtime:', err)
   );
   syncEventBus.on('status-changed', () => {
-    const snap = buildSyncStatusSnapshot(false);
+    const snap = buildSyncStatusSnapshot(false, companyManager || undefined);
     BrowserWindow.getAllWindows().forEach((w) => {
       if (!w.isDestroyed()) w.webContents.send('sync:status-changed', snap);
     });
@@ -410,6 +411,18 @@ app.whenReady().then(async () => {
     });
   });
 
+  // Forward Collective Storage Hive status updates & run weekly background health check
+  hiveEventBus.on('status-changed', (snap) => {
+    BrowserWindow.getAllWindows().forEach((w) => {
+      if (!w.isDestroyed()) w.webContents.send('hive:status-changed', snap);
+    });
+  });
+  setTimeout(() => {
+    void StorageHiveService.runWeeklyTokenHealthCheckIfDue(false).catch((err) =>
+      console.warn('[StorageHive] Initial background health check failed:', err)
+    );
+  }, 5500);
+
   // Periodic automatic cloud & local backup check (every 5 minutes against custom scheduler slot)
   autoBackupTimer = setInterval(async () => {
     try {
@@ -426,6 +439,19 @@ app.whenReady().then(async () => {
         console.log('[AutoBackup] Running scheduled Google Drive backup...');
         await GoogleDriveBackupService.uploadBackupToDrive(companyManager);
       }
+
+      // Also run scheduled Collective Storage Hive backup & weekly token check if accounts exist
+      const hiveSnap = StorageHiveService.getStatusSnapshot();
+      if (
+        hiveSnap.accounts.length > 0 &&
+        settings.autoBackupEnabled &&
+        shouldRunScheduledBackup(settings, now, 'drive')
+      ) {
+        await StorageHiveService.uploadCompanyBackupToHive(companyManager).catch((err) =>
+          console.warn('[StorageHive] Scheduled Hive upload warning:', err)
+        );
+      }
+      void StorageHiveService.runWeeklyTokenHealthCheckIfDue(false).catch(() => {});
 
       if (
         settings.localAutoBackupEnabled &&

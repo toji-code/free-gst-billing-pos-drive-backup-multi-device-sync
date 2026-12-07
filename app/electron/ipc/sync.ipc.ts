@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import { CompanyManager } from '../main/company-manager';
+import { DeviceIdentityService } from '../main/device-identity';
 import { hasActiveDatabaseConnection } from '../db/connection';
 import { SecureVaultService } from '../services/secure-vault.service';
 import { SyncEngineService } from '../services/sync-engine.service';
@@ -60,11 +61,28 @@ export async function applySyncRuntimeFromConfig(): Promise<void> {
   }
 }
 
-export function buildSyncStatusSnapshot(forOwner = true): SyncStatusSnapshot {
+export function buildSyncStatusSnapshot(
+  forOwner = true,
+  companyManager?: CompanyManager
+): SyncStatusSnapshot {
   const rawCfg = SecureVaultService.getSyncConfig();
   const cfg = forOwner
     ? rawCfg
     : { ...rawCfg, lanPairingPin: '••••••', lanAuthToken: '' };
+
+  const activeCompany = companyManager?.getActiveCompany();
+  const identity = DeviceIdentityService.getOrCreateIdentity();
+  const activeCompanyUuid = activeCompany?.companyUuid || rawCfg.pairedCompanyUuid || '';
+  const activeCompanySyncKind =
+    cfg.syncMode === 'DRIVE_DELTA' || cfg.syncMode === 'HYBRID'
+      ? 'CLOUD_SYNCED'
+      : cfg.syncMode === 'LAN_ONLY'
+        ? 'LAN_SYNCED'
+        : 'LOCAL_ONLY';
+  const isCurrentPcPrimaryHost =
+    cfg.lanRole === 'HOST' ||
+    (Boolean(activeCompany?.primaryHostDeviceId) &&
+      activeCompany?.primaryHostDeviceId === identity.deviceUuid);
 
   const lan = LanSyncService.getLanRuntimeState();
   const drive = DriveDeltaSyncService.getRuntimeState();
@@ -84,6 +102,9 @@ export function buildSyncStatusSnapshot(forOwner = true): SyncStatusSnapshot {
 
   return {
     config: cfg,
+    activeCompanyUuid,
+    activeCompanySyncKind,
+    isCurrentPcPrimaryHost,
     lanHostRunning: lan.hostRunning,
     lanHostIps: lan.hostIps.length > 0 ? lan.hostIps : LanSyncService.getLocalIpv4Addresses(),
     lanConnectedClientsCount: lan.connectedClientsCount,
@@ -105,7 +126,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
     try {
       const actor = ActivityLoggerService.getCurrentActor();
       const isOwner = normalizeRole(actor.userRole) === 'OWNER';
-      return { success: true, status: buildSyncStatusSnapshot(isOwner) };
+      return { success: true, status: buildSyncStatusSnapshot(isOwner, companyManager) };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -129,22 +150,30 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
           error: 'Only the Master Owner can modify multi-PC sync modes or topology.',
         };
       }
-      const next = SecureVaultService.updateSyncConfig(partial);
       const activeCompany = companyManager?.getActiveCompany();
+      const next = SecureVaultService.updateSyncConfig({
+        ...partial,
+        ...(activeCompany?.companyUuid ? { pairedCompanyUuid: activeCompany.companyUuid } : {}),
+      });
       if (activeCompany) {
         const nextKind =
           next.syncMode === 'DRIVE_DELTA' || next.syncMode === 'HYBRID'
-            ? 'CLOUD'
+            ? 'CLOUD_SYNCED'
             : next.syncMode === 'LAN_ONLY'
-              ? 'LAN'
-              : 'LOCAL';
+              ? 'LAN_SYNCED'
+              : 'LOCAL_ONLY';
         const nextRole =
           next.syncMode === 'OFFLINE'
-            ? 'OFFLINE'
+            ? 'STANDALONE'
             : next.lanRole === 'CLIENT'
               ? 'CLIENT'
               : 'HOST';
-        companyManager?.updateCompanySyncKind(activeCompany.id, nextKind, { deviceRole: nextRole });
+        companyManager?.updateCompanySyncKind(activeCompany.id, nextKind, {
+          deviceRole: nextRole,
+          ...(nextRole === 'HOST'
+            ? { primaryHostDeviceId: DeviceIdentityService.getOrCreateIdentity().deviceUuid }
+            : {}),
+        });
       }
       await applySyncRuntimeFromConfig();
       ActivityLoggerService.log({
@@ -153,7 +182,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
         description: `Updated Multi-PC Sync configuration (Mode: ${next.syncMode}, Role: ${next.lanRole})`,
         entityType: 'sync_config',
       });
-      return { success: true, status: buildSyncStatusSnapshot(true) };
+      return { success: true, status: buildSyncStatusSnapshot(true, companyManager) };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -172,7 +201,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
         description: 'Regenerated 6-digit LAN Sync Pairing PIN & Host token',
         entityType: 'sync_config',
       });
-      return { success: true, status: buildSyncStatusSnapshot(true) };
+      return { success: true, status: buildSyncStatusSnapshot(true, companyManager) };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -202,7 +231,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
             entityType: 'lan_sync',
           });
         }
-        return { ...res, status: buildSyncStatusSnapshot(true) };
+        return { ...res, status: buildSyncStatusSnapshot(true, companyManager) };
       } catch (err: any) {
         return { success: false, error: err.message };
       }
@@ -217,7 +246,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
         return { success: false, error: 'Only Owner or Manager can force full company sync.' };
       }
       const res = await LanSyncService.pullBootstrapFromHost();
-      return { ...res, status: buildSyncStatusSnapshot(role === 'OWNER') };
+      return { ...res, status: buildSyncStatusSnapshot(role === 'OWNER', companyManager) };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -253,7 +282,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
           return {
             success: false,
             error: driveRes.error,
-            status: buildSyncStatusSnapshot(role === 'OWNER'),
+            status: buildSyncStatusSnapshot(role === 'OWNER', companyManager),
           };
         }
       }
@@ -285,7 +314,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
         entityType: 'sync_peer',
         entityId: deviceId,
       });
-      return { success: true, status: buildSyncStatusSnapshot(true) };
+      return { success: true, status: buildSyncStatusSnapshot(true, companyManager) };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -293,7 +322,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('sync:discoverCloudCompanies', async () => {
     try {
-      const companies = await DriveDeltaSyncService.discoverCloudCompanies();
+      const companies = await DriveDeltaSyncService.discoverCloudCompanies(companyManager);
       return { success: true, companies };
     } catch (err: any) {
       return { success: false, companies: [], error: err.message };
@@ -312,7 +341,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
           payload.mode,
           companyManager
         );
-        return { ...res, status: buildSyncStatusSnapshot(true) };
+        return { ...res, status: buildSyncStatusSnapshot(true, companyManager) };
       } catch (err: any) {
         return { success: false, error: err.message };
       }

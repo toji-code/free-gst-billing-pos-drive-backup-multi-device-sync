@@ -1,4 +1,5 @@
 import { CloseFiscalYearInput, CloseFiscalYearResult, CompanyDeletionStats, CompanyMeta, CompanyProfile } from './company';
+import { HiveStatusSnapshot, HiveUploadResult } from './hive';
 import {
   OnlineStoreConfig,
   OnlineStoreItemRow,
@@ -183,6 +184,17 @@ export interface ElectronAPI {
     error?: string;
   }>;
   deleteEmptyCompany: (companyId: string) => Promise<{
+    success: boolean;
+    switchedToCompanyId?: string;
+    zeroCompanies?: boolean;
+    error?: string;
+  }>;
+  deleteCompanySafely: (input: {
+    companyId: string;
+    typedConfirm: string;
+    consentAccepted: boolean;
+    ownerPin?: string;
+  }) => Promise<{
     success: boolean;
     switchedToCompanyId?: string;
     zeroCompanies?: boolean;
@@ -1019,6 +1031,38 @@ export interface ElectronAPI {
   onSyncPeerActivity: (
     callback: (activity: { type: string; deviceId?: string; deviceName?: string; ip?: string; message?: string }) => void
   ) => () => void;
+
+  // Collective Storage Hive (Multi-Gmail Backup Pool)
+  hiveGetStatus: () => Promise<{ success: boolean; status?: HiveStatusSnapshot; error?: string }>;
+  hiveLinkAccount: () => Promise<{
+    success: boolean;
+    snapshot?: HiveStatusSnapshot;
+    linkedEmail?: string;
+    deduplicated?: boolean;
+    error?: string;
+  }>;
+  hiveUnlinkAccount: (accountId: string) => Promise<{ success: boolean; status?: HiveStatusSnapshot; error?: string }>;
+  hiveRefreshAll: () => Promise<{ success: boolean; status?: HiveStatusSnapshot; error?: string }>;
+  hiveSetPrimaryWithHandover: (accountId: string) => Promise<{
+    success: boolean;
+    status?: HiveStatusSnapshot;
+    error?: string;
+  }>;
+  hiveToggleAutoRollover: (enabled: boolean) => Promise<{
+    success: boolean;
+    status?: HiveStatusSnapshot;
+    error?: string;
+  }>;
+  hiveBackupNow: () => Promise<HiveUploadResult & { status?: HiveStatusSnapshot }>;
+  hivePruneOldSnapshots: (accountId?: string) => Promise<{
+    success: boolean;
+    deletedCount?: number;
+    freedBytes?: number;
+    snapshot?: HiveStatusSnapshot;
+    error?: string;
+  }>;
+  hiveCheckHealth: () => Promise<{ success: boolean; status?: HiveStatusSnapshot; error?: string }>;
+  onHiveStatusChanged: (callback: (status: HiveStatusSnapshot) => void) => () => void;
 
   // Phase 30 / 39 / 40: Company Hub Analytics, Drilldowns & Social Connections
   getCompanyHubAnalytics: (

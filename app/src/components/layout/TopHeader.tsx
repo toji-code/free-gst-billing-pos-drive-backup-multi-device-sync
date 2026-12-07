@@ -400,19 +400,19 @@ export const TopHeader: React.FC = () => {
               {(() => {
                 const activeSyncKind = resolveCompanySyncKind(
                   activeCompany,
-                  true,
+                  syncStatus?.activeCompanyUuid || activeCompany?.companyUuid,
                   syncStatus?.config?.syncMode
                 );
                 const pillStyle =
-                  activeSyncKind === 'CLOUD'
+                  activeSyncKind === 'CLOUD_SYNCED'
                     ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
-                    : activeSyncKind === 'LAN'
+                    : activeSyncKind === 'LAN_SYNCED'
                       ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
                       : 'bg-white/10 text-slate-200 border-white/20';
                 const Icon =
-                  activeSyncKind === 'CLOUD'
+                  activeSyncKind === 'CLOUD_SYNCED'
                     ? Cloud
-                    : activeSyncKind === 'LAN'
+                    : activeSyncKind === 'LAN_SYNCED'
                       ? Wifi
                       : Database;
                 return (
@@ -478,17 +478,17 @@ export const TopHeader: React.FC = () => {
                   const shownFy = isActiveCompanyGroup ? activeCompany?.fiscalYearLabel : c.fiscalYearLabel;
                   const rowSyncKind = resolveCompanySyncKind(
                     c,
-                    isActiveCompanyGroup,
+                    syncStatus?.activeCompanyUuid || activeCompany?.companyUuid,
                     syncStatus?.config?.syncMode
                   );
                   const rowSyncCls =
-                    rowSyncKind === 'CLOUD'
+                    rowSyncKind === 'CLOUD_SYNCED'
                       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                      : rowSyncKind === 'LAN'
+                      : rowSyncKind === 'LAN_SYNCED'
                         ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30'
                         : 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/25';
                   const RowSyncIcon =
-                    rowSyncKind === 'CLOUD' ? Cloud : rowSyncKind === 'LAN' ? Wifi : Database;
+                    rowSyncKind === 'CLOUD_SYNCED' ? Cloud : rowSyncKind === 'LAN_SYNCED' ? Wifi : Database;
                   return (
                     <button
                       key={c.id}

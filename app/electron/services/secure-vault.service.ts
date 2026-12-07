@@ -3,7 +3,8 @@ import path from 'path';
 import crypto from 'crypto';
 import os from 'os';
 import { SecurityQuestionEntry } from '../../src/types/user';
-import { SyncDeviceConfig } from '../../src/types/sync';
+import { LanRole, SyncDeviceConfig, SyncMode } from '../../src/types/sync';
+import { DeviceIdentityService } from '../main/device-identity';
 
 // Dynamically resolve Electron primitives so services also run in pure Node tests
 let electronApp: any = null;
@@ -27,6 +28,7 @@ export interface GoogleOAuthClientConfig {
 }
 
 export interface GoogleTokenBundle {
+  googleSub?: string;
   access_token: string;
   refresh_token?: string;
   expiry_date: number; // Unix epoch ms
@@ -91,6 +93,20 @@ export interface DeviceLockVaultConfig {
   consentAcceptedAt?: string;
 }
 
+export interface CompanySyncProfileEntry {
+  syncMode: SyncMode;
+  lanRole: LanRole;
+  primaryHostDeviceId?: string;
+  pairedCompanyUuid?: string;
+  pairedHostIp?: string;
+  pairedHostPort?: number;
+  pairedHostDeviceId?: string;
+  pairedHostName?: string;
+  pairedHostToken?: string;
+  lastDriveDeltaCursorUtc?: string;
+  lastSyncedSeq?: number;
+}
+
 interface SecureVaultPayload {
   googleOAuthClient?: GoogleOAuthClientConfig;
   googleTokens?: GoogleTokenBundle;
@@ -98,6 +114,7 @@ interface SecureVaultPayload {
   driveBackupSettings?: DriveBackupSettings;
   rememberedSession?: RememberedSession;
   syncDeviceConfig?: SyncDeviceConfig;
+  companySyncProfiles?: Record<string, CompanySyncProfileEntry>;
   deviceLockConfig?: DeviceLockVaultConfig;
   socialTokens?: Record<string, string>;
 }
@@ -123,6 +140,10 @@ export class SecureVaultService {
 
   private static getVaultFilePath(): string {
     return path.join(this.getVaultDir(), 'secure_vault.dat');
+  }
+
+  public static getVaultDirectoryPath(): string {
+    return this.getVaultDir();
   }
 
   private static getEnvFileValues(): Record<string, string> {
@@ -545,9 +566,18 @@ export class SecureVaultService {
 
   public static getSyncConfig(): SyncDeviceConfig {
     const vault = this.loadVault();
+    const persistentId = DeviceIdentityService.getOrCreateIdentity();
     if (vault.syncDeviceConfig && vault.syncDeviceConfig.deviceId) {
+      if (vault.syncDeviceConfig.deviceId !== persistentId.deviceUuid) {
+        vault.syncDeviceConfig.deviceId = persistentId.deviceUuid;
+        if (!vault.syncDeviceConfig.deviceName) {
+          vault.syncDeviceConfig.deviceName = persistentId.deviceName;
+        }
+        this.saveVault(vault);
+      }
       return {
         ...vault.syncDeviceConfig,
+        deviceId: persistentId.deviceUuid,
         autoSyncOnStartup: vault.syncDeviceConfig.autoSyncOnStartup ?? true,
         revokedDeviceIds: Array.isArray(vault.syncDeviceConfig.revokedDeviceIds)
           ? vault.syncDeviceConfig.revokedDeviceIds
@@ -557,8 +587,8 @@ export class SecureVaultService {
     }
 
     const fresh: SyncDeviceConfig = {
-      deviceId: crypto.randomUUID(),
-      deviceName: os.hostname() || 'Billing-PC',
+      deviceId: persistentId.deviceUuid,
+      deviceName: persistentId.deviceName || os.hostname() || 'Billing-PC',
       terminalPrefix: '',
       syncMode: 'OFFLINE',
       lanRole: 'HOST',
@@ -583,12 +613,78 @@ export class SecureVaultService {
     const merged: SyncDeviceConfig = {
       ...current,
       ...partial,
-      deviceId: current.deviceId || partial.deviceId || crypto.randomUUID(),
+      deviceId: current.deviceId || partial.deviceId || DeviceIdentityService.getOrCreateIdentity().deviceUuid,
     };
     const vault = this.loadVault();
     vault.syncDeviceConfig = merged;
+    const scopedUuid = String(partial.pairedCompanyUuid || merged.pairedCompanyUuid || '').trim();
+    if (scopedUuid) {
+      vault.companySyncProfiles = {
+        ...(vault.companySyncProfiles || {}),
+        [scopedUuid]: {
+          syncMode: merged.syncMode,
+          lanRole: merged.lanRole,
+          pairedCompanyUuid: scopedUuid,
+          pairedHostIp: merged.pairedHostIp,
+          pairedHostPort: merged.pairedHostPort,
+          pairedHostDeviceId: merged.pairedHostDeviceId,
+          pairedHostName: merged.pairedHostName,
+          pairedHostToken: merged.pairedHostToken,
+          lastDriveDeltaCursorUtc: merged.lastDriveDeltaCursorUtc,
+          lastSyncedSeq: merged.lastSyncedSeq,
+        },
+      };
+    }
     this.saveVault(vault);
     return merged;
+  }
+
+  public static syncRuntimeToCompany(
+    companyUuid: string,
+    fallback?: { syncKind?: string; deviceRole?: string; primaryHostDeviceId?: string }
+  ): SyncDeviceConfig {
+    const current = this.getSyncConfig();
+    const vault = this.loadVault();
+    const savedProfile = vault.companySyncProfiles?.[companyUuid];
+
+    let targetMode: SyncMode = 'OFFLINE';
+    let targetRole: LanRole = 'HOST';
+
+    if (savedProfile) {
+      targetMode = savedProfile.syncMode;
+      targetRole = savedProfile.lanRole;
+    } else if (fallback?.syncKind === 'CLOUD_SYNCED' || fallback?.syncKind === 'CLOUD') {
+      targetMode = 'DRIVE_DELTA';
+      targetRole = fallback.deviceRole === 'CLIENT' ? 'CLIENT' : 'HOST';
+    } else if (fallback?.syncKind === 'LAN_SYNCED' || fallback?.syncKind === 'LAN') {
+      targetMode = 'LAN_ONLY';
+      targetRole = fallback.deviceRole === 'CLIENT' ? 'CLIENT' : 'HOST';
+    } else {
+      targetMode = 'OFFLINE';
+      targetRole = 'HOST';
+    }
+
+    const merged: SyncDeviceConfig = {
+      ...current,
+      syncMode: targetMode,
+      lanRole: targetRole,
+      pairedCompanyUuid: companyUuid,
+      pairedHostIp: savedProfile?.pairedHostIp || '',
+      pairedHostPort: savedProfile?.pairedHostPort || 47820,
+      pairedHostDeviceId: savedProfile?.pairedHostDeviceId,
+      pairedHostName: savedProfile?.pairedHostName,
+      pairedHostToken: savedProfile?.pairedHostToken,
+      lastDriveDeltaCursorUtc: savedProfile?.lastDriveDeltaCursorUtc,
+      lastSyncedSeq: Number(savedProfile?.lastSyncedSeq || 0),
+    };
+    vault.syncDeviceConfig = merged;
+    this.saveVault(vault);
+    return merged;
+  }
+
+  public static getCompanySyncProfile(companyUuid: string): CompanySyncProfileEntry | null {
+    const vault = this.loadVault();
+    return vault.companySyncProfiles?.[companyUuid] || null;
   }
 
   public static regenerateLanPairingPin(): SyncDeviceConfig {

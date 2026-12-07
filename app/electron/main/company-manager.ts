@@ -6,13 +6,19 @@ import {
   CloseFiscalYearInput,
   CloseFiscalYearResult,
   CompanyDeletionStats,
+  CompanyDeviceRole,
   CompanyMeta,
   CompanyProfile,
   CompanyRegistry,
+  CompanySyncKindCanonical,
 } from '../../src/types/company';
 import { closeActiveDatabase, openDatabase, getDatabaseConnection, hasActiveDatabaseConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
 import { CompanyRepository } from '../db/repositories/company.repo';
+import { UserRepository } from '../db/repositories/user.repo';
+import { SecureVaultService } from '../services/secure-vault.service';
+import { SecurityService } from '../services/security.service';
+import { DeviceIdentityService } from './device-identity';
 
 function computeDefaultFiscalYearLabel(refDate = new Date()): string {
   const year = refDate.getFullYear();
@@ -64,16 +70,18 @@ export class CompanyManager {
             c.companyUuid = crypto.randomUUID();
             changed = true;
           }
-          if (!c.deviceRole) {
-            c.deviceRole = 'OFFLINE';
+          if (!c.deviceRole || c.deviceRole === 'OFFLINE') {
+            c.deviceRole = 'STANDALONE';
             changed = true;
           }
-          if (!c.syncKind) {
-            c.syncKind = c.googleEmail
-              ? 'CLOUD'
-              : c.deviceRole === 'HOST' || c.deviceRole === 'CLIENT'
-                ? 'LAN'
-                : 'LOCAL';
+          if (!c.syncKind || c.syncKind === 'LOCAL') {
+            c.syncKind = c.deviceRole === 'HOST' || c.deviceRole === 'CLIENT' ? 'LAN_SYNCED' : 'LOCAL_ONLY';
+            changed = true;
+          } else if (c.syncKind === 'CLOUD') {
+            c.syncKind = 'CLOUD_SYNCED';
+            changed = true;
+          } else if (c.syncKind === 'LAN') {
+            c.syncKind = 'LAN_SYNCED';
             changed = true;
           }
         }
@@ -145,16 +153,18 @@ export class CompanyManager {
         c.companyUuid = crypto.randomUUID();
         changed = true;
       }
-      if (!c.deviceRole) {
-        c.deviceRole = 'OFFLINE';
+      if (!c.deviceRole || c.deviceRole === 'OFFLINE') {
+        c.deviceRole = 'STANDALONE';
         changed = true;
       }
-      if (!c.syncKind) {
-        c.syncKind = c.googleEmail
-          ? 'CLOUD'
-          : c.deviceRole === 'HOST' || c.deviceRole === 'CLIENT'
-            ? 'LAN'
-            : 'LOCAL';
+      if (!c.syncKind || c.syncKind === 'LOCAL') {
+        c.syncKind = c.deviceRole === 'HOST' || c.deviceRole === 'CLIENT' ? 'LAN_SYNCED' : 'LOCAL_ONLY';
+        changed = true;
+      } else if (c.syncKind === 'CLOUD') {
+        c.syncKind = 'CLOUD_SYNCED';
+        changed = true;
+      } else if (c.syncKind === 'LAN') {
+        c.syncKind = 'LAN_SYNCED';
         changed = true;
       }
       if (!c.fiscalYearLabel && !c.isFiscalArchive) {
@@ -169,6 +179,13 @@ export class CompanyManager {
     }
 
     await this.openCompanyDatabase(active);
+    if (active.companyUuid) {
+      SecureVaultService.syncRuntimeToCompany(active.companyUuid, {
+        syncKind: active.syncKind,
+        deviceRole: active.deviceRole,
+        primaryHostDeviceId: active.primaryHostDeviceId,
+      });
+    }
     return active;
   }
 
@@ -176,8 +193,9 @@ export class CompanyManager {
     profile: CompanyProfile,
     options?: {
       companyUuid?: string;
-      deviceRole?: 'HOST' | 'CLIENT' | 'OFFLINE';
-      syncKind?: 'CLOUD' | 'LAN' | 'LOCAL';
+      deviceRole?: CompanyDeviceRole;
+      syncKind?: CompanySyncKindCanonical;
+      primaryHostDeviceId?: string;
       isDemo?: boolean;
       googleEmail?: string;
       skipDuplicateNameCheck?: boolean;
@@ -205,14 +223,9 @@ export class CompanyManager {
 
     const id = 'COMP_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6);
     const companyUuid = options?.companyUuid || crypto.randomUUID();
-    const deviceRole = options?.deviceRole || 'OFFLINE';
-    const syncKind =
-      options?.syncKind ||
-      (options?.googleEmail
-        ? 'CLOUD'
-        : deviceRole === 'HOST' || deviceRole === 'CLIENT'
-          ? 'LAN'
-          : 'LOCAL');
+    const deviceRole: CompanyDeviceRole = options?.deviceRole || 'STANDALONE';
+    // Every company defaults strictly to LOCAL_ONLY unless Cloud/LAN sync is explicitly joined/enabled for this UUID
+    const syncKind: CompanySyncKindCanonical = options?.syncKind || 'LOCAL_ONLY';
     const sanitizedName = cleanName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 24);
     const dbFileName = `${sanitizedName}_${id}.sqlite`;
     const dbPath = path.join(this.companiesDir, dbFileName);
@@ -222,6 +235,7 @@ export class CompanyManager {
       companyUuid,
       deviceRole,
       syncKind,
+      ...(options?.primaryHostDeviceId ? { primaryHostDeviceId: options.primaryHostDeviceId } : {}),
       ...(options?.isDemo ? { isDemo: true } : {}),
       ...(options?.googleEmail ? { googleEmail: options.googleEmail } : {}),
       name: cleanName,
@@ -240,25 +254,28 @@ export class CompanyManager {
     const runner = new MigrationRunner(conn);
     runner.runMigrations();
 
-    // Save profile to kb_firms and record immutable company_uuid (+ optional is_demo flag)
+    // Save profile to kb_firms and record immutable company_uuid (+ sync_kind, device_role & optional is_demo flag)
     const companyRepo = new CompanyRepository();
     companyRepo.saveProfile({ ...profile, firm_name: cleanName });
-    conn
-      .prepare(
-        `INSERT INTO kb_settings (setting_key, setting_value)
-         VALUES ('company_uuid', ?)
-         ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
-      )
-      .run(companyUuid);
-    if (options?.isDemo) {
+    const upsertSetting = (k: string, v: string) =>
       conn
         .prepare(
           `INSERT INTO kb_settings (setting_key, setting_value)
-           VALUES ('is_demo', '1')
+           VALUES (?, ?)
            ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
         )
-        .run();
-    }
+        .run(k, v);
+    upsertSetting('company_uuid', companyUuid);
+    upsertSetting('sync_kind', syncKind);
+    upsertSetting('device_role', deviceRole);
+    if (options?.primaryHostDeviceId) upsertSetting('primary_host_device_id', options.primaryHostDeviceId);
+    if (options?.isDemo) upsertSetting('is_demo', '1');
+
+    SecureVaultService.syncRuntimeToCompany(companyUuid, {
+      syncKind,
+      deviceRole,
+      primaryHostDeviceId: options?.primaryHostDeviceId,
+    });
 
     this.registry.companies.push(meta);
     this.registry.activeCompanyId = id;
@@ -275,14 +292,26 @@ export class CompanyManager {
     state?: string;
     gstin?: string;
     phone?: string;
-    deviceRole: 'HOST' | 'CLIENT' | 'OFFLINE';
+    deviceRole: CompanyDeviceRole;
+    syncKind?: CompanySyncKindCanonical;
+    primaryHostDeviceId?: string;
     googleEmail?: string;
   }): Promise<CompanyMeta> {
+    const resolvedKind: CompanySyncKindCanonical =
+      input.syncKind ||
+      (input.googleEmail
+        ? 'CLOUD_SYNCED'
+        : input.deviceRole === 'HOST' || input.deviceRole === 'CLIENT'
+          ? 'LAN_SYNCED'
+          : 'LOCAL_ONLY');
+
     const existing = this.registry.companies.find(
       (c) => !c.isFiscalArchive && c.companyUuid === input.companyUuid
     );
     if (existing) {
       existing.deviceRole = input.deviceRole;
+      existing.syncKind = resolvedKind;
+      if (input.primaryHostDeviceId) existing.primaryHostDeviceId = input.primaryHostDeviceId;
       if (input.googleEmail) existing.googleEmail = input.googleEmail;
       this.saveRegistry();
       return await this.switchCompany(existing.id);
@@ -302,11 +331,8 @@ export class CompanyManager {
       {
         companyUuid: input.companyUuid,
         deviceRole: input.deviceRole,
-        syncKind: input.googleEmail
-          ? 'CLOUD'
-          : input.deviceRole === 'HOST' || input.deviceRole === 'CLIENT'
-            ? 'LAN'
-            : 'LOCAL',
+        syncKind: resolvedKind,
+        primaryHostDeviceId: input.primaryHostDeviceId,
         googleEmail: input.googleEmail,
         skipDuplicateNameCheck: true,
       }
@@ -340,8 +366,8 @@ export class CompanyManager {
         firm_business_type: 1,
       },
       {
-        deviceRole: 'OFFLINE',
-        syncKind: 'LOCAL',
+        deviceRole: 'STANDALONE',
+        syncKind: 'LOCAL_ONLY',
         isDemo: true,
         skipDuplicateNameCheck: true,
       }
@@ -359,45 +385,81 @@ export class CompanyManager {
     }
 
     this.startupCompanyPicked = true;
-    if (this.registry.activeCompanyId === companyId && target.dbPath) {
-      await this.openCompanyDatabase(target);
-      return target;
-    }
-
-    console.log(`[CompanyManager] Switching from active to company "${target.name}" (${target.id})...`);
     await this.openCompanyDatabase(target);
 
     this.registry.activeCompanyId = companyId;
     target.lastOpenedAt = new Date().toISOString();
     this.saveRegistry();
 
+    if (target.companyUuid) {
+      SecureVaultService.syncRuntimeToCompany(target.companyUuid, {
+        syncKind: target.syncKind,
+        deviceRole: target.deviceRole,
+        primaryHostDeviceId: target.primaryHostDeviceId,
+      });
+    }
+
     return target;
   }
 
-  public updateCompanyRole(companyId: string, role: 'HOST' | 'CLIENT' | 'OFFLINE', googleEmail?: string): void {
+  public updateCompanyRole(
+    companyId: string,
+    role: CompanyDeviceRole,
+    googleEmail?: string,
+    primaryHostDeviceId?: string
+  ): void {
     const target = this.registry.companies.find((c) => c.id === companyId);
     if (!target) return;
     target.deviceRole = role;
+    if (primaryHostDeviceId) {
+      target.primaryHostDeviceId = primaryHostDeviceId;
+    } else if (role === 'HOST') {
+      target.primaryHostDeviceId = DeviceIdentityService.getOrCreateIdentity().deviceUuid;
+    }
     if (googleEmail) {
       target.googleEmail = googleEmail;
-      target.syncKind = 'CLOUD';
+      target.syncKind = 'CLOUD_SYNCED';
     } else if (role === 'HOST' || role === 'CLIENT') {
-      target.syncKind = target.syncKind === 'CLOUD' ? 'CLOUD' : 'LAN';
+      target.syncKind = target.syncKind === 'CLOUD_SYNCED' ? 'CLOUD_SYNCED' : 'LAN_SYNCED';
     }
     this.saveRegistry();
   }
 
   public updateCompanySyncKind(
     companyId: string,
-    syncKind: 'CLOUD' | 'LAN' | 'LOCAL',
-    opts?: { deviceRole?: 'HOST' | 'CLIENT' | 'OFFLINE'; googleEmail?: string }
+    syncKind: CompanySyncKindCanonical,
+    opts?: { deviceRole?: CompanyDeviceRole; googleEmail?: string; primaryHostDeviceId?: string }
   ): void {
     const target = this.registry.companies.find((c) => c.id === companyId);
     if (!target) return;
     target.syncKind = syncKind;
     if (opts?.deviceRole) target.deviceRole = opts.deviceRole;
+    if (opts?.primaryHostDeviceId) {
+      target.primaryHostDeviceId = opts.primaryHostDeviceId;
+    } else if (opts?.deviceRole === 'HOST') {
+      target.primaryHostDeviceId = DeviceIdentityService.getOrCreateIdentity().deviceUuid;
+    }
     if (opts?.googleEmail) target.googleEmail = opts.googleEmail;
     this.saveRegistry();
+
+    if (companyId === this.registry.activeCompanyId && hasActiveDatabaseConnection()) {
+      try {
+        const conn = getDatabaseConnection();
+        const upsert = (k: string, v: string) =>
+          conn
+            .prepare(
+              `INSERT INTO kb_settings (setting_key, setting_value)
+               VALUES (?, ?)
+               ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+            )
+            .run(k, v);
+        upsert('sync_kind', String(syncKind));
+        if (target.deviceRole) upsert('device_role', String(target.deviceRole));
+        if (target.primaryHostDeviceId) upsert('primary_host_device_id', target.primaryHostDeviceId);
+      } catch {
+        // ignore if kb_settings unavailable
+      }
+    }
   }
 
   public validateAndSyncProfileRename(profile: CompanyProfile): void {
@@ -447,78 +509,137 @@ export class CompanyManager {
     const initSqlJs = require('sql.js');
     const SQL = await initSqlJs();
     const out: Record<string, CompanyDeletionStats> = {};
+    const deviceLockEnabled = SecureVaultService.getDeviceLockConfig().enabled;
 
     for (const c of rootCompanies) {
       let invoiceCount = 0;
+      let partiesCount = 0;
+      let itemsCount = 0;
+      let totalTurnover = 0;
+      let requiresPin = deviceLockEnabled;
       const isDuplicate = (nameCounts.get(c.name.trim().toLowerCase()) || 0) > 1;
       const isDemo = Boolean(c.isDemo) || c.name.trim().toLowerCase() === 'demo store (sample workspace)';
 
-      if (c.id === this.registry.activeCompanyId && hasActiveDatabaseConnection()) {
+      const readCountsFromConn = (queryFn: (sql: string) => any) => {
         try {
-          const row = getDatabaseConnection()
-            .prepare(
-              'SELECT COUNT(*) AS cnt FROM kb_transactions WHERE txn_type IN (1, 2, 9) AND COALESCE(is_deleted, 0) = 0'
-            )
-            .get() as { cnt?: number } | undefined;
-          invoiceCount = Number(row?.cnt || 0);
+          const txnRow = queryFn(
+            'SELECT COUNT(*) AS cnt, COALESCE(SUM(txn_total_amount), 0) AS total FROM kb_transactions WHERE txn_type IN (1, 2, 9) AND COALESCE(is_deleted, 0) = 0'
+          );
+          invoiceCount = Number(txnRow?.cnt || 0);
+          totalTurnover = Number(txnRow?.total || 0);
         } catch {
           invoiceCount = 0;
+          totalTurnover = 0;
         }
+        try {
+          const pRow = queryFn('SELECT COUNT(*) AS cnt FROM kb_parties WHERE COALESCE(is_deleted, 0) = 0');
+          partiesCount = Number(pRow?.cnt || 0);
+        } catch {
+          partiesCount = 0;
+        }
+        try {
+          const iRow = queryFn('SELECT COUNT(*) AS cnt FROM kb_items WHERE COALESCE(is_deleted, 0) = 0');
+          itemsCount = Number(iRow?.cnt || 0);
+        } catch {
+          itemsCount = 0;
+        }
+        try {
+          const pinRow = queryFn("SELECT setting_value FROM kb_settings WHERE setting_key = 'multi_user_pin_enabled' LIMIT 1");
+          if (String(pinRow?.setting_value || '0') === '1') {
+            requiresPin = true;
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      if (c.id === this.registry.activeCompanyId && hasActiveDatabaseConnection()) {
+        const db = getDatabaseConnection();
+        readCountsFromConn((sql) => db.prepare(sql).get());
       } else if (c.dbPath && fs.existsSync(c.dbPath)) {
         try {
           const buf = fs.readFileSync(c.dbPath);
           const tmpDb = new SQL.Database(buf);
           try {
-            const stmt = tmpDb.prepare(
-              'SELECT COUNT(*) AS cnt FROM kb_transactions WHERE txn_type IN (1, 2, 9) AND COALESCE(is_deleted, 0) = 0'
-            );
-            if (stmt.step()) {
-              const obj = stmt.getAsObject();
-              invoiceCount = Number(obj?.cnt || 0);
-            }
-            stmt.free();
+            readCountsFromConn((sql) => {
+              const stmt = tmpDb.prepare(sql);
+              try {
+                return stmt.step() ? stmt.getAsObject() : undefined;
+              } finally {
+                stmt.free();
+              }
+            });
           } finally {
             tmpDb.close();
           }
         } catch {
-          invoiceCount = 0;
+          // keep zero counts
         }
       }
 
       const isDuplicateOrDemo = isDuplicate || isDemo;
       out[c.id] = {
         companyId: c.id,
+        companyName: c.name,
         invoiceCount,
+        partiesCount,
+        itemsCount,
+        totalTurnover,
         isDuplicateOrDemo,
         isDemo,
-        canDelete: invoiceCount === 0 || isDuplicateOrDemo,
+        canDelete: true,
+        requiresPin,
       };
     }
 
     return out;
   }
 
-  public async deleteEmptyCompany(
-    companyId: string
-  ): Promise<{ switchedToCompanyId?: string; zeroCompanies: boolean }> {
-    const target = this.registry.companies.find((c) => c.id === companyId && !c.parentCompanyId);
+  public async deleteCompanySafely(input: {
+    companyId: string;
+    typedConfirm: string;
+    consentAccepted: boolean;
+    ownerPin?: string;
+  }): Promise<{ switchedToCompanyId?: string; zeroCompanies: boolean }> {
+    const target = this.registry.companies.find((c) => c.id === input.companyId && !c.parentCompanyId);
     if (!target) {
-      throw new Error(`Company "${companyId}" not found.`);
+      throw new Error(`Company "${input.companyId}" not found.`);
+    }
+    if (!input.consentAccepted) {
+      throw new Error('Stage 2 Incomplete: You must accept the irreversible deletion consequence checkbox.');
+    }
+    if (String(input.typedConfirm || '').trim() !== 'CONFIRM') {
+      throw new Error('Stage 3 Incomplete: Type exact CONFIRM (case-sensitive) to permanently delete.');
     }
 
     const stats = await this.getCompaniesDeletionStats();
-    const info = stats[companyId];
-    if (info && !info.canDelete) {
-      throw new Error(
-        `Cannot delete "${target.name}" because it has ${info.invoiceCount} finalized invoice(s) and is not a duplicate or demo workspace.`
-      );
+    const info = stats[input.companyId];
+    if (info?.requiresPin) {
+      const pinVal = String(input.ownerPin || '').trim();
+      if (!pinVal) {
+        throw new Error('Owner PIN is required to permanently delete a company.');
+      }
+      const deviceLock = SecureVaultService.getDeviceLockConfig();
+      if (deviceLock.enabled) {
+        if (!SecureVaultService.verifyDeviceLockPin(pinVal)) {
+          throw new Error('Incorrect App Lock PIN.');
+        }
+      } else if (hasActiveDatabaseConnection()) {
+        const secStatus = SecurityService.getActiveSecurityStatus(getDatabaseConnection());
+        if (secStatus.multiUserStaffEnabled) {
+          const check = new UserRepository(getDatabaseConnection()).verifyOwnerSecret(pinVal);
+          if (!check.valid) {
+            throw new Error(check.error || 'Incorrect Owner PIN.');
+          }
+        }
+      }
     }
 
     const groupBooks = this.registry.companies.filter(
-      (c) => c.id === companyId || c.parentCompanyId === companyId
+      (c) => c.id === input.companyId || c.parentCompanyId === input.companyId
     );
     const remaining = this.registry.companies.filter(
-      (c) => c.id !== companyId && c.parentCompanyId !== companyId
+      (c) => c.id !== input.companyId && c.parentCompanyId !== input.companyId
     );
 
     const activeWasInsideGroup = groupBooks.some((c) => c.id === this.registry.activeCompanyId);
@@ -552,6 +673,16 @@ export class CompanyManager {
     }
 
     return { switchedToCompanyId, zeroCompanies: remaining.length === 0 };
+  }
+
+  public async deleteEmptyCompany(
+    companyId: string
+  ): Promise<{ switchedToCompanyId?: string; zeroCompanies: boolean }> {
+    return await this.deleteCompanySafely({
+      companyId,
+      typedConfirm: 'CONFIRM',
+      consentAccepted: true,
+    });
   }
 
   private async openCompanyDatabase(meta: CompanyMeta): Promise<void> {

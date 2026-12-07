@@ -21,6 +21,12 @@ contextBridge.exposeInMainWorld('api', {
   deleteFiscalYear: (companyId: string) => ipcRenderer.invoke('company:deleteFiscalYear', companyId),
   getCompanyDeletionStats: () => ipcRenderer.invoke('company:getDeletionStats'),
   deleteEmptyCompany: (companyId: string) => ipcRenderer.invoke('company:deleteEmptyCompany', companyId),
+  deleteCompanySafely: (input: {
+    companyId: string;
+    typedConfirm: string;
+    consentAccepted: boolean;
+    ownerPin?: string;
+  }) => ipcRenderer.invoke('company:deleteSafely', input),
 
   // Settings APIs
   getSettings: () => ipcRenderer.invoke('settings:getAll'),
@@ -563,6 +569,23 @@ contextBridge.exposeInMainWorld('api', {
     const handler = (_: any, activity: any) => callback(activity);
     ipcRenderer.on('sync:peer-activity', handler);
     return () => ipcRenderer.removeListener('sync:peer-activity', handler);
+  },
+
+  // Collective Storage Hive (Multi-Gmail Backup Pool)
+  hiveGetStatus: () => ipcRenderer.invoke('hive:getStatus'),
+  hiveLinkAccount: () => ipcRenderer.invoke('hive:linkAccount'),
+  hiveUnlinkAccount: (accountId: string) => ipcRenderer.invoke('hive:unlinkAccount', accountId),
+  hiveRefreshAll: () => ipcRenderer.invoke('hive:refreshAll'),
+  hiveSetPrimaryWithHandover: (accountId: string) =>
+    ipcRenderer.invoke('hive:setPrimaryWithHandover', accountId),
+  hiveToggleAutoRollover: (enabled: boolean) => ipcRenderer.invoke('hive:toggleAutoRollover', enabled),
+  hiveBackupNow: () => ipcRenderer.invoke('hive:backupNow'),
+  hivePruneOldSnapshots: (accountId?: string) => ipcRenderer.invoke('hive:pruneOldSnapshots', accountId),
+  hiveCheckHealth: () => ipcRenderer.invoke('hive:checkHealth'),
+  onHiveStatusChanged: (callback: (status: any) => void) => {
+    const handler = (_: any, status: any) => callback(status);
+    ipcRenderer.on('hive:status-changed', handler);
+    return () => ipcRenderer.removeListener('hive:status-changed', handler);
   },
 
   // Phase 30 / 39 / 40: Company Hub Analytics, Drilldowns & Social Connections

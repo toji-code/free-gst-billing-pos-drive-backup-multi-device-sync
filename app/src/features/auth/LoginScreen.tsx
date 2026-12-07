@@ -420,32 +420,59 @@ export const LoginScreen: React.FC = () => {
                         <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#DC2626] to-[#B91C1C] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
                           {getMonogram(cc.companyName)}
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-900 truncate">{cc.companyName}</p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-bold text-slate-900 truncate">{cc.companyName}</p>
+                            {cc.isCurrentPcPrimaryHost ? (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold shrink-0">
+                                Primary Host (This PC)
+                              </span>
+                            ) : cc.alreadyOnPc ? (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0">
+                                Already on This PC
+                              </span>
+                            ) : null}
+                          </div>
                           <p className="text-[11px] font-mono text-slate-500 truncate">
                             {cc.gstin || 'No GSTIN'} • {cc.state || 'India'}
+                            {cc.hostName && !cc.isCurrentPcPrimaryHost ? ` • Host: ${cc.hostName}` : ''}
                           </p>
                         </div>
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        <button
-                          type="button"
-                          disabled={joiningCloudUuid === cc.companyUuid}
-                          onClick={() => void handleJoinCloudCompany(cc, 'JOIN_TERMINAL')}
-                          className="w-full h-9 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-60 text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
-                        >
-                          {joiningCloudUuid === cc.companyUuid
-                            ? 'Syncing Company...'
-                            : 'Join as Secondary Terminal (Recommended)'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={joiningCloudUuid === cc.companyUuid}
-                          onClick={() => void handleJoinCloudCompany(cc, 'PROMOTE_HOST')}
-                          className="w-full h-8 rounded-xl border border-slate-200 bg-white hover:border-red-300 hover:bg-red-50/40 text-xs font-semibold text-slate-700 transition-all cursor-pointer"
-                        >
-                          Restore / Promote Primary Host
-                        </button>
+                        {cc.isCurrentPcPrimaryHost ? (
+                          <button
+                            type="button"
+                            disabled={joiningCloudUuid === cc.companyUuid}
+                            onClick={() => void handleJoinCloudCompany(cc, 'PROMOTE_HOST')}
+                            className="w-full h-9 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-60 text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+                          >
+                            {joiningCloudUuid === cc.companyUuid
+                              ? 'Opening Primary Host...'
+                              : 'Open / Restore as Primary Host (This PC)'}
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={joiningCloudUuid === cc.companyUuid}
+                              onClick={() => void handleJoinCloudCompany(cc, 'JOIN_TERMINAL')}
+                              className="w-full h-9 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-60 text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+                            >
+                              {joiningCloudUuid === cc.companyUuid
+                                ? 'Syncing Company...'
+                                : 'Join as Secondary Terminal (Recommended)'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={joiningCloudUuid === cc.companyUuid}
+                              onClick={() => void handleJoinCloudCompany(cc, 'PROMOTE_HOST')}
+                              className="w-full h-8 rounded-xl border border-slate-200 bg-white hover:border-red-300 hover:bg-red-50/40 text-xs font-semibold text-slate-700 transition-all cursor-pointer"
+                            >
+                              Reclaim / Promote Primary Host
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   ))}

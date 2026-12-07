@@ -221,7 +221,7 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
   ipcMain.handle('auth:onboardingGoogle', async () => {
     try {
       const bundle = await GoogleOAuthService.startGoogleOAuthFlow();
-      const cloudCompanies = await DriveDeltaSyncService.discoverCloudCompanies().catch(() => []);
+      const cloudCompanies = await DriveDeltaSyncService.discoverCloudCompanies(companyManager).catch(() => []);
       return { success: true, googleUser: bundle, cloudCompanies };
     } catch (err: any) {
       return { success: false, error: err.message };

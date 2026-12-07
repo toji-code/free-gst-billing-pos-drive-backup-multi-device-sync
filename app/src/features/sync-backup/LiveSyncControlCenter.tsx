@@ -456,9 +456,16 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                 <Laptop className="w-4 h-4 text-primary" />
                 <h4 className="text-sm font-bold text-foreground">This PC Identity &amp; Voucher Prefix</h4>
               </div>
-              <span className="font-mono text-[10px] text-muted-foreground">
-                ID: {cfg.deviceId.slice(0, 8)}
-              </span>
+              <div className="flex items-center gap-1.5">
+                {status.isCurrentPcPrimaryHost && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                    Primary Host (This PC)
+                  </span>
+                )}
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  ID: {cfg.deviceId.slice(0, 8)}
+                </span>
+              </div>
             </div>
 
             <div>
@@ -628,42 +635,117 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                       {discoveringCloud ? 'Scanning /BGS_Live_Sync/...' : 'Discover / Join Cloud Company'}
                     </Button>
                     {cloudCompanies.length > 0 && (
-                      <div className="space-y-2 max-h-52 overflow-y-auto">
-                        {cloudCompanies.map((cc) => (
-                          <div
-                            key={cc.companyUuid}
-                            className="p-2.5 rounded-xl bg-secondary/40 border border-border space-y-1.5"
-                          >
-                            <div className="font-bold text-foreground">{cc.companyName}</div>
-                            <div className="text-[10px] font-mono text-muted-foreground">
-                              {cc.gstin || 'No GSTIN'} •{' '}
-                              {cc.isPrimaryHostAlive
-                                ? `Active Primary Host: ${cc.hostName || 'Online'}`
-                                : 'Primary Host offline'}
+                      <div className="space-y-3 max-h-72 overflow-y-auto pr-0.5">
+                        {cloudCompanies.some((c) => c.alreadyOnPc) && (
+                          <div className="space-y-1.5">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              Already on This PC
                             </div>
-                            <div className="flex gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => void handleJoinCloud(cc, 'JOIN_TERMINAL')}
-                                className="flex-1 h-7 text-[10px]"
-                              >
-                                Join Secondary Terminal
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() => void handleJoinCloud(cc, 'PROMOTE_HOST')}
-                                className="h-7 text-[10px]"
-                              >
-                                Promote Host
-                              </Button>
-                            </div>
+                            {cloudCompanies
+                              .filter((c) => c.alreadyOnPc)
+                              .map((cc) => (
+                                <div
+                                  key={cc.companyUuid}
+                                  className="p-2.5 rounded-xl bg-emerald-500/5 border border-emerald-500/30 space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="font-bold text-foreground truncate">{cc.companyName}</div>
+                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0">
+                                      {cc.isCurrentPcPrimaryHost ? 'Primary Host (This PC)' : 'Already on This PC'}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] font-mono text-muted-foreground">
+                                    {cc.gstin || 'No GSTIN'} •{' '}
+                                    {cc.isCurrentPcPrimaryHost
+                                      ? 'Auto-recognized by persistent device identity'
+                                      : cc.isPrimaryHostAlive
+                                      ? `Primary Host: ${cc.hostName || 'Online'}`
+                                      : 'Primary Host offline'}
+                                  </div>
+                                  {!cc.isCurrentPcPrimaryHost && (
+                                    <div className="flex gap-1.5 pt-0.5">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        disabled={busy}
+                                        onClick={() => void handleJoinCloud(cc, 'JOIN_TERMINAL')}
+                                        className="flex-1 h-7 text-[10px]"
+                                      >
+                                        Join Secondary Terminal (T2-)
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={() => void handleJoinCloud(cc, 'PROMOTE_HOST')}
+                                        className="h-7 text-[10px]"
+                                      >
+                                        Reclaim Primary Host
+                                      </Button>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
                           </div>
-                        ))}
+                        )}
+
+                        {cloudCompanies.some((c) => !c.alreadyOnPc) && (
+                          <div className="space-y-1.5">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              Available in Google Drive to Join / Restore
+                            </div>
+                            {cloudCompanies
+                              .filter((c) => !c.alreadyOnPc)
+                              .map((cc) => (
+                                <div
+                                  key={cc.companyUuid}
+                                  className="p-2.5 rounded-xl bg-secondary/40 border border-border space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="font-bold text-foreground truncate">{cc.companyName}</div>
+                                    {cc.isCurrentPcPrimaryHost && (
+                                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0">
+                                        Primary Host (This PC)
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10px] text-muted-foreground">
+                                    {cc.isCurrentPcPrimaryHost
+                                      ? 'Matches this PC hardware identity. Ready to restore directly as Primary Host.'
+                                      : cc.hostName
+                                      ? `Company "${cc.companyName}" is currently hosted by "${cc.hostName}". Join as Secondary Terminal (Recommended, auto-assigns T2- prefix) or Reclaim / Promote This PC to Primary Host?`
+                                      : `${cc.gstin || 'No GSTIN'} • Cloud Sync Available`}
+                                  </div>
+                                  <div className="flex gap-1.5">
+                                    {!cc.isCurrentPcPrimaryHost && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        disabled={busy}
+                                        onClick={() => void handleJoinCloud(cc, 'JOIN_TERMINAL')}
+                                        className="flex-1 h-7 text-[10px]"
+                                      >
+                                        Join Secondary Terminal (Recommended)
+                                      </Button>
+                                    )}
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant={cc.isCurrentPcPrimaryHost ? 'primary' : 'outline'}
+                                      disabled={busy}
+                                      onClick={() => void handleJoinCloud(cc, 'PROMOTE_HOST')}
+                                      className="h-7 text-[10px]"
+                                    >
+                                      {cc.isCurrentPcPrimaryHost
+                                        ? 'Restore as Primary Host (This PC)'
+                                        : 'Promote Primary Host'}
+                                    </Button>
+                                  </div>
+                                </div>
+                              ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

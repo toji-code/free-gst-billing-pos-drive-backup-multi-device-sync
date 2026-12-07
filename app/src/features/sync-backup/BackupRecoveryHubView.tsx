@@ -24,6 +24,7 @@ import { BackupVersionMeta } from '../../types/migration';
 import { canRoleManageOAuthKeys } from '../../utils/role-permissions';
 import { Button } from '../../components/ui/button';
 import { CloudCredentialsModal } from './CloudCredentialsModal';
+import { StorageHivePanel } from './StorageHivePanel';
 
 type DriveInterval = 'HOURLY' | 'EVERY_6_HOURS' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ON_SAVE';
 
@@ -1034,6 +1035,12 @@ export const BackupRecoveryHubView: React.FC = () => {
             </div>
           </div>
       </div>
+
+      {/* Collective Storage Hive (Multi-Gmail Backup Pool) */}
+      <StorageHivePanel
+        isOwner={isOwner}
+        onFeedback={(type, text) => setActionMessage({ type, text })}
+      />
 
       {/* OAuth & SMTP Configuration Modal (Owner Only) */}
       {isCredModalOpen && (

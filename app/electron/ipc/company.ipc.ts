@@ -3,6 +3,7 @@ import { CompanyManager } from '../main/company-manager';
 import { CloseFiscalYearInput, CompanyProfile } from '../../src/types/company';
 import { CompanyRepository } from '../db/repositories/company.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
+import { syncEventBus } from '../services/sync-engine.service';
 import { canRoleManageCompanies } from '../../src/utils/role-permissions';
 
 export function registerCompanyIPC(companyManager: CompanyManager): void {
@@ -68,6 +69,9 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
   ipcMain.handle('company:pickStartupCompany', async (_, companyId: string) => {
     try {
       const company = await companyManager.switchCompany(companyId);
+      const { applySyncRuntimeFromConfig } = require('./sync.ipc');
+      await applySyncRuntimeFromConfig().catch(() => undefined);
+      syncEventBus.emit('status-changed');
       return { success: true, company };
     } catch (err: any) {
       return { success: false, error: err.message || String(err) };
@@ -81,6 +85,9 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
         return { success: false, error: 'Only the Master Owner can switch active companies.' };
       }
       const company = await companyManager.switchCompany(companyId);
+      const { applySyncRuntimeFromConfig } = require('./sync.ipc');
+      await applySyncRuntimeFromConfig().catch(() => undefined);
+      syncEventBus.emit('status-changed');
       ActivityLoggerService.log({
         actionType: 'UPDATE',
         moduleName: 'Settings',
@@ -184,10 +191,34 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
         return { success: false, error: 'Only the Master Owner can delete a company.' };
       }
       const res = await companyManager.deleteEmptyCompany(companyId);
+      syncEventBus.emit('status-changed');
       return { success: true, ...res };
     } catch (err: any) {
       console.error('[IPC] company:deleteEmptyCompany error:', err);
       return { success: false, error: err.message || String(err) };
     }
   });
+
+  ipcMain.handle(
+    'company:deleteSafely',
+    async (
+      _,
+      input: { companyId: string; typedConfirm: string; consentAccepted: boolean; ownerPin?: string }
+    ) => {
+      try {
+        const actor = ActivityLoggerService.getCurrentActor();
+        if (!canRoleManageCompanies(actor.userRole)) {
+          return { success: false, error: 'Only the Master Owner can delete a company.' };
+        }
+        const res = await companyManager.deleteCompanySafely(input);
+        const { applySyncRuntimeFromConfig } = require('./sync.ipc');
+        await applySyncRuntimeFromConfig().catch(() => undefined);
+        syncEventBus.emit('status-changed');
+        return { success: true, ...res };
+      } catch (err: any) {
+        console.error('[IPC] company:deleteSafely error:', err);
+        return { success: false, error: err.message || String(err) };
+      }
+    }
+  );
 }

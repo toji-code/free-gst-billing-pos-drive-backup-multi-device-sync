@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { getDatabaseConnection, hasActiveDatabaseConnection, SQLiteConnection } from '../db/connection';
 import { CompanyManager } from '../main/company-manager';
+import { DeviceIdentityService } from '../main/device-identity';
 import { buildDriveMultipartBody } from './google-drive-backup.service';
 import { SecureVaultService } from './secure-vault.service';
 import { FullCompanySnapshot, SyncEngineService, syncEventBus } from './sync-engine.service';
@@ -147,20 +148,24 @@ export class DriveDeltaSyncService {
     folderId: string,
     meta: { companyUuid: string; companyName: string; gstin?: string; state?: string }
   ): Promise<void> {
+    const identity = DeviceIdentityService.getOrCreateIdentity();
     const cfg = SecureVaultService.getSyncConfig();
     await this.upsertJsonFileInFolder(token, folderId, 'host_lock.json', {
       companyUuid: meta.companyUuid,
       companyName: meta.companyName,
       gstin: meta.gstin || '',
       state: meta.state || '29-Karnataka',
-      hostDeviceId: cfg.deviceId,
-      hostName: cfg.deviceName,
+      hostDeviceId: identity.deviceUuid,
+      hostName: identity.deviceName || cfg.deviceName,
+      hostMachineFingerprint: identity.machineFingerprint,
       heartbeatMs: Date.now(),
       updatedAtUtc: new Date().toISOString(),
     });
   }
 
-  public static async discoverCloudCompanies(): Promise<DiscoveredCloudCompany[]> {
+  public static async discoverCloudCompanies(
+    companyManager?: CompanyManager
+  ): Promise<DiscoveredCloudCompany[]> {
     const tokens = SecureVaultService.getGoogleTokens();
     if (!tokens?.access_token && !tokens?.refresh_token) return [];
     const accessToken = await SecureVaultService.getValidGoogleAccessToken();
@@ -181,6 +186,11 @@ export class DriveDeltaSyncService {
     );
     const foldersJson = (await foldersRes.json().catch(() => ({}))) as any;
     const folders = Array.isArray(foldersJson?.files) ? foldersJson.files : [];
+    const localUuids = new Set(
+      (companyManager?.listCompanies() || [])
+        .filter((c) => !c.isFiscalArchive && c.companyUuid)
+        .map((c) => c.companyUuid!)
+    );
 
     const out: DiscoveredCloudCompany[] = [];
     for (const folder of folders) {
@@ -205,6 +215,21 @@ export class DriveDeltaSyncService {
       const companyUuid = String(lockData?.companyUuid || folder.name || '').trim();
       if (!companyUuid) continue;
       const heartbeatMs = Number(lockData?.heartbeatMs || 0);
+      const matchesThisPc = DeviceIdentityService.isMatchingHostLock(lockData);
+      if (matchesThisPc && companyManager) {
+        const existingLocal = companyManager
+          .listCompanies()
+          .find((c) => !c.isFiscalArchive && c.companyUuid === companyUuid);
+        if (existingLocal && existingLocal.deviceRole !== 'HOST') {
+          companyManager.updateCompanyRole(
+            existingLocal.id,
+            'HOST',
+            tokens?.email,
+            DeviceIdentityService.getOrCreateIdentity().deviceUuid
+          );
+        }
+      }
+
       out.push({
         companyUuid,
         companySlug: String(folder.name || companyUuid),
@@ -213,9 +238,12 @@ export class DriveDeltaSyncService {
         state: lockData?.state || undefined,
         hostDeviceId: lockData?.hostDeviceId || undefined,
         hostName: lockData?.hostName || undefined,
+        hostMachineFingerprint: lockData?.hostMachineFingerprint || undefined,
         heartbeatMs: heartbeatMs || undefined,
         folderId: fId,
         isPrimaryHostAlive: heartbeatMs > 0 && Date.now() - heartbeatMs < 180_000,
+        alreadyOnPc: localUuids.has(companyUuid),
+        isCurrentPcPrimaryHost: matchesThisPc,
       });
     }
     return out;
@@ -227,13 +255,19 @@ export class DriveDeltaSyncService {
     companyManager: CompanyManager
   ): Promise<{ success: boolean; upsertedRows: number; error?: string }> {
     const token = await SecureVaultService.getValidGoogleAccessToken();
-    const isClient = mode === 'JOIN_TERMINAL';
+    const identity = DeviceIdentityService.getOrCreateIdentity();
+    const isMatchedPrimaryHost = DeviceIdentityService.isMatchingHostLock(company);
+    const effectiveMode: 'JOIN_TERMINAL' | 'PROMOTE_HOST' = isMatchedPrimaryHost ? 'PROMOTE_HOST' : mode;
+    const isClient = effectiveMode === 'JOIN_TERMINAL';
+
     const ws = await companyManager.findOrCreateIsolatedWorkspaceForUuid({
       companyUuid: company.companyUuid,
       companyName: company.companyName,
       state: company.state || '29-Karnataka',
       gstin: company.gstin || '',
       deviceRole: isClient ? 'CLIENT' : 'HOST',
+      syncKind: 'CLOUD_SYNCED',
+      primaryHostDeviceId: isClient ? company.hostDeviceId : identity.deviceUuid,
       googleEmail: SecureVaultService.getGoogleTokens()?.email,
     });
 
@@ -298,6 +332,7 @@ export class DriveDeltaSyncService {
     try {
       const db = conn || getDatabaseConnection();
       const cfg = SecureVaultService.getSyncConfig();
+      const identity = DeviceIdentityService.getOrCreateIdentity();
       const tokens = SecureVaultService.getGoogleTokens();
       if (!tokens?.access_token && !tokens?.refresh_token) {
         this.lastError = 'Google Account is not signed in yet.';
@@ -319,7 +354,41 @@ export class DriveDeltaSyncService {
       const folderKey = companyUuid || companySlug;
       const folderId = await this.ensureLiveSyncFolder(token, folderKey);
 
+      // Silently auto-recognize this PC if existing cloud host_lock.json matches our deviceUuid/fingerprint
+      if (companyUuid && cfg.lanRole !== 'HOST') {
+        try {
+          const lockQ = `'${folderId}' in parents and name = 'host_lock.json' and trashed = false`;
+          const lr = await fetch(
+            `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(lockQ)}&fields=files(id)&spaces=drive`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          const lj = (await lr.json().catch(() => ({}))) as any;
+          const lfId = lj?.files?.[0]?.id;
+          if (lfId) {
+            const dl = await fetch(
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(lfId)}?alt=media`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (dl.ok) {
+              const lockData = (await dl.json().catch(() => null)) as any;
+              if (DeviceIdentityService.isMatchingHostLock(lockData)) {
+                SecureVaultService.updateSyncConfig({ lanRole: 'HOST', pairedCompanyUuid: companyUuid });
+                cfg.lanRole = 'HOST';
+              }
+            }
+          }
+        } catch {
+          // ignore lock check errors
+        }
+      }
+
       if (cfg.lanRole === 'HOST' && companyUuid) {
+        try {
+          db.prepare(
+            `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('primary_host_device_id', ?)
+             ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+          ).run(identity.deviceUuid);
+        } catch {}
         void this.writeHostLeaseLock(token, folderId, {
           companyUuid,
           companyName: String(firm?.firm_name || 'Company'),

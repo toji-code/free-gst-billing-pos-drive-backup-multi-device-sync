@@ -29,6 +29,16 @@ interface CompanyState {
     zeroCompanies?: boolean;
     error?: string;
   }>;
+  deleteCompanySafely: (input: {
+    companyId: string;
+    typedConfirm: string;
+    consentAccepted: boolean;
+    ownerPin?: string;
+  }) => Promise<{
+    success: boolean;
+    zeroCompanies?: boolean;
+    error?: string;
+  }>;
   setCreateModalOpen: (open: boolean) => void;
   setFiscalYearModalOpen: (open: boolean) => void;
 }
@@ -228,6 +238,33 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
     try {
       if (window.api) {
         const res = await window.api.deleteEmptyCompany(companyId);
+        if (res.success) {
+          await get().fetchCompanies();
+          window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+          set({ isLoading: false });
+          return { success: true, zeroCompanies: res.zeroCompanies };
+        }
+        set({ error: res.error || 'Failed to delete company', isLoading: false });
+        return { success: false, error: res.error };
+      }
+      return { success: false, error: 'Desktop API unavailable' };
+    } catch (err: any) {
+      const msg = err.message || 'Failed to delete company';
+      set({ error: msg, isLoading: false });
+      return { success: false, error: msg };
+    }
+  },
+
+  deleteCompanySafely: async (input: {
+    companyId: string;
+    typedConfirm: string;
+    consentAccepted: boolean;
+    ownerPin?: string;
+  }) => {
+    set({ isLoading: true, error: null });
+    try {
+      if (window.api) {
+        const res = await window.api.deleteCompanySafely(input);
         if (res.success) {
           await get().fetchCompanies();
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));

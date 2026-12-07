@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { GoogleCloudService } from '../services/google-cloud.service';
 import { DriveBackupSettings, SecureVaultService, SmtpConfig } from '../services/secure-vault.service';
 import { EmailDispatchService, SendEmailInput, SendInvoiceEmailInput } from '../services/email-dispatch.service';
+import { StorageHiveService } from '../services/storage-hive.service';
 import { CompanyManager } from '../main/company-manager';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { canRoleManageOAuthKeys } from '../../src/utils/role-permissions';
@@ -182,6 +183,99 @@ export function registerGoogleIPC(companyManager: CompanyManager): void {
       return await EmailDispatchService.sendInvoiceEmail(input);
     } catch (err: any) {
       console.error('[IPC] email:sendInvoicePdf error:', err);
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  // Collective Storage Hive (Multi-Gmail Backup Pool)
+  ipcMain.handle('hive:getStatus', async () => {
+    try {
+      return { success: true, status: StorageHiveService.getStatusSnapshot() };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('hive:linkAccount', async () => {
+    try {
+      const res = await StorageHiveService.linkAccount();
+      return { success: true, ...res };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('hive:unlinkAccount', async (_event, accountId: string) => {
+    try {
+      const status = StorageHiveService.unlinkAccount(accountId);
+      return { success: true, status };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('hive:refreshAll', async () => {
+    try {
+      const status = await StorageHiveService.refreshAllAccounts();
+      return { success: true, status };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('hive:setPrimaryWithHandover', async (_event, accountId: string) => {
+    try {
+      const status = await StorageHiveService.executeRolloverHandover(
+        accountId,
+        companyManager,
+        'MANUAL'
+      );
+      return { success: true, status };
+    } catch (err: any) {
+      return {
+        success: false,
+        status: StorageHiveService.getStatusSnapshot(),
+        error: err?.message || String(err),
+      };
+    }
+  });
+
+  ipcMain.handle('hive:toggleAutoRollover', async (_event, enabled: boolean) => {
+    try {
+      const status = StorageHiveService.toggleAutoRollover(enabled);
+      return { success: true, status };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('hive:backupNow', async () => {
+    try {
+      const result = await StorageHiveService.uploadCompanyBackupToHive(companyManager);
+      return { ...result, status: StorageHiveService.getStatusSnapshot() };
+    } catch (err: any) {
+      return {
+        success: false,
+        status: StorageHiveService.getStatusSnapshot(),
+        error: err?.message || String(err),
+      };
+    }
+  });
+
+  ipcMain.handle('hive:pruneOldSnapshots', async (_event, accountId?: string) => {
+    try {
+      const res = await StorageHiveService.pruneOldNonYearEndSnapshots(accountId);
+      return { success: true, ...res };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('hive:checkHealth', async () => {
+    try {
+      const status = await StorageHiveService.runWeeklyTokenHealthCheckIfDue(true);
+      return { success: true, status };
+    } catch (err: any) {
       return { success: false, error: err?.message || String(err) };
     }
   });

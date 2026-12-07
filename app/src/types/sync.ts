@@ -33,9 +33,12 @@ export interface DiscoveredCloudCompany {
   state?: string;
   hostDeviceId?: string;
   hostName?: string;
+  hostMachineFingerprint?: string;
   heartbeatMs?: number;
   folderId: string;
   isPrimaryHostAlive: boolean;
+  alreadyOnPc?: boolean;
+  isCurrentPcPrimaryHost?: boolean;
 }
 
 export interface SyncTransferProgressEvent {
@@ -86,6 +89,9 @@ export interface DiscoveredLanHost {
 
 export interface SyncStatusSnapshot {
   config: SyncDeviceConfig;
+  activeCompanyUuid?: string;
+  activeCompanySyncKind?: 'LOCAL_ONLY' | 'LAN_SYNCED' | 'CLOUD_SYNCED';
+  isCurrentPcPrimaryHost?: boolean;
   lanHostRunning: boolean;
   lanHostIps: string[];
   lanConnectedClientsCount: number;

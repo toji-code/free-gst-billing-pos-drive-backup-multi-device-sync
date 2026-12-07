@@ -482,8 +482,12 @@ export class GoogleOAuthService {
 
   /**
    * Executes live Google OAuth 2.0 Authorization Code + PKCE flow via ephemeral localhost callback.
+   * When `skipPrimarySave` is true (used by Collective Storage Hive), returns the verified token bundle
+   * including `googleSub` without overwriting the primary company Google identity.
    */
-  public static async startGoogleOAuthFlow(): Promise<GoogleTokenBundle> {
+  public static async startGoogleOAuthFlow(options?: {
+    skipPrimarySave?: boolean;
+  }): Promise<GoogleTokenBundle> {
     const client = SecureVaultService.getGoogleOAuthClient();
     if (!client?.clientId) {
       throw new Error(
@@ -559,9 +563,11 @@ export class GoogleOAuthService {
             throw new Error('Failed to fetch verified Google user profile.');
           }
 
+          const existingPrimary = !options?.skipPrimarySave ? SecureVaultService.getGoogleTokens() : null;
           const bundle: GoogleTokenBundle = {
+            googleSub: profileJson.sub ? String(profileJson.sub) : undefined,
             access_token: tokenJson.access_token,
-            refresh_token: tokenJson.refresh_token || SecureVaultService.getGoogleTokens()?.refresh_token,
+            refresh_token: tokenJson.refresh_token || existingPrimary?.refresh_token,
             expiry_date: Date.now() + Number(tokenJson.expires_in || 3600) * 1000,
             scope: tokenJson.scope || GOOGLE_OAUTH_SCOPES.join(' '),
             token_type: tokenJson.token_type || 'Bearer',
@@ -570,7 +576,9 @@ export class GoogleOAuthService {
             picture: profileJson.picture,
             connectedAt: new Date().toISOString(),
           };
-          SecureVaultService.setGoogleTokens(bundle);
+          if (!options?.skipPrimarySave) {
+            SecureVaultService.setGoogleTokens(bundle);
+          }
 
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(

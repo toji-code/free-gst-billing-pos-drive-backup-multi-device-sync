@@ -20,6 +20,7 @@ import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
 import { toLocalYMD } from '../../utils/date';
 import { CloseFiscalYearResult, CompanyDeletionStats } from '../../types/company';
 import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
+import { DeleteCompanySafeguardModal } from './DeleteCompanySafeguardModal';
 
 function suggestFyPair(closingDateStr: string): { current: string; next: string } {
   const m = closingDateStr.match(/^(\d{4})-(\d{2})-/);
@@ -43,7 +44,6 @@ export const FiscalYearManagerModal: React.FC = () => {
     setFiscalYearArchived,
     deleteFiscalYear,
     getCompanyDeletionStats,
-    deleteEmptyCompany,
     switchCompany,
     isLoading,
   } = useCompanyStore();
@@ -59,7 +59,7 @@ export const FiscalYearManagerModal: React.FC = () => {
   const [editingFyId, setEditingFyId] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [confirmDeleteCompId, setConfirmDeleteCompId] = useState<string | null>(null);
+  const [safeguardCompId, setSafeguardCompId] = useState<string | null>(null);
   const [companyStats, setCompanyStats] = useState<Record<string, CompanyDeletionStats>>({});
   const [result, setResult] = useState<CloseFiscalYearResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -69,7 +69,7 @@ export const FiscalYearManagerModal: React.FC = () => {
       setClosedLabel(activeCompany?.fiscalYearLabel || initialPair.current);
       setEditingFyId(null);
       setConfirmDeleteId(null);
-      setConfirmDeleteCompId(null);
+      setSafeguardCompId(null);
       setConfirmReady(false);
       setErrorMsg(null);
       setResult(null);
@@ -139,21 +139,15 @@ export const FiscalYearManagerModal: React.FC = () => {
     }
   };
 
-  const handleDeleteCompany = async (companyId: string) => {
-    setErrorMsg(null);
-    const res = await deleteEmptyCompany(companyId);
-    if (res.success) {
-      setConfirmDeleteCompId(null);
-      if (res.zeroCompanies) {
-        setFiscalYearModalOpen(false);
-        await useAuthStore.getState().checkAuthStatus();
-        return;
-      }
-      const nextStats = await getCompanyDeletionStats();
-      setCompanyStats(nextStats);
-    } else {
-      setErrorMsg(res.error || 'Could not delete company.');
+  const handleCompanyDeleted = async (zeroCompanies: boolean) => {
+    setSafeguardCompId(null);
+    if (zeroCompanies) {
+      setFiscalYearModalOpen(false);
+      await useAuthStore.getState().checkAuthStatus();
+      return;
     }
+    const nextStats = await getCompanyDeletionStats();
+    setCompanyStats(nextStats);
   };
 
   const rootCompaniesList = companies.filter((c) => !c.parentCompanyId);
@@ -539,12 +533,12 @@ export const FiscalYearManagerModal: React.FC = () => {
             </div>
           </div>
 
-          {/* All Companies on This PC — Safe Cleanup for Empty / Duplicate / Demo Workspaces */}
+          {/* All Companies on This PC — 3-Stage Safeguarded Deletion */}
           <div className="space-y-2 pt-2 border-t border-border">
             <div className="font-bold text-foreground uppercase tracking-wider text-[11px] flex items-center justify-between">
               <span>All Companies on This PC ({rootCompaniesList.length})</span>
               <span className="text-[10px] font-normal text-muted-foreground">
-                Safe Delete enabled only for 0-invoice, Duplicate, or Demo workspaces
+                3-stage backup, consent &amp; CONFIRM safeguard required
               </span>
             </div>
 
@@ -552,9 +546,7 @@ export const FiscalYearManagerModal: React.FC = () => {
               {rootCompaniesList.map((comp) => {
                 const st = companyStats[comp.id];
                 const invCount = st?.invoiceCount ?? 0;
-                const canDeleteComp = st?.canDelete ?? false;
                 const syncKind = resolveCompanySyncKind(comp);
-                const confirming = confirmDeleteCompId === comp.id;
 
                 return (
                   <div
@@ -579,6 +571,7 @@ export const FiscalYearManagerModal: React.FC = () => {
                         )}
                         <span className="text-[10px] font-mono text-muted-foreground">
                           • {invCount} invoice{invCount === 1 ? '' : 's'}
+                          {st ? ` • ₹${Number(st.totalTurnover || 0).toLocaleString('en-IN')}` : ''}
                         </span>
                       </div>
                       <div className="text-[10px] font-mono text-muted-foreground">
@@ -587,45 +580,18 @@ export const FiscalYearManagerModal: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {confirming ? (
-                        <>
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={isLoading}
-                            onClick={() => void handleDeleteCompany(comp.id)}
-                            className="h-7 px-2.5 text-[11px] bg-rose-600 hover:bg-rose-700 text-white font-bold"
-                          >
-                            Confirm Delete
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setConfirmDeleteCompId(null)}
-                            className="h-7 px-2 text-[11px]"
-                          >
-                            Cancel
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={isLoading || !canDeleteComp}
-                          onClick={() => setConfirmDeleteCompId(comp.id)}
-                          className="h-7 px-2.5 text-[11px] text-rose-600 border-rose-500/30 hover:bg-rose-500/10 disabled:opacity-40"
-                          title={
-                            canDeleteComp
-                              ? 'Delete this empty, duplicate, or demo company cleanly'
-                              : `Protected: ${invCount} finalized invoice(s) exist`
-                          }
-                        >
-                          <Trash2 className="w-3 h-3 mr-1" />
-                          Delete Empty Company
-                        </Button>
-                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={isLoading || !st}
+                        onClick={() => setSafeguardCompId(comp.id)}
+                        className="h-7 px-2.5 text-[11px] text-rose-600 border-rose-500/30 hover:bg-rose-500/10 disabled:opacity-40"
+                        title="Open 3-Stage Safeguarded Company Deletion Wizard"
+                      >
+                        <Trash2 className="w-3 h-3 mr-1" />
+                        Delete Company...
+                      </Button>
                     </div>
                   </div>
                 );
@@ -634,6 +600,13 @@ export const FiscalYearManagerModal: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <DeleteCompanySafeguardModal
+        isOpen={Boolean(safeguardCompId)}
+        stats={safeguardCompId ? companyStats[safeguardCompId] || null : null}
+        onClose={() => setSafeguardCompId(null)}
+        onDeleted={handleCompanyDeleted}
+      />
     </div>
   );
 };
