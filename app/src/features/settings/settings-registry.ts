@@ -34,7 +34,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   {
     id: 'general',
     label: 'GENERAL',
-    subtitle: 'Appearance, regional formatting, startup & security',
+    subtitle: 'Appearance, regional formatting, defaults & data safeguards',
     keys: [
       'app_theme_mode',
       'app_accent_palette',

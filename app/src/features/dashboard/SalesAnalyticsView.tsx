@@ -180,7 +180,7 @@ export const SalesAnalyticsView: React.FC = () => {
   );
 
   return (
-    <div className="flex flex-col gap-6 max-w-7xl mx-auto pb-20 text-foreground select-none">
+    <div className="space-y-5 text-foreground select-none">
       {/* =========================================================================
           TOP EXECUTIVE HEADER & EXPORT CONTROLS
       ========================================================================= */}

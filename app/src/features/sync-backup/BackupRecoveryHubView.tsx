@@ -31,6 +31,7 @@ import { canRoleManageOAuthKeys } from '../../utils/role-permissions';
 import { Button } from '../../components/ui/button';
 import { CloudCredentialsModal } from './CloudCredentialsModal';
 import { StorageHivePanel } from './StorageHivePanel';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 type DriveInterval = 'HOURLY' | 'EVERY_6_HOURS' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ON_SAVE';
 
@@ -524,65 +525,58 @@ export const BackupRecoveryHubView: React.FC = () => {
   }, [localBackups, localSearch]);
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto p-6 pb-12 animate-in fade-in duration-150">
-      {/* Page Header & Quick Action Bar */}
-      <div className="bg-card border border-border rounded-2xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-foreground">Backup &amp; Disaster Recovery Center</h1>
-              {activeCompany && (() => {
-                const BadgeIcon =
-                  activeSyncKind === 'CLOUD_SYNCED'
-                    ? Cloud
-                    : activeSyncKind === 'LAN_SYNCED'
-                      ? Wifi
-                      : Database;
-                const badgeCls =
-                  activeSyncKind === 'CLOUD_SYNCED'
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                    : activeSyncKind === 'LAN_SYNCED'
-                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30'
-                      : 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/25';
-                return (
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${badgeCls}`}
-                    title={`Active Workspace (${activeCompany.companyUuid || activeCompany.id})`}
-                  >
-                    <BadgeIcon className="w-3.5 h-3.5" />
-                    <span>
-                      Active Workspace: {activeCompany.name} [{getCompanySyncLabel(activeSyncKind)}]
-                    </span>
-                  </span>
-                );
-              })()}
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              Unified Google Cloud Drive auto-backups and local AES-256-GCM encrypted vault with SHA-256 verification and 1-click recovery.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="sm" disabled={backingUpBoth} onClick={() => void handleBackupBothNow()}>
-            {backingUpBoth ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <UploadCloud className="w-4 h-4 mr-1.5" />}
-            Backup Both (Cloud + Local) Now
-          </Button>
-          <Button variant="outline" size="sm" disabled={localBusy} onClick={() => void handleRestoreFromAnyFile()}>
-            <DownloadCloud className="w-4 h-4 mr-1.5 text-emerald-600" />
-            Restore from File (.bgsbak / .sqlite / .vyp)
-          </Button>
-          {isOwner && (
-            <Button variant="outline" size="sm" onClick={() => setIsCredModalOpen(true)}>
-              <Settings2 className="w-4 h-4 mr-1.5" />
-              Configure OAuth &amp; SMTP
+    <div className="space-y-5 animate-in fade-in duration-150">
+      <StandardPageHeader
+        icon={<ShieldCheck className="w-5 h-5" />}
+        iconClassName="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+        title="Backup & Disaster Recovery Center"
+        subtitle="Unified Google Cloud Drive auto-backups and local AES-256-GCM encrypted vault with SHA-256 verification and 1-click recovery."
+        badge={
+          activeCompany && (() => {
+            const BadgeIcon =
+              activeSyncKind === 'CLOUD_SYNCED'
+                ? Cloud
+                : activeSyncKind === 'LAN_SYNCED'
+                  ? Wifi
+                  : Database;
+            const badgeCls =
+              activeSyncKind === 'CLOUD_SYNCED'
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                : activeSyncKind === 'LAN_SYNCED'
+                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                  : 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/25';
+            return (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11.5px] font-semibold leading-none whitespace-nowrap ${badgeCls}`}
+                title={`Active Workspace (${activeCompany.companyUuid || activeCompany.id})`}
+              >
+                <BadgeIcon className="w-3.5 h-3.5" />
+                <span>
+                  {activeCompany.name} [{getCompanySyncLabel(activeSyncKind)}]
+                </span>
+              </span>
+            );
+          })()
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" size="sm" disabled={backingUpBoth} onClick={() => void handleBackupBothNow()} className="h-9 px-4 rounded-lg text-[13px] font-semibold">
+              {backingUpBoth ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <UploadCloud className="w-4 h-4 mr-1.5" />}
+              Backup Both (Cloud + Local)
             </Button>
-          )}
-        </div>
-      </div>
+            <Button variant="outline" size="sm" disabled={localBusy} onClick={() => void handleRestoreFromAnyFile()} className="h-9 px-3.5 rounded-lg text-[13px] font-semibold">
+              <DownloadCloud className="w-4 h-4 mr-1.5 text-emerald-600" />
+              Restore from File
+            </Button>
+            {isOwner && (
+              <Button variant="outline" size="sm" onClick={() => setIsCredModalOpen(true)} className="h-9 px-3.5 rounded-lg text-[13px] font-semibold">
+                <Settings2 className="w-4 h-4 mr-1.5" />
+                OAuth &amp; SMTP
+              </Button>
+            )}
+          </div>
+        }
+      />
 
       {/* Demo Sandbox Guard */}
       {isDemoWorkspace && (

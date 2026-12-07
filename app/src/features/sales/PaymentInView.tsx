@@ -20,6 +20,7 @@ import { usePartyStore } from '../../store/party.store';
 import { useBankingStore } from '../../store/banking.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
@@ -339,87 +340,82 @@ export const PaymentInView: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto pb-12 text-foreground select-none">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <ArrowDownLeft className="w-6 h-6 text-emerald-600" />
-            <span>Payment-In (Customer Receipts)</span>
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Record incoming collections, bank credits, cash settlements & bill linking
-          </p>
-        </div>
+    <div className="space-y-5 text-foreground select-none">
+      <StandardPageHeader
+        icon={<ArrowDownLeft className="w-5 h-5" />}
+        iconClassName="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+        title="Payment-In (Customer Receipts)"
+        subtitle="Record incoming collections, bank credits, cash settlements & bill linking"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => loadPayments()}
+              disabled={loading}
+              className="h-9 px-3 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center justify-center"
+              title="Refresh"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => loadPayments()}
-            disabled={loading}
-            className="p-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-            title="Refresh"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+            <button
+              onClick={openNewPaymentModal}
+              className="h-9 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-[13px] shadow-xs transition-all inline-flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Record Payment-In</span>
+            </button>
+          </div>
+        }
+      />
 
-          <button
-            onClick={openNewPaymentModal}
-            className="flex items-center gap-2 py-3 px-6 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md transition-all"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Record Payment-In</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Dynamic KPI Stats Strip (Matches Sales Page Grid) */}
+      {/* Dynamic KPI Stats Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Total Collections</p>
-            <h3 className="text-xl font-bold font-mono text-emerald-500 mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Collections</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-emerald-500 mt-1">
               ₹{totalReceived.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
-            <span className="text-[10px] text-muted-foreground">Filtered timeframe receipts</span>
+            <span className="text-[11px] text-muted-foreground">Filtered timeframe receipts</span>
           </div>
           <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-xl">
             <DollarSign className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Today's Collections</p>
-            <h3 className="text-xl font-bold font-mono text-blue-500 mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Today&apos;s Collections</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-blue-500 mt-1">
               ₹{todayReceived.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
-            <span className="text-[10px] text-muted-foreground">{todayStr}</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">{todayStr}</span>
           </div>
           <div className="p-3 bg-blue-500/10 text-blue-500 rounded-xl">
             <Clock className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Linked to Bills</p>
-            <h3 className="text-xl font-bold font-mono text-foreground mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Linked to Bills</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
               ₹{linkedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
-            <span className="text-[10px] text-muted-foreground">Settled against invoices</span>
+            <span className="text-[11px] text-muted-foreground">Settled against invoices</span>
           </div>
           <div className="p-3 bg-primary/10 text-primary rounded-xl">
             <Link2 className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Total Vouchers Count</p>
-            <h3 className="text-xl font-bold font-mono text-foreground mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Vouchers Count</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
               {receipts.length}
             </h3>
-            <span className="text-[10px] text-muted-foreground">Receipts in active filter</span>
+            <span className="text-[11px] text-muted-foreground">Receipts in active filter</span>
           </div>
           <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-xl">
             <CheckCircle2 className="w-5 h-5" />

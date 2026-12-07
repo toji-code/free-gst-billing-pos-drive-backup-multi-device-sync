@@ -25,6 +25,7 @@ import {
 } from '../../utils/role-permissions';
 import { Button } from '../../components/ui/button';
 import { AddEditStaffUserModal } from './AddEditStaffUserModal';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 function getCredentialBadge(u: User): { label: string } {
   const mode: CredentialType =
@@ -163,56 +164,50 @@ export const ManageUsersView: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto p-6 pb-12 animate-in fade-in duration-150">
-      {/* Header */}
-      <div className="bg-card border border-border rounded-2xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Manage Users &amp; Credentials</h1>
-            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              Manage 4-tier staff logins, 4-Digit / 6-Digit PINs, Custom Passwords (pre-filled on edit), and granular per-user access overrides.
-            </p>
-          </div>
-        </div>
+    <div className="space-y-5 animate-in fade-in duration-150">
+      <StandardPageHeader
+        icon={<Users className="w-5 h-5" />}
+        iconClassName="bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20"
+        title="Manage Users & Credentials"
+        subtitle="Manage 4-tier staff logins, 4-Digit / 6-Digit PINs, Custom Passwords, and granular per-user access overrides."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-2 h-9 px-3 rounded-lg border border-border bg-secondary/40 text-xs">
+              <UserCheck className="w-4 h-4 text-primary" />
+              <span>
+                Signed in as <strong>{currentUser?.username || 'Owner'}</strong>
+              </span>
+              <span className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-primary/15 text-primary">
+                {actorRole}
+              </span>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-secondary/40 text-xs">
-            <UserCheck className="w-4 h-4 text-primary" />
-            <span>
-              Signed in as <strong>{currentUser?.username || 'Owner'}</strong>
-            </span>
-            <span className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-primary/15 text-primary">
-              {actorRole}
-            </span>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => logout()}
-            className="text-xs font-semibold gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Switch User / Lock Screen
-          </Button>
-
-          {canCreateStaff && (
             <Button
               type="button"
-              variant="primary"
+              variant="outline"
               size="sm"
-              onClick={() => openAddStaffModal('COUNTER_BILLER')}
+              onClick={() => logout()}
+              className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
             >
-              <Plus className="w-4 h-4 mr-1" />
-              Add New Staff / Counter User
+              <LogOut className="w-3.5 h-3.5" />
+              Switch User / Lock
             </Button>
-          )}
-        </div>
-      </div>
+
+            {canCreateStaff && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => openAddStaffModal('COUNTER_BILLER')}
+                className="h-9 px-4 rounded-lg text-[13px] font-semibold"
+              >
+                <Plus className="w-4 h-4 mr-1.5" />
+                Add Staff User
+              </Button>
+            )}
+          </div>
+        }
+      />
 
       {/* Feedback Banner */}
       {actionMessage && (

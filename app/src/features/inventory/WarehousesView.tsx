@@ -678,17 +678,21 @@ export const WarehousesView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full flex flex-col bg-background text-foreground">
+    <div className="min-h-full flex flex-col space-y-5 text-foreground">
       {/* Top Header */}
-      <div className="px-6 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3 bg-card/40">
-        <div>
-          <h1 className="text-lg font-bold tracking-tight flex items-center gap-2">
-            <Warehouse className="w-5 h-5 text-primary" />
-            Godowns &amp; Stores Management
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Single-source-of-truth per-warehouse physical inventory, rack/bin locations, and audited stock transfers
-          </p>
+      <div className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[72px]">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
+            <Warehouse className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug">
+              Godowns &amp; Stores Management
+            </h1>
+            <p className="text-[13px] font-normal text-slate-500 dark:text-muted-foreground leading-normal mt-0.5">
+              Single-source-of-truth per-warehouse physical inventory, rack/bin locations, and audited stock transfers
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

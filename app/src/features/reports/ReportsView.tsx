@@ -675,7 +675,7 @@ export const ReportsView: React.FC = () => {
   const totalReportsCount = REPORT_CATALOG.reduce((s, g) => s + g.items.length, 0);
 
   return (
-    <div className="flex flex-col md:flex-row min-h-full bg-background text-foreground">
+    <div className="rounded-xl border border-border bg-card overflow-hidden flex flex-col md:flex-row min-h-full text-foreground">
       {/* 1. LEFT REPORT NAVIGATOR RAIL (Collapsible, Expanded by Default) */}
       {!isCategorySidebarCollapsed && (
         <aside className="w-full md:w-72 border-r border-border bg-card/40 flex flex-col shrink-0 md:sticky md:top-0 md:self-start md:max-h-[calc(100vh-5.5rem)]">

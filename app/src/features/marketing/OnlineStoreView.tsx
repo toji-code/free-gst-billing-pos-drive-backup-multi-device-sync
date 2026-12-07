@@ -57,6 +57,7 @@ import {
   useMarketingToast,
   useWhatsAppLiveStatus,
 } from './marketing-shared';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 type StoreTab = 'designer' | 'catalog' | 'orders';
 type OrdersSubView = 'queue' | 'logs';
@@ -883,7 +884,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   };
 
   return (
-    <div className="p-5 max-w-7xl mx-auto space-y-5">
+    <div className="space-y-5">
       {activeTab === 'designer' && (
         <MarketingPageHeader
           title="Online Store Setup"
@@ -2025,33 +2026,26 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
           SUB-TAB 2: Catalog Manager (Inventory Sync)
       ===================================================================== */}
       {activeTab === 'catalog' && (
-        <div className="space-y-4">
-          {/* Standalone Top Header */}
-          <div className="bg-card border border-border rounded-xl px-5 py-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-bold text-foreground flex items-center gap-2.5">
-                <Package className="w-5 h-5 text-primary" />
-                Online Store Inventory
-              </h1>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                Manage item visibility, featured stars, store pricing, and promo tags across your live storefront.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-5">
+          <StandardPageHeader
+            icon={<Package className="w-5 h-5" />}
+            title="Online Store Inventory"
+            subtitle="Manage item visibility, featured stars, store pricing, and promo tags across your live storefront."
+            actions={
               <Button
                 disabled={busyAction !== null}
                 onClick={() => void handlePublishStore('Catalog synced to live storefront')}
-                className="font-semibold shadow-sm"
+                className="h-9 px-4 rounded-lg text-[13px] font-semibold shadow-xs"
               >
                 <RefreshCw className={`w-4 h-4 mr-2 ${busyAction === 'publish' ? 'animate-spin' : ''}`} />
                 {busyAction === 'publish' ? 'Syncing Catalog...' : 'Sync Catalog'}
               </Button>
-            </div>
-          </div>
+            }
+          />
 
-          <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+          <div className="bg-card border border-border rounded-xl shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-3">
-              <div className="text-sm font-semibold text-foreground">
+              <div className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
                 Quick Actions &amp; Bulk Price Controls
               </div>
 
@@ -2091,8 +2085,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
               </div>
             </div>
 
-            <div className="px-5 py-3 bg-muted/30 border-b border-border flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="px-4 py-3 bg-muted/30 border-b border-border flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
                     ['ALL', `All (${items.length})`],
@@ -2105,7 +2099,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     key={key}
                     type="button"
                     onClick={() => setVisibilityFilter(key)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                       visibilityFilter === key
                         ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
                         : 'bg-card border border-border text-muted-foreground hover:text-foreground'
@@ -2116,11 +2110,11 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 ))}
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <select
                   value={itemCategory}
                   onChange={(e) => setItemCategory(e.target.value)}
-                  className="h-9 px-3 text-sm bg-background border border-input rounded-lg"
+                  className="h-9 px-3 text-[13px] bg-background border border-input rounded-lg"
                 >
                   {categories.map((c) => (
                     <option key={c} value={c}>
@@ -2135,7 +2129,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     value={itemSearch}
                     onChange={(e) => setItemSearch(e.target.value)}
                     placeholder="Search item or SKU..."
-                    className="h-9 pl-9 pr-3 text-sm bg-background border border-input rounded-lg w-60"
+                    className="h-9 pl-9 pr-3 text-[13px] bg-background border border-input rounded-lg w-60"
                   />
                 </div>
               </div>
@@ -2230,8 +2224,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             )}
 
           <div className="overflow-x-auto max-h-[560px]">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead className="bg-slate-100 dark:bg-slate-800 border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground sticky top-0 z-20">
+            <table className="w-full text-left border-collapse text-[13px]">
+              <thead className="bg-slate-50/90 dark:bg-slate-800 border-b border-border text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground sticky top-0 z-20">
                 <tr>
                   <th className="py-3 pl-4 pr-2 w-10">
                     <input
@@ -2250,15 +2244,15 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                       title="Select All Filtered Items"
                     />
                   </th>
-                  <th className="py-3 px-3 font-bold">Store Status</th>
-                  <th className="py-3 px-3 font-bold text-center">Featured</th>
-                  <th className="py-3 px-3 font-bold">Product &amp; Category</th>
-                  <th className="py-3 px-3 font-bold text-right">Stock</th>
-                  <th className="py-3 px-3 font-bold text-right">ERP Price / MRP</th>
-                  <th className="py-3 px-3 font-bold">Store Price (₹)</th>
-                  <th className="py-3 px-3 font-bold">Promo Tag</th>
-                  <th className="py-3 px-3 font-bold">Tile Color</th>
-                  <th className="py-3 pl-3 pr-5 font-bold text-right">Save</th>
+                  <th className="py-3 px-3 font-semibold">Store Status</th>
+                  <th className="py-3 px-3 font-semibold text-center">Featured</th>
+                  <th className="py-3 px-3 font-semibold">Product &amp; Category</th>
+                  <th className="py-3 px-3 font-semibold text-right">Stock</th>
+                  <th className="py-3 px-3 font-semibold text-right">ERP Price / MRP</th>
+                  <th className="py-3 px-3 font-semibold">Store Price (₹)</th>
+                  <th className="py-3 px-3 font-semibold">Promo Tag</th>
+                  <th className="py-3 px-3 font-semibold min-w-[210px]">Tile Color</th>
+                  <th className="py-3 pl-3 pr-5 font-semibold text-right">Save</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border bg-card">
@@ -2400,8 +2394,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                           className="w-32 h-9 px-2.5 text-sm bg-background border border-input rounded-lg uppercase"
                         />
                       </td>
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-1">
+                      <td className="py-3 px-3 min-w-[210px]">
+                        <div className="flex items-center gap-1.5">
                           {['', '#EEF2FF', '#ECFDF5', '#FEF3C7', '#FCE7F3', '#E0F2FE', '#F3E8FF', '#F1F5F9'].map(
                             (sw) => (
                               <button
@@ -2448,81 +2442,71 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
           SUB-TAB 3: Customer Orders, 1-Click GST Billing & Store Sync Logs
       ===================================================================== */}
       {activeTab === 'orders' && (
-        <div className="space-y-4">
-          {/* Online Orders Top Header Bar (Standalone, No Switchable Tabs) */}
-          <div className="bg-card border border-border rounded-xl px-5 py-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-bold text-foreground flex items-center gap-2.5">
-                <ShoppingBag className="w-5 h-5 text-primary" />
-                Online Orders ({orders.length})
-              </h1>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                Track incoming website &amp; WhatsApp orders, manage fulfillment stages, and convert to GST invoices.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={orderSearch}
-                  onChange={(e) => setOrderSearch(e.target.value)}
-                  placeholder="Search order #, customer..."
-                  className="h-9 pl-9 pr-3 text-sm bg-background border border-input rounded-lg w-56"
-                />
+        <div className="space-y-5">
+          <StandardPageHeader
+            icon={<ShoppingBag className="w-5 h-5" />}
+            title={`Online Orders (${orders.length})`}
+            subtitle="Track incoming website & WhatsApp orders, manage fulfillment stages, and convert to GST invoices."
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busyAction === 'syncOrders'}
+                  onClick={() => void handleSyncWebsiteOrdersNow()}
+                  className="h-9 px-3 rounded-lg text-[13px] font-semibold"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${busyAction === 'syncOrders' ? 'animate-spin' : ''}`} />
+                  Sync Website Orders
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowImportTextModal(true)}
+                  className="h-9 px-3 rounded-lg text-[13px] font-semibold"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> Paste WhatsApp Order
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setShowManualOrderModal(true)}
+                  className="h-9 px-4 rounded-lg text-[13px] font-semibold"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Order
+                </Button>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busyAction === 'syncOrders'}
-                onClick={() => void handleSyncWebsiteOrdersNow()}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${busyAction === 'syncOrders' ? 'animate-spin' : ''}`} />
-                Sync Website Orders Now
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setShowImportTextModal(true)}
-              >
-                <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> Paste WhatsApp Order
-              </Button>
-              <Button size="sm" onClick={() => setShowManualOrderModal(true)}>
-                <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Order
-              </Button>
-            </div>
-          </div>
+            }
+          />
 
           {/* KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
-              <div className="text-xs font-semibold uppercase text-muted-foreground">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
                 Placed (New)
               </div>
-              <div className="text-2xl font-black text-amber-600 mt-1">{orderKpis.placedCount}</div>
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-amber-600 mt-1">{orderKpis.placedCount}</div>
             </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
-              <div className="text-xs font-semibold uppercase text-muted-foreground">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
                 Accepted / Dispatched
               </div>
-              <div className="text-2xl font-black text-blue-600 mt-1">
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-blue-600 mt-1">
                 {orderKpis.inProgressCount}
               </div>
             </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
-              <div className="text-xs font-semibold uppercase text-muted-foreground">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
                 Delivered / GST Billed
               </div>
-              <div className="text-2xl font-black text-emerald-600 mt-1">
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-emerald-600 mt-1">
                 {orderKpis.completedCount}
               </div>
             </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
-              <div className="text-xs font-semibold uppercase text-muted-foreground">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
                 Total Online Revenue
               </div>
-              <div className="text-2xl font-black text-foreground mt-1 tabular-nums">
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
                 ₹{orderKpis.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
             </div>
@@ -2530,82 +2514,83 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
           {true ? (
             <>
-              {/* Date Range Filter Strip */}
-              <div className="bg-card border border-border rounded-xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      ['ALL', 'All Orders'],
-                      ['TODAY', 'Today'],
-                      ['THIS_WEEK', 'This Week'],
-                      ['THIS_MONTH', 'This Month'],
-                      ['LAST_MONTH', 'Last Month'],
-                      ['THIS_QUARTER', 'This Quarter'],
-                      ['HALF_YEAR', 'Half Year'],
-                      ['THIS_YEAR', 'This Year'],
-                    ] as const
-                  ).map(([preset, label]) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => {
+              {/* Unified Linear Filter Bar (Search + Period + Date Range + Status Pills) */}
+              <div className="bg-card border border-border rounded-xl p-3 shadow-xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="relative flex-1 min-w-[220px] max-w-sm">
+                    <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      placeholder="Search order #, customer..."
+                      className="h-9 w-full pl-9 pr-3 text-[13px] bg-background border border-input rounded-lg"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={orderDatePreset}
+                      onChange={(e) => {
+                        const preset = e.target.value as any;
                         const bounds = getOrderPresetBounds(preset);
                         setOrderDatePreset(preset);
                         setOrderDateFrom(bounds.start);
                         setOrderDateTo(bounds.end);
                       }}
-                      className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                        orderDatePreset === preset
-                          ? 'bg-primary text-primary-foreground'
-                          : 'bg-muted/50 text-muted-foreground hover:text-foreground'
+                      className="h-9 px-3 text-[13px] font-medium bg-background border border-input rounded-lg"
+                    >
+                      <option value="ALL">All Orders Period</option>
+                      <option value="TODAY">Today</option>
+                      <option value="THIS_WEEK">This Week</option>
+                      <option value="THIS_MONTH">This Month</option>
+                      <option value="LAST_MONTH">Last Month</option>
+                      <option value="THIS_QUARTER">This Quarter</option>
+                      <option value="HALF_YEAR">Half Year</option>
+                      <option value="THIS_YEAR">This Year</option>
+                    </select>
+                    <DateRangePickers
+                      startDate={orderDateFrom}
+                      endDate={orderDateTo}
+                      onStartChange={(val) => {
+                        setOrderDateFrom(val);
+                        setOrderDatePreset(val || orderDateTo ? 'CUSTOM' : 'ALL');
+                      }}
+                      onEndChange={(val) => {
+                        setOrderDateTo(val);
+                        setOrderDatePreset(orderDateFrom || val ? 'CUSTOM' : 'ALL');
+                      }}
+                      allowClear
+                      variant="compact"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/60">
+                  {(
+                    [
+                      ['ALL', 'All Statuses'],
+                      ['PLACED', 'Placed'],
+                      ['ACCEPTED', 'Accepted'],
+                      ['PACKED_DISPATCHED', 'Packed & Dispatched'],
+                      ['DELIVERED', 'Delivered'],
+                      ['CONVERTED', 'GST Billed'],
+                      ['CANCELLED', 'Cancelled'],
+                    ] as const
+                  ).map(([st, label]) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setOrderStatusFilter(st)}
+                      className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                        orderStatusFilter === st
+                          ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                          : 'bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground'
                       }`}
                     >
                       {label}
                     </button>
                   ))}
                 </div>
-
-                <DateRangePickers
-                  startDate={orderDateFrom}
-                  endDate={orderDateTo}
-                  onStartChange={(val) => {
-                    setOrderDateFrom(val);
-                    setOrderDatePreset(val || orderDateTo ? 'CUSTOM' : 'ALL');
-                  }}
-                  onEndChange={(val) => {
-                    setOrderDateTo(val);
-                    setOrderDatePreset(orderDateFrom || val ? 'CUSTOM' : 'ALL');
-                  }}
-                  allowClear
-                  variant="compact"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ['ALL', 'ALL'],
-                    ['PLACED', 'PLACED'],
-                    ['ACCEPTED', 'ACCEPTED'],
-                    ['PACKED_DISPATCHED', 'PACKED & DISPATCHED'],
-                    ['DELIVERED', 'DELIVERED'],
-                    ['CONVERTED', 'GST BILLED'],
-                    ['CANCELLED', 'CANCELLED'],
-                  ] as const
-                ).map(([st, label]) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setOrderStatusFilter(st)}
-                    className={`px-3 py-1 rounded-full text-xs font-bold ${
-                      orderStatusFilter === st
-                        ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
-                        : 'bg-card border border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
               </div>
 
               {filteredOrders.length === 0 ? (

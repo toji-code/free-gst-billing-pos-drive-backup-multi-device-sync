@@ -28,6 +28,7 @@ import { UpiQrCode } from '../../components/common/UpiQrCode';
 import { generateQrDataUrl, generateUpiUrl } from '../../utils/upi-qr';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 function maskLast4(accNo?: string | null): string {
   const clean = (accNo || '').trim();
@@ -495,48 +496,41 @@ export const BusinessUpiView: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
-      {/* Header */}
-      <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-            <QrCode className="w-6 h-6" />
+    <div className="space-y-5">
+      <StandardPageHeader
+        icon={<QrCode className="w-5 h-5" />}
+        iconClassName="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20"
+        title="Business UPI ID"
+        subtitle="Manage merchant UPI handles, QR codes & optional bank settlement links"
+        badge={
+          primaryUpi ? (
+            <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono text-[11px] tabular-nums">
+              Primary: {primaryUpi.upi_id}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="text-[11px] text-amber-600 border-amber-500/30">
+              No Primary UPI Configured
+            </Badge>
+          )
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            {toastMsg && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[11.5px] font-semibold leading-none whitespace-nowrap">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {toastMsg}
+              </span>
+            )}
+            <Button
+              onClick={openAddModal}
+              className="h-9 px-4 rounded-lg text-[13px] font-semibold gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add UPI ID</span>
+            </Button>
           </div>
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Business UPI ID</h1>
-              {primaryUpi ? (
-                <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono text-[11px]">
-                  Primary: {primaryUpi.upi_id}
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="text-[11px] text-amber-600 border-amber-500/30">
-                  No Primary UPI Configured
-                </Badge>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Manage merchant UPI handles, QR codes &amp; optional bank settlement links
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          {toastMsg && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {toastMsg}
-            </span>
-          )}
-          <Button
-            onClick={openAddModal}
-            className="gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add UPI ID</span>
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       {!isUpiBridgeReady && (
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2.5">
@@ -554,49 +548,49 @@ export const BusinessUpiView: React.FC = () => {
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-xs">
-          <div className="text-xs text-muted-foreground font-semibold">Saved UPI Handles</div>
-          <div className="text-2xl font-black font-mono mt-1 text-foreground">{counts.total}</div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">{counts.active} active handles</div>
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Saved UPI Handles</div>
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1 text-foreground">{counts.total}</div>
+          <div className="text-[11.5px] text-muted-foreground mt-0.5 tabular-nums">{counts.active} active handles</div>
         </div>
-        <div className="p-4 rounded-2xl border border-emerald-500/25 bg-card shadow-xs">
-          <div className="text-xs text-muted-foreground font-semibold">Default / Primary UPI</div>
-          <div className="text-sm font-mono font-bold mt-1.5 text-emerald-600 dark:text-emerald-400 truncate">
+        <div className="p-4 rounded-xl border border-emerald-500/25 bg-card shadow-xs">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Default / Primary UPI</div>
+          <div className="text-[13.5px] font-mono font-semibold mt-1.5 text-emerald-600 dark:text-emerald-400 truncate">
             {primaryUpi ? primaryUpi.upi_id : 'Not Set'}
           </div>
-          <div className="text-[11px] text-muted-foreground mt-1 truncate">
+          <div className="text-[11.5px] text-muted-foreground mt-1 truncate">
             {primaryUpi ? primaryUpi.label || primaryUpi.payee_name : 'Embedded on GST Invoices & POS'}
           </div>
         </div>
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-xs">
-          <div className="text-xs text-muted-foreground font-semibold">Bank-Linked Handles</div>
-          <div className="text-2xl font-black font-mono mt-1 text-sky-600 dark:text-sky-400">{counts.linked}</div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">Mapped to settlement banks</div>
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Bank-Linked Handles</div>
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1 text-sky-600 dark:text-sky-400">{counts.linked}</div>
+          <div className="text-[11.5px] text-muted-foreground mt-0.5">Mapped to settlement banks</div>
         </div>
-        <div className="p-4 rounded-2xl border border-border bg-card shadow-xs">
-          <div className="text-xs text-muted-foreground font-semibold">Unlinked / Standalone</div>
-          <div className="text-2xl font-black font-mono mt-1 text-slate-600 dark:text-slate-300">{counts.unlinked}</div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">Manual settlement handling</div>
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Unlinked / Standalone</div>
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1 text-slate-600 dark:text-slate-300">{counts.unlinked}</div>
+          <div className="text-[11.5px] text-muted-foreground mt-0.5">Manual settlement handling</div>
         </div>
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="bg-card border border-border/80 rounded-2xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-card border border-border rounded-xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
           <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by UPI ID, label, payee name, or linked bank..."
-              className="w-full h-9 pl-8 pr-7 rounded-xl border border-border bg-secondary/35 text-xs focus:outline-none focus:ring-2 focus:ring-primary/35"
+              className="w-full h-9 pl-9 pr-8 rounded-lg border border-border bg-background text-[13px] focus:outline-none focus:ring-2 focus:ring-primary/35"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -604,7 +598,7 @@ export const BusinessUpiView: React.FC = () => {
           </div>
 
           {activeFilterBank && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-700 dark:text-sky-300 text-xs font-semibold">
+            <div className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-700 dark:text-sky-300 text-[12.5px] font-semibold whitespace-nowrap">
               <Landmark className="w-3.5 h-3.5" />
               <span>Bank: {activeFilterBank.account_name}</span>
               <button
@@ -619,7 +613,7 @@ export const BusinessUpiView: React.FC = () => {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
               ['ALL', `All (${counts.total})`],
@@ -632,7 +626,7 @@ export const BusinessUpiView: React.FC = () => {
               key={id}
               type="button"
               onClick={() => setStatusFilter(id)}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
+              className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold whitespace-nowrap transition-colors ${
                 statusFilter === id
                   ? 'bg-primary text-primary-foreground shadow-xs'
                   : 'bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground'

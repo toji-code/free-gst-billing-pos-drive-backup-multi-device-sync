@@ -333,37 +333,104 @@ export class VypMigrationService {
       const partyIdMap = new Map<number, number>();
       const itemIdMap = new Map<number, number>();
       const storeIdMap = new Map<number, number>();
+      const unitIdMap = new Map<number, number>();
+      const categoryIdMap = new Map<number, number>();
+      const taxIdMap = new Map<number, number>();
+      const bankIdMap = new Map<number, number>();
 
       targetConn.transaction(() => {
         targetConn.exec('PRAGMA foreign_keys = OFF;');
 
-        // 0. Company Profile & GSTIN Details
-        if (selections.companyProfile && firmRows.length > 0 && !isCleanCompany) {
+        // 0. Company Profile, Invoice Prefixes & GSTIN Details
+        if (selections.companyProfile && firmRows.length > 0) {
           const existingFirm = targetConn.prepare('SELECT firm_id FROM kb_firms LIMIT 1').get() as any;
-          if (existingFirm) {
-            if (conflictMode === 'update') {
-              targetConn
-                .prepare(`
-                  UPDATE kb_firms SET
-                    firm_name = COALESCE(NULLIF(?, ''), firm_name),
-                    firm_gstin_number = COALESCE(NULLIF(?, ''), firm_gstin_number),
-                    firm_state = COALESCE(NULLIF(?, ''), firm_state),
-                    firm_phone = COALESCE(NULLIF(?, ''), firm_phone),
-                    firm_email = COALESCE(NULLIF(?, ''), firm_email),
-                    firm_address = COALESCE(NULLIF(?, ''), firm_address),
-                    firm_pincode = COALESCE(NULLIF(?, ''), firm_pincode)
-                  WHERE firm_id = ?
-                `)
-                .run(
-                  targetCompanyName || sourceFirm.firm_name || '',
-                  sourceFirm.firm_gstin_number || '',
-                  sourceFirm.firm_state || '',
-                  sourceFirm.firm_phone || '',
-                  sourceFirm.firm_email || '',
-                  sourceFirm.firm_address || '',
-                  sourceFirm.firm_pincode || '',
-                  existingFirm.firm_id
-                );
+          if (existingFirm && (isCleanCompany || conflictMode === 'update')) {
+            targetConn
+              .prepare(`
+                UPDATE kb_firms SET
+                  firm_name = COALESCE(NULLIF(?, ''), firm_name),
+                  firm_gstin_number = COALESCE(NULLIF(?, ''), firm_gstin_number),
+                  firm_state = COALESCE(NULLIF(?, ''), firm_state),
+                  firm_phone = COALESCE(NULLIF(?, ''), firm_phone),
+                  firm_phone_secondary = COALESCE(NULLIF(?, ''), firm_phone_secondary),
+                  firm_email = COALESCE(NULLIF(?, ''), firm_email),
+                  firm_address = COALESCE(NULLIF(?, ''), firm_address),
+                  firm_pincode = COALESCE(NULLIF(?, ''), firm_pincode),
+                  firm_dispatch_address = COALESCE(NULLIF(?, ''), firm_dispatch_address),
+                  firm_dispatch_pincode = COALESCE(NULLIF(?, ''), firm_dispatch_pincode),
+                  firm_invoice_prefix = COALESCE(NULLIF(?, ''), firm_invoice_prefix),
+                  firm_invoice_number = CASE WHEN ? > 0 THEN ? ELSE firm_invoice_number END,
+                  firm_tax_invoice_prefix = COALESCE(NULLIF(?, ''), firm_tax_invoice_prefix),
+                  firm_tax_invoice_number = CASE WHEN ? > 0 THEN ? ELSE firm_tax_invoice_number END,
+                  firm_estimate_prefix = COALESCE(NULLIF(?, ''), firm_estimate_prefix),
+                  firm_estimate_number = CASE WHEN ? > 0 THEN ? ELSE firm_estimate_number END,
+                  firm_cash_in_prefix = COALESCE(NULLIF(?, ''), firm_cash_in_prefix),
+                  firm_delivery_challan_prefix = COALESCE(NULLIF(?, ''), firm_delivery_challan_prefix),
+                  firm_bank_name = COALESCE(NULLIF(?, ''), firm_bank_name),
+                  firm_bank_account_number = COALESCE(NULLIF(?, ''), firm_bank_account_number),
+                  firm_bank_ifsc_code = COALESCE(NULLIF(?, ''), firm_bank_ifsc_code),
+                  firm_upi_bank_account_number = COALESCE(NULLIF(?, ''), firm_upi_bank_account_number),
+                  firm_upi_bank_ifsc_code = COALESCE(NULLIF(?, ''), firm_upi_bank_ifsc_code),
+                  firm_business_category = COALESCE(NULLIF(?, ''), firm_business_category),
+                  firm_description = COALESCE(NULLIF(?, ''), firm_description)
+                WHERE firm_id = ?
+              `)
+              .run(
+                targetCompanyName || sourceFirm.firm_name || '',
+                sourceFirm.firm_gstin_number || '',
+                sourceFirm.firm_state || '',
+                sourceFirm.firm_phone || '',
+                sourceFirm.firm_phone_secondary || '',
+                sourceFirm.firm_email || '',
+                sourceFirm.firm_address || '',
+                sourceFirm.firm_pincode || '',
+                sourceFirm.firm_dispatch_address || '',
+                sourceFirm.firm_dispatch_pincode || '',
+                sourceFirm.firm_invoice_prefix || '',
+                Number(sourceFirm.firm_invoice_number) || 0,
+                Number(sourceFirm.firm_invoice_number) || 0,
+                sourceFirm.firm_tax_invoice_prefix || '',
+                Number(sourceFirm.firm_tax_invoice_number) || 0,
+                Number(sourceFirm.firm_tax_invoice_number) || 0,
+                sourceFirm.firm_estimate_prefix || '',
+                Number(sourceFirm.firm_estimate_number) || 0,
+                Number(sourceFirm.firm_estimate_number) || 0,
+                sourceFirm.firm_cash_in_prefix || '',
+                sourceFirm.firm_delivery_challan_prefix || '',
+                sourceFirm.firm_bank_name || '',
+                sourceFirm.firm_bank_account_number || '',
+                sourceFirm.firm_bank_ifsc_code || '',
+                sourceFirm.firm_upi_bank_account_number || '',
+                sourceFirm.firm_upi_bank_ifsc_code || '',
+                sourceFirm.firm_business_category || '',
+                sourceFirm.firm_description || '',
+                existingFirm.firm_id
+              );
+          }
+
+          if (tableExists(sourceDb, 'kb_prefix')) {
+            const srcPrefixes = getAll(sourceDb, 'SELECT * FROM kb_prefix');
+            if (isCleanCompany && srcPrefixes.length > 0) {
+              targetConn.exec('DELETE FROM kb_prefix;');
+            }
+            for (const pf of srcPrefixes) {
+              const vType = Number(pf.voucher_type) || 1;
+              const pVal = String(pf.prefix_val || 'INV').trim();
+              const seqNum = Number(pf.sequence_num) || 1;
+              const existingPf = targetConn
+                .prepare('SELECT prefix_id FROM kb_prefix WHERE voucher_type = ? LIMIT 1')
+                .get(vType) as { prefix_id: number } | undefined;
+              if (existingPf) {
+                if (isCleanCompany || conflictMode === 'update') {
+                  targetConn
+                    .prepare('UPDATE kb_prefix SET prefix_val = ?, sequence_num = MAX(sequence_num, ?) WHERE prefix_id = ?')
+                    .run(pVal, seqNum, existingPf.prefix_id);
+                }
+              } else {
+                targetConn
+                  .prepare('INSERT INTO kb_prefix (prefix_id, voucher_type, prefix_val, sequence_num) VALUES (?, ?, ?, ?)')
+                  .run(isCleanCompany ? pf.prefix_id : null, vType, pVal, seqNum);
+              }
             }
           }
         }
@@ -399,15 +466,17 @@ export class VypMigrationService {
         }
         const defaultTargetStoreId = getPrimaryStoreId(targetConn);
 
-        // 2. Units & Tax Codes & Categories
+        // 2. Units & Tax Codes & Categories (build full FK maps)
         if (selections.items) {
           const units = getAll(sourceDb, 'SELECT * FROM kb_item_units');
           for (const u of units) {
             const exists = targetConn
               .prepare('SELECT unit_id FROM kb_item_units WHERE LOWER(TRIM(unit_name)) = LOWER(TRIM(?)) LIMIT 1')
-              .get(u.unit_name || 'Unit');
-            if (!exists) {
-              targetConn
+              .get(u.unit_name || 'Unit') as { unit_id: number } | undefined;
+            if (exists) {
+              if (u.unit_id != null) unitIdMap.set(Number(u.unit_id), Number(exists.unit_id));
+            } else {
+              const insUnit = targetConn
                 .prepare(`
                   INSERT OR IGNORE INTO kb_item_units (unit_id, unit_name, unit_short_name, unit_full_name_editable, unit_deletable)
                   VALUES (?, ?, ?, ?, ?)
@@ -419,6 +488,10 @@ export class VypMigrationService {
                   u.unit_full_name_editable ?? 0,
                   u.unit_deletable ?? 1
                 );
+              const mappedUnitId = isCleanCompany
+                ? Number(u.unit_id ?? insUnit.lastInsertRowid)
+                : Number(insUnit.lastInsertRowid) || 1;
+              if (u.unit_id != null) unitIdMap.set(Number(u.unit_id), mappedUnitId);
               stats.units++;
             }
           }
@@ -427,22 +500,36 @@ export class VypMigrationService {
           for (const c of cats) {
             const exists = targetConn
               .prepare('SELECT category_id FROM kb_item_categories WHERE LOWER(TRIM(category_name)) = LOWER(TRIM(?)) LIMIT 1')
-              .get(c.category_name || 'General');
-            if (!exists) {
-              targetConn
-                .prepare('INSERT INTO kb_item_categories (category_name) VALUES (?)')
-                .run(c.category_name || 'General');
+              .get(c.category_name || 'General') as { category_id: number } | undefined;
+            if (exists) {
+              if (c.category_id != null) categoryIdMap.set(Number(c.category_id), Number(exists.category_id));
+            } else {
+              const insCat = targetConn
+                .prepare('INSERT INTO kb_item_categories (category_id, category_name) VALUES (?, ?)')
+                .run(isCleanCompany ? c.category_id : null, c.category_name || 'General');
+              const mappedCatId = isCleanCompany
+                ? Number(c.category_id ?? insCat.lastInsertRowid)
+                : Number(insCat.lastInsertRowid) || 1;
+              if (c.category_id != null) categoryIdMap.set(Number(c.category_id), mappedCatId);
               stats.categories++;
             }
           }
 
           const taxes = getAll(sourceDb, 'SELECT * FROM kb_tax_code');
           for (const t of taxes) {
-            const exists = targetConn
+            const existsById = targetConn
               .prepare('SELECT tax_code_id FROM kb_tax_code WHERE tax_code_id = ?')
-              .get(t.tax_code_id);
-            if (!exists && t.tax_code_name) {
-              targetConn
+              .get(t.tax_code_id) as { tax_code_id: number } | undefined;
+            const existsByRate = !existsById && t.tax_code_name
+              ? (targetConn
+                  .prepare('SELECT tax_code_id FROM kb_tax_code WHERE LOWER(TRIM(tax_code_name)) = LOWER(TRIM(?)) AND ABS(tax_rate - ?) < 0.05 LIMIT 1')
+                  .get(t.tax_code_name, Number(t.tax_rate) || 0) as { tax_code_id: number } | undefined)
+              : undefined;
+            const existingTax = isCleanCompany ? existsById : (existsByRate || existsById);
+            if (existingTax) {
+              if (t.tax_code_id != null) taxIdMap.set(Number(t.tax_code_id), Number(existingTax.tax_code_id));
+            } else if (t.tax_code_name) {
+              const insTax = targetConn
                 .prepare(`
                   INSERT OR IGNORE INTO kb_tax_code (tax_code_id, tax_code_name, tax_rate, tax_code_type, tax_rate_type, is_active)
                   VALUES (?, ?, ?, ?, ?, 1)
@@ -454,6 +541,10 @@ export class VypMigrationService {
                   t.tax_code_type ?? 0,
                   t.tax_rate_type ?? null
                 );
+              const mappedTaxId = isCleanCompany
+                ? Number(t.tax_code_id ?? insTax.lastInsertRowid)
+                : Number(insTax.lastInsertRowid) || 1;
+              if (t.tax_code_id != null) taxIdMap.set(Number(t.tax_code_id), mappedTaxId);
             }
           }
         }
@@ -500,9 +591,14 @@ export class VypMigrationService {
                         name_gstin_number = COALESCE(NULLIF(?, ''), name_gstin_number),
                         name_state = COALESCE(NULLIF(?, ''), name_state),
                         address = COALESCE(NULLIF(?, ''), address),
+                        name_shipping_address = COALESCE(NULLIF(?, ''), name_shipping_address),
+                        name_shipping_pincode = COALESCE(NULLIF(?, ''), name_shipping_pincode),
+                        gst_type = COALESCE(NULLIF(?, ''), gst_type),
                         amount = ?,
                         opening_balance = ?,
-                        credit_limit = ?
+                        opening_balance_type = ?,
+                        credit_limit = ?,
+                        credit_limit_enabled = ?
                       WHERE name_id = ?
                     `)
                     .run(
@@ -511,9 +607,14 @@ export class VypMigrationService {
                       gstinVal,
                       p.name_state || '',
                       p.address || '',
+                      p.name_shipping_address || '',
+                      p.name_shipping_pincode || '',
+                      gstinVal ? (p.gst_type || 'Registered') : (p.gst_type || 'Unregistered'),
                       effectiveBal,
-                      openingBal,
+                      Math.abs(openingBal),
+                      openingBal < 0 ? 'to_pay' : 'to_receive',
                       Number(p.credit_limit) || 0,
+                      Number(p.credit_limit) > 0 ? 1 : (p.credit_limit_enabled ?? 0),
                       existing.name_id
                     );
                   stats.updatedCount++;
@@ -526,8 +627,10 @@ export class VypMigrationService {
               .prepare(`
                 INSERT INTO kb_names (
                   name_id, full_name, phone_number, email, amount, name_gstin_number,
-                  name_state, address, pincode, name_type, name_is_active, credit_limit, opening_balance
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  name_state, address, pincode, name_shipping_address, name_shipping_pincode,
+                  name_type, name_is_active, credit_limit, credit_limit_enabled,
+                  opening_balance, opening_balance_type, gst_type
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               `)
               .run(
                 isCleanCompany ? p.name_id : null,
@@ -539,10 +642,15 @@ export class VypMigrationService {
                 p.name_state || null,
                 p.address || null,
                 p.pincode || null,
+                p.name_shipping_address || null,
+                p.name_shipping_pincode || null,
                 p.name_type ?? 1,
                 p.name_is_active ?? 1,
                 Number(p.credit_limit) || 0,
-                openingBal
+                Number(p.credit_limit) > 0 ? 1 : (p.credit_limit_enabled ?? 0),
+                Math.abs(openingBal),
+                openingBal < 0 ? 'to_pay' : 'to_receive',
+                gstinVal ? (p.gst_type || 'Registered') : (p.gst_type || 'Unregistered')
               );
             const newId = isCleanCompany ? Number(p.name_id) : Number(ins.lastInsertRowid);
             partyIdMap.set(Number(p.name_id), newId);
@@ -630,14 +738,26 @@ export class VypMigrationService {
               }
             }
 
+            const resolvedUnitId = item.base_unit_id != null
+              ? (unitIdMap.get(Number(item.base_unit_id)) ?? Number(item.base_unit_id))
+              : 1;
+            const resolvedTaxId = item.item_tax_id != null
+              ? (taxIdMap.get(Number(item.item_tax_id)) ?? Number(item.item_tax_id))
+              : 1;
+            const srcCategoryId = item.category_id ?? item.item_category_id;
+            const resolvedCategoryId = srcCategoryId != null
+              ? (categoryIdMap.get(Number(srcCategoryId)) ?? 1)
+              : 1;
+
             const ins = targetConn
               .prepare(`
                 INSERT INTO kb_items (
                   item_id, item_name, item_type, item_code, item_hsn_sac_code,
                   item_sale_unit_price, item_purchase_unit_price, item_stock_quantity,
                   item_min_stock_quantity, item_stock_value, base_unit_id, item_tax_id,
-                  item_tax_type, item_mrp, item_wholesale_price, item_is_active, opening_stock_quantity
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  item_tax_type, item_mrp, item_wholesale_price, item_is_active,
+                  opening_stock_quantity, opening_stock_price, category_id, item_location
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               `)
               .run(
                 isCleanCompany ? item.item_id : null,
@@ -650,13 +770,16 @@ export class VypMigrationService {
                 0, // synced atomically via applyWarehouseStockDelta below
                 Number(item.item_min_stock_quantity) || 0,
                 stockValue,
-                item.base_unit_id ?? 1,
-                item.item_tax_id ?? 1,
+                resolvedUnitId,
+                resolvedTaxId,
                 item.item_tax_type ?? 1,
                 Number(item.item_mrp) || 0,
                 Number(item.item_wholesale_price) || 0,
                 item.item_is_active ?? 1,
-                stockQty
+                stockQty,
+                purchasePrice,
+                resolvedCategoryId,
+                item.item_location || ''
               );
 
             targetItemId = isCleanCompany ? Number(item.item_id) : Number(ins.lastInsertRowid);
@@ -708,6 +831,7 @@ export class VypMigrationService {
                   .prepare('SELECT account_id FROM kb_bank_accounts WHERE LOWER(TRIM(account_display_name)) = LOWER(TRIM(?)) LIMIT 1')
                   .get(name) as { account_id: number } | undefined;
                 if (exists) {
+                  bankIdMap.set(Number(b.account_id), Number(exists.account_id));
                   if (conflictMode === 'update') {
                     targetConn
                       .prepare('UPDATE kb_bank_accounts SET current_balance = ?, opening_balance = ? WHERE account_id = ?')
@@ -719,7 +843,7 @@ export class VypMigrationService {
                   continue;
                 }
               }
-              targetConn
+              const insBank = targetConn
                 .prepare(`
                   INSERT OR REPLACE INTO kb_bank_accounts (
                     account_id, account_display_name, bank_name, account_number,
@@ -737,6 +861,12 @@ export class VypMigrationService {
                   b.account_type ?? 1,
                   b.is_active ?? 1
                 );
+              if (b.account_id != null) {
+                bankIdMap.set(
+                  Number(b.account_id),
+                  isCleanCompany ? Number(b.account_id) : Number(insBank.lastInsertRowid)
+                );
+              }
               stats.bankAccounts++;
             }
           }
@@ -782,7 +912,7 @@ export class VypMigrationService {
                   ch.cheque_type || 'RECEIVED',
                   mappedParty,
                   Number(ch.amount) || 0,
-                  ch.bank_account_id || 1,
+                  ch.bank_account_id ? (bankIdMap.get(Number(ch.bank_account_id)) ?? ch.bank_account_id) : 1,
                   ch.issue_date || new Date().toISOString().split('T')[0],
                   ch.due_date || null,
                   ch.status || 'PENDING',
@@ -816,16 +946,20 @@ export class VypMigrationService {
             }
             const mappedPartyId = t.txn_name_id ? partyIdMap.get(Number(t.txn_name_id)) ?? t.txn_name_id : null;
             const mappedStoreId = t.store_id ? storeIdMap.get(Number(t.store_id)) ?? defaultTargetStoreId : defaultTargetStoreId;
+            const cashAmt = Number(t.txn_cash_amount) || 0;
+            const balAmt = Number(t.txn_balance_amount) || 0;
+            const totalAmt = Number(t.txn_total_amount) || Math.round((cashAmt + balAmt) * 100) / 100;
             const insTxn = targetConn
               .prepare(`
                 INSERT INTO kb_transactions (
                   txn_id, txn_date_created, txn_date_modified, txn_name_id, txn_firm_id,
-                  txn_cash_amount, txn_balance_amount, txn_type, txn_date, txn_due_date,
-                  txn_discount_percent, txn_discount_amount, txn_tax_amount, txn_ref_number_char,
-                  txn_status, txn_reverse_charge, txn_place_of_supply, txn_round_off_amount,
-                  txn_itc_applicable, txn_eway_bill_number, txn_irn_number, txn_einvoice_qr,
-                  txn_payment_type_id, store_id, txn_description
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  txn_cash_amount, txn_balance_amount, txn_total_amount, txn_type, txn_sub_type,
+                  txn_date, txn_due_date, txn_discount_percent, txn_discount_amount, txn_tax_amount,
+                  txn_cgst_amount, txn_sgst_amount, txn_igst_amount, txn_cess_amount,
+                  txn_ref_number_char, txn_status, txn_reverse_charge, txn_place_of_supply,
+                  txn_round_off_amount, txn_itc_applicable, txn_eway_bill_number, txn_irn_number,
+                  txn_einvoice_qr, txn_payment_type_id, store_id, txn_description, txn_notes, txn_terms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               `)
               .run(
                 isCleanCompany ? t.txn_id : null,
@@ -833,14 +967,20 @@ export class VypMigrationService {
                 t.txn_date_modified || new Date().toISOString(),
                 mappedPartyId,
                 t.txn_firm_id ?? 1,
-                Number(t.txn_cash_amount) || 0,
-                Number(t.txn_balance_amount) || 0,
+                cashAmt,
+                balAmt,
+                totalAmt,
                 t.txn_type ?? 1,
+                t.txn_sub_type ?? 1,
                 t.txn_date || new Date().toISOString().split('T')[0],
                 t.txn_due_date || null,
                 Number(t.txn_discount_percent) || 0,
                 Number(t.txn_discount_amount) || 0,
                 Number(t.txn_tax_amount) || 0,
+                Number(t.txn_cgst_amount) || 0,
+                Number(t.txn_sgst_amount) || 0,
+                Number(t.txn_igst_amount) || 0,
+                Number(t.txn_cess_amount) || 0,
                 ref,
                 t.txn_status ?? 1,
                 t.txn_reverse_charge ?? 0,
@@ -852,10 +992,24 @@ export class VypMigrationService {
                 t.txn_einvoice_qr || null,
                 t.txn_payment_type_id ?? 1,
                 mappedStoreId,
-                t.txn_description || null
+                t.txn_description || null,
+                t.txn_notes || '',
+                t.txn_terms || ''
               );
             txnIdMap.set(Number(t.txn_id), isCleanCompany ? Number(t.txn_id) : Number(insTxn.lastInsertRowid));
             stats.transactions++;
+          }
+
+          // Remap converted_from_txn_id after all transactions exist
+          for (const t of txns) {
+            if (!t.converted_from_txn_id) continue;
+            const newId = txnIdMap.get(Number(t.txn_id));
+            const newParentId = txnIdMap.get(Number(t.converted_from_txn_id));
+            if (newId && newParentId) {
+              targetConn
+                .prepare('UPDATE kb_transactions SET converted_from_txn_id = ? WHERE txn_id = ?')
+                .run(newParentId, newId);
+            }
           }
 
           const lineitems = getAll(sourceDb, 'SELECT * FROM kb_lineitems');
@@ -863,15 +1017,23 @@ export class VypMigrationService {
             const mappedTxnId = txnIdMap.get(Number(l.lineitem_txn_id));
             if (!mappedTxnId) continue;
             const mappedItemId = l.item_id ? itemIdMap.get(Number(l.item_id)) ?? l.item_id : null;
+            const mappedUnitId = l.lineitem_unit_id != null
+              ? (unitIdMap.get(Number(l.lineitem_unit_id)) ?? Number(l.lineitem_unit_id))
+              : 1;
+            const mappedTaxId = l.lineitem_tax_id != null
+              ? (taxIdMap.get(Number(l.lineitem_tax_id)) ?? Number(l.lineitem_tax_id))
+              : 1;
             targetConn
               .prepare(`
                 INSERT INTO kb_lineitems (
                   lineitem_id, lineitem_txn_id, item_id, item_name, quantity, priceperunit,
-                  total_amount, lineitem_tax_amount, lineitem_discount_amount, lineitem_discount_percent,
+                  total_amount, lineitem_tax_amount, lineitem_tax_type, lineitem_cgst_amount,
+                  lineitem_sgst_amount, lineitem_igst_amount, lineitem_taxable_amount,
+                  lineitem_discount_amount, lineitem_discount_percent,
                   lineitem_unit_id, lineitem_tax_id, lineitem_mrp, lineitem_batch_number,
                   lineitem_expiry_date, lineitem_manufacturing_date, lineitem_serial_number,
                   lineitem_free_quantity, lineitem_additional_cess
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               `)
               .run(
                 isCleanCompany ? l.lineitem_id : null,
@@ -882,10 +1044,15 @@ export class VypMigrationService {
                 Number(l.priceperunit) || 0,
                 Number(l.total_amount) || 0,
                 Number(l.lineitem_tax_amount) || 0,
+                l.lineitem_tax_type ?? 1,
+                Number(l.lineitem_cgst_amount) || 0,
+                Number(l.lineitem_sgst_amount) || 0,
+                Number(l.lineitem_igst_amount) || 0,
+                Number(l.lineitem_taxable_amount) || 0,
                 Number(l.lineitem_discount_amount) || 0,
                 Number(l.lineitem_discount_percent) || 0,
-                l.lineitem_unit_id ?? 1,
-                l.lineitem_tax_id ?? 1,
+                mappedUnitId,
+                mappedTaxId,
                 Number(l.lineitem_mrp) || 0,
                 l.lineitem_batch_number || null,
                 l.lineitem_expiry_date || null,

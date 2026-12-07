@@ -184,13 +184,13 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="min-w-0">
                 <label className="text-xs font-semibold text-foreground block mb-1">App Font Family</label>
                 <select
                   value={getVal('app_font_family', 'inter')}
                   onChange={(e) => void setSetting('app_font_family', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background text-foreground"
+                  className="w-full min-w-0 truncate h-9 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
                 >
                   <option value="inter">Inter (Modern UI)</option>
                   <option value="jakarta">Plus Jakarta Sans</option>
@@ -199,12 +199,12 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                   <option value="mono">JetBrains Mono (Data)</option>
                 </select>
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-semibold text-foreground block mb-1">Table Row Density</label>
                 <select
                   value={getVal('app_table_density', 'comfortable')}
                   onChange={(e) => void setSetting('app_table_density', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background text-foreground"
+                  className="w-full min-w-0 truncate h-9 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
                 >
                   <option value="comfortable">Comfortable (Spacious)</option>
                   <option value="compact">Compact (High Density)</option>
@@ -478,7 +478,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
           <CardContent className="p-5 space-y-4">
             <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
               <Shield className="w-4 h-4 text-primary" />
-              Business Entities &amp; Security
+              Business Entities &amp; Data Safeguards
             </h3>
 
             <div className="p-3 bg-secondary/40 rounded-lg border border-border text-xs space-y-1.5">

@@ -33,6 +33,7 @@ import {
   TransactionFilterBar,
 } from '../../components/common/TransactionFilterBar';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
@@ -351,86 +352,79 @@ export const ChequesSettlementsView: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-            <CreditCard className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Cheques &amp; Settlements</h1>
-            <p className="text-xs text-muted-foreground">
-              Inward &amp; outward Post-Dated Cheques (PDC), bank clearing, and bounce reversal lifecycle
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setNewChequeForm({
-              cheque_number: '',
-              cheque_date: toLocalYMD(new Date()),
-              direction: 'INWARD',
-              amount: 0,
-              party_id: 0,
-              bank_name: '',
-              target_bank_id: bankAccountsOnly[0]?.account_id || 1,
-            });
-            setIsNewChequeOpen(true);
-          }}
-          className="px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold flex items-center gap-1.5 shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Record Cheque Entry</span>
-        </button>
-      </div>
+    <div className="space-y-5">
+      <StandardPageHeader
+        icon={<CreditCard className="w-5 h-5" />}
+        iconClassName="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+        title="Cheques & Settlements"
+        subtitle="Inward & outward Post-Dated Cheques (PDC), bank clearing, and bounce reversal lifecycle"
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setNewChequeForm({
+                cheque_number: '',
+                cheque_date: toLocalYMD(new Date()),
+                direction: 'INWARD',
+                amount: 0,
+                party_id: 0,
+                bank_name: '',
+                target_bank_id: bankAccountsOnly[0]?.account_id || 1,
+              });
+              setIsNewChequeOpen(true);
+            }}
+            className="h-9 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-semibold inline-flex items-center gap-2 shadow-xs"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Record Cheque Entry</span>
+          </button>
+        }
+      />
 
       {/* 4 Executive Cheque KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
-            <span>Open Inward Cheques (Received)</span>
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+            <span>Open Inward Cheques</span>
             <ArrowDownLeft className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="text-xl font-black font-mono mt-1.5 text-emerald-600 dark:text-emerald-400">
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-emerald-600 dark:text-emerald-400">
             ₹{stats.openInAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
-          <span className="text-[11px] text-muted-foreground">{stats.openInCount} Pending Clearance</span>
+          <span className="text-[11.5px] text-muted-foreground tabular-nums">{stats.openInCount} Pending Clearance</span>
         </div>
 
-        <div className="p-4 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
-            <span>Open Outward Cheques (Issued)</span>
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+            <span>Open Outward Cheques</span>
             <ArrowUpRight className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="text-xl font-black font-mono mt-1.5 text-rose-500">
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-rose-500">
             ₹{stats.openOutAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
-          <span className="text-[11px] text-muted-foreground">{stats.openOutCount} Awaiting Debit</span>
+          <span className="text-[11.5px] text-muted-foreground tabular-nums">{stats.openOutCount} Awaiting Debit</span>
         </div>
 
-        <div className="p-4 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
             <span>Cleared Cheques (Period)</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           </div>
-          <div className="text-xl font-black font-mono mt-1.5 text-emerald-600 dark:text-emerald-400">
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-emerald-600 dark:text-emerald-400">
             ₹{stats.clearedAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
-          <span className="text-[11px] text-muted-foreground">{stats.clearedCount} Settled</span>
+          <span className="text-[11.5px] text-muted-foreground tabular-nums">{stats.clearedCount} Settled</span>
         </div>
 
-        <div className="p-4 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
-            <span>Bounced / Dishonoured Cheques</span>
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+            <span>Bounced / Dishonoured</span>
             <AlertTriangle className="w-4 h-4 text-rose-500" />
           </div>
-          <div className="text-xl font-black font-mono mt-1.5 text-rose-600">
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-rose-600">
             ₹{stats.bouncedAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
-          <span className="text-[11px] text-muted-foreground">{stats.bouncedCount} Reversed</span>
+          <span className="text-[11.5px] text-muted-foreground tabular-nums">{stats.bouncedCount} Reversed</span>
         </div>
       </div>
 
@@ -460,8 +454,8 @@ export const ChequesSettlementsView: React.FC = () => {
         onPrintClick={handlePrint}
         printTitle="Print Cheques Register"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50 text-xs">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 ['ALL', 'All Cheques'],
@@ -473,10 +467,10 @@ export const ChequesSettlementsView: React.FC = () => {
                 key={k}
                 type="button"
                 onClick={() => setDirectionFilter(k)}
-                className={`px-3 py-1 rounded-lg font-medium ${
+                className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold whitespace-nowrap transition-colors ${
                   directionFilter === k
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-secondary/50 text-muted-foreground hover:bg-secondary'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
                 {lbl}
@@ -484,7 +478,7 @@ export const ChequesSettlementsView: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 ['ALL', 'All Statuses'],
@@ -497,10 +491,10 @@ export const ChequesSettlementsView: React.FC = () => {
                 key={k}
                 type="button"
                 onClick={() => setStatusFilter(k)}
-                className={`px-3 py-1 rounded-lg font-medium ${
+                className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold whitespace-nowrap transition-colors ${
                   statusFilter === k
-                    ? 'bg-sky-600 text-white'
-                    : 'bg-secondary/50 text-muted-foreground hover:bg-secondary'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
                 {lbl}
@@ -511,10 +505,10 @@ export const ChequesSettlementsView: React.FC = () => {
       </TransactionFilterBar>
 
       {/* Interactive Cheque Register Table */}
-      <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
+      <div className="bg-card border border-border rounded-xl shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead className="bg-secondary/60 text-muted-foreground border-b border-border uppercase text-[10.5px] font-semibold">
+          <table className="w-full text-left border-collapse text-[13px]">
+            <thead className="bg-slate-50/90 dark:bg-secondary/60 text-slate-500 dark:text-muted-foreground border-b border-border uppercase tracking-wider text-[11px] font-semibold">
               <tr>
                 <SortableTh label="Cheque Number" sortKey="number" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Direction" sortKey="direction" sortState={sortState} onSort={toggleSort} />
@@ -523,13 +517,13 @@ export const ChequesSettlementsView: React.FC = () => {
                 <SortableTh label="Cheque Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Amount (₹)" sortKey="amount" sortState={sortState} onSort={toggleSort} align="right" />
                 <SortableTh label="Status" sortKey="status" sortState={sortState} onSort={toggleSort} align="center" />
-                <th className="py-2.5 px-4 text-right">Lifecycle Actions</th>
+                <th className="py-2.5 px-4 text-right font-semibold">Lifecycle Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {sortedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={8} className="py-12 text-center text-[13px] text-muted-foreground">
                     No cheques match your active filters.
                   </td>
                 </tr>
@@ -538,10 +532,10 @@ export const ChequesSettlementsView: React.FC = () => {
                   const isOpen = c.status === CHEQUE_STATUS_PENDING || c.status === CHEQUE_STATUS_DEPOSITED;
                   return (
                     <tr key={c.cheque_id} className="hover:bg-primary/5 transition-colors">
-                      <td className="py-2.5 px-3 font-mono font-bold text-foreground">{c.cheque_number}</td>
-                      <td className="py-2.5 px-3">
+                      <td className="py-3 px-3 font-medium tabular-nums text-foreground">{c.cheque_number}</td>
+                      <td className="py-3 px-3">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap ${
                             c.direction === 'INWARD'
                               ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                               : 'bg-rose-500/10 text-rose-500'
@@ -550,28 +544,28 @@ export const ChequesSettlementsView: React.FC = () => {
                           {c.direction === 'INWARD' ? 'Inward (Received)' : 'Outward (Issued)'}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 font-semibold text-foreground">{c.party_name || '—'}</td>
-                      <td className="py-2.5 px-3 text-muted-foreground">
+                      <td className="py-3 px-3 text-[13.5px] font-medium text-foreground">{c.party_name || '—'}</td>
+                      <td className="py-3 px-3 text-muted-foreground">
                         {c.bank_name || c.target_bank_name || '—'}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-muted-foreground">{c.cheque_date}</td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
+                      <td className="py-3 px-3 tabular-nums text-muted-foreground">{c.cheque_date}</td>
+                      <td className="py-3 px-3 text-right font-semibold tabular-nums text-foreground">
                         ₹{c.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
-                      <td className="py-2.5 px-3 text-center">
+                      <td className="py-3 px-3 text-center">
                         {c.status === CHEQUE_STATUS_CLEARED ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/15 text-emerald-600">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap bg-emerald-500/15 text-emerald-600">
                             <CheckCircle2 className="w-3 h-3" /> CLEARED
                           </span>
                         ) : c.status === CHEQUE_STATUS_BOUNCED ? (
                           <span
                             title={c.bounce_reason || 'Dishonoured'}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-500/15 text-rose-500"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap bg-rose-500/15 text-rose-500"
                           >
                             <XCircle className="w-3 h-3" /> BOUNCED
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-500/15 text-amber-600">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap bg-amber-500/15 text-amber-600">
                             <Clock className="w-3 h-3" /> {c.status === CHEQUE_STATUS_DEPOSITED ? 'DEPOSITED' : 'OPEN'}
                           </span>
                         )}

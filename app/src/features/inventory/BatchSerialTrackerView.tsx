@@ -260,17 +260,21 @@ export const BatchSerialTrackerView: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col min-h-full bg-background">
+    <div className="flex flex-col min-h-full space-y-5">
       {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-border bg-card/40">
-        <div>
-          <h1 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Barcode className="w-5 h-5 text-primary" />
-            Batch, Expiry &amp; Serial Tracker
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Real-time batch lifecycle, shelf-life monitoring, and serial / IMEI movement audit trail across godowns
-          </p>
+      <div className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[72px]">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
+            <Barcode className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug">
+              Batch, Expiry &amp; Serial Tracker
+            </h1>
+            <p className="text-[13px] font-normal text-slate-500 dark:text-muted-foreground leading-normal mt-0.5">
+              Real-time batch lifecycle, shelf-life monitoring, and serial / IMEI movement audit trail across godowns
+            </p>
+          </div>
         </div>
 
         <Button

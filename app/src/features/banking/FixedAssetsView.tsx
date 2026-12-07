@@ -28,6 +28,7 @@ import { SortableTh, useTableSort } from '../../components/common/SortableTableH
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 const ASSET_CATEGORIES = [
   'Machinery & Equipment',
@@ -255,85 +256,78 @@ export const FixedAssetsView: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
-            <Landmark className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Fixed Assets</h1>
-            <p className="text-xs text-muted-foreground">
-              Machinery, IT equipment, vehicles, SLM / WDV depreciation &amp; disposal accounting
-            </p>
-          </div>
-        </div>
+    <div className="space-y-5">
+      <StandardPageHeader
+        icon={<Landmark className="w-5 h-5" />}
+        iconClassName="bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20"
+        title="Fixed Assets"
+        subtitle="Machinery, IT equipment, vehicles, SLM / WDV depreciation & disposal accounting"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {toastMsg && (
+              <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-500 text-[11.5px] font-semibold leading-none whitespace-nowrap inline-flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" /> {toastMsg}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleRunAnnualDepreciation}
+              className="h-9 px-3.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-[13px] font-semibold inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-amber-500" />
+              <span>Run Depreciation</span>
+            </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {toastMsg && (
-            <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-500 text-xs font-semibold flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> {toastMsg}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={handleRunAnnualDepreciation}
-            className="px-3.5 py-2 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-xs font-semibold flex items-center gap-1.5"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-amber-500" />
-            <span>Run Annual / Period Depreciation</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold flex items-center gap-1.5 shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Fixed Asset</span>
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="h-9 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-semibold inline-flex items-center gap-2 shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Fixed Asset</span>
+            </button>
+          </div>
+        }
+      />
 
       {/* 4 Asset KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
             <span>Total Gross Asset Cost</span>
             <Layers className="w-4 h-4 text-blue-500" />
           </div>
-          <div className="text-xl font-black font-mono mt-1.5">
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5">
             ₹{kpis.grossCost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
             <span>Accumulated Depreciation</span>
             <TrendingDown className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="text-xl font-black font-mono mt-1.5 text-amber-600">
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-amber-600">
             ₹{kpis.accumDep.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
             <span>Net Current Book Value</span>
             <Landmark className="w-4 h-4 text-emerald-500" />
           </div>
-          <div className="text-xl font-black font-mono mt-1.5 text-emerald-600 dark:text-emerald-400">
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-emerald-600 dark:text-emerald-400">
             ₹{kpis.netBook.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
-            <span>Active Fixed Assets Count</span>
+        <div className="p-4 rounded-xl border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+            <span>Active Fixed Assets</span>
             <CheckCircle2 className="w-4 h-4 text-teal-500" />
           </div>
-          <div className="text-xl font-black font-mono mt-1.5">{kpis.activeCount}</div>
+          <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5">{kpis.activeCount}</div>
         </div>
       </div>
 

@@ -148,7 +148,7 @@ export const WhatsAppConnectView: React.FC = () => {
     .join('');
 
   return (
-    <div className="p-5 max-w-[1440px] mx-auto space-y-4">
+    <div className="space-y-5">
       <MarketingPageHeader
         title="WhatsApp Connect"
         subtitle="Link WhatsApp Business via multi-device QR, manage connected accounts, configure anti-ban delays, and enable live Online Store OTP & order sync."

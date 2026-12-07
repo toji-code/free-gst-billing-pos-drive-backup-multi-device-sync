@@ -26,6 +26,7 @@ import { Button } from '../../components/ui/button';
 import { exportReportToExcel, exportToCsv } from '../../utils/export-utils';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
 import { toLocalYMD } from '../../utils/date';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 const ACTION_BADGE_MAP: Record<ActivityActionType, { label: string; cls: string }> = {
   DELETE: { label: 'DELETE / CANCEL', cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30' },
@@ -239,45 +240,42 @@ export const ActivityLogsView: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto pb-12 animate-in fade-in duration-150">
-      {/* Header */}
-      <div className="border-b border-border pb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2.5 flex-wrap">
-            <ScrollText className="w-6 h-6 text-rose-500" />
-            <span>Forensic Activity Logs</span>
-            <span className="text-[11px] px-2.5 py-0.5 rounded-full font-mono bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 font-bold">
-              OWNER ONLY
-            </span>
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Immutable audit trail recording every page open, feature click, bill create/edit, deletion, and backup across all staff accounts
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => loadLogs()} className="text-xs gap-1.5">
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={handleExportExcel} className="text-xs gap-1.5">
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Excel</span>
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={handleExportCsv} className="text-xs gap-1.5">
-            <Download className="w-3.5 h-3.5 text-sky-600" />
-            <span>CSV</span>
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => handleExportPdfOrPrint('pdf')} className="text-xs gap-1.5">
-            <FileText className="w-3.5 h-3.5 text-rose-600" />
-            <span>PDF</span>
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => handleExportPdfOrPrint('print')} className="text-xs gap-1.5">
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print</span>
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-5 animate-in fade-in duration-150">
+      <StandardPageHeader
+        icon={<ScrollText className="w-5 h-5" />}
+        iconClassName="bg-rose-500/10 text-rose-500 border border-rose-500/20"
+        title="Forensic Activity Logs"
+        subtitle="Immutable audit trail recording every page open, feature click, bill create/edit, deletion, and backup across all staff accounts"
+        badge={
+          <span className="text-[11.5px] px-2.5 py-1 rounded-full font-semibold leading-none whitespace-nowrap bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+            OWNER ONLY
+          </span>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => loadLogs()} className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5">
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={handleExportExcel} className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5">
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Excel</span>
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={handleExportCsv} className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5">
+              <Download className="w-3.5 h-3.5 text-sky-600" />
+              <span>CSV</span>
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => handleExportPdfOrPrint('pdf')} className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5">
+              <FileText className="w-3.5 h-3.5 text-rose-600" />
+              <span>PDF</span>
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => handleExportPdfOrPrint('print')} className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5">
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print</span>
+            </Button>
+          </div>
+        }
+      />
 
       {/* 4 Executive Audit KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

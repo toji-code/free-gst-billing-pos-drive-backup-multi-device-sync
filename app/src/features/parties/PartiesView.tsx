@@ -253,15 +253,24 @@ export const PartiesView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full flex flex-col bg-background">
+    <div className="min-h-full flex flex-col space-y-5">
       {/* Top Stats Strip */}
-      <div className="px-6 py-3 border-b border-border bg-card/40 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <Users className="w-5 h-5 text-primary" />
-          <h1 className="text-lg font-bold text-foreground">Parties & Contacts</h1>
-          <Badge variant="outline" className="ml-2 font-mono">
-            {stats?.totalParties ?? 0} Parties
-          </Badge>
+      <div className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[72px]">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug">Parties & Contacts</h1>
+              <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
+                {stats?.totalParties ?? 0} Parties
+              </Badge>
+            </div>
+            <p className="text-[13px] font-normal text-slate-500 dark:text-muted-foreground leading-normal mt-0.5">
+              Customers, suppliers, ledger balances &amp; GSTIN directory
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">

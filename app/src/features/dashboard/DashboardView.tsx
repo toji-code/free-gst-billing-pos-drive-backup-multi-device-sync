@@ -418,7 +418,7 @@ export const DashboardView: React.FC = () => {
 
 
   return (
-    <div className="flex flex-col gap-5 max-w-[1440px] mx-auto pb-12 text-foreground select-none relative">
+    <div className="space-y-5 text-foreground select-none relative">
       {/* =========================================================================
           TOP & MIDDLE SECTION: 2-COLUMN LAYOUT
           Left Column (8 cols): Total Receivable, Total Payable & Spline Area Chart
@@ -443,7 +443,7 @@ export const DashboardView: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
                   Total Receivable
                 </div>
-                <div className="text-2xl sm:text-3xl font-extrabold font-mono text-foreground mt-1.5">
+                <div className="text-[22px] sm:text-2xl font-bold tracking-tight tabular-nums text-foreground mt-1.5">
                   ₹ {(metrics?.receivables || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}
                 </div>
                 <div className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1">

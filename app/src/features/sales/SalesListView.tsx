@@ -28,6 +28,7 @@ import {
 import { useSalesStore } from '../../store/sales.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { useEmailShareStore } from '../../store/email-share.store';
 import {
   SalesTransaction,
@@ -398,88 +399,82 @@ export const SalesListView: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto pb-12">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <ShoppingCart className="w-6 h-6 text-primary" />
-            <span>{getDocTypeTitle()}</span>
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Real-time sales lifecycle, invoice status tracking, payments received, and balance due
-          </p>
-        </div>
+    <div className="space-y-5">
+      <StandardPageHeader
+        icon={<ShoppingCart className="w-5 h-5" />}
+        title={getDocTypeTitle()}
+        subtitle="Real-time sales lifecycle, invoice status tracking, payments received, and balance due"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => {
+                loadTransactions();
+                loadStats();
+              }}
+              className="h-9 px-3 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center justify-center"
+              title="Refresh"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => openCreateEditor(activeDocType)}
+              className="h-9 px-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-[13px] shadow-xs transition-all inline-flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add {getDocTypeTitle().split(' ')[0]}</span>
+            </button>
+          </div>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              loadTransactions();
-              loadStats();
-            }}
-            className="p-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-            title="Refresh"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => openCreateEditor(activeDocType)}
-            className="flex items-center gap-2 py-3 px-6 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-sm shadow-md transition-all"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Add {getDocTypeTitle().split(' ')[0]}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Dynamic KPI Stats Strip (Point 8 & 9) */}
+      {/* Dynamic KPI Stats Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Total Revenue</p>
-            <h3 className="text-xl font-bold font-mono text-foreground mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Revenue</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
               ₹{dynamicKpis.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
-            <span className="text-[10px] text-muted-foreground">Filtered timeframe sales</span>
+            <span className="text-[11px] text-muted-foreground">Filtered timeframe sales</span>
           </div>
           <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-xl">
             <DollarSign className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Amount Received</p>
-            <h3 className="text-xl font-bold font-mono text-emerald-500 mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Amount Received</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-emerald-500 mt-1">
               ₹{dynamicKpis.receivedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
-            <span className="text-[10px] text-muted-foreground">Collected payments</span>
+            <span className="text-[11px] text-muted-foreground">Collected payments</span>
           </div>
           <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-xl">
             <CheckCircle2 className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Receivables / Balance Due</p>
-            <h3 className="text-xl font-bold font-mono text-rose-500 mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Receivables / Balance Due</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-rose-500 mt-1">
               ₹{dynamicKpis.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
-            <span className="text-[10px] text-muted-foreground">Pending customer dues</span>
+            <span className="text-[11px] text-muted-foreground">Pending customer dues</span>
           </div>
           <div className="p-3 bg-rose-500/10 text-rose-500 rounded-xl">
             <Clock className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Total Sales Count</p>
-            <h3 className="text-xl font-bold font-mono text-foreground mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Sales Count</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
               {dynamicKpis.count}
             </h3>
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-[11px] text-muted-foreground">
               Vouchers in active filter
             </span>
           </div>

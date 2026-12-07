@@ -67,7 +67,7 @@ export const UtilitiesImportView: React.FC = () => {
       onClearFeedback={clearFeedback}
     >
       {/* Unified 4-Tab Hub Switcher */}
-      <div className="bg-card border border-border rounded-2xl p-1.5 mb-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5">
+      <div className="bg-card border border-border rounded-2xl p-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (

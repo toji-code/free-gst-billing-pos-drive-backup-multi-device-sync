@@ -945,11 +945,11 @@ export const ImportPartiesWorkspace: React.FC<{
             Validates GSTIN checksums, normalizes phone numbers, and assigns signed opening balances cleanly.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={duplicateMode}
             onChange={(e) => setDuplicateMode(e.target.value as DuplicateImportPolicy)}
-            className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background"
+            className="h-9 px-2.5 text-xs rounded-lg border border-border bg-background"
           >
             <option value="skip">Duplicates: Skip</option>
             <option value="update">Duplicates: Update Contact</option>

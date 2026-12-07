@@ -26,6 +26,7 @@ import { SortableTh, useTableSort } from '../../components/common/SortableTableH
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 type LoanTxnSortCol = 'date' | 'kind' | 'principal' | 'interest' | 'total' | 'mode';
 
@@ -328,38 +329,31 @@ export const LoanAccountsView: React.FC = () => {
   const totalEmi = Number(emiForm.principal_paid || 0) + Number(emiForm.interest_paid || 0);
 
   return (
-    <div className="min-h-full flex flex-col bg-background">
-      {/* Header */}
-      <div className="px-6 py-3 border-b border-border bg-card/50 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-            <Building className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-lg font-bold text-foreground">Loan Accounts</h1>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-rose-500/10 text-rose-500 border border-rose-500/20">
-                Total Active Loan Liability: ₹{totalBorrowedRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Business term loans, vehicle/equipment finance, EMI Principal + Interest split &amp; top-ups
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={openAddLoan}
-          className="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold flex items-center gap-1.5 shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Loan Account</span>
-        </button>
-      </div>
+    <div className="space-y-5">
+      <StandardPageHeader
+        icon={<Building className="w-5 h-5" />}
+        iconClassName="bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20"
+        title="Loan Accounts"
+        subtitle="Business term loans, vehicle/equipment finance, EMI Principal + Interest split & top-ups"
+        badge={
+          <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold tabular-nums leading-none whitespace-nowrap bg-rose-500/10 text-rose-500 border border-rose-500/20">
+            Active Liability: ₹{totalBorrowedRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={openAddLoan}
+            className="h-9 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-semibold inline-flex items-center gap-2 shadow-xs"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Loan Account</span>
+          </button>
+        }
+      />
 
       {/* Master-Detail Split-Pane (~28% Left / ~72% Right) */}
-      <div className="flex-1 flex flex-col md:flex-row">
+      <div className="rounded-xl border border-border bg-card overflow-hidden flex flex-col md:flex-row min-h-[540px]">
         {/* LEFT LOAN RAIL */}
         <div className="w-full md:w-[28%] md:min-w-[260px] md:max-w-[360px] border-r border-border bg-card/30 flex flex-col md:sticky md:top-0 md:self-start md:max-h-[calc(100vh-5.5rem)]">
           <div className="p-3 border-b border-border">
@@ -594,7 +588,7 @@ export const LoanAccountsView: React.FC = () => {
                     <span className="text-[10px] text-muted-foreground uppercase font-semibold block">
                       Remaining Principal Balance
                     </span>
-                    <span className="text-sm font-mono font-black text-rose-500">
+                    <span className="text-[15px] font-semibold tabular-nums text-rose-500">
                       ₹{Number(activeLoan.remaining_balance ?? activeLoan.current_balance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -644,8 +638,8 @@ export const LoanAccountsView: React.FC = () => {
                 />
 
                 <div className="bg-card border border-border rounded-xl overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead className="bg-secondary/60 text-muted-foreground border-b border-border uppercase text-[10.5px] font-semibold">
+                  <table className="w-full text-left border-collapse text-[13px]">
+                    <thead className="bg-slate-50/90 dark:bg-secondary/60 text-slate-500 dark:text-muted-foreground border-b border-border uppercase tracking-wider text-[11px] font-semibold">
                       <tr>
                         <SortableTh label="Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
                         <SortableTh label="Type" sortKey="kind" sortState={sortState} onSort={toggleSort} />
@@ -653,8 +647,8 @@ export const LoanAccountsView: React.FC = () => {
                         <SortableTh label="Interest (₹)" sortKey="interest" sortState={sortState} onSort={toggleSort} align="right" />
                         <SortableTh label="Total Paid (₹)" sortKey="total" sortState={sortState} onSort={toggleSort} align="right" />
                         <SortableTh label="Mode / Account" sortKey="mode" sortState={sortState} onSort={toggleSort} />
-                        <th className="py-2.5 px-3">Ref / Notes</th>
-                        <th className="py-2.5 px-4 text-right">Actions</th>
+                        <th className="py-2.5 px-3 font-semibold">Ref / Notes</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">

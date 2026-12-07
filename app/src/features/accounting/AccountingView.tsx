@@ -777,21 +777,21 @@ export const AccountingView: React.FC = () => {
   const tbBalanced = trialBalance?.is_balanced ?? true;
 
   return (
-    <div className="min-h-full flex flex-col bg-background text-foreground">
+    <div className="min-h-full flex flex-col space-y-5 text-foreground">
       {/* TOP COMMAND HEADER */}
-      <div className="px-6 py-3.5 border-b border-border bg-card/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-primary/10 text-primary">
+      <div className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[72px] shrink-0">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
             <Scale className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight">Accounting &amp; General Ledger</h1>
-              <Badge variant="outline" className="text-[10px] font-mono">
+              <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug">Accounting &amp; General Ledger</h1>
+              <Badge variant="outline" className="text-[11px] font-mono tabular-nums">
                 {activeCompany?.fiscalYearLabel || 'FY 2026-27'}
               </Badge>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[13px] font-normal text-slate-500 dark:text-muted-foreground leading-normal mt-0.5">
               Double-entry accounting suite • Schedule III COA, all 8 vouchers, P&amp;L, Balance Sheet, BRS &amp; MCA Audit Trail
             </p>
           </div>

@@ -33,6 +33,7 @@ import { useItemStore } from '../../store/item.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useAuthStore } from '../../store/auth.store';
 import { useUIStore } from '../../store/ui.store';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { PrintSettingsDesigner } from './PrintSettingsDesigner';
 import {
@@ -244,7 +245,7 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <input
         ref={fileInputRef}
         type="file"
@@ -254,49 +255,40 @@ export const SettingsView: React.FC = () => {
       />
 
       {/* Top Command Header */}
-      <Card className="border-border/80 bg-card/90">
-        <CardContent className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center shrink-0">
-              <Sliders className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-extrabold tracking-tight text-foreground">
-                  Settings &amp; System Preferences
-                </h1>
-                {activeCompany?.name && (
-                  <Badge variant="outline" className="text-[11px] font-semibold">
-                    {activeCompany.name}
-                  </Badge>
-                )}
-                {activeCompany?.fiscalYearLabel && (
-                  <Badge variant="success" className="text-[10px]">
-                    {activeCompany.fiscalYearLabel}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {activeCategoryMeta.subtitle} — changes take effect immediately across billing, POS, inventory, and accounting.
-              </p>
-            </div>
+      <StandardPageHeader
+        icon={<Sliders className="h-5 w-5" />}
+        iconClassName="bg-primary/10 text-primary border border-primary/20"
+        title="Settings & System Preferences"
+        subtitle={`${activeCategoryMeta.subtitle} — changes take effect immediately across billing, POS, inventory, and accounting.`}
+        badge={
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeCompany?.name && (
+              <Badge variant="outline" className="text-[11px] font-semibold">
+                {activeCompany.name}
+              </Badge>
+            )}
+            {activeCompany?.fiscalYearLabel && (
+              <Badge variant="success" className="text-[10.5px]">
+                {activeCompany.fiscalYearLabel}
+              </Badge>
+            )}
           </div>
-
+        }
+        actions={
           <div className="flex flex-wrap items-center gap-2">
-            {/* Instant Global Search */}
-            <div className="relative w-full sm:w-72">
-              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="relative w-full sm:w-64">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search 95+ settings, prefixes, GST..."
-                className="h-8 pl-8 pr-7 text-xs"
+                placeholder="Search 95+ settings..."
+                className="h-9 pl-8 pr-7 text-[13px]"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   title="Clear search"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -308,30 +300,30 @@ export const SettingsView: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              className="h-8 text-xs gap-1.5 font-semibold"
+              className="h-9 px-3 rounded-lg text-[13px] gap-1.5 font-semibold"
               onClick={() => setCurrentRoute('dashboard')}
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to Home
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
             </Button>
 
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-8 text-xs gap-1.5"
+              className="h-9 px-3 rounded-lg text-[13px] gap-1.5 font-semibold"
               onClick={handleExportProfile}
             >
-              <Download className="h-3.5 w-3.5" /> Export JSON
+              <Download className="h-3.5 w-3.5" /> Export
             </Button>
 
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-8 text-xs gap-1.5"
+              className="h-9 px-3 rounded-lg text-[13px] gap-1.5 font-semibold"
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload className="h-3.5 w-3.5" /> Import JSON
+              <Upload className="h-3.5 w-3.5" /> Import
             </Button>
 
             {activeCategoryMeta.keys.length > 0 && (
@@ -339,7 +331,7 @@ export const SettingsView: React.FC = () => {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 text-xs gap-1.5"
+                className="h-9 px-3 rounded-lg text-[13px] gap-1.5 font-semibold"
                 onClick={handleResetActiveTab}
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Reset Tab
@@ -348,22 +340,21 @@ export const SettingsView: React.FC = () => {
 
             <Badge
               variant={isSaving || !loaded ? 'outline' : 'success'}
-              className="h-8 px-2.5 text-[11px] font-medium gap-1.5"
+              className="h-9 px-3 text-[11.5px] font-semibold gap-1.5 rounded-lg"
             >
               {isSaving || !loaded ? (
                 <>
-                  <Loader2 className="h-3 w-3 animate-spin" /> Saving to SQLite...
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...
                 </>
               ) : (
                 <>
-                  <Check className="h-3 w-3" /> All Changes Saved to SQLite
-                  {lastSavedAt ? '' : ''}
+                  <Check className="h-3.5 w-3.5" /> Saved
                 </>
               )}
             </Badge>
           </div>
-        </CardContent>
-      </Card>
+        }
+      />
 
       {bannerMessage && (
         <div className="px-3.5 py-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-medium flex items-center justify-between">

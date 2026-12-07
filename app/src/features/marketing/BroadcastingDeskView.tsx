@@ -952,7 +952,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
   };
 
   return (
-    <div className="p-5 max-w-[1600px] mx-auto space-y-4">
+    <div className="space-y-5">
       <MarketingPageHeader
         title={
           activeTab === 'reminders'
@@ -1401,38 +1401,38 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
       ===================================================================== */}
       {activeTab === 'reminders' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
-              <div className="text-[11px] font-bold uppercase text-muted-foreground">Pending Debtors</div>
-              <div className="text-2xl font-black text-foreground mt-1">{debtorsList.length}</div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Pending Debtors</div>
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">{debtorsList.length}</div>
             </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
-              <div className="text-[11px] font-bold uppercase text-muted-foreground">Total Receivable</div>
-              <div className="text-2xl font-black text-rose-600 mt-1 tabular-nums">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Receivable</div>
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-rose-600 mt-1">
                 ₹{debtorsList.reduce((s, d) => s + Number(d.amount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
             </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
-              <div className="text-[11px] font-bold uppercase text-muted-foreground">With WhatsApp Phone</div>
-              <div className="text-2xl font-black text-emerald-600 mt-1">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">With WhatsApp Phone</div>
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-emerald-600 mt-1">
                 {debtorsList.filter((d) => String(d.phone_number || '').replace(/\D/g, '').length >= 10).length}
               </div>
             </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
-              <div className="text-[11px] font-bold uppercase text-muted-foreground">With Saved Email</div>
-              <div className="text-2xl font-black text-blue-600 mt-1">
+            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">With Saved Email</div>
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-blue-600 mt-1">
                 {debtorsList.filter((d) => Boolean(String(d.email || '').trim())).length}
               </div>
             </div>
           </div>
 
-          <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+          <div className="bg-card border border-border rounded-xl shadow-xs overflow-hidden">
             <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-extrabold text-foreground">
+                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
                   Receivable Debtors Ledger (Pending Balance &gt; ₹0)
                 </h2>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[12px] text-muted-foreground mt-0.5">
                   Active Business UPI:{' '}
                   <strong className="text-primary">
                     {branding.effectiveUpi.upiId || 'Not configured yet (add under Cash & Bank → Business UPI ID)'}
@@ -1441,17 +1441,17 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={docSearch}
                     onChange={(e) => setDocSearch(e.target.value)}
                     placeholder="Search debtor, phone, or email..."
-                    className="pl-8 pr-3 py-1.5 text-xs bg-background border border-input rounded-lg w-60"
+                    className="h-9 pl-9 pr-3 text-[13px] bg-background border border-input rounded-lg w-60"
                   />
                 </div>
                 <Button
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="h-9 px-4 rounded-lg text-[13px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
                   onClick={() => void handleBulkRemindDebtors()}
                 >
                   <Send className="w-3.5 h-3.5 mr-1.5" />
@@ -1461,8 +1461,8 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
             </div>
 
             <div className="overflow-x-auto max-h-[560px]">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead className="bg-slate-100 dark:bg-slate-800 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground sticky top-0 z-20">
+              <table className="w-full text-left border-collapse text-[13px]">
+                <thead className="bg-slate-50/90 dark:bg-slate-800 border-b border-border text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground sticky top-0 z-20">
                   <tr>
                     <th className="py-3 px-4 w-10">
                       <input
@@ -1627,13 +1627,13 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={docSearch}
                   onChange={(e) => setDocSearch(e.target.value)}
                   placeholder="Search bill #, customer, phone..."
-                  className="pl-8 pr-3 py-1.5 text-xs bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary w-60"
+                  className="h-9 pl-9 pr-3 text-[13px] bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary w-60"
                 />
               </div>
               <Button
@@ -1641,6 +1641,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                 variant="outline"
                 onClick={() => void loadDispatchData()}
                 disabled={loadingDocs}
+                className="h-9 px-3 rounded-lg text-[13px] font-semibold"
               >
                 <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loadingDocs ? 'animate-spin' : ''}`} />
                 Refresh
@@ -1648,8 +1649,8 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
             </div>
           </div>
 
-          {/* Secondary Filter Strip + Bulk PDF Dispatch */}
-          <div className="px-5 py-2.5 bg-muted/30 border-b border-border flex flex-wrap items-center justify-between gap-2">
+          {/* Unified Single-Row Filter Strip + Bulk PDF Dispatch */}
+          <div className="px-4 py-3 bg-muted/30 border-b border-border flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -1669,7 +1670,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                   key={key}
                   type="button"
                   onClick={() => setDocPayFilter(key as DocumentPaymentFilter)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                  className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold whitespace-nowrap transition-colors ${
                     docPayFilter === key
                       ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
                       : 'bg-card border border-border text-muted-foreground hover:text-foreground'
@@ -1687,7 +1688,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                 </span>
                 <Button
                   size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white text-[12.5px] font-semibold"
                   disabled={bulkPdfBusy}
                   onClick={() => void handleBulkSendSelectedDocs()}
                 >
@@ -1704,8 +1705,8 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
 
           {/* Crisp, Properly Aligned Table (Opaque Header, Zero Overlap) */}
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-slate-100 dark:bg-slate-800 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
+            <table className="w-full text-left border-collapse text-[13px]">
+              <thead className="bg-slate-50/90 dark:bg-slate-800 border-b border-border text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
                 <tr>
                   <th className="py-3 pl-5 pr-2 w-10">
                     <input
@@ -1869,7 +1870,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
 
                     return (
                       <tr key={inv.txn_id} className="hover:bg-muted/40 transition-colors">
-                        <td className="py-3 pl-5 pr-2">
+                        <td className="py-3.5 pl-5 pr-2 align-top">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -1882,12 +1883,12 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                             }
                           />
                         </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-bold text-foreground font-mono">
+                        <td className="py-3.5 px-3 whitespace-nowrap align-top">
+                          <div className="font-semibold text-foreground tabular-nums">
                             {inv.txn_ref_number_char}
                           </div>
                           <span
-                            className={`inline-flex mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                            className={`inline-flex mt-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-md leading-none whitespace-nowrap ${
                               inv.txn_type === 101
                                 ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                 : inv.txn_type === 27
@@ -1902,43 +1903,43 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                                 : 'SALE INVOICE'}
                           </span>
                         </td>
-                        <td className="py-3 px-3 whitespace-nowrap text-muted-foreground font-mono text-[11px]">
+                        <td className="py-3.5 px-3 whitespace-nowrap text-muted-foreground tabular-nums text-[12.5px] align-top">
                           {inv.txn_date}
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="font-semibold text-foreground">{inv.party_name}</div>
+                        <td className="py-3.5 px-3 align-top">
+                          <div className="text-[13.5px] font-medium text-foreground">{inv.party_name}</div>
                           {inv.party_gstin && (
-                            <div className="text-[10px] font-mono text-muted-foreground">
+                            <div className="text-[11px] tabular-nums text-muted-foreground mt-0.5">
                               GSTIN: {inv.party_gstin}
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
+                        <td className="py-3.5 px-3 whitespace-nowrap align-top">
                           {isPaid ? (
-                            <span className="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                            <span className="inline-flex px-2.5 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
                               Paid
                             </span>
                           ) : isPartial ? (
-                            <div>
-                              <span className="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                            <div className="flex flex-col items-start gap-1.5">
+                              <span className="inline-flex px-2.5 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
                                 Partial
                               </span>
-                              <div className="text-[10px] font-semibold text-rose-600 mt-0.5 tabular-nums">
+                              <div className="text-[11px] font-semibold text-rose-600 tabular-nums">
                                 Due ₹{inv.txn_balance_amount.toLocaleString('en-IN')}
                               </div>
                             </div>
                           ) : (
-                            <div>
-                              <span className="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/25">
+                            <div className="flex flex-col items-start gap-1.5">
+                              <span className="inline-flex px-2.5 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/25">
                                 Unpaid
                               </span>
-                              <div className="text-[10px] font-semibold text-rose-600 mt-0.5 tabular-nums">
+                              <div className="text-[11px] font-semibold text-rose-600 tabular-nums">
                                 Due ₹{inv.txn_balance_amount.toLocaleString('en-IN')}
                               </div>
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
+                        <td className="py-3.5 px-3 whitespace-nowrap align-top">
                           <div className="space-y-1">
                             <div className="relative inline-flex items-center">
                               <Phone

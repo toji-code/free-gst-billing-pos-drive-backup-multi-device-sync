@@ -469,7 +469,7 @@ export const PosterStudioView: React.FC = () => {
   };
 
   return (
-    <div className="p-5 max-w-[1600px] mx-auto space-y-4">
+    <div className="space-y-5">
       <MarketingPageHeader
         title="Poster Studio"
         subtitle="Design festival flyers, B1G1 offers, and Online Store QR posters synced with your live item catalog, then send straight on WhatsApp."

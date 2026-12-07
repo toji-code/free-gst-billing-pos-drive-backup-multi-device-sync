@@ -21,6 +21,7 @@ import { ExpenseTransaction, ExpenseCategory, CreateExpenseInput } from '../../t
 import { useBankingStore } from '../../store/banking.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
@@ -327,51 +328,45 @@ export const ExpensesView: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto pb-12">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Receipt className="w-6 h-6 text-primary" />
-            <span>Expenses & Overhead Register</span>
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Track business operating costs, indirect overheads, GST input claims & petty cash outflows
-          </p>
-        </div>
+    <div className="space-y-5">
+      <StandardPageHeader
+        icon={<Receipt className="w-5 h-5" />}
+        title="Expenses & Overhead Register"
+        subtitle="Track business operating costs, indirect overheads, GST input claims & petty cash outflows"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => loadData()}
+              disabled={isLoading}
+              className="h-9 px-3 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center justify-center"
+              title="Refresh"
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              onClick={() => setIsAddCatModalOpen(true)}
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 border border-border bg-card hover:bg-secondary text-foreground rounded-lg text-[13px] font-semibold shadow-xs transition-all"
+            >
+              <Tag className="w-3.5 h-3.5 text-primary" />
+              <span>Add Category</span>
+            </button>
+            <button
+              onClick={handleOpenNewExpense}
+              className="h-9 px-4 inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-[13px] shadow-xs transition-all shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Record Expense</span>
+            </button>
+          </div>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => loadData()}
-            disabled={isLoading}
-            className="p-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-            title="Refresh"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            onClick={() => setIsAddCatModalOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2.5 border border-border bg-card hover:bg-secondary text-foreground rounded-xl text-xs font-semibold shadow-sm transition-all"
-          >
-            <Tag className="w-3.5 h-3.5 text-primary" />
-            <span>Add Category</span>
-          </button>
-          <button
-            onClick={handleOpenNewExpense}
-            className="flex items-center gap-2 py-3 px-6 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-sm shadow-md transition-all shrink-0"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Record Expense</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Dynamic KPI Stats Strip (Matches Sales Page Grid) */}
+      {/* Dynamic KPI Stats Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Total Expenses</p>
-            <h3 className="text-xl font-bold font-mono text-rose-500 mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Expenses</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-rose-500 mt-1">
               ₹{metrics.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[10px] text-muted-foreground">Filtered timeframe outflows</span>
@@ -381,39 +376,39 @@ export const ExpensesView: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Direct Expenses</p>
-            <h3 className="text-xl font-bold font-mono text-blue-500 mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Direct Expenses</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-blue-500 mt-1">
               ₹{metrics.direct.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
-            <span className="text-[10px] text-muted-foreground">Freight, wages & packing</span>
+            <span className="text-[11px] text-muted-foreground">Freight, wages &amp; packing</span>
           </div>
           <div className="p-3 bg-blue-500/10 text-blue-500 rounded-xl">
             <DollarSign className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Indirect Overheads</p>
-            <h3 className="text-xl font-bold font-mono text-amber-500 mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Indirect Overheads</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-amber-500 mt-1">
               ₹{metrics.indirect.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </h3>
-            <span className="text-[10px] text-muted-foreground">Rent, utilities & office</span>
+            <span className="text-[11px] text-muted-foreground">Rent, utilities &amp; office</span>
           </div>
           <div className="p-3 bg-amber-500/10 text-amber-500 rounded-xl">
             <CreditCard className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-card border border-border/80 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-card border border-border rounded-xl p-4 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-xs text-muted-foreground font-medium">Expense Entries</p>
-            <h3 className="text-xl font-bold font-mono text-foreground mt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Expense Entries</p>
+            <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
               {metrics.count}
             </h3>
-            <span className="text-[10px] text-muted-foreground">{categories.length} active categories</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">{categories.length} active categories</span>
           </div>
           <div className="p-3 bg-primary/10 text-primary rounded-xl">
             <Building2 className="w-5 h-5" />

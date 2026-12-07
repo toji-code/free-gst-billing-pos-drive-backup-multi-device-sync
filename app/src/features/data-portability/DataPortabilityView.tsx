@@ -25,6 +25,7 @@ import { useMigrationStore, MigrationTab } from '../../store/migration.store';
 import { useUIStore } from '../../store/ui.store';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button, cn } from '../../components/ui/button';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 export const DataPortabilityView: React.FC = () => {
   const {
@@ -98,67 +99,60 @@ export const DataPortabilityView: React.FC = () => {
   }, [activeTab, loadBackups]);
 
   return (
-    <div className="flex flex-col min-h-full bg-background">
-      {/* Top Header & Tab Navigation */}
-      <div className="border-b border-border bg-card/60 backdrop-blur-md px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-            <Database className="w-6 h-6 text-primary" />
-            Data Portability & Migration Engine
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            1-Click Vyapar .vyp database migration, Tally XML & Excel bulk exchange, and AES-256 encrypted backups.
-          </p>
-        </div>
-
-        {/* Tab Switcher */}
-        <div className="flex bg-secondary/80 p-1 rounded-xl border border-border">
-          <button
-            onClick={() => setActiveTab('vyp-migration')}
-            className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all',
-              activeTab === 'vyp-migration'
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            Vyapar .vyp Migration
-          </button>
-          <button
-            onClick={() => setActiveTab('excel-tally')}
-            className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all',
-              activeTab === 'excel-tally'
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            Excel & Tally XML
-          </button>
-          <button
-            onClick={() => setActiveTab('encrypted-backups')}
-            className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all',
-              activeTab === 'encrypted-backups'
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Encrypted Backups Vault
-          </button>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <StandardPageHeader
+        icon={<Database className="w-5 h-5" />}
+        title="Data Portability & Migration Engine"
+        subtitle="1-Click Vyapar .vyp database migration, Tally XML & Excel bulk exchange, and AES-256 encrypted backups."
+        actions={
+          <div className="flex flex-wrap bg-secondary/80 p-1 rounded-xl border border-border gap-1">
+            <button
+              onClick={() => setActiveTab('vyp-migration')}
+              className={cn(
+                'flex items-center gap-2 h-8 px-3 rounded-lg text-[12.5px] font-semibold transition-all whitespace-nowrap',
+                activeTab === 'vyp-migration'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              Vyapar .vyp Migration
+            </button>
+            <button
+              onClick={() => setActiveTab('excel-tally')}
+              className={cn(
+                'flex items-center gap-2 h-8 px-3 rounded-lg text-[12.5px] font-semibold transition-all whitespace-nowrap',
+                activeTab === 'excel-tally'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Excel &amp; Tally XML
+            </button>
+            <button
+              onClick={() => setActiveTab('encrypted-backups')}
+              className={cn(
+                'flex items-center gap-2 h-8 px-3 rounded-lg text-[12.5px] font-semibold transition-all whitespace-nowrap',
+                activeTab === 'encrypted-backups'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Encrypted Backups Vault
+            </button>
+          </div>
+        }
+      />
 
       {/* Main Tab Content */}
-      <div className="p-6">
+      <div>
         {/* ======================================================== */}
         {/* TAB 1: 1-CLICK VYAPAR (.VYP) MIGRATION WIZARD            */}
         {/* ======================================================== */}
         {activeTab === 'vyp-migration' && (
-          <div className="max-w-5xl mx-auto space-y-6">
+          <div className="space-y-5">
             {/* Step 1: Select File */}
             <Card className="border-border/80 bg-card/70 shadow-sm">
               <CardHeader className="pb-3">

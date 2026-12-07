@@ -46,16 +46,20 @@ export const UtilitiesPageShell: React.FC<UtilitiesPageShellProps> = ({
   children,
 }) => {
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-5">
-      {/* Focused Single-Page Header (Zero Overview / Multi-Pill Clutter) */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card border border-border rounded-2xl p-5 shadow-sm">
-        <div className="flex items-start gap-3.5">
-          <div className={cx('w-11 h-11 rounded-xl flex items-center justify-center shrink-0', iconBgClass)}>
+    <div className="space-y-5">
+      {/* Focused Single-Page Header (Unified Design System StandardPageHeader) */}
+      <div className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[72px]">
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+          <div className={cx('h-10 w-10 rounded-xl flex items-center justify-center shrink-0', iconBgClass)}>
             {icon}
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">{title}</h1>
-            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{subtitle}</p>
+          <div className="min-w-0 flex-1">
+            <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug truncate">
+              {title}
+            </h1>
+            <p className="text-[13px] font-normal text-slate-500 dark:text-muted-foreground leading-normal mt-0.5 truncate">
+              {subtitle}
+            </p>
           </div>
         </div>
         {headerRight ? <div className="flex flex-wrap items-center gap-2 shrink-0">{headerRight}</div> : null}

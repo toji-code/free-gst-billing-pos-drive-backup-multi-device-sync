@@ -686,9 +686,9 @@ export const MyCompanyView: React.FC = () => {
         : 'w-16 h-16 rounded-2xl';
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto pb-20 text-foreground select-none">
+    <div className="space-y-5 text-foreground select-none">
       {/* Executive Header Card */}
-      <Card className="p-4 sm:p-5 bg-card border-border shadow-xs space-y-4">
+      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card p-5 shadow-xs space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <button
@@ -712,7 +712,7 @@ export const MyCompanyView: React.FC = () => {
 
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black tracking-tight text-foreground truncate">
+                <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug truncate">
                   {companyDisplayName}
                 </h1>
                 {formData.firm_gstin_number ? (

@@ -554,7 +554,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
           )}
           <TopQuickActions />
-          <main className="flex-1 overflow-y-auto p-6 bg-secondary/15">{children}</main>
+          <main className="flex-1 overflow-y-auto px-6 pt-5 pb-8 bg-secondary/15">{children}</main>
         </div>
       </div>
 

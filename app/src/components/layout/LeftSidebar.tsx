@@ -1252,7 +1252,7 @@ export const LeftSidebar: React.FC = () => {
       {/* Navigation Links */}
       <div
         ref={navScrollRef}
-        className="flex flex-col py-2 px-2 gap-0.5 overflow-y-auto flex-1"
+        className="flex flex-col py-2 pb-4 px-2 gap-0.5 overflow-y-auto flex-1"
       >
         {/* Open Anything Search Box (Ctrl+F / Ctrl+K) */}
         {!sidebarCollapsed ? (

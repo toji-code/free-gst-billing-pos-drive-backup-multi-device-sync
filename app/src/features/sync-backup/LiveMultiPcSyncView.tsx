@@ -4,6 +4,7 @@ import { useAuthStore } from '../../store/auth.store';
 import { canRoleManageOAuthKeys } from '../../utils/role-permissions';
 import { SyncStatusSnapshot } from '../../types/sync';
 import { LiveSyncControlCenter } from './LiveSyncControlCenter';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 export const LiveMultiPcSyncView: React.FC = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
@@ -86,26 +87,19 @@ export const LiveMultiPcSyncView: React.FC = () => {
   const BadgeIcon = badgeInfo.icon;
 
   return (
-    <div className="flex flex-col gap-5 max-w-7xl mx-auto p-6 pb-12 animate-in fade-in duration-150">
-      {/* Focused Header (Pure Multi-PC Sync) */}
-      <div className="bg-card border border-border rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-            <Wifi className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Live Multi-PC Sync</h1>
-            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-              Configure real-time LAN counter sync, Google Drive Delta sync, or Hybrid Dual-Sync across billing terminals.
-            </p>
-          </div>
-        </div>
-
-        <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border shrink-0 ${badgeInfo.cls}`}>
-          <BadgeIcon className="w-3.5 h-3.5" />
-          <span>{badgeInfo.label}</span>
-        </span>
-      </div>
+    <div className="space-y-5 animate-in fade-in duration-150">
+      <StandardPageHeader
+        icon={<Wifi className="w-5 h-5" />}
+        iconClassName="bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20"
+        title="Live Multi-PC Sync"
+        subtitle="Configure real-time LAN counter sync, Google Drive Delta sync, or Hybrid Dual-Sync across billing terminals."
+        actions={
+          <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap border shrink-0 ${badgeInfo.cls}`}>
+            <BadgeIcon className="w-3.5 h-3.5" />
+            <span>{badgeInfo.label}</span>
+          </span>
+        }
+      />
 
       {/* Status Toast */}
       {actionMessage && (
