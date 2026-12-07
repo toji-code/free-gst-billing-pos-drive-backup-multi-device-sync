@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Users,
@@ -87,6 +87,8 @@ export const LeftSidebar: React.FC = () => {
   const { openCreateModal: openItemModal } = useItemStore();
   const appSettings = useAppSettingsStore((s) => s.settings);
 
+  const asideRef = useRef<HTMLElement | null>(null);
+  const navScrollRef = useRef<HTMLDivElement | null>(null);
   const enableEstimate = appSettings.txn_enable_estimate !== '0';
   const enableOrders = appSettings.txn_enable_orders !== '0';
   const enableChallan = appSettings.txn_enable_delivery_challan !== '0';
@@ -100,6 +102,7 @@ export const LeftSidebar: React.FC = () => {
   const showOrderBadge = appSettings.store_show_order_badge !== '0';
   const showOrdersUnderSales =
     enableOnlineStore && appSettings.store_show_orders_under_sales !== '0';
+  const collapseOnBlankClick = appSettings.sidebar_collapse_on_blank_click !== '0';
   const sidebarOrder = React.useMemo(
     () => normalizeSidebarOrder(appSettings.app_sidebar_menu_order),
     [appSettings.app_sidebar_menu_order]
@@ -1220,6 +1223,7 @@ export const LeftSidebar: React.FC = () => {
 
   return (
     <aside
+      ref={asideRef}
       data-sidebar-root="true"
       onClickCapture={(e) => {
         if (sidebarCollapsed) {
@@ -1230,15 +1234,10 @@ export const LeftSidebar: React.FC = () => {
         }
       }}
       onClick={(e) => {
-        if (sidebarCollapsed) {
+        if (sidebarCollapsed || !collapseOnBlankClick) return;
+        // Only collapse when clicking genuine empty blank space in the sidebar shell or empty scroll backdrop
+        if (e.target === asideRef.current || e.target === navScrollRef.current) {
           toggleSidebar();
-        } else {
-          // When expanded, clicking on empty/blank space (not on interactive buttons/links) collapses it
-          const target = e.target as HTMLElement;
-          const interactive = target.closest('button, a, input, select, textarea, [role="button"]');
-          if (!interactive) {
-            toggleSidebar();
-          }
         }
       }}
       className={cn(
@@ -1249,11 +1248,7 @@ export const LeftSidebar: React.FC = () => {
     >
       {/* Navigation Links */}
       <div
-        onClick={(e) => {
-          if (!sidebarCollapsed && e.target === e.currentTarget) {
-            toggleSidebar();
-          }
-        }}
+        ref={navScrollRef}
         className="flex flex-col py-2 px-2 gap-0.5 overflow-y-auto flex-1"
       >
         {/* Open Anything Search Box (Ctrl+F / Ctrl+K) */}
@@ -1282,9 +1277,11 @@ export const LeftSidebar: React.FC = () => {
           </button>
         )}
 
-        {sidebarOrder.map((sectionId) => (
-          <React.Fragment key={sectionId}>{sectionNodes[sectionId]}</React.Fragment>
-        ))}
+        <div className="flex flex-col gap-0.5">
+          {sidebarOrder.map((sectionId) => (
+            <React.Fragment key={sectionId}>{sectionNodes[sectionId]}</React.Fragment>
+          ))}
+        </div>
       </div>
 
       {/* Bottom Footer Area: My Company strictly at the very bottom (Owner Only clickable) */}

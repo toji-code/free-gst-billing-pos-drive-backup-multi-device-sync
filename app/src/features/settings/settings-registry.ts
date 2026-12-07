@@ -75,6 +75,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
     subtitle: 'Sidebar menu hierarchy rearrange, Online Store menu placement, default sub-pages & auto-collapse behavior',
     keys: [
       'settings_auto_collapse_sidebar',
+      'sidebar_collapse_on_blank_click',
       'app_keep_sidebar_expanded',
       'sidebarSubmenusExpandedByDefault',
       'sidebar_long_menu_mode',
@@ -335,6 +336,7 @@ export const SETTINGS_SEARCH_INDEX: SettingSearchEntry[] = [
   { key: 'app_sidebar_size', category: 'general', section: 'Appearance & Ergonomics', title: 'Sidebar Density', description: 'Compact Icons, Comfortable, Large sidebar sizing', keywords: 'sidebar navigation width' },
   { key: 'app_keep_sidebar_expanded', category: 'taskbar-sidebar', section: 'Taskbar & Sidebar Behavior', title: 'Keep Left Sidebar Sub-Menus Expanded on Startup', description: 'Expand Sale, Purchase, Online Store & Marketing submenus automatically', keywords: 'sidebar submenu expand startup' },
   { key: 'settings_auto_collapse_sidebar', category: 'taskbar-sidebar', section: 'Taskbar & Sidebar Behavior', title: 'Auto-Collapse Sidebar When Opening Settings', description: 'Turn OFF to keep the left sidebar open when opening Settings', keywords: 'sidebar collapse settings workspace' },
+  { key: 'sidebar_collapse_on_blank_click', category: 'taskbar-sidebar', section: 'Taskbar & Sidebar Behavior', title: 'Collapse Sidebar When Clicking Blank Space', description: 'Turn OFF to disable collapsing the sidebar when clicking empty background space', keywords: 'sidebar collapse blank empty space click' },
   { key: 'sidebar_long_menu_mode', category: 'taskbar-sidebar', section: 'Taskbar & Sidebar Behavior', title: 'Long Sidebar Menu Labels Display Mode', description: 'Multi-Line Expanded (zero truncation), Hover Auto-Scroll Marquee, or Single-Line Compact', keywords: 'sidebar marquee multiline wrap truncate marketing sync label' },
   { key: 'app_startup_page', category: 'general', section: 'Appearance & Ergonomics', title: 'Default Startup Landing Page', description: 'Home Dashboard, High-Speed POS, Sale Invoices, or Day Book', keywords: 'landing startup route home pos' },
   { key: 'default_period_home', category: 'general', section: 'Default Time Period Filters', title: 'Default Time Period Filters (Home, Sales, Purchase, Reports, Accounting)', description: 'Choose Today, This Week, This Month, Last Month, Quarter, Half Year, or This Year per module', keywords: 'time period date filter default home analytics sales purchase reports accounting' },

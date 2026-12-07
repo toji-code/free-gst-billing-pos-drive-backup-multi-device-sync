@@ -79,6 +79,7 @@ export const DEFAULT_SETTINGS_MAP: SettingsMap = {
   app_keep_sidebar_expanded: '0',
   sidebarSubmenusExpandedByDefault: '0',
   settings_auto_collapse_sidebar: '1', // 1 = auto-collapse left sidebar when opening Settings
+  sidebar_collapse_on_blank_click: '1', // 1 = collapse expanded sidebar when clicking empty blank space
   sidebar_long_menu_mode: 'multiline', // 'multiline' | 'marquee' | 'compact'
   fy_start_month: '4', // '1'..'12' (4 = April Indian FY default)
   fy_start_day: '1', // '1'..'28'

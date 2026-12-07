@@ -29,6 +29,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
   const showBadge = getBool('store_show_order_badge', true);
   const showUnderSales = getBool('store_show_orders_under_sales', true);
   const autoCollapseSettings = getBool('settings_auto_collapse_sidebar', true);
+  const collapseOnBlankClick = getBool('sidebar_collapse_on_blank_click', true);
   const keepSubmenusExpanded = getBool('app_keep_sidebar_expanded', false);
   const isBelowReports = isOnlineStoreBelowReportsAboveMarketing(order);
 
@@ -74,6 +75,29 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
                 type="checkbox"
                 checked={autoCollapseSettings}
                 onChange={(e) => void setSetting('settings_auto_collapse_sidebar', e.target.checked)}
+                className="mt-1 rounded border-border text-primary"
+              />
+            </label>
+
+            <label
+              className={`flex items-start justify-between gap-3 p-2.5 rounded-lg border cursor-pointer ${
+                isHi('sidebar_collapse_on_blank_click')
+                  ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-950/20'
+                  : 'border-border'
+              }`}
+            >
+              <div>
+                <div className="font-semibold text-foreground">
+                  Collapse sidebar when clicking blank space
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Turn OFF to prevent collapsing the left navigation sidebar when clicking empty background space.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={collapseOnBlankClick}
+                onChange={(e) => void setSetting('sidebar_collapse_on_blank_click', e.target.checked)}
                 className="mt-1 rounded border-border text-primary"
               />
             </label>
