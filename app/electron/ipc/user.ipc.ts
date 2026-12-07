@@ -218,11 +218,23 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
     }
   });
 
-  ipcMain.handle('auth:onboardingGoogle', async () => {
+  ipcMain.handle('auth:onboardingGoogle', async (_event, options?: { forceReauth?: boolean }) => {
     try {
-      const bundle = await GoogleOAuthService.startGoogleOAuthFlow();
+      let bundle = !options?.forceReauth ? SecureVaultService.getGoogleTokens() : null;
+      if (bundle) {
+        try {
+          await SecureVaultService.getValidGoogleAccessToken(false);
+          bundle = SecureVaultService.getGoogleTokens();
+        } catch {
+          bundle = null;
+        }
+      }
+      const reusedSession = Boolean(bundle?.access_token);
+      if (!bundle) {
+        bundle = await GoogleOAuthService.startGoogleOAuthFlow();
+      }
       const cloudCompanies = await DriveDeltaSyncService.discoverCloudCompanies(companyManager).catch(() => []);
-      return { success: true, googleUser: bundle, cloudCompanies };
+      return { success: true, googleUser: bundle, cloudCompanies, reusedSession };
     } catch (err: any) {
       return { success: false, error: err.message };
     }

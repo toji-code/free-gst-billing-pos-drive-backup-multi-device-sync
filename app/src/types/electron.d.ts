@@ -534,11 +534,18 @@ export interface ElectronAPI {
     lockMode?: SecurityLockMode;
     error?: string;
   }>;
-  onboardingGoogle: () => Promise<{
+  onboardingGoogle: (options?: { forceReauth?: boolean }) => Promise<{
     success: boolean;
     googleUser?: any;
     cloudCompanies?: DiscoveredCloudCompany[];
+    reusedSession?: boolean;
     error?: string;
+  }>;
+  getGoogleAuthStatus: () => Promise<{
+    isAuthenticated: boolean;
+    user?: any;
+    email?: string | null;
+    hasOAuthClient?: boolean;
   }>;
   getSecurityStatus: () => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
   beginTotpSetup: (accountLabel?: string) => Promise<{

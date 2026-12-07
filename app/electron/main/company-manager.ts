@@ -85,6 +85,9 @@ export class CompanyManager {
             changed = true;
           }
         }
+        if (this.deduplicateRegistrySync()) {
+          changed = true;
+        }
         if (changed) this.saveRegistry();
       } catch (err) {
         console.error('[CompanyManager] Error parsing companies.json, creating new:', err);
@@ -98,6 +101,152 @@ export class CompanyManager {
 
   private saveRegistry(): void {
     fs.writeFileSync(this.registryFile, JSON.stringify(this.registry, null, 2), 'utf-8');
+  }
+
+  /**
+   * Synchronous registry deduplication for exact same dbPath or identical companyUuid entries.
+   */
+  private deduplicateRegistrySync(): boolean {
+    let changed = false;
+    const seenPaths = new Map<string, CompanyMeta>();
+    const seenRootUuids = new Map<string, CompanyMeta>();
+    const kept: CompanyMeta[] = [];
+
+    // Sort so active or most recently opened entries win cleanly
+    const ordered = [...this.registry.companies].sort((a, b) => {
+      if (a.id === this.registry.activeCompanyId) return -1;
+      if (b.id === this.registry.activeCompanyId) return 1;
+      return String(b.lastOpenedAt || b.createdAt || '').localeCompare(
+        String(a.lastOpenedAt || a.createdAt || '')
+      );
+    });
+
+    for (const c of ordered) {
+      const resolvedPath = c.dbPath ? path.resolve(c.dbPath).toLowerCase() : '';
+      if (resolvedPath && seenPaths.has(resolvedPath)) {
+        const winner = seenPaths.get(resolvedPath)!;
+        if (this.registry.activeCompanyId === c.id) {
+          this.registry.activeCompanyId = winner.id;
+        }
+        changed = true;
+        continue;
+      }
+
+      if (!c.isFiscalArchive && !c.parentCompanyId && c.companyUuid && seenRootUuids.has(c.companyUuid)) {
+        const winner = seenRootUuids.get(c.companyUuid)!;
+        if (this.registry.activeCompanyId === c.id) {
+          this.registry.activeCompanyId = winner.id;
+        }
+        if (winner.syncKind === 'LOCAL_ONLY' && c.syncKind && c.syncKind !== 'LOCAL_ONLY') {
+          winner.syncKind = c.syncKind;
+        }
+        changed = true;
+        continue;
+      }
+
+      if (resolvedPath) seenPaths.set(resolvedPath, c);
+      if (!c.isFiscalArchive && !c.parentCompanyId && c.companyUuid) {
+        seenRootUuids.set(c.companyUuid, c);
+      }
+      kept.push(c);
+    }
+
+    if (changed) {
+      this.registry.companies = kept;
+    }
+    return changed;
+  }
+
+  /**
+   * One-time / startup audit: cleans up any duplicate root companies sharing the same normalized business name
+   * when one is an empty/stale clone created by legacy Cloud restore or auto-seed bugs.
+   */
+  private async deduplicateDuplicateNamedCompanies(): Promise<void> {
+    const roots = this.registry.companies.filter((c) => !c.isFiscalArchive && !c.parentCompanyId);
+    const byName = new Map<string, CompanyMeta[]>();
+    for (const c of roots) {
+      const k = c.name.trim().toLowerCase();
+      if (!k) continue;
+      const list = byName.get(k) || [];
+      list.push(c);
+      byName.set(k, list);
+    }
+
+    const dupGroups = Array.from(byName.values()).filter((g) => g.length > 1);
+    if (dupGroups.length === 0) return;
+
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const initSqlJs = require('sql.js');
+    const SQL = await initSqlJs();
+    let changed = false;
+
+    const inspectScore = (c: CompanyMeta): { txns: number; items: number; parties: number; mtime: number } => {
+      if (!c.dbPath || !fs.existsSync(c.dbPath)) return { txns: -1, items: 0, parties: 0, mtime: 0 };
+      try {
+        const buf = fs.readFileSync(c.dbPath);
+        const tmp = new SQL.Database(buf);
+        try {
+          const scalar = (sql: string) => {
+            const st = tmp.prepare(sql);
+            try {
+              return st.step() ? Number(st.getAsObject().cnt || 0) : 0;
+            } finally {
+              st.free();
+            }
+          };
+          return {
+            txns: scalar('SELECT COUNT(*) AS cnt FROM kb_transactions WHERE COALESCE(is_deleted, 0) = 0'),
+            items: scalar('SELECT COUNT(*) AS cnt FROM kb_items WHERE COALESCE(is_deleted, 0) = 0'),
+            parties: scalar('SELECT COUNT(*) AS cnt FROM kb_parties WHERE COALESCE(is_deleted, 0) = 0'),
+            mtime: Date.parse(c.lastOpenedAt || c.createdAt || '') || 0,
+          };
+        } finally {
+          tmp.close();
+        }
+      } catch {
+        return { txns: 0, items: 0, parties: 0, mtime: 0 };
+      }
+    };
+
+    for (const group of dupGroups) {
+      const scored = group.map((c) => ({ company: c, ...inspectScore(c) }));
+      scored.sort((a, b) => {
+        if (a.txns !== b.txns) return b.txns - a.txns;
+        if (a.items !== b.items) return b.items - a.items;
+        if (a.parties !== b.parties) return b.parties - a.parties;
+        if (a.company.id === this.registry.activeCompanyId) return -1;
+        if (b.company.id === this.registry.activeCompanyId) return 1;
+        return b.mtime - a.mtime;
+      });
+
+      const keeper = scored[0].company;
+      for (let i = 1; i < scored.length; i++) {
+        const dupe = scored[i];
+        const sameGstin =
+          !keeper.gstin ||
+          !dupe.company.gstin ||
+          keeper.gstin.trim().toUpperCase() === dupe.company.gstin.trim().toUpperCase();
+        // Only auto-remove empty duplicate clones or missing DB pointers so real separate books are never lost
+        if (!sameGstin || (dupe.txns > 0 && dupe.company.companyUuid !== keeper.companyUuid)) {
+          continue;
+        }
+        if (this.registry.activeCompanyId === dupe.company.id) {
+          this.registry.activeCompanyId = keeper.id;
+        }
+        if (keeper.syncKind === 'LOCAL_ONLY' && dupe.company.syncKind && dupe.company.syncKind !== 'LOCAL_ONLY') {
+          keeper.syncKind = dupe.company.syncKind;
+        }
+        this.registry.companies = this.registry.companies.filter((x) => x.id !== dupe.company.id);
+        changed = true;
+        console.log(
+          `[CompanyManager] Auto-deduplicated empty/stale duplicate company "${dupe.company.name}" (${dupe.company.id}) into "${keeper.name}" (${keeper.id})`
+        );
+      }
+    }
+
+    if (changed) {
+      this.saveRegistry();
+    }
   }
 
   public getRegistry(): CompanyRegistry {
@@ -135,6 +284,10 @@ export class CompanyManager {
   }
 
   public async initialize(): Promise<CompanyMeta | null> {
+    this.deduplicateRegistrySync();
+    await this.deduplicateDuplicateNamedCompanies().catch((err) =>
+      console.warn('[CompanyManager] Duplicate audit skipped:', err)
+    );
     if (this.registry.companies.length === 0) {
       console.log('[CompanyManager] Zero local companies found — awaiting non-blocking Welcome onboarding.');
       return null;
@@ -305,16 +458,45 @@ export class CompanyManager {
           ? 'LAN_SYNCED'
           : 'LOCAL_ONLY');
 
-    const existing = this.registry.companies.find(
-      (c) => !c.isFiscalArchive && c.companyUuid === input.companyUuid
-    );
+    const normalizedCloudName = String(input.companyName || '').trim().toLowerCase();
+    const normalizedCloudGstin = String(input.gstin || '').trim().toUpperCase();
+
+    const existing =
+      this.registry.companies.find(
+        (c) => !c.isFiscalArchive && !c.parentCompanyId && c.companyUuid === input.companyUuid
+      ) ||
+      this.registry.companies.find(
+        (c) =>
+          !c.isFiscalArchive &&
+          !c.parentCompanyId &&
+          ((normalizedCloudName && c.name.trim().toLowerCase() === normalizedCloudName) ||
+            (normalizedCloudGstin && c.gstin && c.gstin.trim().toUpperCase() === normalizedCloudGstin))
+      );
+
     if (existing) {
+      if (input.companyUuid) existing.companyUuid = input.companyUuid;
+      if (input.companyName?.trim()) existing.name = input.companyName.trim();
+      if (input.gstin !== undefined && input.gstin.trim()) existing.gstin = input.gstin.trim();
+      if (input.state?.trim()) existing.state = input.state.trim();
       existing.deviceRole = input.deviceRole;
       existing.syncKind = resolvedKind;
       if (input.primaryHostDeviceId) existing.primaryHostDeviceId = input.primaryHostDeviceId;
       if (input.googleEmail) existing.googleEmail = input.googleEmail;
       this.saveRegistry();
-      return await this.switchCompany(existing.id);
+      const switched = await this.switchCompany(existing.id);
+      if (hasActiveDatabaseConnection() && input.companyUuid) {
+        try {
+          getDatabaseConnection()
+            .prepare(
+              `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('company_uuid', ?)
+               ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+            )
+            .run(input.companyUuid);
+        } catch {
+          // ignore
+        }
+      }
+      return switched;
     }
 
     return await this.createCompany(

@@ -4,6 +4,7 @@ import { CloseFiscalYearInput, CompanyProfile } from '../../src/types/company';
 import { CompanyRepository } from '../db/repositories/company.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { syncEventBus } from '../services/sync-engine.service';
+import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
 import { canRoleManageCompanies } from '../../src/utils/role-permissions';
 
 export function registerCompanyIPC(companyManager: CompanyManager): void {
@@ -28,9 +29,21 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
 
   ipcMain.handle('company:updateProfile', async (_, profile: CompanyProfile) => {
     try {
+      const prevActive = companyManager.getActiveCompany();
+      const prevName = prevActive?.name;
       companyManager.validateAndSyncProfileRename(profile);
       const repo = new CompanyRepository();
       const saved = repo.saveProfile(profile as any);
+      if (prevActive?.companyUuid) {
+        void DriveDeltaSyncService.syncRenamedCompanyMetadata({
+          companyUuid: prevActive.companyUuid,
+          oldName: prevName,
+          companyName: saved.firm_name,
+          gstin: saved.firm_gstin_number || '',
+          state: saved.firm_state || '',
+          phone: saved.firm_phone || '',
+        });
+      }
       ActivityLoggerService.log({
         actionType: 'UPDATE',
         moduleName: 'My Company',

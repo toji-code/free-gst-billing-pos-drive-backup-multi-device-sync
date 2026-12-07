@@ -333,7 +333,17 @@ contextBridge.exposeInMainWorld('api', {
   getAuthStatus: () => ipcRenderer.invoke('auth:getStatus'),
   onboardingCreateCompany: (profile: CompanyProfile) => ipcRenderer.invoke('auth:onboardingCreateCompany', profile),
   onboardingSkip: () => ipcRenderer.invoke('auth:onboardingSkip'),
-  onboardingGoogle: () => ipcRenderer.invoke('auth:onboardingGoogle'),
+  onboardingGoogle: (options?: { forceReauth?: boolean }) =>
+    ipcRenderer.invoke('auth:onboardingGoogle', options),
+  getGoogleAuthStatus: async () => {
+    const status = await ipcRenderer.invoke('google:getStatus');
+    return {
+      isAuthenticated: Boolean(status?.isConnected),
+      user: status?.user || null,
+      email: status?.user?.email || null,
+      hasOAuthClient: Boolean(status?.hasOAuthClient),
+    };
+  },
   getSecurityStatus: () => ipcRenderer.invoke('security:getStatus'),
   beginTotpSetup: (accountLabel?: string) => ipcRenderer.invoke('security:beginTotpSetup', accountLabel),
   verifyTotpCode: (payload: { secret: string; code: string }) => ipcRenderer.invoke('security:verifyTotpCode', payload),

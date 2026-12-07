@@ -38,7 +38,7 @@ interface AuthState {
   pickStartupCompany: (companyId: string) => Promise<boolean>;
   onboardingCreateCompany: (profile: CompanyProfile) => Promise<boolean>;
   onboardingSkip: () => Promise<boolean>;
-  onboardingGoogle: () => Promise<{ googleUser?: any; cloudCompanies: DiscoveredCloudCompany[] } | null>;
+  onboardingGoogle: (forceReauth?: boolean) => Promise<{ googleUser?: any; cloudCompanies: DiscoveredCloudCompany[]; reusedSession?: boolean } | null>;
   refreshSecurityStatus: () => Promise<SecurityStatusSnapshot | null>;
   completeRecoveryUnlock: (status?: SecurityStatusSnapshot) => Promise<void>;
   completeOnboarding: (input: {
@@ -234,10 +234,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  onboardingGoogle: async () => {
+  onboardingGoogle: async (forceReauth = false) => {
     set({ isLoading: true, error: null });
     try {
-      const res = await window.api.onboardingGoogle();
+      const res = await window.api.onboardingGoogle({ forceReauth });
       if (!res.success) {
         set({ isLoading: false, error: res.error || 'Google sign-in failed.' });
         return null;
@@ -246,6 +246,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return {
         googleUser: res.googleUser,
         cloudCompanies: res.cloudCompanies || [],
+        reusedSession: Boolean(res.reusedSession),
       };
     } catch (err: any) {
       set({ isLoading: false, error: err.message || 'Google sign-in failed.' });

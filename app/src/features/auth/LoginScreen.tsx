@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   ArrowRight,
@@ -14,6 +14,9 @@ import {
   ChevronRight,
   Delete,
   Sparkles,
+  Cloud,
+  Wifi,
+  Database,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
 import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
@@ -161,15 +164,35 @@ export const LoginScreen: React.FC = () => {
   const [twoFaCode, setTwoFaCode] = useState('');
   const [showRecovery, setShowRecovery] = useState(false);
 
+  const [connectedGoogleEmail, setConnectedGoogleEmail] = useState<string | null>(null);
+
   const visibleCompanies = useMemo(
     () => companies.filter((c) => !c.isFiscalArchive),
     [companies]
   );
 
-  const handleGoogleOnboarding = async () => {
+  useEffect(() => {
+    if (!zeroCompanies && !needsCompanyPicker && !forceWelcomeScreen) return;
+    window.api
+      ?.getGoogleAuthStatus?.()
+      .then((st) => {
+        if (st?.isAuthenticated && st.email) {
+          setConnectedGoogleEmail(st.email);
+        } else {
+          setConnectedGoogleEmail(null);
+        }
+      })
+      .catch(() => undefined);
+  }, [zeroCompanies, needsCompanyPicker, forceWelcomeScreen]);
+
+  const handleGoogleOnboarding = async (forceReauth = false) => {
     setLocalError(null);
-    const res = await onboardingGoogle();
+    if (!forceReauth) {
+      await window.api?.getGoogleAuthStatus?.().catch(() => null);
+    }
+    const res = await onboardingGoogle(forceReauth);
     if (!res) return;
+    setConnectedGoogleEmail(res.googleUser?.email || connectedGoogleEmail);
     setForceWelcomeScreen(true);
     setShowCreateForm(false);
     setGoogleStep({
@@ -399,10 +422,11 @@ export const LoginScreen: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setGoogleStep(null)}
-                  className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 shrink-0 cursor-pointer"
+                  disabled={isLoading}
+                  onClick={() => void handleGoogleOnboarding(true)}
+                  className="text-[11px] font-semibold text-emerald-800 hover:text-[#DC2626] underline underline-offset-2 shrink-0 cursor-pointer"
                 >
-                  Change
+                  Change / Switch Google Account
                 </button>
               </div>
 
@@ -569,7 +593,7 @@ export const LoginScreen: React.FC = () => {
               <button
                 type="button"
                 disabled={isLoading}
-                onClick={() => void handleGoogleOnboarding()}
+                onClick={() => void handleGoogleOnboarding(false)}
                 className="w-full p-4 rounded-2xl bg-[#DC2626] hover:bg-[#B91C1C] active:scale-[0.99] disabled:opacity-60 text-white text-left shadow-lg shadow-red-600/25 transition-all flex items-center gap-3.5 group cursor-pointer"
               >
                 <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shadow-sm shrink-0">
@@ -577,16 +601,22 @@ export const LoginScreen: React.FC = () => {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-extrabold leading-tight">
-                    {isLoading ? 'Opening Google Sign-In...' : 'Continue with Google'}
+                    {isLoading
+                      ? 'Checking Cloud Workspaces...'
+                      : connectedGoogleEmail
+                        ? `Continue with Google (${connectedGoogleEmail})`
+                        : 'Continue with Google'}
                   </div>
                   <div className="text-[11.5px] text-rose-100 mt-0.5 leading-snug">
-                    Sync across PCs, auto-backup to Drive &amp; restore companies
+                    {connectedGoogleEmail
+                      ? 'Already signed in — open Cloud Discovery instantly without re-login'
+                      : 'Sync across PCs, auto-backup to Drive & restore companies'}
                   </div>
                 </div>
                 <ArrowRight className="w-4 h-4 text-white/90 group-hover:translate-x-0.5 transition-transform shrink-0" />
               </button>
 
-              {/* 2. Secondary Vertical Card: + Create New Company */}
+              {/* 2. Secondary Vertical Card: Create New Company */}
               <button
                 type="button"
                 disabled={isLoading}
@@ -601,7 +631,7 @@ export const LoginScreen: React.FC = () => {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-bold text-slate-900 leading-tight">
-                    + Create New Company
+                    Create New Company
                   </div>
                   <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
                     Set up Business Name, State &amp; GSTIN in 15 seconds
@@ -699,9 +729,29 @@ export const LoginScreen: React.FC = () => {
                         {c.isDemo ? 'DEMO' : badge.label}
                       </span>
                     </div>
-                    <p className="text-[11px] font-mono text-slate-500 mt-0.5 truncate">
-                      {getCompanySyncLabel(syncKind)} • {c.gstin ? `GSTIN: ${c.gstin}` : 'Unregistered / Non-GST'}
-                    </p>
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          syncKind === 'CLOUD_SYNCED'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : syncKind === 'LAN_SYNCED'
+                              ? 'bg-sky-50 text-sky-700 border-sky-200'
+                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {syncKind === 'CLOUD_SYNCED' ? (
+                          <Cloud className="w-2.5 h-2.5" />
+                        ) : syncKind === 'LAN_SYNCED' ? (
+                          <Wifi className="w-2.5 h-2.5" />
+                        ) : (
+                          <Database className="w-2.5 h-2.5" />
+                        )}
+                        <span>{getCompanySyncLabel(syncKind)}</span>
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500 truncate">
+                        {c.gstin ? `GSTIN: ${c.gstin}` : 'Unregistered / Non-GST'}
+                      </span>
+                    </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#DC2626] group-hover:translate-x-0.5 transition-all shrink-0" />
                 </button>
@@ -720,18 +770,22 @@ export const LoginScreen: React.FC = () => {
               className="w-full h-11 rounded-2xl border border-slate-200 bg-white hover:border-red-400 hover:bg-red-50/35 text-xs font-bold text-slate-800 flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#DC2626]" />
-              + Create New Company
+              <span>Create New Company</span>
             </button>
             <button
               type="button"
               disabled={isLoading}
-              onClick={() => void handleGoogleOnboarding()}
+              onClick={() => void handleGoogleOnboarding(false)}
               className="w-full h-11 rounded-2xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold shadow-md shadow-red-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <span className="w-5 h-5 rounded-md bg-white flex items-center justify-center">
                 <GoogleColorLogo className="w-3.5 h-3.5" />
               </span>
-              Continue with Google (Restore / Sync)
+              <span>
+                {connectedGoogleEmail
+                  ? `Continue with Google (${connectedGoogleEmail})`
+                  : 'Continue with Google (Restore / Sync)'}
+              </span>
             </button>
           </div>
         </>

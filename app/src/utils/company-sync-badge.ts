@@ -33,7 +33,7 @@ export function resolveCompanySyncKind(
 }
 
 export function getCompanySyncLabel(kind: CompanySyncKind): string {
-  if (kind === 'CLOUD_SYNCED') return 'Cloud Synced';
-  if (kind === 'LAN_SYNCED') return 'LAN Synced';
+  if (kind === 'CLOUD_SYNCED') return 'Cloud DB';
+  if (kind === 'LAN_SYNCED') return 'LAN DB';
   return 'Local DB';
 }

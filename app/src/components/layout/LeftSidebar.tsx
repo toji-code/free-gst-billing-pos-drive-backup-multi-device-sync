@@ -32,6 +32,8 @@ import {
   CreditCard,
   DollarSign,
   Cloud,
+  Wifi,
+  Database,
   Edit2,
   Search,
   ScrollText,
@@ -1303,14 +1305,20 @@ export const LeftSidebar: React.FC = () => {
               <div className="w-6 h-6 rounded bg-primary/25 text-primary flex items-center justify-center font-bold text-xs shrink-0">
                 {activeCompany?.name ? activeCompany.name.charAt(0).toUpperCase() : 'B'}
               </div>
-              {!sidebarCollapsed && (
-                <div className="flex flex-col min-w-0">
-                  <span className="font-semibold text-white truncate">{activeCompany?.name || 'My Company'}</span>
-                  <span className="text-[9px] font-mono text-slate-400 truncate">
-                    {getCompanySyncLabel(resolveCompanySyncKind(activeCompany))}
-                  </span>
-                </div>
-              )}
+              {!sidebarCollapsed && (() => {
+                const syncKind = resolveCompanySyncKind(activeCompany);
+                const SidebarSyncIcon =
+                  syncKind === 'CLOUD_SYNCED' ? Cloud : syncKind === 'LAN_SYNCED' ? Wifi : Database;
+                return (
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-semibold text-white truncate">{activeCompany?.name || 'My Company'}</span>
+                    <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-slate-400 truncate">
+                      <SidebarSyncIcon className="w-2.5 h-2.5 shrink-0" />
+                      <span>{getCompanySyncLabel(syncKind)}</span>
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
             {!sidebarCollapsed && (
               <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-white transition-colors" />

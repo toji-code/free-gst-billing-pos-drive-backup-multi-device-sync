@@ -64,52 +64,93 @@ function renderCallbackHtml(success: boolean, message: string, email?: string): 
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${title} — BGS Billing &amp; GST Software</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background-color: #FAFAFC;
       background-image:
-        radial-gradient(circle at 85% 15%, rgba(220, 38, 38, 0.08), transparent 42%),
-        radial-gradient(circle at 15% 85%, rgba(225, 29, 72, 0.06), transparent 44%);
+        radial-gradient(circle at 85% 12%, rgba(220, 38, 38, 0.08), transparent 42%),
+        radial-gradient(circle at 12% 88%, rgba(225, 29, 72, 0.06), transparent 44%),
+        linear-gradient(to right, rgba(226, 232, 240, 0.45) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(226, 232, 240, 0.45) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
       color: #0F172A;
       display: flex;
       align-items: center;
       justify-content: center;
       min-height: 100vh;
       margin: 0;
-      padding: 20px;
+      padding: 24px;
+      -webkit-font-smoothing: antialiased;
     }
     .card {
       width: 100%;
       max-width: 440px;
       background: #FFFFFF;
       border: 1px solid #E2E8F0;
-      border-radius: 20px;
+      border-radius: 24px;
       overflow: hidden;
-      box-shadow: 0 24px 60px -15px rgba(220, 38, 38, 0.16), 0 6px 20px -4px rgba(15, 23, 42, 0.06);
+      box-shadow: 0 24px 64px -16px rgba(220, 38, 38, 0.16), 0 6px 20px -4px rgba(15, 23, 42, 0.06);
       text-align: center;
     }
     .header {
       background: linear-gradient(135deg, #DC2626 0%, #E11D48 55%, #B91C1C 100%);
       color: #FFFFFF;
-      padding: 16px 24px;
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+    }
+    .brand-emblem {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      font-size: 13px;
       font-weight: 800;
-      letter-spacing: 0.02em;
+      font-size: 13px;
+      letter-spacing: -0.02em;
+      color: #FFFFFF;
+      flex-shrink: 0;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.92);
+    }
+    .header-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(255, 228, 230, 0.95);
+      margin-top: 1px;
     }
     .header-pill {
-      display: inline-block;
-      padding: 3px 10px;
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 11px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.18);
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.32);
       font-size: 11px;
       font-weight: 700;
+      color: #FFFFFF;
+      white-space: nowrap;
     }
     .body {
       padding: 32px 28px 28px;
@@ -139,11 +180,12 @@ function renderCallbackHtml(success: boolean, message: string, email?: string): 
       to { stroke-dashoffset: 0; }
     }
     h1 {
-      font-size: 21px;
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      font-size: 22px;
       font-weight: 800;
       margin: 0 0 8px;
       color: #0F172A;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
     }
     .email-chip {
       display: inline-flex;
@@ -155,12 +197,14 @@ function renderCallbackHtml(success: boolean, message: string, email?: string): 
       background: #FEF2F2;
       border: 1px solid #FECACA;
       color: #B91C1C;
-      font-size: 12.5px;
-      font-weight: 700;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
     }
     p {
       font-size: 13.5px;
+      font-weight: 500;
       color: #475569;
       line-height: 1.55;
       margin: 0 auto 18px;
@@ -168,12 +212,13 @@ function renderCallbackHtml(success: boolean, message: string, email?: string): 
     }
     .footer-note {
       padding: 12px 16px;
-      border-radius: 12px;
+      border-radius: 14px;
       background: #F8FAFC;
       border: 1px solid #E2E8F0;
       font-size: 12px;
-      color: #64748B;
+      color: #475569;
       font-weight: 600;
+      line-height: 1.45;
     }
     .countdown-num {
       color: #DC2626;
@@ -184,7 +229,13 @@ function renderCallbackHtml(success: boolean, message: string, email?: string): 
 <body>
   <main class="card">
     <div class="header">
-      <span>BGS Billing &amp; GST Software</span>
+      <div class="brand-left">
+        <div class="brand-emblem">BGS</div>
+        <div>
+          <div class="eyebrow">BGS BILLING</div>
+          <div class="header-sub">Cloud Vault &amp; Sync Identity</div>
+        </div>
+      </div>
       <span class="header-pill">${success ? '✓ Verified' : 'Action Required'}</span>
     </div>
     <div class="body">
