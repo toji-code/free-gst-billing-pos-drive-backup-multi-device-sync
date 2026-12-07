@@ -3,6 +3,7 @@ import { GoogleCloudService } from '../services/google-cloud.service';
 import { DriveBackupSettings, SecureVaultService, SmtpConfig } from '../services/secure-vault.service';
 import { EmailDispatchService, SendEmailInput, SendInvoiceEmailInput } from '../services/email-dispatch.service';
 import { StorageHiveService } from '../services/storage-hive.service';
+import { doesDriveBackupMatchCompany, DriveBackupItem } from '../services/google-drive-backup.service';
 import { CompanyManager } from '../main/company-manager';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { canRoleManageOAuthKeys } from '../../src/utils/role-permissions';
@@ -134,6 +135,15 @@ export function registerGoogleIPC(companyManager: CompanyManager): void {
   ipcMain.handle('google:createBackup', async (_event, passphrase?: string) => {
     try {
       const backup = await GoogleCloudService.createCloudBackup(companyManager, passphrase);
+      const active = companyManager.getActiveCompany();
+      const activeUuid = active?.companyUuid || active?.id;
+      if (backup?.id && activeUuid) {
+        companyManager.markCompanyCloudBackedUp(
+          activeUuid,
+          true,
+          backup.createdTime || new Date().toISOString()
+        );
+      }
       return { success: true, backup };
     } catch (err: any) {
       console.error('[IPC] google:createBackup error:', err);
@@ -141,9 +151,26 @@ export function registerGoogleIPC(companyManager: CompanyManager): void {
     }
   });
 
+  const reconcileActiveCompanyCloudState = (driveBackups?: DriveBackupItem[]) => {
+    const active = companyManager.getActiveCompany();
+    if (!active) return;
+    const activeUuid = active.companyUuid || active.id;
+    if (!activeUuid) return;
+
+    const matchingDrive = Array.isArray(driveBackups)
+      ? driveBackups.filter((b) => doesDriveBackupMatchCompany(b, active))
+      : [];
+    const hiveHint = StorageHiveService.getCompanyCloudHint(active.companyUuid, active.id);
+    const hasCloud = matchingDrive.length > 0 || Boolean(hiveHint);
+    const latestTs = matchingDrive[0]?.createdTime || hiveHint?.latestBackupAt;
+    companyManager.markCompanyCloudBackedUp(activeUuid, hasCloud, latestTs);
+  };
+
   ipcMain.handle('google:listBackups', async () => {
     try {
-      const backups = await GoogleCloudService.listCloudBackups();
+      const active = companyManager.getActiveCompany();
+      const backups = await GoogleCloudService.listCloudBackups(active);
+      reconcileActiveCompanyCloudState(backups);
       return { success: true, backups };
     } catch (err: any) {
       console.error('[IPC] google:listBackups error:', err);
@@ -162,7 +189,15 @@ export function registerGoogleIPC(companyManager: CompanyManager): void {
 
   ipcMain.handle('google:deleteBackup', async (_event, fileId: string) => {
     try {
-      return await GoogleCloudService.deleteCloudBackup(fileId);
+      const delRes = await GoogleCloudService.deleteCloudBackup(fileId);
+      if (delRes.success) {
+        const active = companyManager.getActiveCompany();
+        const remaining = await GoogleCloudService.listCloudBackups(active).catch(() => null);
+        if (remaining !== null) {
+          reconcileActiveCompanyCloudState(remaining);
+        }
+      }
+      return delRes;
     } catch (err: any) {
       console.error('[IPC] google:deleteBackup error:', err);
       return { success: false, error: err.message };
@@ -190,7 +225,16 @@ export function registerGoogleIPC(companyManager: CompanyManager): void {
   // Collective Storage Hive (Multi-Gmail Backup Pool)
   ipcMain.handle('hive:getStatus', async () => {
     try {
-      return { success: true, status: StorageHiveService.getStatusSnapshot() };
+      const status = StorageHiveService.getStatusSnapshot();
+      const active = companyManager.getActiveCompany();
+      const activeUuid = active?.companyUuid || active?.id;
+      if (activeUuid) {
+        const hint = StorageHiveService.getCompanyCloudHint(active?.companyUuid, active?.id);
+        if (hint) {
+          companyManager.markCompanyCloudBackedUp(activeUuid, true, hint.latestBackupAt);
+        }
+      }
+      return { success: true, status };
     } catch (err: any) {
       return { success: false, error: err?.message || String(err) };
     }
@@ -217,6 +261,14 @@ export function registerGoogleIPC(companyManager: CompanyManager): void {
   ipcMain.handle('hive:refreshAll', async () => {
     try {
       const status = await StorageHiveService.refreshAllAccounts();
+      const active = companyManager.getActiveCompany();
+      const activeUuid = active?.companyUuid || active?.id;
+      if (activeUuid) {
+        const hint = StorageHiveService.getCompanyCloudHint(active?.companyUuid, active?.id);
+        if (hint) {
+          companyManager.markCompanyCloudBackedUp(activeUuid, true, hint.latestBackupAt);
+        }
+      }
       return { success: true, status };
     } catch (err: any) {
       return { success: false, error: err?.message || String(err) };
@@ -252,6 +304,11 @@ export function registerGoogleIPC(companyManager: CompanyManager): void {
   ipcMain.handle('hive:backupNow', async () => {
     try {
       const result = await StorageHiveService.uploadCompanyBackupToHive(companyManager);
+      const active = companyManager.getActiveCompany();
+      const activeUuid = active?.companyUuid || active?.id;
+      if (result.success && result.fileId && activeUuid) {
+        companyManager.markCompanyCloudBackedUp(activeUuid, true, new Date().toISOString());
+      }
       return { ...result, status: StorageHiveService.getStatusSnapshot() };
     } catch (err: any) {
       return {

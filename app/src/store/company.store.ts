@@ -16,6 +16,7 @@ interface CompanyState {
   error: string | null;
 
   fetchCompanies: () => Promise<void>;
+  loadCompanies: () => Promise<void>;
   createCompany: (profile: CompanyProfile) => Promise<boolean>;
   switchCompany: (companyId: string) => Promise<boolean>;
   backupCompany: () => Promise<string | null>;
@@ -78,6 +79,10 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
     } catch (err: any) {
       set({ error: err.message || 'Failed to fetch companies', isLoading: false });
     }
+  },
+
+  loadCompanies: async () => {
+    await get().fetchCompanies();
   },
 
   createCompany: async (profile: CompanyProfile) => {

@@ -15,6 +15,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
+import { useCompanyStore } from '../../store/company.store';
 import { HiveAccountPublicSummary, HiveStatusSnapshot } from '../../types/hive';
 
 interface StorageHivePanelProps {
@@ -34,6 +35,10 @@ export const StorageHivePanel: React.FC<StorageHivePanelProps> = ({
   isOwner = true,
   onFeedback,
 }) => {
+  const activeCompany = useCompanyStore((s) => s.activeCompany);
+  const isDemoWorkspace =
+    Boolean(activeCompany?.isDemo) ||
+    (activeCompany?.name || '').trim().toLowerCase() === 'demo store (sample workspace)';
   const [hive, setHive] = useState<HiveStatusSnapshot | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
@@ -42,6 +47,7 @@ export const StorageHivePanel: React.FC<StorageHivePanelProps> = ({
       const res = await window.api.hiveGetStatus();
       if (res.success && res.status) {
         setHive(res.status);
+        await useCompanyStore.getState().loadCompanies();
       }
     } catch {
       // Ignore transient load error
@@ -84,6 +90,7 @@ export const StorageHivePanel: React.FC<StorageHivePanelProps> = ({
       const res = await window.api.hiveRefreshAll();
       if (res.success && res.status) {
         setHive(res.status);
+        await useCompanyStore.getState().loadCompanies();
         onFeedback('success', 'Refreshed live Google Drive storage quotas & token health across Hive.');
       } else {
         onFeedback('error', res.error || 'Could not refresh Hive quotas.');
@@ -148,11 +155,21 @@ export const StorageHivePanel: React.FC<StorageHivePanelProps> = ({
   };
 
   const handleBackupToHiveNow = async () => {
+    if (
+      isDemoWorkspace &&
+      !confirm(
+        'Demo Sandbox Mode — Create your real company before backing up to Google Drive. Upload Demo Store sample data anyway?'
+      )
+    ) {
+      return;
+    }
     setBusyAction('backup');
     try {
       const res = await window.api.hiveBackupNow();
       if (res.status) setHive(res.status);
       if (res.success) {
+        await useCompanyStore.getState().loadCompanies();
+        window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
         onFeedback(
           'success',
           res.rolledOverToEmail

@@ -28,6 +28,8 @@ export const CompanyProfileSchema = z.object({
     logo_data_url: z.string().optional(),
     signature_data_url: z.string().optional(),
   }).optional(),
+  hasCloudBackup: z.boolean().optional(),
+  lastCloudBackupAt: z.string().optional(),
 });
 
 export type CompanyProfile = z.infer<typeof CompanyProfileSchema>;
@@ -42,6 +44,8 @@ export interface CompanyMeta {
   deviceRole?: CompanyDeviceRole;
   syncKind?: CompanySyncKindCanonical;
   primaryHostDeviceId?: string;
+  hasCloudBackup?: boolean;
+  lastCloudBackupAt?: string;
   isDemo?: boolean;
   googleEmail?: string;
   name: string;

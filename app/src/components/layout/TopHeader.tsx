@@ -123,6 +123,7 @@ export const TopHeader: React.FC = () => {
     const unsubSync = window.api?.onSyncStatusChanged?.((st) => setSyncStatus(st));
     const onGoogleChanged = () => {
       void refreshGoogleStatus();
+      void fetchCompanies();
     };
     window.addEventListener('bgs:google-auth-changed', onGoogleChanged);
     return () => {
@@ -226,6 +227,7 @@ export const TopHeader: React.FC = () => {
       const res = await window.api?.createGoogleCloudBackup?.();
       if (res?.success) {
         await refreshGoogleStatus();
+        await fetchCompanies();
         window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
         setGoogleFeedback({
           type: 'success',

@@ -140,6 +140,10 @@ export class CompanyManager {
         if (winner.syncKind === 'LOCAL_ONLY' && c.syncKind && c.syncKind !== 'LOCAL_ONLY') {
           winner.syncKind = c.syncKind;
         }
+        if (c.hasCloudBackup && !winner.hasCloudBackup) {
+          winner.hasCloudBackup = true;
+          if (c.lastCloudBackupAt) winner.lastCloudBackupAt = c.lastCloudBackupAt;
+        }
         changed = true;
         continue;
       }
@@ -235,6 +239,10 @@ export class CompanyManager {
         }
         if (keeper.syncKind === 'LOCAL_ONLY' && dupe.company.syncKind && dupe.company.syncKind !== 'LOCAL_ONLY') {
           keeper.syncKind = dupe.company.syncKind;
+        }
+        if (dupe.company.hasCloudBackup && !keeper.hasCloudBackup) {
+          keeper.hasCloudBackup = true;
+          if (dupe.company.lastCloudBackupAt) keeper.lastCloudBackupAt = dupe.company.lastCloudBackupAt;
         }
         this.registry.companies = this.registry.companies.filter((x) => x.id !== dupe.company.id);
         changed = true;
@@ -642,6 +650,198 @@ export class CompanyManager {
         // ignore if kb_settings unavailable
       }
     }
+  }
+
+  /**
+   * Persists verified cloud backup state strictly per companyUuid in companies.json.
+   * Promotes hasCloudBackup when Drive/Hive returns verified file(s), and reverts cleanly
+   * to Local DB when all cloud backups are removed (unless Live Drive Sync is active).
+   */
+  public markCompanyCloudBackedUp(
+    companyUuid: string,
+    backedUp: boolean,
+    timestamp?: string
+  ): CompanyMeta | null {
+    const cleanUuid = String(companyUuid || '').trim();
+    if (!cleanUuid) return null;
+
+    const target =
+      this.registry.companies.find(
+        (c) => !c.isFiscalArchive && !c.parentCompanyId && (c.companyUuid === cleanUuid || c.id === cleanUuid)
+      ) || this.registry.companies.find((c) => c.companyUuid === cleanUuid || c.id === cleanUuid);
+    if (!target) return null;
+
+    const resolvedUuid = target.companyUuid || cleanUuid;
+    let changed = false;
+
+    if (backedUp) {
+      if (target.hasCloudBackup !== true) {
+        target.hasCloudBackup = true;
+        changed = true;
+      }
+      const nextTs = timestamp || new Date().toISOString();
+      if (!target.lastCloudBackupAt || nextTs > target.lastCloudBackupAt) {
+        target.lastCloudBackupAt = nextTs;
+        changed = true;
+      }
+    } else {
+      if (target.hasCloudBackup) {
+        target.hasCloudBackup = false;
+        changed = true;
+      }
+      if (target.lastCloudBackupAt) {
+        delete target.lastCloudBackupAt;
+        changed = true;
+      }
+      const syncCfg = SecureVaultService.getSyncConfig();
+      const liveDriveActive =
+        syncCfg?.pairedCompanyUuid === resolvedUuid &&
+        (syncCfg?.syncMode === 'DRIVE_DELTA' || syncCfg?.syncMode === 'HYBRID');
+      if (!liveDriveActive && target.syncKind === 'CLOUD_SYNCED') {
+        target.syncKind =
+          target.deviceRole === 'HOST' || target.deviceRole === 'CLIENT'
+            ? 'LAN_SYNCED'
+            : 'LOCAL_ONLY';
+        changed = true;
+        if (target.id === this.registry.activeCompanyId && hasActiveDatabaseConnection()) {
+          try {
+            getDatabaseConnection()
+              .prepare(
+                `INSERT INTO kb_settings (setting_key, setting_value)
+                 VALUES ('sync_kind', ?)
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+              )
+              .run(String(target.syncKind));
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+
+    if (changed) {
+      this.saveRegistry();
+      if (target.companyUuid) {
+        SecureVaultService.syncRuntimeToCompany(target.companyUuid, {
+          syncKind: target.syncKind,
+          deviceRole: target.deviceRole,
+          primaryHostDeviceId: target.primaryHostDeviceId,
+        });
+      }
+    }
+    return target;
+  }
+
+  /**
+   * Imports a restored backup SQLite buffer for a company_uuid not yet on this PC,
+   * appending " (Restored)" if another companyUuid already owns the same display name.
+   */
+  public async importRestoredCompanyWorkspace(input: {
+    companyUuid: string;
+    companyName: string;
+    gstin?: string;
+    state?: string;
+    phone?: string;
+    dbBuffer: Buffer;
+    fromCloud?: boolean;
+    backupTimestamp?: string;
+  }): Promise<CompanyMeta> {
+    const cleanUuid = String(input.companyUuid || '').trim() || crypto.randomUUID();
+    const existingByUuid = this.registry.companies.find(
+      (c) => !c.isFiscalArchive && !c.parentCompanyId && c.companyUuid === cleanUuid
+    );
+    if (existingByUuid) {
+      fs.writeFileSync(existingByUuid.dbPath, input.dbBuffer);
+      const switched = await this.switchCompany(existingByUuid.id);
+      if (input.fromCloud) {
+        this.markCompanyCloudBackedUp(cleanUuid, true, input.backupTimestamp);
+      }
+      return switched;
+    }
+
+    const baseName = String(input.companyName || 'Restored Company').trim() || 'Restored Company';
+    const hasNameCollision = (candidate: string) =>
+      this.registry.companies.some(
+        (c) =>
+          !c.isFiscalArchive &&
+          !c.parentCompanyId &&
+          c.companyUuid !== cleanUuid &&
+          c.name.trim().toLowerCase() === candidate.toLowerCase()
+      );
+
+    let resolvedName = baseName;
+    if (hasNameCollision(resolvedName)) {
+      resolvedName = `${baseName} (Restored)`;
+      let counter = 2;
+      while (hasNameCollision(resolvedName)) {
+        resolvedName = `${baseName} (Restored ${counter})`;
+        counter += 1;
+      }
+    }
+
+    const id = 'COMP_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6);
+    const sanitizedName = resolvedName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 24) || 'Company';
+    const dbFileName = `${sanitizedName}_${id}.sqlite`;
+    const dbPath = path.join(this.companiesDir, dbFileName);
+    fs.writeFileSync(dbPath, input.dbBuffer);
+
+    const syncKind: CompanySyncKindCanonical = input.fromCloud ? 'CLOUD_SYNCED' : 'LOCAL_ONLY';
+    const meta: CompanyMeta = {
+      id,
+      companyUuid: cleanUuid,
+      deviceRole: 'STANDALONE',
+      syncKind,
+      ...(input.fromCloud
+        ? { hasCloudBackup: true, lastCloudBackupAt: input.backupTimestamp || new Date().toISOString() }
+        : {}),
+      name: resolvedName,
+      gstin: input.gstin || undefined,
+      state: input.state || '29-Karnataka',
+      phone: input.phone || undefined,
+      dbFileName,
+      dbPath,
+      createdAt: new Date().toISOString(),
+      lastOpenedAt: new Date().toISOString(),
+      fiscalYearLabel: computeDefaultFiscalYearLabel(),
+    };
+
+    const conn = await openDatabase(dbPath);
+    new MigrationRunner(conn).runMigrations();
+
+    try {
+      conn
+        .prepare(
+          `INSERT INTO kb_settings (setting_key, setting_value)
+           VALUES ('company_uuid', ?)
+           ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+        )
+        .run(cleanUuid);
+      if (resolvedName !== baseName) {
+        conn.prepare('UPDATE kb_firms SET firm_name = ? WHERE firm_id = 1').run(resolvedName);
+      }
+      const firm = conn
+        .prepare('SELECT firm_name, firm_gstin_number, firm_state, firm_phone FROM kb_firms LIMIT 1')
+        .get() as any;
+      if (firm) {
+        if (firm.firm_gstin_number) meta.gstin = firm.firm_gstin_number;
+        if (firm.firm_state) meta.state = firm.firm_state;
+        if (firm.firm_phone) meta.phone = firm.firm_phone;
+      }
+    } catch {
+      // ignore optional metadata read failures
+    }
+
+    this.registry.companies.push(meta);
+    this.registry.activeCompanyId = meta.id;
+    this.startupCompanyPicked = true;
+    this.saveRegistry();
+
+    SecureVaultService.syncRuntimeToCompany(cleanUuid, {
+      syncKind: meta.syncKind,
+      deviceRole: meta.deviceRole,
+    });
+
+    return meta;
   }
 
   public validateAndSyncProfileRename(profile: CompanyProfile): void {

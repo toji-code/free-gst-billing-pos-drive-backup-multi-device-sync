@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Cloud,
+  Database,
   Download,
   DownloadCloud,
   FolderOpen,
@@ -17,10 +19,14 @@ import {
   ShieldCheck,
   Trash2,
   UploadCloud,
+  Wifi,
 } from 'lucide-react';
 import { GoogleDriveBackupFile } from '../../../electron/services/google-cloud.service';
 import { useAuthStore } from '../../store/auth.store';
+import { useCompanyStore } from '../../store/company.store';
 import { BackupVersionMeta } from '../../types/migration';
+import { SyncStatusSnapshot } from '../../types/sync';
+import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
 import { canRoleManageOAuthKeys } from '../../utils/role-permissions';
 import { Button } from '../../components/ui/button';
 import { CloudCredentialsModal } from './CloudCredentialsModal';
@@ -40,7 +46,18 @@ function formatBytes(bytes: number): string {
 
 export const BackupRecoveryHubView: React.FC = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
+  const activeCompany = useCompanyStore((s) => s.activeCompany);
   const isOwner = canRoleManageOAuthKeys(currentUser?.role);
+  const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot | null>(null);
+
+  const isDemoWorkspace =
+    Boolean(activeCompany?.isDemo) ||
+    (activeCompany?.name || '').trim().toLowerCase() === 'demo store (sample workspace)';
+  const activeSyncKind = resolveCompanySyncKind(
+    activeCompany,
+    syncStatus?.activeCompanyUuid || activeCompany?.companyUuid,
+    syncStatus?.config?.syncMode
+  );
 
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [backingUpBoth, setBackingUpBoth] = useState(false);
@@ -91,6 +108,7 @@ export const BackupRecoveryHubView: React.FC = () => {
       ]);
       if (listRes.success) {
         setCloudBackups(listRes.backups || []);
+        await useCompanyStore.getState().loadCompanies();
       } else if (listRes.error) {
         setActionMessage({ type: 'error', text: listRes.error });
       }
@@ -156,6 +174,10 @@ export const BackupRecoveryHubView: React.FC = () => {
   useEffect(() => {
     void checkGoogleStatus();
     void loadLocalBackups();
+    window.api?.getSyncStatus?.().then((res) => {
+      if (res.success && res.status) setSyncStatus(res.status);
+    });
+    const unsubSync = window.api?.onSyncStatusChanged?.((st) => setSyncStatus(st));
     const onGoogleChanged = () => {
       void checkGoogleStatus();
     };
@@ -165,10 +187,17 @@ export const BackupRecoveryHubView: React.FC = () => {
     window.addEventListener('bgs:google-auth-changed', onGoogleChanged);
     window.addEventListener('bgs:open-google-credentials', onOpenCredentials);
     return () => {
+      unsubSync?.();
       window.removeEventListener('bgs:google-auth-changed', onGoogleChanged);
       window.removeEventListener('bgs:open-google-credentials', onOpenCredentials);
     };
   }, [checkGoogleStatus, loadLocalBackups]);
+
+  useEffect(() => {
+    if (!activeCompany?.id) return;
+    if (isConnected) void loadCloudBackups();
+    void loadLocalBackups();
+  }, [activeCompany?.id, activeCompany?.companyUuid, isConnected, loadCloudBackups, loadLocalBackups]);
 
   const handleConnectGoogleOAuth = async () => {
     setAuthError(null);
@@ -235,6 +264,14 @@ export const BackupRecoveryHubView: React.FC = () => {
   };
 
   const handleCreateDriveBackup = async () => {
+    if (
+      isDemoWorkspace &&
+      !confirm(
+        'Demo Sandbox Mode: You are currently inside "Demo Store (Sample Workspace)". Back up sample demo data to Google Drive anyway? (Recommended: Create your real company first.)'
+      )
+    ) {
+      return;
+    }
     setIsBackingUpCloud(true);
     setActionMessage(null);
     try {
@@ -244,6 +281,7 @@ export const BackupRecoveryHubView: React.FC = () => {
           type: 'success',
           text: `Encrypted snapshot uploaded to Google Drive: ${res.backup.fileName}`,
         });
+        await useCompanyStore.getState().loadCompanies();
         await checkGoogleStatus();
         await loadLocalBackups();
         window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
@@ -258,6 +296,15 @@ export const BackupRecoveryHubView: React.FC = () => {
   };
 
   const handleBackupBothNow = async () => {
+    if (
+      isConnected &&
+      isDemoWorkspace &&
+      !confirm(
+        'Demo Sandbox Mode: Uploading from "Demo Store (Sample Workspace)" will push sample data to Google Drive. Create your real company first, or click OK to continue anyway.'
+      )
+    ) {
+      return;
+    }
     setBackingUpBoth(true);
     setActionMessage(null);
     try {
@@ -271,7 +318,9 @@ export const BackupRecoveryHubView: React.FC = () => {
 
       if (isConnected) {
         const cloudRes = await window.api.createGoogleCloudBackup();
+        await useCompanyStore.getState().loadCompanies();
         await checkGoogleStatus();
+        window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
         if (localRes.success && cloudRes.success) {
           setActionMessage({
             type: 'success',
@@ -315,6 +364,7 @@ export const BackupRecoveryHubView: React.FC = () => {
           type: 'success',
           text: res.message || 'Database restored successfully from Google Drive!',
         });
+        await useCompanyStore.getState().loadCompanies();
         window.dispatchEvent(new CustomEvent('bgs:data-changed'));
         await loadLocalBackups();
       } else {
@@ -333,6 +383,8 @@ export const BackupRecoveryHubView: React.FC = () => {
       if (res.success) {
         setActionMessage({ type: 'success', text: `Deleted cloud backup "${bak.fileName}".` });
         await loadCloudBackups();
+        await useCompanyStore.getState().loadCompanies();
+        window.dispatchEvent(new CustomEvent('bgs:google-auth-changed'));
       } else {
         setActionMessage({ type: 'error', text: res.error || 'Failed to delete cloud backup.' });
       }
@@ -391,6 +443,7 @@ export const BackupRecoveryHubView: React.FC = () => {
           type: 'success',
           text: `Restored "${res.companyName}" cleanly! (Checksum: ${(res.checksumSha256 || '').slice(0, 14)})`,
         });
+        await useCompanyStore.getState().loadCompanies();
         window.dispatchEvent(new CustomEvent('bgs:data-changed'));
         await loadLocalBackups();
       } else {
@@ -434,6 +487,7 @@ export const BackupRecoveryHubView: React.FC = () => {
       });
       if (res.success) {
         setActionMessage({ type: 'success', text: `Restored "${bak.fileName}" cleanly!` });
+        await useCompanyStore.getState().loadCompanies();
         window.dispatchEvent(new CustomEvent('bgs:data-changed'));
       } else {
         setActionMessage({ type: 'error', text: res.error || 'Restore failed.' });
@@ -478,7 +532,34 @@ export const BackupRecoveryHubView: React.FC = () => {
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Backup &amp; Disaster Recovery Center</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-bold tracking-tight text-foreground">Backup &amp; Disaster Recovery Center</h1>
+              {activeCompany && (() => {
+                const BadgeIcon =
+                  activeSyncKind === 'CLOUD_SYNCED'
+                    ? Cloud
+                    : activeSyncKind === 'LAN_SYNCED'
+                      ? Wifi
+                      : Database;
+                const badgeCls =
+                  activeSyncKind === 'CLOUD_SYNCED'
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                    : activeSyncKind === 'LAN_SYNCED'
+                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                      : 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/25';
+                return (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${badgeCls}`}
+                    title={`Active Workspace (${activeCompany.companyUuid || activeCompany.id})`}
+                  >
+                    <BadgeIcon className="w-3.5 h-3.5" />
+                    <span>
+                      Active Workspace: {activeCompany.name} [{getCompanySyncLabel(activeSyncKind)}]
+                    </span>
+                  </span>
+                );
+              })()}
+            </div>
             <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
               Unified Google Cloud Drive auto-backups and local AES-256-GCM encrypted vault with SHA-256 verification and 1-click recovery.
             </p>
@@ -502,6 +583,16 @@ export const BackupRecoveryHubView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Demo Sandbox Guard */}
+      {isDemoWorkspace && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-200 font-medium">
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span>
+            <strong>Demo Sandbox Mode</strong> — Create your real company before backing up to Google Drive.
+          </span>
+        </div>
+      )}
 
       {/* Dual-Vault Health Summary Strip */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

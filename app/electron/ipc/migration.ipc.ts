@@ -155,10 +155,16 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
     if (filePath.endsWith('.sqlite') || filePath.endsWith('.db')) {
       return await BackupVaultService.restoreSqliteSnapshot(options.backupFilePath!, companyManager);
     }
-    const res = await BackupVaultService.restoreEncryptedBackup(options, companyManager);
+    let res = await BackupVaultService.restoreEncryptedBackup(options, companyManager);
     if (!res.success && res.error?.includes('passphrase') && options.passphrase !== 'bgs-cloud-vault') {
-      return await BackupVaultService.restoreEncryptedBackup(
+      res = await BackupVaultService.restoreEncryptedBackup(
         { ...options, passphrase: 'bgs-cloud-vault' },
+        companyManager
+      );
+    }
+    if (!res.success && res.error?.includes('passphrase') && options.passphrase !== 'bgs-auto-local-vault') {
+      res = await BackupVaultService.restoreEncryptedBackup(
+        { ...options, passphrase: 'bgs-auto-local-vault' },
         companyManager
       );
     }

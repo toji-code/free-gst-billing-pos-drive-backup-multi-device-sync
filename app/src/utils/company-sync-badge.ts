@@ -8,27 +8,41 @@ export type CompanySyncKind = 'LOCAL_ONLY' | 'LAN_SYNCED' | 'CLOUD_SYNCED';
  * Never lets a global sync flag leak onto other companies when switching.
  */
 export function resolveCompanySyncKind(
-  company: Pick<CompanyMeta, 'companyUuid' | 'syncKind' | 'deviceRole'> | null | undefined,
+  company:
+    | Pick<CompanyMeta, 'companyUuid' | 'syncKind' | 'deviceRole' | 'hasCloudBackup'>
+    | null
+    | undefined,
   activeCompanyUuid?: string | null,
-  activeLiveSyncMode?: SyncMode | null
+  activeLiveSyncMode?: SyncMode | string | null
 ): CompanySyncKind {
+  const isActiveTarget = Boolean(
+    company?.companyUuid && activeCompanyUuid && company.companyUuid === activeCompanyUuid
+  );
+  const liveLower =
+    isActiveTarget && activeLiveSyncMode ? String(activeLiveSyncMode).toLowerCase() : '';
+
   if (
-    company?.companyUuid &&
-    activeCompanyUuid &&
-    company.companyUuid === activeCompanyUuid &&
-    activeLiveSyncMode
+    liveLower === 'drive_delta' ||
+    liveLower === 'hybrid' ||
+    liveLower === 'drive' ||
+    company?.syncKind === 'CLOUD_SYNCED' ||
+    company?.syncKind === 'CLOUD' ||
+    company?.hasCloudBackup === true
   ) {
-    if (activeLiveSyncMode === 'DRIVE_DELTA' || activeLiveSyncMode === 'HYBRID') return 'CLOUD_SYNCED';
-    if (activeLiveSyncMode === 'LAN_ONLY') return 'LAN_SYNCED';
-    return 'LOCAL_ONLY';
+    return 'CLOUD_SYNCED';
   }
 
-  const raw = company?.syncKind;
-  if (raw === 'CLOUD_SYNCED' || raw === 'CLOUD') return 'CLOUD_SYNCED';
-  if (raw === 'LAN_SYNCED' || raw === 'LAN') return 'LAN_SYNCED';
-  if (raw === 'LOCAL_ONLY' || raw === 'LOCAL') return 'LOCAL_ONLY';
+  if (
+    liveLower === 'lan_only' ||
+    liveLower === 'lan' ||
+    company?.syncKind === 'LAN_SYNCED' ||
+    company?.syncKind === 'LAN' ||
+    company?.deviceRole === 'HOST' ||
+    company?.deviceRole === 'CLIENT'
+  ) {
+    return 'LAN_SYNCED';
+  }
 
-  if (company?.deviceRole === 'HOST' || company?.deviceRole === 'CLIENT') return 'LAN_SYNCED';
   return 'LOCAL_ONLY';
 }
 

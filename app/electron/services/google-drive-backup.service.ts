@@ -14,7 +14,38 @@ export interface DriveBackupItem {
   createdTime: string;
   sizeBytes: number;
   companyName: string;
+  companyUuid?: string;
   sha256?: string;
+}
+
+export interface CompanyDriveMatchInput {
+  id?: string;
+  companyUuid?: string;
+  name?: string;
+}
+
+export function doesDriveBackupMatchCompany(
+  backup: Pick<DriveBackupItem, 'fileName' | 'companyName' | 'companyUuid'> & { companyId?: string },
+  company?: CompanyDriveMatchInput | null
+): boolean {
+  if (!company) return true;
+  if (company.companyUuid && backup.companyUuid) {
+    return backup.companyUuid === company.companyUuid;
+  }
+  if (company.id && backup.companyId && backup.companyId === company.id) {
+    return true;
+  }
+  const cleanName = String(company.name || '').trim();
+  if (cleanName) {
+    const sanitized = cleanName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 24).toLowerCase();
+    if (sanitized && backup.fileName.toLowerCase().startsWith(`backup_${sanitized}_`)) {
+      return true;
+    }
+    if (backup.companyName.trim().toLowerCase() === cleanName.toLowerCase()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export interface DriveAccountQuota {
@@ -108,6 +139,48 @@ export class GoogleDriveBackupService {
   }
 
   /**
+   * Finds or creates per-company subfolder BGS_Billing_Backups/<companyUuid>.
+   */
+  public static async ensureCompanyBackupFolder(
+    companyUuid?: string,
+    accessToken?: string
+  ): Promise<string> {
+    const token = accessToken || (await SecureVaultService.getValidGoogleAccessToken());
+    const rootFolderId = await this.ensureBackupFolder(token);
+    const cleanUuid = String(companyUuid || '').trim();
+    if (!cleanUuid) return rootFolderId;
+
+    const safeUuid = cleanUuid.replace(/'/g, "\\'");
+    const q = `name = '${safeUuid}' and '${rootFolderId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+    const listRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&spaces=drive`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const listJson = (await listRes.json().catch(() => ({}))) as any;
+    if (listRes.ok && Array.isArray(listJson.files) && listJson.files.length > 0) {
+      return String(listJson.files[0].id);
+    }
+
+    const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: cleanUuid,
+        parents: [rootFolderId],
+        mimeType: 'application/vnd.google-apps.folder',
+      }),
+    });
+    const createJson = (await createRes.json().catch(() => ({}))) as any;
+    if (!createRes.ok || !createJson?.id) {
+      return rootFolderId;
+    }
+    return String(createJson.id);
+  }
+
+  /**
    * Fetches Google Drive user info & live quota telemetry.
    */
   public static async getDriveQuota(): Promise<DriveAccountQuota | null> {
@@ -136,12 +209,15 @@ export class GoogleDriveBackupService {
     passphrase = 'bgs-cloud-vault'
   ): Promise<DriveBackupItem> {
     const token = await SecureVaultService.getValidGoogleAccessToken();
-    const folderId = await this.ensureBackupFolder(token);
+    const active = companyManager.getActiveCompany();
+    const companyUuid = active?.companyUuid || active?.id || '';
+    const folderId = await this.ensureCompanyBackupFolder(companyUuid, token);
 
     const meta = await BackupVaultService.createEncryptedBackup(
       { passphrase, notes: 'Live Google Drive Cloud Backup' },
       companyManager
     );
+    const resolvedUuid = companyUuid || meta.companyUuid || meta.companyId;
 
     const fileBuffer = fs.readFileSync(meta.filePath);
     const driveMetadata = {
@@ -149,10 +225,12 @@ export class GoogleDriveBackupService {
       parents: [folderId],
       mimeType: 'application/octet-stream',
       appProperties: {
+        companyUuid: resolvedUuid,
         companyName: meta.companyName.slice(0, 64),
         companyId: meta.companyId,
         sha256: meta.checksumSha256,
-        appVersion: '1.0.0',
+        app: 'BGS_BILLING',
+        appVersion: '1.0.10',
         createdAt: meta.createdAt,
       },
     };
@@ -176,16 +254,25 @@ export class GoogleDriveBackupService {
       throw new Error(uploaded?.error?.message || `Google Drive upload failed (HTTP ${uploadRes.status})`);
     }
 
-    const syncedAt = new Date().toISOString();
+    const syncedAt = uploaded.createdTime || meta.createdAt || new Date().toISOString();
     const settings = SecureVaultService.updateDriveBackupSettings({ lastSyncedAt: syncedAt });
 
-    // Retention cleanup on Google Drive
+    // Promote verified Cloud DB state strictly for this company_uuid after confirmed Drive fileId
+    if (resolvedUuid) {
+      companyManager.markCompanyCloudBackedUp(resolvedUuid, true, syncedAt);
+    }
+
+    // Scoped retention cleanup on Google Drive for THIS company only
     const retention = Number(settings.retentionLimit || 10);
     if (retention > 0) {
       try {
-        const allDriveBackups = await this.listDriveBackups();
-        if (allDriveBackups.length > retention) {
-          const extras = allDriveBackups.slice(retention);
+        const companyDriveBackups = await this.listDriveBackups({
+          companyUuid: resolvedUuid,
+          id: meta.companyId,
+          name: meta.companyName,
+        });
+        if (companyDriveBackups.length > retention) {
+          const extras = companyDriveBackups.slice(retention);
           for (const extra of extras) {
             await this.deleteDriveBackup(extra.id, token).catch(() => undefined);
           }
@@ -206,9 +293,10 @@ export class GoogleDriveBackupService {
     return {
       id: uploaded.id,
       fileName: uploaded.name || meta.fileName,
-      createdTime: uploaded.createdTime || meta.createdAt,
+      createdTime: syncedAt,
       sizeBytes: Number(uploaded.size || fileBuffer.length),
       companyName: uploaded.appProperties?.companyName || meta.companyName,
+      companyUuid: uploaded.appProperties?.companyUuid || resolvedUuid,
       sha256: uploaded.appProperties?.sha256 || meta.checksumSha256,
     };
   }
@@ -234,16 +322,21 @@ export class GoogleDriveBackupService {
   }
 
   /**
-   * Lists live backup files stored inside BGS_Billing_Backups on Google Drive.
+   * Lists live backup files stored inside BGS_Billing_Backups (both per-company subfolder
+   * and legacy top-level snapshots), filtered cleanly to the requested company when provided.
    */
-  public static async listDriveBackups(): Promise<DriveBackupItem[]> {
+  public static async listDriveBackups(
+    filterCompany?: CompanyDriveMatchInput | null
+  ): Promise<DriveBackupItem[]> {
     const token = await SecureVaultService.getValidGoogleAccessToken();
-    const folderId = await this.ensureBackupFolder(token);
+    const rootFolderId = await this.ensureBackupFolder(token);
 
-    const q = `'${folderId}' in parents and trashed = false`;
-    const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=createdTime%20desc&fields=files(id,name,size,createdTime,appProperties)&pageSize=50`;
+    const rootQ = `'${rootFolderId}' in parents and trashed = false`;
+    const rootUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+      rootQ
+    )}&orderBy=createdTime%20desc&fields=files(id,name,mimeType,size,createdTime,appProperties)&pageSize=100`;
 
-    const res = await fetch(url, {
+    const res = await fetch(rootUrl, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const json = (await res.json()) as any;
@@ -251,20 +344,69 @@ export class GoogleDriveBackupService {
       throw new Error(json?.error?.message || `Failed to list Google Drive backups (HTTP ${res.status})`);
     }
 
-    const files = Array.isArray(json.files) ? json.files : [];
-    return files.map((f: any) => ({
-      id: f.id,
-      fileName: f.name,
-      createdTime: f.createdTime,
-      sizeBytes: Number(f.size || 0),
-      companyName: f.appProperties?.companyName || 'Company Snapshot',
-      sha256: f.appProperties?.sha256,
-    }));
+    const rootEntries = Array.isArray(json.files) ? json.files : [];
+    const byId = new Map<string, DriveBackupItem & { companyId?: string }>();
+
+    const pushFile = (f: any, fallbackUuid?: string) => {
+      const name = String(f?.name || '');
+      if (!/\.(bgsbak|bgs|sqlite|db)$/i.test(name)) return;
+      const id = String(f.id);
+      if (byId.has(id)) return;
+      byId.set(id, {
+        id,
+        fileName: name,
+        createdTime: f.createdTime,
+        sizeBytes: Number(f.size || 0),
+        companyName: f.appProperties?.companyName || 'Company Snapshot',
+        companyUuid: f.appProperties?.companyUuid || fallbackUuid,
+        companyId: f.appProperties?.companyId,
+        sha256: f.appProperties?.sha256,
+      });
+    };
+
+    const foldersToInspect: Array<{ id: string; folderUuid?: string }> = [];
+    for (const f of rootEntries) {
+      if (f.mimeType === 'application/vnd.google-apps.folder') {
+        if (!filterCompany?.companyUuid || f.name === filterCompany.companyUuid) {
+          foldersToInspect.push({ id: String(f.id), folderUuid: String(f.name) });
+        }
+      } else {
+        pushFile(f);
+      }
+    }
+
+    for (const folder of foldersToInspect) {
+      try {
+        const subQ = `'${folder.id}' in parents and trashed = false`;
+        const subUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+          subQ
+        )}&orderBy=createdTime%20desc&fields=files(id,name,mimeType,size,createdTime,appProperties)&pageSize=50`;
+        const subRes = await fetch(subUrl, { headers: { Authorization: `Bearer ${token}` } });
+        if (!subRes.ok) continue;
+        const subJson = (await subRes.json().catch(() => ({}))) as any;
+        const subFiles = Array.isArray(subJson.files) ? subJson.files : [];
+        for (const sf of subFiles) {
+          pushFile(sf, folder.folderUuid);
+        }
+      } catch {
+        // ignore unreachable subfolder
+      }
+    }
+
+    const allItems = Array.from(byId.values()).sort((a, b) =>
+      String(b.createdTime || '').localeCompare(String(a.createdTime || ''))
+    );
+
+    const filtered = filterCompany
+      ? allItems.filter((item) => doesDriveBackupMatchCompany(item, filterCompany))
+      : allItems;
+
+    return filtered.map(({ companyId: _cid, ...rest }) => rest);
   }
 
   /**
    * Downloads a backup file from Google Drive, verifies AES-256-GCM integrity + SHA-256,
-   * takes a pre-restore local safety snapshot, and restores the company SQLite database.
+   * takes a pre-restore local safety snapshot on the matching company_uuid, and restores in-place.
    */
   public static async restoreFromDriveBackup(
     fileIdOrName: string,
@@ -289,16 +431,15 @@ export class GoogleDriveBackupService {
     const tempPath = path.join(companyManager.getBackupsDir(), `_tmp_drive_restore_${Date.now()}.bgsbak`);
 
     try {
-      // Take automatic local pre-restore safety snapshot first
-      await BackupVaultService.createEncryptedBackup(
-        { passphrase, notes: 'Pre-Google Drive Restore Safety Snapshot' },
-        companyManager
-      );
-
       fs.writeFileSync(tempPath, downloadedBuffer);
 
       const restoreRes = await BackupVaultService.restoreEncryptedBackup(
-        { backupFilePath: tempPath, passphrase },
+        {
+          backupFilePath: tempPath,
+          passphrase,
+          targetCompanyName: target?.companyName,
+          fromCloud: true,
+        },
         companyManager
       );
 
@@ -313,7 +454,7 @@ export class GoogleDriveBackupService {
       ActivityLoggerService.log({
         actionType: 'BACKUP',
         moduleName: 'Sync & Accounts',
-        description: `Restored company database from Google Drive snapshot "${target?.fileName || fileId}"`,
+        description: `Restored company "${restoreRes.companyName}" from Google Drive snapshot "${target?.fileName || fileId}"`,
         entityType: 'backup',
         entityId: fileId,
       });
@@ -321,7 +462,7 @@ export class GoogleDriveBackupService {
       return {
         success: true,
         checksumSha256: restoreRes.checksumSha256,
-        message: `Successfully restored database from Google Drive file "${target?.fileName || fileId}" (Safety snapshot created).`,
+        message: `Successfully restored "${restoreRes.companyName}" from Google Drive file "${target?.fileName || fileId}" (Safety snapshot created).`,
       };
     } finally {
       if (fs.existsSync(tempPath)) {

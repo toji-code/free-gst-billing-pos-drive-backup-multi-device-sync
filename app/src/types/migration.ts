@@ -132,6 +132,7 @@ export interface BackupVersionMeta {
   id: string;
   version: number;
   companyId: string;
+  companyUuid?: string;
   companyName: string;
   fileName: string;
   filePath: string;
@@ -159,11 +160,14 @@ export interface RestoreBackupOptions {
   backupFilePath?: string;
   passphrase: string;
   targetCompanyName?: string;
+  skipSafetySnapshot?: boolean;
+  fromCloud?: boolean;
 }
 
 export interface RestoreBackupResult {
   success: boolean;
   companyId: string;
+  companyUuid?: string;
   companyName: string;
   checksumSha256: string;
   restoredAt: string;

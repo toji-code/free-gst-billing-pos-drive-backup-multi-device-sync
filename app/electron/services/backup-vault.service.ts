@@ -12,11 +12,131 @@ import {
   RestoreBackupResult,
 } from '../../src/types/migration';
 
-const MAGIC_HEADER = Buffer.from('BGSBAK01', 'utf-8'); // 8 bytes
+const MAGIC_HEADER_V1 = Buffer.from('BGSBAK01', 'utf-8'); // 8 bytes (legacy)
+const MAGIC_HEADER_V2 = Buffer.from('BGSBAK02', 'utf-8'); // 8 bytes (JSON header + crypto)
 const SALT_LENGTH = 16;
 const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 const MAX_BACKUP_VERSIONS = 10;
+
+export interface BgsBackupHeader {
+  formatVersion: 2;
+  companyUuid: string;
+  companyName: string;
+  gstin?: string;
+  financialYear?: string;
+  createdAt: string;
+  sha256: string;
+}
+
+interface ParsedEncryptedPackage {
+  formatVersion: 1 | 2;
+  header?: BgsBackupHeader;
+  salt: Buffer;
+  iv: Buffer;
+  tag: Buffer;
+  ciphertext: Buffer;
+}
+
+function parseEncryptedPackage(rawPackage: Buffer): ParsedEncryptedPackage | { error: string } {
+  if (rawPackage.length < 8 + SALT_LENGTH + IV_LENGTH + TAG_LENGTH + 1) {
+    return { error: 'File is not a valid encrypted backup package (truncated).' };
+  }
+
+  const magic = rawPackage.subarray(0, 8);
+  let offset = 8;
+  let formatVersion: 1 | 2 = 1;
+  let header: BgsBackupHeader | undefined;
+
+  if (magic.equals(MAGIC_HEADER_V2)) {
+    formatVersion = 2;
+    if (rawPackage.length < offset + 4) {
+      return { error: 'Corrupted BGSBAK02 header length.' };
+    }
+    const headerLen = rawPackage.readUInt32BE(offset);
+    offset += 4;
+    if (headerLen <= 0 || headerLen > 1024 * 64 || rawPackage.length < offset + headerLen + SALT_LENGTH + IV_LENGTH + TAG_LENGTH + 1) {
+      return { error: 'Corrupted BGSBAK02 header payload.' };
+    }
+    try {
+      const parsed = JSON.parse(rawPackage.subarray(offset, offset + headerLen).toString('utf-8'));
+      header = {
+        formatVersion: 2,
+        companyUuid: String(parsed?.companyUuid || ''),
+        companyName: String(parsed?.companyName || ''),
+        gstin: parsed?.gstin ? String(parsed.gstin) : undefined,
+        financialYear: parsed?.financialYear ? String(parsed.financialYear) : undefined,
+        createdAt: parsed?.createdAt ? String(parsed.createdAt) : new Date().toISOString(),
+        sha256: parsed?.sha256 ? String(parsed.sha256) : '',
+      };
+    } catch {
+      return { error: 'Invalid JSON inside BGSBAK02 backup header.' };
+    }
+    offset += headerLen;
+  } else if (!magic.equals(MAGIC_HEADER_V1)) {
+    return { error: 'Invalid backup package format: missing BGSBAK01/BGSBAK02 header.' };
+  }
+
+  const salt = rawPackage.subarray(offset, offset + SALT_LENGTH);
+  offset += SALT_LENGTH;
+  const iv = rawPackage.subarray(offset, offset + IV_LENGTH);
+  offset += IV_LENGTH;
+  const tag = rawPackage.subarray(offset, offset + TAG_LENGTH);
+  offset += TAG_LENGTH;
+  const ciphertext = rawPackage.subarray(offset);
+
+  return { formatVersion, header, salt, iv, tag, ciphertext };
+}
+
+async function inspectSqliteSnapshotMetadata(dbBuffer: Buffer): Promise<{
+  companyUuid?: string;
+  companyName?: string;
+  gstin?: string;
+  state?: string;
+  phone?: string;
+}> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const initSqlJs = require('sql.js');
+    const SQL = await initSqlJs();
+    const tmpDb = new SQL.Database(dbBuffer);
+    try {
+      let companyUuid: string | undefined;
+      try {
+        const st = tmpDb.prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1");
+        if (st.step()) {
+          const val = String(st.getAsObject().setting_value || '').trim();
+          if (val) companyUuid = val;
+        }
+        st.free();
+      } catch {
+        // ignore if kb_settings unavailable
+      }
+      let companyName: string | undefined;
+      let gstin: string | undefined;
+      let state: string | undefined;
+      let phone: string | undefined;
+      try {
+        const fst = tmpDb.prepare('SELECT firm_name, firm_gstin_number, firm_state, firm_phone FROM kb_firms LIMIT 1');
+        if (fst.step()) {
+          const row = fst.getAsObject();
+          if (row.firm_name) companyName = String(row.firm_name);
+          if (row.firm_gstin_number) gstin = String(row.firm_gstin_number);
+          if (row.firm_state) state = String(row.firm_state);
+          if (row.firm_phone) phone = String(row.firm_phone);
+        }
+        fst.free();
+      } catch {
+        // ignore if kb_firms unavailable
+      }
+      return { companyUuid, companyName, gstin, state, phone };
+    } finally {
+      tmpDb.close();
+    }
+  } catch {
+    return {};
+  }
+}
 
 export class BackupVaultService {
   private static getManifestPath(companyManager: CompanyManager): string {
@@ -77,18 +197,33 @@ export class BackupVaultService {
 
     // Compute SHA-256 of plain database buffer
     const sha256 = crypto.createHash('sha256').update(dbBuffer).digest('hex');
+    const createdAt = new Date().toISOString();
+    const companyUuid = active.companyUuid || active.id;
 
     let outputBuffer: Buffer;
     if (format === 'sqlite') {
       outputBuffer = dbBuffer;
     } else {
+      const headerObj: BgsBackupHeader = {
+        formatVersion: 2,
+        companyUuid,
+        companyName: active.name,
+        ...(active.gstin ? { gstin: active.gstin } : {}),
+        ...(active.fiscalYearLabel ? { financialYear: active.fiscalYearLabel } : {}),
+        createdAt,
+        sha256,
+      };
+      const headerJsonBuf = Buffer.from(JSON.stringify(headerObj), 'utf-8');
+      const headerLenBuf = Buffer.alloc(4);
+      headerLenBuf.writeUInt32BE(headerJsonBuf.length, 0);
+
       const salt = crypto.randomBytes(SALT_LENGTH);
       const key = crypto.scryptSync(options.passphrase, salt, 32);
       const iv = crypto.randomBytes(IV_LENGTH);
       const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
       const encrypted = Buffer.concat([cipher.update(dbBuffer), cipher.final()]);
       const tag = cipher.getAuthTag();
-      outputBuffer = Buffer.concat([MAGIC_HEADER, salt, iv, tag, encrypted]);
+      outputBuffer = Buffer.concat([MAGIC_HEADER_V2, headerLenBuf, headerJsonBuf, salt, iv, tag, encrypted]);
     }
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -128,13 +263,14 @@ export class BackupVaultService {
       id: 'BAK_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6),
       version: nextVersion,
       companyId: active.id,
+      companyUuid,
       companyName: active.name,
       fileName,
       filePath,
       sizeBytes: outputBuffer.length,
       checksumSha256: sha256,
       encrypted: format === 'bgsbak',
-      createdAt: new Date().toISOString(),
+      createdAt,
       notes: options.notes,
     };
 
@@ -198,47 +334,25 @@ export class BackupVaultService {
     }
 
     const rawPackage = fs.readFileSync(backupFilePath);
-    const minLength = MAGIC_HEADER.length + SALT_LENGTH + IV_LENGTH + TAG_LENGTH + 1;
-    if (rawPackage.length < minLength) {
+    const parsedPkg = parseEncryptedPackage(rawPackage);
+    if ('error' in parsedPkg) {
       return {
         success: false,
         companyId: '',
         companyName: '',
         checksumSha256: '',
         restoredAt: new Date().toISOString(),
-        error: 'File is not a valid encrypted backup package (truncated).',
+        error: parsedPkg.error,
       };
     }
 
-    // Verify magic header
-    const fileHeader = rawPackage.subarray(0, MAGIC_HEADER.length);
-    if (!fileHeader.equals(MAGIC_HEADER)) {
-      return {
-        success: false,
-        companyId: '',
-        companyName: '',
-        checksumSha256: '',
-        restoredAt: new Date().toISOString(),
-        error: 'Invalid backup package format: missing BGSBAK01 header.',
-      };
-    }
-
-    let offset = MAGIC_HEADER.length;
-    const salt = rawPackage.subarray(offset, offset + SALT_LENGTH);
-    offset += SALT_LENGTH;
-    const iv = rawPackage.subarray(offset, offset + IV_LENGTH);
-    offset += IV_LENGTH;
-    const tag = rawPackage.subarray(offset, offset + TAG_LENGTH);
-    offset += TAG_LENGTH;
-    const ciphertext = rawPackage.subarray(offset);
-
-    // Derive key
+    // Derive key & decrypt
     let decryptedBuffer: Buffer;
     try {
-      const key = crypto.scryptSync(options.passphrase, salt, 32);
-      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-      decipher.setAuthTag(tag);
-      decryptedBuffer = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      const key = crypto.scryptSync(options.passphrase, parsedPkg.salt, 32);
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, parsedPkg.iv);
+      decipher.setAuthTag(parsedPkg.tag);
+      decryptedBuffer = Buffer.concat([decipher.update(parsedPkg.ciphertext), decipher.final()]);
     } catch {
       return {
         success: false,
@@ -263,46 +377,144 @@ export class BackupVaultService {
       };
     }
 
-    // Determine target company DB path
-    let companyId = '';
-    let companyName = options.targetCompanyName || 'Restored Company';
-    let destDbPath = '';
+    return await this.applyRestoredDatabaseBuffer(
+      decryptedBuffer,
+      {
+        companyUuid: parsedPkg.header?.companyUuid,
+        companyName: parsedPkg.header?.companyName || options.targetCompanyName,
+        gstin: parsedPkg.header?.gstin,
+        createdAt: parsedPkg.header?.createdAt,
+        sourceName: path.basename(backupFilePath),
+        entityId: options.backupId || path.basename(backupFilePath),
+        passphrase: options.passphrase,
+        skipSafetySnapshot: options.skipSafetySnapshot,
+        fromCloud: options.fromCloud,
+      },
+      companyManager
+    );
+  }
 
-    const active = companyManager.getActiveCompany();
-    if (active) {
-      destDbPath = active.dbPath;
-      companyId = active.id;
-      companyName = active.name;
-    } else {
-      return {
-        success: false,
-        companyId: '',
-        companyName: '',
-        checksumSha256: '',
-        restoredAt: new Date().toISOString(),
-        error: 'No active company found to restore into.',
-      };
-    }
+  private static async applyRestoredDatabaseBuffer(
+    decryptedBuffer: Buffer,
+    meta: {
+      companyUuid?: string;
+      companyName?: string;
+      gstin?: string;
+      createdAt?: string;
+      sourceName: string;
+      entityId: string;
+      passphrase: string;
+      skipSafetySnapshot?: boolean;
+      fromCloud?: boolean;
+    },
+    companyManager: CompanyManager
+  ): Promise<RestoreBackupResult> {
+    const checksumSha256 = crypto.createHash('sha256').update(decryptedBuffer).digest('hex');
+    const sqliteMeta = await inspectSqliteSnapshotMetadata(decryptedBuffer);
+    const snapshotUuid = String(meta.companyUuid || sqliteMeta.companyUuid || '').trim();
+    const resolvedSnapshotName =
+      String(meta.companyName || sqliteMeta.companyName || 'Restored Company').trim() || 'Restored Company';
 
-    // Write decrypted buffer to destination DB
+    const companies = companyManager.listCompanies();
+    const matchedByUuid = snapshotUuid
+      ? companies.find(
+          (c) => !c.isFiscalArchive && !c.parentCompanyId && c.companyUuid === snapshotUuid
+        )
+      : undefined;
+
     try {
-      fs.writeFileSync(destDbPath, decryptedBuffer);
-      // Reload active company DB
-      if (companyId) {
-        await companyManager.switchCompany(companyId);
+      if (matchedByUuid || !snapshotUuid) {
+        const target = matchedByUuid || companyManager.getActiveCompany();
+        if (!target) {
+          return {
+            success: false,
+            companyId: '',
+            companyName: '',
+            checksumSha256: '',
+            restoredAt: new Date().toISOString(),
+            error: 'No active company found to restore into.',
+          };
+        }
+
+        // Ensure safety snapshot targets the matched company before overwriting its DB file
+        if (target.id !== companyManager.getActiveCompany()?.id) {
+          await companyManager.switchCompany(target.id);
+        }
+        if (!meta.skipSafetySnapshot) {
+          await this.createEncryptedBackup(
+            { passphrase: meta.passphrase || 'DefaultBGSBackupPassword2026', notes: 'Pre-Restore Safety Snapshot' },
+            companyManager
+          ).catch(() => undefined);
+        }
+
+        fs.writeFileSync(target.dbPath, decryptedBuffer);
+        await companyManager.switchCompany(target.id);
+
+        // Preserve local UUID inside restored SQLite if snapshot came from legacy BGSBAK01 without UUID
+        if (target.companyUuid) {
+          try {
+            getDatabaseConnection()
+              .prepare(
+                `INSERT INTO kb_settings (setting_key, setting_value)
+                 VALUES ('company_uuid', ?)
+                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+              )
+              .run(target.companyUuid);
+          } catch {
+            // ignore
+          }
+        }
+        if (meta.fromCloud && (target.companyUuid || snapshotUuid)) {
+          companyManager.markCompanyCloudBackedUp(
+            target.companyUuid || snapshotUuid,
+            true,
+            meta.createdAt
+          );
+        }
+
+        ActivityLoggerService.log({
+          actionType: 'BACKUP',
+          moduleName: 'Sync & Accounts',
+          description: `Restored company "${target.name}" from backup "${meta.sourceName}"`,
+          entityType: 'backup',
+          entityId: meta.entityId,
+        });
+
+        return {
+          success: true,
+          companyId: target.id,
+          companyUuid: target.companyUuid,
+          companyName: target.name,
+          checksumSha256,
+          restoredAt: new Date().toISOString(),
+        };
       }
-      const checksumSha256 = crypto.createHash('sha256').update(decryptedBuffer).digest('hex');
+
+      // Restore for a companyUuid not yet registered on this PC (with name-collision guard)
+      const imported = await companyManager.importRestoredCompanyWorkspace({
+        companyUuid: snapshotUuid,
+        companyName: resolvedSnapshotName,
+        gstin: meta.gstin || sqliteMeta.gstin,
+        state: sqliteMeta.state,
+        phone: sqliteMeta.phone,
+        dbBuffer: decryptedBuffer,
+        fromCloud: meta.fromCloud,
+        backupTimestamp: meta.createdAt,
+      });
+
       ActivityLoggerService.log({
         actionType: 'BACKUP',
         moduleName: 'Sync & Accounts',
-        description: `Restored active company from backup "${path.basename(backupFilePath)}"`,
+        description: `Imported & restored company "${imported.name}" (${imported.companyUuid}) from backup "${meta.sourceName}"`,
         entityType: 'backup',
-        entityId: options.backupId || path.basename(backupFilePath),
+        entityId: meta.entityId,
       });
+
       return {
         success: true,
-        companyId,
-        companyName,
+        companyId: imported.id,
+        companyUuid: imported.companyUuid,
+        companyName: imported.name,
         checksumSha256,
         restoredAt: new Date().toISOString(),
       };
@@ -378,7 +590,9 @@ export class BackupVaultService {
     }
 
     const raw = fs.readFileSync(targetPath);
-    const isEncrypted = raw.length >= MAGIC_HEADER.length && raw.subarray(0, MAGIC_HEADER.length).equals(MAGIC_HEADER);
+    const isEncrypted =
+      raw.length >= 8 &&
+      (raw.subarray(0, 8).equals(MAGIC_HEADER_V1) || raw.subarray(0, 8).equals(MAGIC_HEADER_V2));
 
     if (!isEncrypted) {
       const magic = raw.toString('utf-8', 0, 15);
@@ -406,31 +620,36 @@ export class BackupVaultService {
       };
     }
 
-    let offset = MAGIC_HEADER.length;
-    const salt = raw.subarray(offset, offset + SALT_LENGTH);
-    offset += SALT_LENGTH;
-    const iv = raw.subarray(offset, offset + IV_LENGTH);
-    offset += IV_LENGTH;
-    const tag = raw.subarray(offset, offset + TAG_LENGTH);
-    offset += TAG_LENGTH;
-    const ciphertext = raw.subarray(offset);
+    const parsedPkg = parseEncryptedPackage(raw);
+    if ('error' in parsedPkg) {
+      return {
+        valid: false,
+        checksumSha256: '',
+        expectedSha256: meta?.checksumSha256,
+        encrypted: true,
+        fileName: path.basename(targetPath),
+        sizeBytes: raw.length,
+        error: parsedPkg.error,
+      };
+    }
 
     const tryPassphrases = Array.from(
-      new Set([passphrase, 'DefaultBGSBackupPassword2026', 'bgs-cloud-vault'].filter(Boolean))
+      new Set([passphrase, 'DefaultBGSBackupPassword2026', 'bgs-cloud-vault', 'bgs-auto-local-vault'].filter(Boolean))
     );
     for (const pass of tryPassphrases) {
       try {
-        const key = crypto.scryptSync(pass, salt, 32);
-        const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-        decipher.setAuthTag(tag);
-        const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+        const key = crypto.scryptSync(pass, parsedPkg.salt, 32);
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, parsedPkg.iv);
+        decipher.setAuthTag(parsedPkg.tag);
+        const decrypted = Buffer.concat([decipher.update(parsedPkg.ciphertext), decipher.final()]);
         if (!decrypted.toString('utf-8', 0, 15).startsWith('SQLite format 3')) continue;
         const checksumSha256 = crypto.createHash('sha256').update(decrypted).digest('hex');
-        const matches = !meta?.checksumSha256 || meta.checksumSha256 === checksumSha256;
+        const expected = meta?.checksumSha256 || parsedPkg.header?.sha256;
+        const matches = !expected || expected === checksumSha256;
         return {
           valid: matches,
           checksumSha256,
-          expectedSha256: meta?.checksumSha256,
+          expectedSha256: expected,
           encrypted: true,
           fileName: path.basename(targetPath),
           sizeBytes: raw.length,
@@ -479,42 +698,14 @@ export class BackupVaultService {
       };
     }
 
-    const active = companyManager.getActiveCompany();
-    if (!active) {
-      return {
-        success: false,
-        companyId: '',
-        companyName: '',
-        checksumSha256: '',
-        restoredAt: new Date().toISOString(),
-        error: 'No active company selected.',
-      };
-    }
-
-    // Create pre-restore safety snapshot
-    await this.createEncryptedBackup(
-      { passphrase: 'DefaultBGSBackupPassword2026', notes: 'Pre-Local Restore Safety Snapshot' },
+    return await this.applyRestoredDatabaseBuffer(
+      buf,
+      {
+        sourceName: path.basename(sqlitePath),
+        entityId: path.basename(sqlitePath),
+        passphrase: 'DefaultBGSBackupPassword2026',
+      },
       companyManager
-    ).catch(() => undefined);
-
-    fs.writeFileSync(active.dbPath, buf);
-    await companyManager.switchCompany(active.id);
-    const checksumSha256 = crypto.createHash('sha256').update(buf).digest('hex');
-
-    ActivityLoggerService.log({
-      actionType: 'BACKUP',
-      moduleName: 'Sync & Accounts',
-      description: `Restored active company from SQLite snapshot "${path.basename(sqlitePath)}"`,
-      entityType: 'backup',
-      entityId: path.basename(sqlitePath),
-    });
-
-    return {
-      success: true,
-      companyId: active.id,
-      companyName: active.name,
-      checksumSha256,
-      restoredAt: new Date().toISOString(),
-    };
+    );
   }
 }

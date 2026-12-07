@@ -214,6 +214,18 @@ export class StorageHiveService {
     return this.buildSnapshotFromPayload(this.loadHiveVault());
   }
 
+  public static getCompanyCloudHint(
+    companyUuid?: string | null,
+    legacyCompanyId?: string | null
+  ): HiveRemoteIndexPointer | undefined {
+    const payload = this.loadHiveVault();
+    return payload.remoteIndexHints.find(
+      (h) =>
+        (companyUuid && h.companyUuid === companyUuid) ||
+        (legacyCompanyId && h.companyUuid === legacyCompanyId)
+    );
+  }
+
   /**
    * Ensures a Hive account has a fresh, valid access_token via GoogleOAuthService.refreshAccessToken.
    */
@@ -812,13 +824,15 @@ export class StorageHiveService {
       if (!activeCompany) {
         throw new Error('No local company is available to seed during Storage Hive handover.');
       }
+      const companyUuid = activeCompany.companyUuid || activeCompany.id;
 
       // Check if resuming an interrupted handover queue for this exact target & company
       const canResume = Boolean(
         payload.handover?.inProgress &&
           payload.handover.phase === 'PHASE_2_SEEDING' &&
           payload.handover.toAccountId === target.accountId &&
-          payload.handover.companyUuid === activeCompany.id &&
+          (payload.handover.companyUuid === companyUuid ||
+            payload.handover.companyUuid === activeCompany.id) &&
           payload.handover.items.length > 0
       );
 
@@ -832,7 +846,7 @@ export class StorageHiveService {
           fromEmail: oldPrimary?.email,
           toAccountId: target.accountId,
           toEmail: target.email,
-          companyUuid: activeCompany.id,
+          companyUuid,
           companyName: activeCompany.name,
           totalItems: 0,
           completedItems: 0,
@@ -874,7 +888,7 @@ export class StorageHiveService {
           const fileSha = crypto.createHash('sha256').update(fileBuf).digest('hex');
           byFileName.set(v.fileName, {
             fileName: v.fileName,
-            companyUuid: activeCompany.id,
+            companyUuid,
             companyName: activeCompany.name,
             localTempPath: v.filePath,
             expectedSha256: fileSha,
@@ -886,14 +900,14 @@ export class StorageHiveService {
         if (byFileName.size < 5 && oldPrimary && oldPrimary.tokenHealth !== 'NEEDS_REAUTH') {
           try {
             const { accessToken: oldToken, companyFolderId: oldFolderId } =
-              await this.ensureCompanyBackupFolderId(oldPrimary, payload, activeCompany.id);
+              await this.ensureCompanyBackupFolderId(oldPrimary, payload, companyUuid);
             const remoteList = await this.listCompanyBackupsOnAccount(oldToken, oldFolderId);
             for (const rf of remoteList) {
               if (byFileName.size >= 5) break;
               if (byFileName.has(rf.name)) continue;
               byFileName.set(rf.name, {
                 fileName: rf.name,
-                companyUuid: activeCompany.id,
+                companyUuid,
                 companyName: activeCompany.name,
                 sourceFileId: rf.id,
                 expectedSha256: rf.sha256,
@@ -919,7 +933,7 @@ export class StorageHiveService {
           const fileSha = crypto.createHash('sha256').update(fileBuf).digest('hex');
           byFileName.set(freshMeta.fileName, {
             fileName: freshMeta.fileName,
-            companyUuid: activeCompany.id,
+            companyUuid,
             companyName: activeCompany.name,
             localTempPath: freshMeta.filePath,
             expectedSha256: fileSha,
@@ -970,7 +984,7 @@ export class StorageHiveService {
       this.emitStatusChanged(payload);
 
       const { accessToken: targetToken, companyFolderId: targetCompanyFolderId } =
-        await this.ensureCompanyBackupFolderId(target, payload, activeCompany.id);
+        await this.ensureCompanyBackupFolderId(target, payload, companyUuid);
       const existingOnTarget = await this.listCompanyBackupsOnAccount(targetToken, targetCompanyFolderId);
 
       for (let i = 0; i < queueItems.length; i++) {
@@ -1018,8 +1032,9 @@ export class StorageHiveService {
             buffer: buf,
             appProperties: {
               companyUuid: item.companyUuid,
-              companyName: item.companyName,
+              companyName: item.companyName.slice(0, 64),
               sha256: computedSha,
+              app: 'BGS_BILLING',
             },
           });
           uploadedId = up.id;
@@ -1080,7 +1095,7 @@ export class StorageHiveService {
 
       const latestItem = queueItems[0];
       await this.writeHiveIndexAcrossAccounts(payload, {
-        companyUuid: activeCompany.id,
+        companyUuid,
         companyName: activeCompany.name,
         latestBackupAt: new Date().toISOString(),
         latestFileName: latestItem?.fileName,
@@ -1124,6 +1139,7 @@ export class StorageHiveService {
     if (!activeCompany) {
       return { success: false, error: 'No active company selected.' };
     }
+    const companyUuid = activeCompany.companyUuid || activeCompany.id;
 
     const payload = this.loadHiveVault();
     if (payload.accounts.length === 0) {
@@ -1188,7 +1204,7 @@ export class StorageHiveService {
       const { accessToken, companyFolderId } = await this.ensureCompanyBackupFolderId(
         activePrimary,
         latestPayload,
-        activeCompany.id
+        companyUuid
       );
       const uploaded = await this.uploadBufferToDriveFolder({
         accessToken,
@@ -1196,24 +1212,28 @@ export class StorageHiveService {
         fileName: snapshotMeta.fileName,
         buffer: buf,
         appProperties: {
-          companyUuid: activeCompany.id,
-          companyName: activeCompany.name,
+          companyUuid,
+          companyName: activeCompany.name.slice(0, 64),
           sha256,
+          app: 'BGS_BILLING',
         },
       });
 
-      activePrimary.lastBackupUploadedAt = new Date().toISOString();
+      const uploadedAt = new Date().toISOString();
+      activePrimary.lastBackupUploadedAt = uploadedAt;
       await this.refreshRecordHealthAndQuota(activePrimary, latestPayload);
       await this.writeHiveIndexAcrossAccounts(latestPayload, {
-        companyUuid: activeCompany.id,
+        companyUuid,
         companyName: activeCompany.name,
-        latestBackupAt: activePrimary.lastBackupUploadedAt,
+        latestBackupAt: uploadedAt,
         latestFileName: uploaded.name,
         primaryAccountEmail: activePrimary.email,
         primaryGoogleSub: activePrimary.googleSub,
-        updatedAt: new Date().toISOString(),
+        updatedAt: uploadedAt,
       });
       this.saveHiveVault(latestPayload);
+      // Promote verified Cloud DB status strictly for this company_uuid after confirmed Drive fileId
+      companyManager.markCompanyCloudBackedUp(companyUuid, true, uploadedAt);
       const snap = this.emitStatusChanged(latestPayload);
 
       return {

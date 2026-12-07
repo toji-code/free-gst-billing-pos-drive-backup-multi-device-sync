@@ -8,6 +8,7 @@ import { GoogleOAuthService } from './google-oauth.service';
 import { ActivityLoggerService } from './activity-logger.service';
 import { SettingsRepository } from '../db/repositories/settings.repo';
 import {
+  CompanyDriveMatchInput,
   GoogleDriveBackupService,
   DriveBackupItem,
   DriveAccountQuota,
@@ -278,8 +279,10 @@ export class GoogleCloudService {
     return GoogleDriveBackupService.uploadBackupToDrive(companyManager, passphrase);
   }
 
-  public static async listCloudBackups(): Promise<GoogleDriveBackupFile[]> {
-    return GoogleDriveBackupService.listDriveBackups();
+  public static async listCloudBackups(
+    filterCompany?: CompanyDriveMatchInput | null
+  ): Promise<GoogleDriveBackupFile[]> {
+    return GoogleDriveBackupService.listDriveBackups(filterCompany);
   }
 
   public static async restoreCloudBackup(
