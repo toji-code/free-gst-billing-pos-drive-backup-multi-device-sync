@@ -201,6 +201,18 @@ export function hasActiveDatabaseConnection(): boolean {
   return activeDbConnection !== null;
 }
 
+export function closeActiveDatabase(): void {
+  if (activeDbConnection) {
+    try {
+      activeDbConnection.checkpoint();
+      activeDbConnection.close();
+    } catch {
+      // ignore close errors
+    }
+    activeDbConnection = null;
+  }
+}
+
 export function getDatabaseConnection(): SQLiteConnection {
   if (!activeDbConnection) {
     throw new Error('No active database connection is opened. Call initDatabase() first.');

@@ -47,6 +47,7 @@ import {
   SidebarSectionId,
 } from '../../utils/sidebar-order';
 import { useCompanyStore } from '../../store/company.store';
+import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
 import { useSalesStore } from '../../store/sales.store';
 import { usePurchaseStore } from '../../store/purchase.store';
 import { usePOSStore } from '../../store/pos.store';
@@ -1303,7 +1304,12 @@ export const LeftSidebar: React.FC = () => {
                 {activeCompany?.name ? activeCompany.name.charAt(0).toUpperCase() : 'B'}
               </div>
               {!sidebarCollapsed && (
-                <span className="font-semibold text-white truncate">{activeCompany?.name || 'My Company'}</span>
+                <div className="flex flex-col min-w-0">
+                  <span className="font-semibold text-white truncate">{activeCompany?.name || 'My Company'}</span>
+                  <span className="text-[9px] font-mono text-slate-400 truncate">
+                    {getCompanySyncLabel(resolveCompanySyncKind(activeCompany))}
+                  </span>
+                </div>
               )}
             </div>
             {!sidebarCollapsed && (

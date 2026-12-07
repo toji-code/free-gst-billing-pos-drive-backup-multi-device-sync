@@ -27,6 +27,7 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
 
   ipcMain.handle('company:updateProfile', async (_, profile: CompanyProfile) => {
     try {
+      companyManager.validateAndSyncProfileRename(profile);
       const repo = new CompanyRepository();
       const saved = repo.saveProfile(profile as any);
       ActivityLoggerService.log({
@@ -162,6 +163,30 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
       return { success: true, ...res };
     } catch (err: any) {
       console.error('[IPC] company:deleteFiscalYear error:', err);
+      return { success: false, error: err.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('company:getDeletionStats', async () => {
+    try {
+      const stats = await companyManager.getCompaniesDeletionStats();
+      return { success: true, stats };
+    } catch (err: any) {
+      console.error('[IPC] company:getDeletionStats error:', err);
+      return { success: false, stats: {}, error: err.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('company:deleteEmptyCompany', async (_, companyId: string) => {
+    try {
+      const actor = ActivityLoggerService.getCurrentActor();
+      if (!canRoleManageCompanies(actor.userRole)) {
+        return { success: false, error: 'Only the Master Owner can delete a company.' };
+      }
+      const res = await companyManager.deleteEmptyCompany(companyId);
+      return { success: true, ...res };
+    } catch (err: any) {
+      console.error('[IPC] company:deleteEmptyCompany error:', err);
       return { success: false, error: err.message || String(err) };
     }
   });

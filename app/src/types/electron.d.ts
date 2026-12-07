@@ -1,4 +1,4 @@
-import { CloseFiscalYearInput, CloseFiscalYearResult, CompanyMeta, CompanyProfile } from './company';
+import { CloseFiscalYearInput, CloseFiscalYearResult, CompanyDeletionStats, CompanyMeta, CompanyProfile } from './company';
 import {
   OnlineStoreConfig,
   OnlineStoreItemRow,
@@ -177,6 +177,17 @@ export interface ElectronAPI {
   renameFiscalYear: (companyId: string, newLabel: string) => Promise<{ success: boolean; company?: CompanyMeta; error?: string }>;
   setFiscalYearArchived: (companyId: string, archived: boolean) => Promise<{ success: boolean; company?: CompanyMeta; error?: string }>;
   deleteFiscalYear: (companyId: string) => Promise<{ success: boolean; switchedToCompanyId?: string; error?: string }>;
+  getCompanyDeletionStats: () => Promise<{
+    success: boolean;
+    stats: Record<string, CompanyDeletionStats>;
+    error?: string;
+  }>;
+  deleteEmptyCompany: (companyId: string) => Promise<{
+    success: boolean;
+    switchedToCompanyId?: string;
+    zeroCompanies?: boolean;
+    error?: string;
+  }>;
 
   // Settings IPC
   getSettings: () => Promise<SettingsMap>;

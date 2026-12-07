@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
+import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
 import { DiscoveredCloudCompany } from '../../types/sync';
 import { User } from '../../types/user';
 import { PinRecoveryPanel } from './PinRecoveryPanel';
@@ -562,8 +563,11 @@ export const LoginScreen: React.FC = () => {
               <button
                 type="button"
                 disabled={isLoading}
-                onClick={() => setShowCreateForm(true)}
-                className="w-full p-4 rounded-2xl border border-slate-200 bg-white hover:border-red-400 hover:bg-red-50/35 active:scale-[0.99] text-left transition-all flex items-center gap-3.5 group cursor-pointer"
+                onClick={() => {
+                  setLocalError(null);
+                  setShowCreateForm(true);
+                }}
+                className="w-full p-4 rounded-2xl border border-slate-200 bg-white hover:border-red-400 hover:bg-red-50/40 hover:shadow-md hover:shadow-red-500/5 active:scale-[0.99] text-left transition-all flex items-center gap-3.5 group cursor-pointer"
               >
                 <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-100 text-[#DC2626] flex items-center justify-center shrink-0">
                   <Plus className="w-5 h-5" />
@@ -579,22 +583,30 @@ export const LoginScreen: React.FC = () => {
                 <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#DC2626] group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
 
-              {/* 3. Tertiary Vertical Card: Skip & Explore App (Offline Mode) */}
+              <div className="flex items-center gap-3 py-0.5">
+                <div className="h-px flex-1 bg-slate-100" />
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Or try offline
+                </span>
+                <div className="h-px flex-1 bg-slate-100" />
+              </div>
+
+              {/* 3. Tertiary Vertical Card: Explore Demo Sandbox */}
               <button
                 type="button"
                 disabled={isLoading}
                 onClick={() => void onboardingSkip()}
-                className="w-full px-4 py-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 hover:bg-slate-100/90 hover:border-slate-300 text-left transition-all flex items-center justify-between gap-3 group cursor-pointer"
+                className="w-full px-4 py-3.5 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 hover:bg-rose-50/40 hover:border-red-300 text-left transition-all flex items-center justify-between gap-3 group cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-700 leading-tight">
-                    Skip &amp; Explore App (Offline Mode)
+                  <div className="text-xs font-bold text-slate-800 leading-tight">
+                    Explore Demo Sandbox
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    Start offline billing immediately without signing in
+                    Open reusable demo workspace without creating duplicate companies
                   </div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#DC2626] group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             </div>
           )}
@@ -635,13 +647,14 @@ export const LoginScreen: React.FC = () => {
           <div className="space-y-2.5 max-h-[48vh] overflow-y-auto pr-0.5">
             {visibleCompanies.map((c) => {
               const badge = getRoleBadge(c.deviceRole);
+              const syncKind = resolveCompanySyncKind(c);
               return (
                 <button
                   key={c.id}
                   type="button"
                   disabled={isLoading}
                   onClick={() => void pickStartupCompany(c.id)}
-                  className="w-full p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-red-400 hover:bg-red-50/30 text-left transition-all flex items-center gap-3.5 group cursor-pointer shadow-xs"
+                  className="w-full p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-red-400 hover:bg-red-50/35 hover:shadow-md hover:shadow-red-500/5 text-left transition-all flex items-center gap-3.5 group cursor-pointer shadow-xs"
                 >
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#DC2626] to-[#B91C1C] text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">
                     {getMonogram(c.name)}
@@ -650,14 +663,17 @@ export const LoginScreen: React.FC = () => {
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-bold text-slate-900 truncate">{c.name}</p>
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${badge.className}`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
+                          c.isDemo
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : badge.className
+                        }`}
                       >
-                        {badge.icon}
-                        {badge.label}
+                        {c.isDemo ? 'DEMO' : badge.label}
                       </span>
                     </div>
                     <p className="text-[11px] font-mono text-slate-500 mt-0.5 truncate">
-                      {c.gstin ? `GSTIN: ${c.gstin}` : 'Unregistered / Non-GST'}
+                      {getCompanySyncLabel(syncKind)} • {c.gstin ? `GSTIN: ${c.gstin}` : 'Unregistered / Non-GST'}
                     </p>
                   </div>
                   <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#DC2626] group-hover:translate-x-0.5 transition-all shrink-0" />

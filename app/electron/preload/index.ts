@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('api', {
   setFiscalYearArchived: (companyId: string, archived: boolean) =>
     ipcRenderer.invoke('company:setFiscalYearArchived', companyId, archived),
   deleteFiscalYear: (companyId: string) => ipcRenderer.invoke('company:deleteFiscalYear', companyId),
+  getCompanyDeletionStats: () => ipcRenderer.invoke('company:getDeletionStats'),
+  deleteEmptyCompany: (companyId: string) => ipcRenderer.invoke('company:deleteEmptyCompany', companyId),
 
   // Settings APIs
   getSettings: () => ipcRenderer.invoke('settings:getAll'),

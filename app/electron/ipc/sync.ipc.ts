@@ -130,6 +130,22 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
         };
       }
       const next = SecureVaultService.updateSyncConfig(partial);
+      const activeCompany = companyManager?.getActiveCompany();
+      if (activeCompany) {
+        const nextKind =
+          next.syncMode === 'DRIVE_DELTA' || next.syncMode === 'HYBRID'
+            ? 'CLOUD'
+            : next.syncMode === 'LAN_ONLY'
+              ? 'LAN'
+              : 'LOCAL';
+        const nextRole =
+          next.syncMode === 'OFFLINE'
+            ? 'OFFLINE'
+            : next.lanRole === 'CLIENT'
+              ? 'CLIENT'
+              : 'HOST';
+        companyManager?.updateCompanySyncKind(activeCompany.id, nextKind, { deviceRole: nextRole });
+      }
       await applySyncRuntimeFromConfig();
       ActivityLoggerService.log({
         actionType: 'UPDATE',

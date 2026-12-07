@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import { CloseFiscalYearInput, CloseFiscalYearResult, CompanyMeta, CompanyProfile } from '../types/company';
+import {
+  CloseFiscalYearInput,
+  CloseFiscalYearResult,
+  CompanyDeletionStats,
+  CompanyMeta,
+  CompanyProfile,
+} from '../types/company';
 
 interface CompanyState {
   companies: CompanyMeta[];
@@ -17,6 +23,12 @@ interface CompanyState {
   renameFiscalYear: (companyId: string, newLabel: string) => Promise<boolean>;
   setFiscalYearArchived: (companyId: string, archived: boolean) => Promise<boolean>;
   deleteFiscalYear: (companyId: string) => Promise<{ success: boolean; error?: string }>;
+  getCompanyDeletionStats: () => Promise<Record<string, CompanyDeletionStats>>;
+  deleteEmptyCompany: (companyId: string) => Promise<{
+    success: boolean;
+    zeroCompanies?: boolean;
+    error?: string;
+  }>;
   setCreateModalOpen: (open: boolean) => void;
   setFiscalYearModalOpen: (open: boolean) => void;
 }
@@ -194,6 +206,40 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
       return { success: false, error: 'Desktop API unavailable' };
     } catch (err: any) {
       const msg = err.message || 'Failed to delete fiscal year';
+      set({ error: msg, isLoading: false });
+      return { success: false, error: msg };
+    }
+  },
+
+  getCompanyDeletionStats: async () => {
+    try {
+      if (window.api) {
+        const res = await window.api.getCompanyDeletionStats();
+        if (res.success && res.stats) return res.stats;
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  },
+
+  deleteEmptyCompany: async (companyId: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      if (window.api) {
+        const res = await window.api.deleteEmptyCompany(companyId);
+        if (res.success) {
+          await get().fetchCompanies();
+          window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+          set({ isLoading: false });
+          return { success: true, zeroCompanies: res.zeroCompanies };
+        }
+        set({ error: res.error || 'Failed to delete company', isLoading: false });
+        return { success: false, error: res.error };
+      }
+      return { success: false, error: 'Desktop API unavailable' };
+    } catch (err: any) {
+      const msg = err.message || 'Failed to delete company';
       set({ error: msg, isLoading: false });
       return { success: false, error: msg };
     }

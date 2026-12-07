@@ -526,6 +526,20 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               </div>
             </div>
           )}
+          {activeCompany?.isDemo && (
+            <div className="bg-rose-500/10 border-b border-rose-500/25 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-rose-700 dark:text-rose-300">
+                Demo Sandbox Mode — Create your real company anytime
+              </span>
+              <button
+                type="button"
+                onClick={() => setCreateModalOpen(true)}
+                className="px-2.5 py-1 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-[11px] transition-colors cursor-pointer"
+              >
+                + Create Real Company
+              </button>
+            </div>
+          )}
           <TopQuickActions />
           <main className="flex-1 overflow-y-auto p-6 bg-secondary/15">{children}</main>
         </div>

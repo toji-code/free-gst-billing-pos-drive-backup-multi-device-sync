@@ -27,6 +27,7 @@ import {
   Wifi,
   WifiOff,
   Cloud,
+  Database,
   Zap,
 } from 'lucide-react';
 import { useCompanyStore } from '../../store/company.store';
@@ -35,6 +36,7 @@ import { useAuthStore } from '../../store/auth.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
+import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { User } from '../../types/user';
@@ -47,7 +49,7 @@ import {
 } from '../../utils/role-permissions';
 
 export const TopHeader: React.FC = () => {
-  const { companies, activeCompany, switchCompany, setCreateModalOpen, setFiscalYearModalOpen, backupCompany } =
+  const { companies, activeCompany, fetchCompanies, switchCompany, setCreateModalOpen, setFiscalYearModalOpen, backupCompany } =
     useCompanyStore();
   const { theme, toggleTheme, setCurrentRoute, setSearchOpen, setCompanyHubTargetTab } = useUIStore();
   const { currentUser, users, securityStatus, loadUsers, switchUser, lockScreen, logout, setUserPin, canAccessRoute } = useAuthStore();
@@ -395,6 +397,34 @@ export const TopHeader: React.FC = () => {
               <span className="text-sm font-semibold text-white tracking-tight max-w-[180px] truncate">
                 {activeCompany?.name || 'Select Company'}
               </span>
+              {(() => {
+                const activeSyncKind = resolveCompanySyncKind(
+                  activeCompany,
+                  true,
+                  syncStatus?.config?.syncMode
+                );
+                const pillStyle =
+                  activeSyncKind === 'CLOUD'
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                    : activeSyncKind === 'LAN'
+                      ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                      : 'bg-white/10 text-slate-200 border-white/20';
+                const Icon =
+                  activeSyncKind === 'CLOUD'
+                    ? Cloud
+                    : activeSyncKind === 'LAN'
+                      ? Wifi
+                      : Database;
+                return (
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[9px] font-bold leading-none shrink-0 ${pillStyle}`}
+                    title={`Workspace storage: ${getCompanySyncLabel(activeSyncKind)}`}
+                  >
+                    <Icon className="w-2.5 h-2.5" />
+                    <span>{getCompanySyncLabel(activeSyncKind)}</span>
+                  </span>
+                );
+              })()}
               {canManageCompanies ? (
                 <ChevronDown className="w-3.5 h-3.5 text-white/80 group-hover:text-white transition-transform duration-200" />
               ) : (
@@ -446,6 +476,19 @@ export const TopHeader: React.FC = () => {
                   const activeRootId = activeCompany?.parentCompanyId || activeCompany?.id;
                   const isActiveCompanyGroup = c.id === activeRootId;
                   const shownFy = isActiveCompanyGroup ? activeCompany?.fiscalYearLabel : c.fiscalYearLabel;
+                  const rowSyncKind = resolveCompanySyncKind(
+                    c,
+                    isActiveCompanyGroup,
+                    syncStatus?.config?.syncMode
+                  );
+                  const rowSyncCls =
+                    rowSyncKind === 'CLOUD'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : rowSyncKind === 'LAN'
+                        ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                        : 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/25';
+                  const RowSyncIcon =
+                    rowSyncKind === 'CLOUD' ? Cloud : rowSyncKind === 'LAN' ? Wifi : Database;
                   return (
                     <button
                       key={c.id}
@@ -456,9 +499,20 @@ export const TopHeader: React.FC = () => {
                           : 'hover:bg-secondary text-foreground'
                       }`}
                     >
-                      <div className="flex flex-col overflow-hidden">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate">{c.name}</span>
+                      <div className="flex flex-col overflow-hidden min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="truncate font-semibold">{c.name}</span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[9px] font-bold leading-none shrink-0 ${rowSyncCls}`}
+                          >
+                            <RowSyncIcon className="w-2.5 h-2.5" />
+                            <span>{getCompanySyncLabel(rowSyncKind)}</span>
+                          </span>
+                          {c.isDemo && (
+                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 shrink-0 font-bold">
+                              DEMO
+                            </span>
+                          )}
                           {isActiveCompanyGroup && activeCompany?.isFiscalArchive && (
                             <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">
                               Archive Open
@@ -486,8 +540,8 @@ export const TopHeader: React.FC = () => {
               >
                 <CalendarRange className="w-4 h-4 text-amber-500" />
                 <div className="flex flex-col text-left">
-                  <span className="font-medium leading-tight">Manage Fiscal Years</span>
-                  <span className="text-[10px] text-muted-foreground">Close, open, rename, unarchive or delete FY</span>
+                  <span className="font-medium leading-tight">Manage Fiscal Years &amp; Companies</span>
+                  <span className="text-[10px] text-muted-foreground">Close, archive or safely clean up empty companies</span>
                 </div>
               </button>
 
@@ -604,6 +658,7 @@ export const TopHeader: React.FC = () => {
               const res = await window.api?.updateSyncConfig?.({ syncMode: targetMode });
               if (res?.success && res.status) {
                 setSyncStatus(res.status);
+                void fetchCompanies();
                 setIsSyncPopoverOpen(false);
               } else {
                 setSyncFeedback(res?.error || 'Could not switch sync mode.');

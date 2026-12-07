@@ -45,28 +45,188 @@ export function generatePkcePair(): PkcePair {
   return { codeVerifier, codeChallenge, state };
 }
 
-function renderCallbackHtml(success: boolean, message: string): string {
-  const accent = success ? '#059669' : '#dc2626';
-  const title = success ? 'Authentication Successful' : 'Authentication Failed';
+function escapeHtmlText(str: string): string {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderCallbackHtml(success: boolean, message: string, email?: string): string {
+  const title = success ? 'Google Account Connected' : 'Google Sign-In Failed';
+  const safeMsg = escapeHtmlText(message);
+  const safeEmail = email ? escapeHtmlText(email) : '';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${title} - BGS Billing</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title} — BGS Billing &amp; GST Software</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 32px; max-width: 440px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
-    .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700; background: ${accent}22; color: ${accent}; border: 1px solid ${accent}55; margin-bottom: 16px; }
-    h1 { font-size: 20px; margin: 0 0 10px; }
-    p { font-size: 14px; color: #cbd5e1; line-height: 1.5; margin: 0; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: #FAFAFC;
+      background-image:
+        radial-gradient(circle at 85% 15%, rgba(220, 38, 38, 0.08), transparent 42%),
+        radial-gradient(circle at 15% 85%, rgba(225, 29, 72, 0.06), transparent 44%);
+      color: #0F172A;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px -15px rgba(220, 38, 38, 0.16), 0 6px 20px -4px rgba(15, 23, 42, 0.06);
+      text-align: center;
+    }
+    .header {
+      background: linear-gradient(135deg, #DC2626 0%, #E11D48 55%, #B91C1C 100%);
+      color: #FFFFFF;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .header-pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .body {
+      padding: 32px 28px 28px;
+    }
+    .icon-ring {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 18px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: ${success ? '#ECFDF5' : '#FEF2F2'};
+      border: 2px solid ${success ? '#10B981' : '#DC2626'};
+      animation: popIn 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.65); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .check-path {
+      stroke-dasharray: 40;
+      stroke-dashoffset: 40;
+      animation: drawCheck 0.45s 0.12s ease-out forwards;
+    }
+    @keyframes drawCheck {
+      to { stroke-dashoffset: 0; }
+    }
+    h1 {
+      font-size: 21px;
+      font-weight: 800;
+      margin: 0 0 8px;
+      color: #0F172A;
+      letter-spacing: -0.02em;
+    }
+    .email-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      margin: 6px 0 14px;
+      border-radius: 999px;
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      color: #B91C1C;
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    p {
+      font-size: 13.5px;
+      color: #475569;
+      line-height: 1.55;
+      margin: 0 auto 18px;
+      max-width: 360px;
+    }
+    .footer-note {
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      font-size: 12px;
+      color: #64748B;
+      font-weight: 600;
+    }
+    .countdown-num {
+      color: #DC2626;
+      font-weight: 800;
+    }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="badge">${success ? 'BGS BILLING VERIFIED' : 'OAUTH ERROR'}</div>
-    <h1>${title}</h1>
-    <p>${message}</p>
-  </div>
+  <main class="card">
+    <div class="header">
+      <span>BGS Billing &amp; GST Software</span>
+      <span class="header-pill">${success ? '✓ Verified' : 'Action Required'}</span>
+    </div>
+    <div class="body">
+      <div class="icon-ring" aria-hidden="true">
+        ${
+          success
+            ? `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline class="check-path" points="20 6 9 17 4 12"></polyline></svg>`
+            : `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`
+        }
+      </div>
+      <h1>${title}</h1>
+      ${safeEmail ? `<div class="email-chip">${safeEmail}</div>` : ''}
+      <p>${safeMsg}</p>
+      <div class="footer-note" id="closeStatus">
+        ${
+          success
+            ? 'You can return to BGS Billing &amp; GST Software — this tab will close automatically in <span class="countdown-num" id="sec">3</span>s.'
+            : 'Close this tab and retry signing in from BGS Billing &amp; GST Software.'
+        }
+      </div>
+    </div>
+  </main>
+  ${
+    success
+      ? `<script>
+    (function () {
+      var secs = 3;
+      var el = document.getElementById('sec');
+      var timer = setInterval(function () {
+        secs -= 1;
+        if (el) el.textContent = String(Math.max(0, secs));
+        if (secs <= 0) {
+          clearInterval(timer);
+          try { window.open('', '_self'); window.close(); } catch (e) {}
+          var box = document.getElementById('closeStatus');
+          if (box) box.textContent = 'Connected! You may safely close this browser tab and return to BGS Billing.';
+        }
+      }, 1000);
+    })();
+  </script>`
+      : ''
+  }
 </body>
 </html>`;
 }
@@ -337,10 +497,10 @@ export class GoogleOAuthService {
 
     const { codeVerifier, codeChallenge, state } = generatePkcePair();
 
-    const { code, redirectUri } = await new Promise<{ code: string; redirectUri: string }>((resolve, reject) => {
+    return await new Promise<GoogleTokenBundle>((resolve, reject) => {
       let settled = false;
       let localRedirectUri = '';
-      const server = http.createServer((req, res) => {
+      const server = http.createServer(async (req, res) => {
         try {
           const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
           if (reqUrl.pathname !== '/oauth2callback') {
@@ -355,7 +515,12 @@ export class GoogleOAuthService {
 
           if (errorParam) {
             res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(renderCallbackHtml(false, `Google returned error: ${errorParam}. You can close this tab.`));
+            res.end(
+              renderCallbackHtml(
+                false,
+                `Google returned "${errorParam}". Please return to BGS Billing and try again.`
+              )
+            );
             cleanup();
             if (!settled) {
               settled = true;
@@ -370,7 +535,7 @@ export class GoogleOAuthService {
 
           if (!stateValid || !authCode) {
             res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
-            res.end(renderCallbackHtml(false, 'Invalid state nonce or missing authorization code.'));
+            res.end(renderCallbackHtml(false, 'Invalid security state or missing authorization code.'));
             cleanup();
             if (!settled) {
               settled = true;
@@ -379,21 +544,51 @@ export class GoogleOAuthService {
             return;
           }
 
+          const tokenJson = await this.exchangeCodeForTokens({
+            client,
+            code: authCode,
+            codeVerifier,
+            redirectUri: localRedirectUri,
+          });
+
+          const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+          });
+          const profileJson = (await profileRes.json()) as any;
+          if (!profileRes.ok || !profileJson.email) {
+            throw new Error('Failed to fetch verified Google user profile.');
+          }
+
+          const bundle: GoogleTokenBundle = {
+            access_token: tokenJson.access_token,
+            refresh_token: tokenJson.refresh_token || SecureVaultService.getGoogleTokens()?.refresh_token,
+            expiry_date: Date.now() + Number(tokenJson.expires_in || 3600) * 1000,
+            scope: tokenJson.scope || GOOGLE_OAUTH_SCOPES.join(' '),
+            token_type: tokenJson.token_type || 'Bearer',
+            email: String(profileJson.email).toLowerCase(),
+            name: String(profileJson.name || profileJson.email.split('@')[0]),
+            picture: profileJson.picture,
+            connectedAt: new Date().toISOString(),
+          };
+          SecureVaultService.setGoogleTokens(bundle);
+
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(
             renderCallbackHtml(
               true,
-              'Authentication Successful — You may close this tab and return to BGS Billing.'
+              'Your Google Drive & Gmail permissions are linked securely to your desktop vault.',
+              bundle.email
             )
           );
           cleanup();
           if (!settled) {
             settled = true;
-            resolve({ code: authCode, redirectUri: localRedirectUri });
+            resolve(bundle);
           }
         } catch (err: any) {
-          res.writeHead(500);
-          res.end('Internal Error');
+          const msg = err?.message || 'Could not complete Google Sign-In.';
+          res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(renderCallbackHtml(false, msg));
           cleanup();
           if (!settled) {
             settled = true;
@@ -451,38 +646,6 @@ export class GoogleOAuthService {
         });
       });
     });
-
-    // Exchange authorization code + code_verifier via relay/OAuth helper
-    const tokenJson = await this.exchangeCodeForTokens({
-      client,
-      code,
-      codeVerifier,
-      redirectUri,
-    });
-
-    // Fetch verified user profile
-    const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { Authorization: `Bearer ${tokenJson.access_token}` },
-    });
-    const profileJson = (await profileRes.json()) as any;
-    if (!profileRes.ok || !profileJson.email) {
-      throw new Error('Failed to fetch verified Google user profile.');
-    }
-
-    const bundle: GoogleTokenBundle = {
-      access_token: tokenJson.access_token,
-      refresh_token: tokenJson.refresh_token || SecureVaultService.getGoogleTokens()?.refresh_token,
-      expiry_date: Date.now() + Number(tokenJson.expires_in || 3600) * 1000,
-      scope: tokenJson.scope || GOOGLE_OAUTH_SCOPES.join(' '),
-      token_type: tokenJson.token_type || 'Bearer',
-      email: String(profileJson.email).toLowerCase(),
-      name: String(profileJson.name || profileJson.email.split('@')[0]),
-      picture: profileJson.picture,
-      connectedAt: new Date().toISOString(),
-    };
-
-    SecureVaultService.setGoogleTokens(bundle);
-    return bundle;
   }
 
   /**

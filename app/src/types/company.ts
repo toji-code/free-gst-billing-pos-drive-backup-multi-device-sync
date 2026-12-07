@@ -37,6 +37,8 @@ export interface CompanyMeta {
   id: string;
   companyUuid?: string;
   deviceRole?: 'HOST' | 'CLIENT' | 'OFFLINE';
+  syncKind?: 'CLOUD' | 'LAN' | 'LOCAL';
+  isDemo?: boolean;
   googleEmail?: string;
   name: string;
   gstin?: string;
@@ -71,6 +73,14 @@ export interface CloseFiscalYearResult {
   totalExpenses?: number;
   closingDate?: string;
   error?: string;
+}
+
+export interface CompanyDeletionStats {
+  companyId: string;
+  invoiceCount: number;
+  isDuplicateOrDemo: boolean;
+  isDemo: boolean;
+  canDelete: boolean;
 }
 
 export interface CompanyRegistry {

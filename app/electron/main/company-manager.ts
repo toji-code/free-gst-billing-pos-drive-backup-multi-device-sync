@@ -2,8 +2,15 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
-import { CloseFiscalYearInput, CloseFiscalYearResult, CompanyMeta, CompanyProfile, CompanyRegistry } from '../../src/types/company';
-import { openDatabase, getDatabaseConnection } from '../db/connection';
+import {
+  CloseFiscalYearInput,
+  CloseFiscalYearResult,
+  CompanyDeletionStats,
+  CompanyMeta,
+  CompanyProfile,
+  CompanyRegistry,
+} from '../../src/types/company';
+import { closeActiveDatabase, openDatabase, getDatabaseConnection, hasActiveDatabaseConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
 import { CompanyRepository } from '../db/repositories/company.repo';
 
@@ -59,6 +66,14 @@ export class CompanyManager {
           }
           if (!c.deviceRole) {
             c.deviceRole = 'OFFLINE';
+            changed = true;
+          }
+          if (!c.syncKind) {
+            c.syncKind = c.googleEmail
+              ? 'CLOUD'
+              : c.deviceRole === 'HOST' || c.deviceRole === 'CLIENT'
+                ? 'LAN'
+                : 'LOCAL';
             changed = true;
           }
         }
@@ -134,6 +149,14 @@ export class CompanyManager {
         c.deviceRole = 'OFFLINE';
         changed = true;
       }
+      if (!c.syncKind) {
+        c.syncKind = c.googleEmail
+          ? 'CLOUD'
+          : c.deviceRole === 'HOST' || c.deviceRole === 'CLIENT'
+            ? 'LAN'
+            : 'LOCAL';
+        changed = true;
+      }
       if (!c.fiscalYearLabel && !c.isFiscalArchive) {
         c.fiscalYearLabel = computeDefaultFiscalYearLabel();
         changed = true;
@@ -154,13 +177,43 @@ export class CompanyManager {
     options?: {
       companyUuid?: string;
       deviceRole?: 'HOST' | 'CLIENT' | 'OFFLINE';
+      syncKind?: 'CLOUD' | 'LAN' | 'LOCAL';
+      isDemo?: boolean;
       googleEmail?: string;
+      skipDuplicateNameCheck?: boolean;
     }
   ): Promise<CompanyMeta> {
+    const cleanName = String(profile.firm_name || '').trim();
+    if (!cleanName) {
+      throw new Error('Business name is required.');
+    }
+
+    if (!options?.skipDuplicateNameCheck) {
+      const normalized = cleanName.toLowerCase();
+      const dup = this.registry.companies.find(
+        (c) =>
+          !c.isFiscalArchive &&
+          !c.parentCompanyId &&
+          c.name.trim().toLowerCase() === normalized
+      );
+      if (dup) {
+        throw new Error(
+          'A company with this name already exists. Please choose a unique business name.'
+        );
+      }
+    }
+
     const id = 'COMP_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6);
     const companyUuid = options?.companyUuid || crypto.randomUUID();
     const deviceRole = options?.deviceRole || 'OFFLINE';
-    const sanitizedName = profile.firm_name.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 24);
+    const syncKind =
+      options?.syncKind ||
+      (options?.googleEmail
+        ? 'CLOUD'
+        : deviceRole === 'HOST' || deviceRole === 'CLIENT'
+          ? 'LAN'
+          : 'LOCAL');
+    const sanitizedName = cleanName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 24);
     const dbFileName = `${sanitizedName}_${id}.sqlite`;
     const dbPath = path.join(this.companiesDir, dbFileName);
 
@@ -168,8 +221,10 @@ export class CompanyManager {
       id,
       companyUuid,
       deviceRole,
+      syncKind,
+      ...(options?.isDemo ? { isDemo: true } : {}),
       ...(options?.googleEmail ? { googleEmail: options.googleEmail } : {}),
-      name: profile.firm_name,
+      name: cleanName,
       gstin: profile.firm_gstin_number || undefined,
       state: profile.firm_state,
       phone: profile.firm_phone || undefined,
@@ -185,9 +240,9 @@ export class CompanyManager {
     const runner = new MigrationRunner(conn);
     runner.runMigrations();
 
-    // Save profile to kb_firms and record immutable company_uuid
+    // Save profile to kb_firms and record immutable company_uuid (+ optional is_demo flag)
     const companyRepo = new CompanyRepository();
-    companyRepo.saveProfile(profile);
+    companyRepo.saveProfile({ ...profile, firm_name: cleanName });
     conn
       .prepare(
         `INSERT INTO kb_settings (setting_key, setting_value)
@@ -195,6 +250,15 @@ export class CompanyManager {
          ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
       )
       .run(companyUuid);
+    if (options?.isDemo) {
+      conn
+        .prepare(
+          `INSERT INTO kb_settings (setting_key, setting_value)
+           VALUES ('is_demo', '1')
+           ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+        )
+        .run();
+    }
 
     this.registry.companies.push(meta);
     this.registry.activeCompanyId = id;
@@ -238,15 +302,36 @@ export class CompanyManager {
       {
         companyUuid: input.companyUuid,
         deviceRole: input.deviceRole,
+        syncKind: input.googleEmail
+          ? 'CLOUD'
+          : input.deviceRole === 'HOST' || input.deviceRole === 'CLIENT'
+            ? 'LAN'
+            : 'LOCAL',
         googleEmail: input.googleEmail,
+        skipDuplicateNameCheck: true,
       }
     );
   }
 
-  public async createDefaultOfflineWorkspace(): Promise<CompanyMeta> {
+  public async getOrCreateDemoSandbox(): Promise<CompanyMeta> {
+    const existingDemo = this.registry.companies.find(
+      (c) =>
+        !c.isFiscalArchive &&
+        !c.parentCompanyId &&
+        (c.isDemo === true ||
+          c.name.trim().toLowerCase() === 'demo store (sample workspace)')
+    );
+    if (existingDemo) {
+      if (!existingDemo.isDemo) {
+        existingDemo.isDemo = true;
+        this.saveRegistry();
+      }
+      return await this.switchCompany(existingDemo.id);
+    }
+
     return await this.createCompany(
       {
-        firm_name: 'My Business Enterprise',
+        firm_name: 'Demo Store (Sample Workspace)',
         firm_state: '29-Karnataka',
         firm_phone: '',
         firm_invoice_prefix: 'INV',
@@ -254,8 +339,17 @@ export class CompanyManager {
         firm_tax_invoice_prefix: 'TAX',
         firm_business_type: 1,
       },
-      { deviceRole: 'OFFLINE' }
+      {
+        deviceRole: 'OFFLINE',
+        syncKind: 'LOCAL',
+        isDemo: true,
+        skipDuplicateNameCheck: true,
+      }
     );
+  }
+
+  public async createDefaultOfflineWorkspace(): Promise<CompanyMeta> {
+    return await this.getOrCreateDemoSandbox();
   }
 
   public async switchCompany(companyId: string): Promise<CompanyMeta> {
@@ -284,8 +378,180 @@ export class CompanyManager {
     const target = this.registry.companies.find((c) => c.id === companyId);
     if (!target) return;
     target.deviceRole = role;
-    if (googleEmail) target.googleEmail = googleEmail;
+    if (googleEmail) {
+      target.googleEmail = googleEmail;
+      target.syncKind = 'CLOUD';
+    } else if (role === 'HOST' || role === 'CLIENT') {
+      target.syncKind = target.syncKind === 'CLOUD' ? 'CLOUD' : 'LAN';
+    }
     this.saveRegistry();
+  }
+
+  public updateCompanySyncKind(
+    companyId: string,
+    syncKind: 'CLOUD' | 'LAN' | 'LOCAL',
+    opts?: { deviceRole?: 'HOST' | 'CLIENT' | 'OFFLINE'; googleEmail?: string }
+  ): void {
+    const target = this.registry.companies.find((c) => c.id === companyId);
+    if (!target) return;
+    target.syncKind = syncKind;
+    if (opts?.deviceRole) target.deviceRole = opts.deviceRole;
+    if (opts?.googleEmail) target.googleEmail = opts.googleEmail;
+    this.saveRegistry();
+  }
+
+  public validateAndSyncProfileRename(profile: CompanyProfile): void {
+    const active = this.getActiveCompany();
+    if (!active) return;
+    const cleanName = String(profile.firm_name || '').trim();
+    if (!cleanName) {
+      throw new Error('Business name is required.');
+    }
+    const activeRootId = active.parentCompanyId || active.id;
+    const normalized = cleanName.toLowerCase();
+    const collision = this.registry.companies.find(
+      (c) =>
+        !c.isFiscalArchive &&
+        !c.parentCompanyId &&
+        c.id !== activeRootId &&
+        c.name.trim().toLowerCase() === normalized
+    );
+    if (collision) {
+      throw new Error(
+        'A company with this name already exists. Please choose a unique business name.'
+      );
+    }
+
+    const rootMeta = this.registry.companies.find((c) => c.id === activeRootId);
+    if (rootMeta) {
+      rootMeta.name = cleanName;
+      rootMeta.gstin = profile.firm_gstin_number || undefined;
+      rootMeta.state = profile.firm_state;
+    }
+    if (active.id !== activeRootId) {
+      active.gstin = profile.firm_gstin_number || undefined;
+      active.state = profile.firm_state;
+    }
+    this.saveRegistry();
+  }
+
+  public async getCompaniesDeletionStats(): Promise<Record<string, CompanyDeletionStats>> {
+    const rootCompanies = this.registry.companies.filter((c) => !c.parentCompanyId);
+    const nameCounts = new Map<string, number>();
+    for (const c of rootCompanies) {
+      const k = c.name.trim().toLowerCase();
+      nameCounts.set(k, (nameCounts.get(k) || 0) + 1);
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const initSqlJs = require('sql.js');
+    const SQL = await initSqlJs();
+    const out: Record<string, CompanyDeletionStats> = {};
+
+    for (const c of rootCompanies) {
+      let invoiceCount = 0;
+      const isDuplicate = (nameCounts.get(c.name.trim().toLowerCase()) || 0) > 1;
+      const isDemo = Boolean(c.isDemo) || c.name.trim().toLowerCase() === 'demo store (sample workspace)';
+
+      if (c.id === this.registry.activeCompanyId && hasActiveDatabaseConnection()) {
+        try {
+          const row = getDatabaseConnection()
+            .prepare(
+              'SELECT COUNT(*) AS cnt FROM kb_transactions WHERE txn_type IN (1, 2, 9) AND COALESCE(is_deleted, 0) = 0'
+            )
+            .get() as { cnt?: number } | undefined;
+          invoiceCount = Number(row?.cnt || 0);
+        } catch {
+          invoiceCount = 0;
+        }
+      } else if (c.dbPath && fs.existsSync(c.dbPath)) {
+        try {
+          const buf = fs.readFileSync(c.dbPath);
+          const tmpDb = new SQL.Database(buf);
+          try {
+            const stmt = tmpDb.prepare(
+              'SELECT COUNT(*) AS cnt FROM kb_transactions WHERE txn_type IN (1, 2, 9) AND COALESCE(is_deleted, 0) = 0'
+            );
+            if (stmt.step()) {
+              const obj = stmt.getAsObject();
+              invoiceCount = Number(obj?.cnt || 0);
+            }
+            stmt.free();
+          } finally {
+            tmpDb.close();
+          }
+        } catch {
+          invoiceCount = 0;
+        }
+      }
+
+      const isDuplicateOrDemo = isDuplicate || isDemo;
+      out[c.id] = {
+        companyId: c.id,
+        invoiceCount,
+        isDuplicateOrDemo,
+        isDemo,
+        canDelete: invoiceCount === 0 || isDuplicateOrDemo,
+      };
+    }
+
+    return out;
+  }
+
+  public async deleteEmptyCompany(
+    companyId: string
+  ): Promise<{ switchedToCompanyId?: string; zeroCompanies: boolean }> {
+    const target = this.registry.companies.find((c) => c.id === companyId && !c.parentCompanyId);
+    if (!target) {
+      throw new Error(`Company "${companyId}" not found.`);
+    }
+
+    const stats = await this.getCompaniesDeletionStats();
+    const info = stats[companyId];
+    if (info && !info.canDelete) {
+      throw new Error(
+        `Cannot delete "${target.name}" because it has ${info.invoiceCount} finalized invoice(s) and is not a duplicate or demo workspace.`
+      );
+    }
+
+    const groupBooks = this.registry.companies.filter(
+      (c) => c.id === companyId || c.parentCompanyId === companyId
+    );
+    const remaining = this.registry.companies.filter(
+      (c) => c.id !== companyId && c.parentCompanyId !== companyId
+    );
+
+    const activeWasInsideGroup = groupBooks.some((c) => c.id === this.registry.activeCompanyId);
+    let switchedToCompanyId: string | undefined;
+
+    if (activeWasInsideGroup) {
+      const fallback = remaining.find((c) => !c.isFiscalArchive) || remaining[0];
+      if (fallback) {
+        await this.switchCompany(fallback.id);
+        switchedToCompanyId = fallback.id;
+      } else {
+        closeActiveDatabase();
+        this.registry.activeCompanyId = null;
+        this.startupCompanyPicked = false;
+      }
+    }
+
+    this.registry.companies = remaining;
+    this.saveRegistry();
+
+    const resolvedCompaniesDir = path.resolve(this.companiesDir);
+    for (const book of groupBooks) {
+      try {
+        const resolvedDb = path.resolve(book.dbPath);
+        if (resolvedDb.startsWith(resolvedCompaniesDir) && fs.existsSync(resolvedDb)) {
+          fs.unlinkSync(resolvedDb);
+        }
+      } catch (err) {
+        console.warn('[CompanyManager] Could not delete company DB file:', err);
+      }
+    }
+
+    return { switchedToCompanyId, zeroCompanies: remaining.length === 0 };
   }
 
   private async openCompanyDatabase(meta: CompanyMeta): Promise<void> {
