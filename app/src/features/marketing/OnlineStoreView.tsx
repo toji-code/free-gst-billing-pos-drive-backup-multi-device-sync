@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
+import { toLocalYMD } from '../../utils/date';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
 import { useAppSettingsStore } from '../../store/settings.store';
@@ -77,6 +78,43 @@ const buildThemeBackground = (cfg?: Partial<OnlineStoreConfig> | null): string =
   return cfg?.theme_fill_mode === 'SOLID'
     ? primary
     : `linear-gradient(${angle}deg, ${primary}, ${secondary})`;
+};
+
+const getOrderPresetBounds = (preset: string): { start: string; end: string } => {
+  const now = new Date();
+  const todayStr = toLocalYMD(now);
+  switch (preset) {
+    case 'TODAY':
+      return { start: todayStr, end: todayStr };
+    case 'THIS_WEEK': {
+      const day = now.getDay();
+      const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+      const d = new Date(now.getFullYear(), now.getMonth(), diff);
+      return { start: toLocalYMD(d), end: todayStr };
+    }
+    case 'THIS_MONTH':
+      return { start: `${todayStr.slice(0, 7)}-01`, end: todayStr };
+    case 'LAST_MONTH': {
+      const s = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const e = new Date(now.getFullYear(), now.getMonth(), 0);
+      return { start: toLocalYMD(s), end: toLocalYMD(e) };
+    }
+    case 'THIS_QUARTER': {
+      const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+      const d = new Date(now.getFullYear(), qStartMonth, 1);
+      return { start: toLocalYMD(d), end: todayStr };
+    }
+    case 'HALF_YEAR': {
+      const d = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate());
+      return { start: toLocalYMD(d), end: todayStr };
+    }
+    case 'THIS_YEAR': {
+      const fyYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+      return { start: `${fyYear}-04-01`, end: todayStr };
+    }
+    default:
+      return { start: '', end: '' };
+  }
 };
 
 export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTab }) => {
@@ -141,8 +179,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   const [orderDatePreset, setOrderDatePreset] = useState<string>(() =>
     getVal('store_default_orders_date_filter', 'ALL')
   );
-  const [orderDateFrom, setOrderDateFrom] = useState('');
-  const [orderDateTo, setOrderDateTo] = useState('');
+  const [orderDateFrom, setOrderDateFrom] = useState<string>(() =>
+    getOrderPresetBounds(getVal('store_default_orders_date_filter', 'ALL')).start
+  );
+  const [orderDateTo, setOrderDateTo] = useState<string>(() =>
+    getOrderPresetBounds(getVal('store_default_orders_date_filter', 'ALL')).end
+  );
   const [orderSearch, setOrderSearch] = useState('');
   const [showImportTextModal, setShowImportTextModal] = useState(false);
   const [pasteOrderText, setPasteOrderText] = useState('');
@@ -303,48 +345,10 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
-    const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
-
-    const resolveDateBounds = (): { start?: string; end?: string } => {
-      if (orderDatePreset === 'ALL') return {};
-      if (orderDatePreset === 'TODAY') return { start: todayStr, end: todayStr };
-      if (orderDatePreset === 'THIS_WEEK') {
-        const d = new Date(now);
-        const day = d.getDay();
-        const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-        d.setDate(diff);
-        return { start: d.toISOString().slice(0, 10), end: todayStr };
-      }
-      if (orderDatePreset === 'THIS_MONTH') {
-        return { start: `${todayStr.slice(0, 7)}-01`, end: todayStr };
-      }
-      if (orderDatePreset === 'LAST_MONTH') {
-        const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        const e = new Date(now.getFullYear(), now.getMonth(), 0);
-        return { start: d.toISOString().slice(0, 10), end: e.toISOString().slice(0, 10) };
-      }
-      if (orderDatePreset === 'THIS_QUARTER') {
-        const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
-        const d = new Date(now.getFullYear(), qStartMonth, 1);
-        return { start: d.toISOString().slice(0, 10), end: todayStr };
-      }
-      if (orderDatePreset === 'HALF_YEAR') {
-        const d = new Date(now);
-        d.setMonth(d.getMonth() - 6);
-        return { start: d.toISOString().slice(0, 10), end: todayStr };
-      }
-      if (orderDatePreset === 'THIS_YEAR') {
-        const fyYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
-        return { start: `${fyYear}-04-01`, end: todayStr };
-      }
-      if (orderDatePreset === 'CUSTOM') {
-        return { start: orderDateFrom || undefined, end: orderDateTo || undefined };
-      }
-      return {};
-    };
-
-    const { start, end } = resolveDateBounds();
+    const { start, end } =
+      orderDatePreset === 'CUSTOM'
+        ? { start: orderDateFrom || '', end: orderDateTo || '' }
+        : getOrderPresetBounds(orderDatePreset);
 
     return orders.filter((o) => {
       if (orderStatusFilter !== 'ALL' && o.status !== orderStatusFilter) return false;
@@ -2479,13 +2483,17 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                       ['THIS_QUARTER', 'This Quarter'],
                       ['HALF_YEAR', 'Half Year'],
                       ['THIS_YEAR', 'This Year'],
-                      ['CUSTOM', 'Custom'],
                     ] as const
                   ).map(([preset, label]) => (
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setOrderDatePreset(preset)}
+                      onClick={() => {
+                        const bounds = getOrderPresetBounds(preset);
+                        setOrderDatePreset(preset);
+                        setOrderDateFrom(bounds.start);
+                        setOrderDateTo(bounds.end);
+                      }}
                       className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
                         orderDatePreset === preset
                           ? 'bg-primary text-primary-foreground'
@@ -2497,16 +2505,20 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                   ))}
                 </div>
 
-                {orderDatePreset === 'CUSTOM' && (
-                  <DateRangePickers
-                    startDate={orderDateFrom}
-                    endDate={orderDateTo}
-                    onStartChange={setOrderDateFrom}
-                    onEndChange={setOrderDateTo}
-                    allowClear
-                    variant="compact"
-                  />
-                )}
+                <DateRangePickers
+                  startDate={orderDateFrom}
+                  endDate={orderDateTo}
+                  onStartChange={(val) => {
+                    setOrderDateFrom(val);
+                    setOrderDatePreset(val || orderDateTo ? 'CUSTOM' : 'ALL');
+                  }}
+                  onEndChange={(val) => {
+                    setOrderDateTo(val);
+                    setOrderDatePreset(orderDateFrom || val ? 'CUSTOM' : 'ALL');
+                  }}
+                  allowClear
+                  variant="compact"
+                />
               </div>
 
               <div className="flex flex-wrap gap-1.5">

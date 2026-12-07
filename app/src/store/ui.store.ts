@@ -24,7 +24,7 @@ interface UIState {
   globalEditorTarget: { txnId: number; txnType: number; openedAt: number } | null;
 
   toggleTheme: () => void;
-  setTheme: (theme: 'dark' | 'light') => void;
+  setTheme: (theme: 'dark' | 'light', syncSettings?: boolean) => void;
   setTextSize: (size: TextSizeOption) => void;
   setSidebarSize: (size: SidebarSizeOption) => void;
   toggleSidebar: () => void;
@@ -99,15 +99,22 @@ export const useUIStore = create<UIState>((set) => ({
     set((state) => {
       const next = state.theme === 'dark' ? 'light' : 'dark';
       localStorage.setItem('billing_theme_v2', next);
+      localStorage.setItem('setting_app_theme_mode', next);
       if (next === 'dark') {
         document.documentElement.classList.add('dark');
       } else {
         document.documentElement.classList.remove('dark');
       }
+      void import('./settings.store').then(({ useAppSettingsStore }) => {
+        const store = useAppSettingsStore.getState();
+        if (store.settings.app_theme_mode !== next) {
+          void store.setSetting('app_theme_mode', next);
+        }
+      });
       return { theme: next };
     }),
 
-  setTheme: (theme: 'dark' | 'light') => {
+  setTheme: (theme: 'dark' | 'light', syncSettings = true) => {
     localStorage.setItem('billing_theme_v2', theme);
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
@@ -115,6 +122,15 @@ export const useUIStore = create<UIState>((set) => ({
       document.documentElement.classList.remove('dark');
     }
     set({ theme });
+    if (syncSettings) {
+      localStorage.setItem('setting_app_theme_mode', theme);
+      void import('./settings.store').then(({ useAppSettingsStore }) => {
+        const store = useAppSettingsStore.getState();
+        if (store.settings.app_theme_mode !== theme) {
+          void store.setSetting('app_theme_mode', theme);
+        }
+      });
+    }
   },
 
   setTextSize: (size: TextSizeOption) => {

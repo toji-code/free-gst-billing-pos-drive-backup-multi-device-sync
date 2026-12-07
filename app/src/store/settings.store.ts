@@ -308,7 +308,13 @@ export function applySettingsToDocument(settings: SettingsMap): void {
           window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 
   if (rawTheme === 'dark' || rawTheme === 'light' || rawTheme === 'system') {
-    useUIStore.getState().setTheme(isDark ? 'dark' : 'light');
+    const targetTheme = isDark ? 'dark' : 'light';
+    if (
+      useUIStore.getState().theme !== targetTheme ||
+      document.documentElement.classList.contains('dark') !== isDark
+    ) {
+      useUIStore.getState().setTheme(targetTheme, false);
+    }
   }
 
   // Brand accent palette
@@ -391,8 +397,26 @@ interface AppSettingsState {
   getNum: (key: string, fallback?: number) => number;
 }
 
+const getCachedInitialSettings = (): SettingsMap => {
+  const base: SettingsMap = { ...DEFAULT_SETTINGS_MAP };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const cachedSettingTheme = localStorage.getItem('setting_app_theme_mode');
+      const cachedUiTheme = localStorage.getItem('billing_theme_v2');
+      if (cachedSettingTheme === 'dark' || cachedSettingTheme === 'light' || cachedSettingTheme === 'system') {
+        base.app_theme_mode = cachedSettingTheme;
+      } else if (cachedUiTheme === 'dark' || cachedUiTheme === 'light') {
+        base.app_theme_mode = cachedUiTheme;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return base;
+};
+
 export const useAppSettingsStore = create<AppSettingsState>((set, get) => ({
-  settings: { ...DEFAULT_SETTINGS_MAP },
+  settings: getCachedInitialSettings(),
   prefixes: [],
   loaded: false,
   isSaving: false,
@@ -412,6 +436,14 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => ({
         ...DEFAULT_SETTINGS_MAP,
         ...typedRaw,
       };
+
+      // Preserve user's active local theme preference if SQLite app_theme_mode was not yet saved
+      if (!typedRaw.app_theme_mode && typeof localStorage !== 'undefined') {
+        const cachedUiTheme = localStorage.getItem('billing_theme_v2');
+        if (cachedUiTheme === 'dark' || cachedUiTheme === 'light') {
+          merged.app_theme_mode = cachedUiTheme;
+        }
+      }
 
       // Legacy migration sync between item_negative_stock_behavior and app_stop_negative_stock
       if (typedRaw.app_stop_negative_stock === '1' && !typedRaw.item_negative_stock_behavior) {
