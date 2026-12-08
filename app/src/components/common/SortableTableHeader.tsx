@@ -60,7 +60,7 @@ export function useTableSort<T, K extends string = string>(
     return copy;
   }, [items, sortState, accessors]);
 
-  return { sortState, toggleSort, resetSort, sortedItems };
+  return { sortState, setSortState, toggleSort, resetSort, sortedItems };
 }
 
 interface SortableThProps<K extends string = string> {

@@ -25,6 +25,8 @@ export interface RouteHistoryEntry {
   scrollTop: number;
   innerScrolls?: Record<string, number>;
   subTab?: string;
+  filters?: Record<string, unknown>;
+  lastInteractedId?: string | number;
   params?: Record<string, unknown>;
 }
 
@@ -32,15 +34,68 @@ export interface ScrollSnapshot {
   scrollTop: number;
   innerScrolls?: Record<string, number>;
   subTab?: string;
+  filters?: Record<string, unknown>;
+  lastInteractedId?: string | number;
   params?: Record<string, unknown>;
 }
 
 export interface PendingScrollRestore extends ScrollSnapshot {
   route: AppRoute;
   nonce: number;
+  /** When true, only flash/scroll-if-needed for the interacted row without overriding untouched filters */
+  isOverlayRestore?: boolean;
 }
 
-const readDomScrollSnapshot = (): {
+export type PendingViewRestore = PendingScrollRestore;
+
+export type ViewStateProvider = () => Partial<Omit<ScrollSnapshot, 'scrollTop' | 'innerScrolls'>>;
+
+const viewStateProviders = new Map<AppRoute, Set<ViewStateProvider>>();
+
+export const registerViewStateProvider = (
+  route: AppRoute,
+  provider: ViewStateProvider
+): (() => void) => {
+  let bucket = viewStateProviders.get(route);
+  if (!bucket) {
+    bucket = new Set();
+    viewStateProviders.set(route, bucket);
+  }
+  bucket.add(provider);
+  return () => {
+    const current = viewStateProviders.get(route);
+    if (!current) return;
+    current.delete(provider);
+    if (current.size === 0) viewStateProviders.delete(route);
+  };
+};
+
+const readRegisteredViewState = (
+  route: AppRoute
+): Partial<Omit<ScrollSnapshot, 'scrollTop' | 'innerScrolls'>> => {
+  const bucket = viewStateProviders.get(route);
+  if (!bucket || bucket.size === 0) return {};
+  const merged: Partial<Omit<ScrollSnapshot, 'scrollTop' | 'innerScrolls'>> = {};
+  bucket.forEach((fn) => {
+    try {
+      const part = fn();
+      if (!part) return;
+      if (part.subTab !== undefined) merged.subTab = part.subTab;
+      if (part.lastInteractedId !== undefined) merged.lastInteractedId = part.lastInteractedId;
+      if (part.filters !== undefined) {
+        merged.filters = { ...(merged.filters || {}), ...part.filters };
+      }
+      if (part.params !== undefined) {
+        merged.params = { ...(merged.params || {}), ...part.params };
+      }
+    } catch {
+      // Ignore provider read failures during unmount transitions
+    }
+  });
+  return merged;
+};
+
+export const readDomScrollSnapshot = (): {
   scrollTop: number;
   innerScrolls?: Record<string, number>;
 } => {
@@ -48,9 +103,9 @@ const readDomScrollSnapshot = (): {
   const mainEl = document.querySelector('[data-main-scroll="true"]') as HTMLElement | null;
   const scrollTop = mainEl ? Math.max(0, Math.round(mainEl.scrollTop)) : 0;
   let innerScrolls: Record<string, number> | undefined;
-  document.querySelectorAll('[data-scroll-restore]').forEach((node) => {
+  document.querySelectorAll('[data-scroll-key], [data-scroll-restore]').forEach((node) => {
     if (node instanceof HTMLElement) {
-      const key = node.dataset.scrollRestore;
+      const key = node.dataset.scrollKey || node.dataset.scrollRestore;
       if (key && node.scrollTop > 0) {
         if (!innerScrolls) innerScrolls = {};
         innerScrolls[key] = Math.round(node.scrollTop);
@@ -93,11 +148,29 @@ interface UIState {
   navigateToOnlineOrders: (orderNumber?: string | null) => void;
   captureCurrentScrollSnapshot: (patch?: Partial<ScrollSnapshot>) => void;
   setCurrentSubTab: (subTab?: string, params?: Record<string, unknown>) => void;
+  setCurrentFilters: (filters?: Record<string, unknown>, lastInteractedId?: string | number) => void;
+  setLastInteractedId: (id?: string | number) => void;
   setPendingScrollRestore: (
-    snapshot: (Partial<ScrollSnapshot> & { route?: AppRoute }) | null
+    snapshot: (Partial<ScrollSnapshot> & { route?: AppRoute; isOverlayRestore?: boolean }) | null
   ) => void;
-  navigateTo: (route: AppRoute, options?: { subTab?: string; params?: Record<string, unknown> }) => void;
-  setCurrentRoute: (route: AppRoute, options?: { subTab?: string; params?: Record<string, unknown> }) => void;
+  navigateTo: (
+    route: AppRoute,
+    options?: {
+      subTab?: string;
+      filters?: Record<string, unknown>;
+      params?: Record<string, unknown>;
+      fresh?: boolean;
+    }
+  ) => void;
+  setCurrentRoute: (
+    route: AppRoute,
+    options?: {
+      subTab?: string;
+      filters?: Record<string, unknown>;
+      params?: Record<string, unknown>;
+      fresh?: boolean;
+    }
+  ) => void;
   goBack: (fallback?: AppRoute) => void;
   returnHome: () => void;
   setAnalyticsMode: (mode: 'sales' | 'purchase') => void;
@@ -235,16 +308,36 @@ export const useUIStore = create<UIState>((set) => ({
   captureCurrentScrollSnapshot: (patch) => {
     const domSnap = readDomScrollSnapshot();
     set((state) => {
+      const providerSnap = readRegisteredViewState(state.currentRoute);
       const history = state.routeHistory.length
         ? [...state.routeHistory]
         : [{ route: state.currentRoute, scrollTop: 0 }];
       const lastIdx = history.length - 1;
+      const cur = history[lastIdx];
       history[lastIdx] = {
-        ...history[lastIdx],
+        ...cur,
         scrollTop: patch?.scrollTop ?? domSnap.scrollTop,
-        innerScrolls: patch?.innerScrolls ?? domSnap.innerScrolls ?? history[lastIdx].innerScrolls,
-        ...(patch?.subTab !== undefined ? { subTab: patch.subTab } : {}),
-        ...(patch?.params !== undefined ? { params: patch.params } : {}),
+        innerScrolls: patch?.innerScrolls ?? domSnap.innerScrolls ?? cur.innerScrolls,
+        ...(patch?.subTab !== undefined
+          ? { subTab: patch.subTab }
+          : providerSnap.subTab !== undefined
+            ? { subTab: providerSnap.subTab }
+            : {}),
+        ...(patch?.filters !== undefined
+          ? { filters: patch.filters }
+          : providerSnap.filters !== undefined
+            ? { filters: providerSnap.filters }
+            : {}),
+        ...(patch?.lastInteractedId !== undefined
+          ? { lastInteractedId: patch.lastInteractedId }
+          : providerSnap.lastInteractedId !== undefined
+            ? { lastInteractedId: providerSnap.lastInteractedId }
+            : {}),
+        ...(patch?.params !== undefined
+          ? { params: patch.params }
+          : providerSnap.params !== undefined
+            ? { params: providerSnap.params }
+            : {}),
       };
       return { routeHistory: history };
     });
@@ -265,6 +358,34 @@ export const useUIStore = create<UIState>((set) => ({
       return { routeHistory: history };
     });
   },
+  setCurrentFilters: (filters, lastInteractedId) => {
+    set((state) => {
+      const history = state.routeHistory.length
+        ? [...state.routeHistory]
+        : [{ route: state.currentRoute, scrollTop: 0 }];
+      const lastIdx = history.length - 1;
+      const cur = history[lastIdx];
+      history[lastIdx] = {
+        ...cur,
+        ...(filters !== undefined ? { filters } : {}),
+        ...(lastInteractedId !== undefined ? { lastInteractedId } : {}),
+      };
+      return { routeHistory: history };
+    });
+  },
+  setLastInteractedId: (id) => {
+    set((state) => {
+      const history = state.routeHistory.length
+        ? [...state.routeHistory]
+        : [{ route: state.currentRoute, scrollTop: 0 }];
+      const lastIdx = history.length - 1;
+      history[lastIdx] = {
+        ...history[lastIdx],
+        lastInteractedId: id,
+      };
+      return { routeHistory: history };
+    });
+  },
   setPendingScrollRestore: (snapshot) => {
     if (!snapshot) {
       set({ pendingScrollRestore: null });
@@ -276,7 +397,10 @@ export const useUIStore = create<UIState>((set) => ({
         scrollTop: Math.max(0, Math.round(snapshot.scrollTop ?? 0)),
         innerScrolls: snapshot.innerScrolls,
         subTab: snapshot.subTab,
+        filters: snapshot.filters,
+        lastInteractedId: snapshot.lastInteractedId,
         params: snapshot.params,
+        isOverlayRestore: snapshot.isOverlayRestore,
         nonce: Date.now() + Math.random(),
       },
     }));
@@ -287,6 +411,7 @@ export const useUIStore = create<UIState>((set) => ({
   setCurrentRoute: (route: AppRoute, options) => {
     const domSnap = readDomScrollSnapshot();
     set((state) => {
+      const providerSnap = readRegisteredViewState(state.currentRoute);
       if (state.currentRoute !== route && typeof window !== 'undefined' && window.api?.recordActivityLog) {
         const meta = ROUTE_TITLES[route];
         void window.api
@@ -321,13 +446,40 @@ export const useUIStore = create<UIState>((set) => ({
       }
 
       if (state.currentRoute === route) {
-        if (options?.subTab !== undefined || options?.params !== undefined) {
+        if (options?.fresh) {
+          const hist = [...state.routeHistory];
+          const topIdx = hist.length - 1;
+          if (topIdx >= 0) {
+            hist[topIdx] = {
+              route,
+              scrollTop: 0,
+              subTab: options.subTab,
+              filters: options.filters,
+              params: options.params,
+            };
+          }
+          return {
+            routeHistory: hist,
+            pendingScrollRestore: {
+              route,
+              scrollTop: 0,
+              subTab: options.subTab,
+              filters: options.filters,
+              params: options.params,
+              nonce: Date.now() + Math.random(),
+            },
+            sidebarCollapsed: nextCollapsed,
+            sidebarCollapsedBeforeSettings: nextSavedBefore,
+          };
+        }
+        if (options?.subTab !== undefined || options?.filters !== undefined || options?.params !== undefined) {
           const hist = [...state.routeHistory];
           const topIdx = hist.length - 1;
           if (topIdx >= 0) {
             hist[topIdx] = {
               ...hist[topIdx],
               ...(options.subTab !== undefined ? { subTab: options.subTab } : {}),
+              ...(options.filters !== undefined ? { filters: options.filters } : {}),
               ...(options.params !== undefined ? { params: options.params } : {}),
             };
           }
@@ -347,10 +499,23 @@ export const useUIStore = create<UIState>((set) => ({
                   ...entry,
                   scrollTop: domSnap.scrollTop,
                   innerScrolls: domSnap.innerScrolls,
+                  ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
+                  ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
+                  ...(providerSnap.lastInteractedId !== undefined
+                    ? { lastInteractedId: providerSnap.lastInteractedId }
+                    : {}),
+                  ...(providerSnap.params !== undefined ? { params: providerSnap.params } : {}),
                 }
               : entry
           )
-        : [{ route: state.currentRoute, scrollTop: domSnap.scrollTop, innerScrolls: domSnap.innerScrolls }];
+        : [
+            {
+              route: state.currentRoute,
+              scrollTop: domSnap.scrollTop,
+              innerScrolls: domSnap.innerScrolls,
+              ...providerSnap,
+            },
+          ];
 
       const nextHistory: RouteHistoryEntry[] = [
         ...outgoingHistory,
@@ -358,6 +523,7 @@ export const useUIStore = create<UIState>((set) => ({
           route,
           scrollTop: 0,
           subTab: options?.subTab,
+          filters: options?.filters,
           params: options?.params,
         },
       ].slice(-25);
@@ -412,6 +578,8 @@ export const useUIStore = create<UIState>((set) => ({
           scrollTop: targetEntry.scrollTop,
           innerScrolls: targetEntry.innerScrolls,
           subTab: targetEntry.subTab,
+          filters: targetEntry.filters,
+          lastInteractedId: targetEntry.lastInteractedId,
           params: targetEntry.params,
           nonce: Date.now() + Math.random(),
         },
@@ -467,6 +635,8 @@ export const useUIStore = create<UIState>((set) => ({
           scrollTop: targetEntry.scrollTop,
           innerScrolls: targetEntry.innerScrolls,
           subTab: targetEntry.subTab,
+          filters: targetEntry.filters,
+          lastInteractedId: targetEntry.lastInteractedId,
           params: targetEntry.params,
           nonce: Date.now() + Math.random(),
         },
@@ -485,10 +655,17 @@ export const useUIStore = create<UIState>((set) => ({
     set({ upiBankFilterId: bankId });
     useUIStore.getState().setCurrentRoute('banking-upi');
   },
-  setSearchOpen: (open: boolean) => set({ isSearchOpen: open }),
+  setSearchOpen: (open: boolean) => {
+    if (open) {
+      useUIStore.getState().captureCurrentScrollSnapshot();
+    }
+    set({ isSearchOpen: open });
+  },
   setCompanyProfileModalOpen: (open: boolean) => set({ isCompanyProfileModalOpen: open }),
-  openEditableTransaction: (txnId: number, txnType: number) =>
-    set({ globalEditorTarget: { txnId, txnType, openedAt: Date.now() } }),
+  openEditableTransaction: (txnId: number, txnType: number) => {
+    useUIStore.getState().captureCurrentScrollSnapshot({ lastInteractedId: txnId });
+    set({ globalEditorTarget: { txnId, txnType, openedAt: Date.now() } });
+  },
   closeEditableTransaction: () => set({ globalEditorTarget: null }),
 
   fetchDbHealth: async () => {

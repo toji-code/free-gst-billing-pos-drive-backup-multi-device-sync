@@ -32,6 +32,7 @@ import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 const ASSET_CATEGORIES = [
   'Machinery & Equipment',
@@ -59,12 +60,38 @@ export const FixedAssetsView: React.FC = () => {
   } = useBankingStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('banking-assets'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const defaultRange = useMemo(() => getPresetDateRange('this_year'), []);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState<StandardDatePreset>('this_year');
-  const [startDate, setStartDate] = useState(defaultRange.startDate);
-  const [endDate, setEndDate] = useState(defaultRange.endDate);
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [dateFilter, setDateFilter] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.dateFilter as StandardDatePreset) || 'this_year'
+  );
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaultRange.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
+  );
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    () => (typeof initialSnapFilters?.selectedCategory === 'string' ? initialSnapFilters.selectedCategory : 'ALL')
+  );
+
+  useRouteNavigationState({
+    route: 'banking-assets',
+    filters: { searchQuery, dateFilter, startDate, endDate, selectedCategory },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+      if (typeof f.selectedCategory === 'string') setSelectedCategory(f.selectedCategory);
+    },
+  });
 
   const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<FixedAsset | null>(null);

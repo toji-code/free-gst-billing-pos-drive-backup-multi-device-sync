@@ -32,6 +32,7 @@ import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 export const ManufacturingView: React.FC = () => {
   useActiveCurrencySymbol();
@@ -79,12 +80,39 @@ export const ManufacturingView: React.FC = () => {
   const [productionNotes, setProductionNotes] = useState<string>('');
 
   // Unified Filter & Print State
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('manufacturing'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const defaultRange = useMemo(() => getPresetDateRange('this_year'), []);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activePreset, setActivePreset] = useState<StandardDatePreset>('this_year');
-  const [startDate, setStartDate] = useState(defaultRange.startDate);
-  const [endDate, setEndDate] = useState(defaultRange.endDate);
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [activePreset, setActivePreset] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.activePreset as StandardDatePreset) || 'this_year'
+  );
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaultRange.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
+  );
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+
+  useRouteNavigationState({
+    route: 'manufacturing',
+    subTab: activeTab,
+    filters: { searchQuery, activePreset, startDate, endDate },
+    onRestore: (snap) => {
+      if (snap.subTab === 'recipes' || snap.subTab === 'production_runs') {
+        setActiveTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.activePreset) setActivePreset(f.activePreset as StandardDatePreset);
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+    },
+  });
 
   useEffect(() => {
     loadBOMs();

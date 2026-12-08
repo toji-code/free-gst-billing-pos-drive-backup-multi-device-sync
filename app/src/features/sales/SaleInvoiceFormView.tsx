@@ -66,7 +66,7 @@ import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface SaleInvoiceFormViewProps {
   onClose: () => void;
-  onSuccess?: () => void;
+  onSuccess?: (savedTxn?: SalesTransaction) => void;
   initialDocType?: number;
   editingTransaction?: SalesTransaction | null;
 }
@@ -1243,7 +1243,7 @@ Thank you for your business!`;
           }
         }
       }
-      if (onSuccess) onSuccess();
+      if (onSuccess) onSuccess(savedTxn);
       onClose();
     } else {
       setFormError(useSalesStore.getState().error || 'Failed to save transaction.');

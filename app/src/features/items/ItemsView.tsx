@@ -27,6 +27,7 @@ import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
 import { useItemStore } from '../../store/item.store';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useTaxStore } from '../../store/tax.store';
 import { useUIStore } from '../../store/ui.store';
@@ -119,11 +120,20 @@ export const ItemsView: React.FC = () => {
   const [isBulkUpdateOpen, setIsBulkUpdateOpen] = useState(false);
   const [isPartyRatesOpen, setIsPartyRatesOpen] = useState(false);
 
-  const [storeFilter, setStoreFilter] = useState<number>(0);
-  const [detailTab, setDetailTab] = useState<DetailTab>('transactions');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('items'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [storeFilter, setStoreFilter] = useState<number>(() => Number(initialSnapFilters?.storeFilter || 0));
+  const [detailTab, setDetailTab] = useState<DetailTab>(() => {
+    const t = initialSnap?.subTab;
+    return t === 'warehouses' || t === 'batches' || t === 'transactions'
+      ? t
+      : 'transactions';
+  });
   const [itemHistory, setItemHistory] = useState<ItemTxnRecord[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [historyFilter, setHistoryFilter] = useState<'ALL' | 'SALES' | 'PURCHASES'>('ALL');
+  const [historyFilter, setHistoryFilter] = useState<'ALL' | 'SALES' | 'PURCHASES'>(
+    () => (initialSnapFilters?.historyFilter as 'ALL' | 'SALES' | 'PURCHASES' | undefined) || 'ALL'
+  );
   const itemRowRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   // Quick Add Batch modal inside Items -> Batches tab
@@ -167,7 +177,71 @@ export const ItemsView: React.FC = () => {
     loadStats();
     loadStores();
     loadTaxCodes();
+    if (initialSnapFilters && !initialSnap?.subTab) {
+      // hydrate filters if provided on return
+    }
+    if (initialSnapFilters) {
+      const nextFilter: Record<string, any> = {};
+      if (typeof initialSnapFilters.search === 'string') nextFilter.search = initialSnapFilters.search;
+      if (initialSnapFilters.category_id !== undefined) nextFilter.category_id = initialSnapFilters.category_id;
+      if (initialSnapFilters.type !== undefined) nextFilter.type = initialSnapFilters.type;
+      if (initialSnapFilters.low_stock !== undefined) nextFilter.low_stock = initialSnapFilters.low_stock;
+      if (Object.keys(nextFilter).length > 0) setFilter(nextFilter);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadItems, loadCategories, loadUnits, loadUnitConversions, loadStats, loadStores, loadTaxCodes]);
+
+  const selectedItemId = Number(selectedItem?.item_id || selectedItem?.id || 0);
+
+  useEffect(() => {
+    const savedId = Number(initialSnapFilters?.selectedItemId || 0);
+    if (savedId > 0 && items.length > 0 && selectedItemId !== savedId) {
+      const found = items.find((it) => Number(it.item_id || it.id || 0) === savedId);
+      if (found) selectItem(found);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
+
+  useRouteNavigationState({
+    route: 'items',
+    subTab: detailTab,
+    filters: {
+      search: filter.search || '',
+      category_id: filter.category_id ?? 0,
+      type: filter.type ?? 0,
+      low_stock: Boolean(filter.low_stock),
+      storeFilter,
+      historyFilter,
+      selectedItemId: selectedItemId || null,
+    },
+    onRestore: (snap) => {
+      if (
+        snap.subTab === 'transactions' ||
+        snap.subTab === 'warehouses' ||
+        snap.subTab === 'batches'
+      ) {
+        setDetailTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore) {
+        if (typeof f.storeFilter === 'number') setStoreFilter(f.storeFilter);
+        if (f.historyFilter === 'ALL' || f.historyFilter === 'SALES' || f.historyFilter === 'PURCHASES') {
+          setHistoryFilter(f.historyFilter);
+        }
+        const nextFilter: Record<string, any> = {};
+        if (typeof f.search === 'string') nextFilter.search = f.search;
+        if (f.category_id !== undefined) nextFilter.category_id = f.category_id;
+        if (f.type !== undefined) nextFilter.type = f.type;
+        if (f.low_stock !== undefined) nextFilter.low_stock = f.low_stock;
+        if (Object.keys(nextFilter).length > 0) setFilter(nextFilter);
+        const sid = Number(f.selectedItemId || 0);
+        if (sid > 0) {
+          const found = items.find((it) => Number(it.item_id || it.id || 0) === sid);
+          if (found) selectItem(found);
+        }
+      }
+    },
+  });
 
   const visibleItems = useMemo(() => {
     if (!storeFilter || storeFilter <= 0) return items;
@@ -177,8 +251,6 @@ export const ItemsView: React.FC = () => {
       return Boolean(wb && Math.abs(wb.quantity) > 0.0001);
     });
   }, [items, storeFilter]);
-
-  const selectedItemId = Number(selectedItem?.item_id || selectedItem?.id || 0);
 
   useEffect(() => {
     const fetchDetailData = () => {
@@ -555,7 +627,7 @@ export const ItemsView: React.FC = () => {
             <span>{storeFilter > 0 ? 'Warehouse Qty' : 'Total Stock'}</span>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-border/50">
+          <div data-scroll-key="items-master-list" className="flex-1 overflow-y-auto divide-y divide-border/50">
             {isLoading && visibleItems.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Loading items...</div>
             ) : visibleItems.length === 0 ? (
@@ -941,6 +1013,7 @@ export const ItemsView: React.FC = () => {
                             return (
                               <tr
                                 key={`${h.txn_id}-${h.lineitem_id}`}
+                                data-row-id={h.txn_id || undefined}
                                 onClick={() => h.txn_id && openEditableTransaction(h.txn_id, h.txn_type)}
                                 className="hover:bg-primary/5 cursor-pointer transition-colors group"
                                 title="Click to open editable bill / invoice"

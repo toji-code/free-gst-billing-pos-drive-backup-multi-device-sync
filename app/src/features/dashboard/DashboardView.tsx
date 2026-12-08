@@ -32,6 +32,7 @@ import { Button } from '../../components/ui/button';
 import { SalesGraphWidget } from './SalesGraphWidget';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 interface ActiveWidgets {
   stockValue: boolean;
@@ -382,8 +383,26 @@ export const DashboardView: React.FC = () => {
   useActiveCurrencySymbol();
   const { activeCompany } = useCompanyStore();
   const { setCurrentRoute, goBack, previousRoute, openEditableTransaction, openPageAnalytics } = useUIStore();
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('dashboard'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const { metrics, loadMetrics } = useDashboardStore();
-  const [recentFilter, setRecentFilter] = useState<'ALL' | 'SALES' | 'PURCHASE' | 'PAYMENT' | 'EXPENSE'>('ALL');
+  const [recentFilter, setRecentFilter] = useState<'ALL' | 'SALES' | 'PURCHASE' | 'PAYMENT' | 'EXPENSE'>(() => {
+    const rf = initialSnapFilters?.recentFilter;
+    return rf === 'SALES' || rf === 'PURCHASE' || rf === 'PAYMENT' || rf === 'EXPENSE' ? rf : 'ALL';
+  });
+
+  useRouteNavigationState({
+    route: 'dashboard',
+    filters: { recentFilter },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      const rf = f.recentFilter;
+      if (rf === 'ALL' || rf === 'SALES' || rf === 'PURCHASE' || rf === 'PAYMENT' || rf === 'EXPENSE') {
+        setRecentFilter(rf);
+      }
+    },
+  });
 
   // Widget customizer drawer state - persisted in localStorage
   const [isWidgetDrawerOpen, setIsWidgetDrawerOpen] = useState(false);
@@ -765,6 +784,7 @@ export const DashboardView: React.FC = () => {
                     {txns.map((txn) => (
                       <div
                         key={txn.txn_id}
+                        data-row-id={txn.txn_id}
                         onClick={() => openEditableTransaction(txn.txn_id, txn.txn_type)}
                         role="button"
                         tabIndex={0}

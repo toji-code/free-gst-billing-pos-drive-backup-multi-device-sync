@@ -23,6 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { Card, CardContent } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
@@ -103,10 +104,29 @@ export const SettingsView: React.FC = () => {
     }
     return 'general';
   });
-  const [searchQuery, setSearchQuery] = useState('');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('settings'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useRouteNavigationState({
+    route: 'settings',
+    subTab: activeCategory,
+    filters: { searchQuery },
+    onRestore: (snap) => {
+      if (snap.subTab && SETTINGS_CATEGORIES.some((c) => c.id === snap.subTab)) {
+        setActiveCategory(snap.subTab as SettingsCategoryId);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore && typeof f.searchQuery === 'string') {
+        setSearchQuery(f.searchQuery);
+      }
+    },
+  });
 
   useEffect(() => {
     if (!settingsTargetTab) return;
@@ -145,6 +165,36 @@ export const SettingsView: React.FC = () => {
     const timer = window.setTimeout(() => setHighlightKey(null), 3500);
     return () => window.clearTimeout(timer);
   }, [highlightKey]);
+
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const ui = useUIStore.getState();
+      if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (searchQuery) {
+        e.preventDefault();
+        setSearchQuery('');
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      ui.goBack('dashboard');
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [searchQuery]);
 
   const showToast = (msg: string) => {
     setBannerMessage(msg);

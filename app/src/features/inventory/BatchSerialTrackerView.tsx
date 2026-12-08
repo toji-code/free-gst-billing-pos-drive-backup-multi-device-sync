@@ -29,6 +29,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { Button } from '../../components/ui/button';
 import { ModernFilterSelect } from '../../components/common/ModernFilterSelect';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 export const BatchSerialTrackerView: React.FC = () => {
   useActiveCurrencySymbol();
@@ -43,20 +44,66 @@ export const BatchSerialTrackerView: React.FC = () => {
     lookupSerial,
   } = useInventoryStore();
 
-  const [activeTab, setActiveTab] = useState<'batches' | 'serials'>('batches');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('batch-serial'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [activeTab, setActiveTab] = useState<'batches' | 'serials'>(() =>
+    initialSnap?.subTab === 'serials' ? 'serials' : 'batches'
+  );
 
   // Shared Filter Bar state
   const defaultRange = useMemo(() => getPresetDateRange('this_year'), []);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activePreset, setActivePreset] = useState<StandardDatePreset>('this_year');
-  const [startDate, setStartDate] = useState(defaultRange.startDate);
-  const [endDate, setEndDate] = useState(defaultRange.endDate);
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [activePreset, setActivePreset] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.activePreset as StandardDatePreset) || 'this_year'
+  );
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaultRange.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
+  );
 
   // Batch & Serial Filters
-  const [storeFilter, setStoreFilter] = useState<number>(0);
-  const [expiryFilterDays, setExpiryFilterDays] = useState<number | undefined>(undefined);
-  const [serialStatus, setSerialStatus] = useState<number | undefined>(undefined);
-  const [serialLookupQuery, setSerialLookupQuery] = useState('');
+  const [storeFilter, setStoreFilter] = useState<number>(() => Number(initialSnapFilters?.storeFilter || 0));
+  const [expiryFilterDays, setExpiryFilterDays] = useState<number | undefined>(
+    () => (typeof initialSnapFilters?.expiryFilterDays === 'number' ? initialSnapFilters.expiryFilterDays : undefined)
+  );
+  const [serialStatus, setSerialStatus] = useState<number | undefined>(
+    () => (typeof initialSnapFilters?.serialStatus === 'number' ? initialSnapFilters.serialStatus : undefined)
+  );
+  const [serialLookupQuery, setSerialLookupQuery] = useState(
+    () => (typeof initialSnapFilters?.serialLookupQuery === 'string' ? initialSnapFilters.serialLookupQuery : '')
+  );
+
+  useRouteNavigationState({
+    route: 'batch-serial',
+    subTab: activeTab,
+    filters: {
+      searchQuery,
+      activePreset,
+      startDate,
+      endDate,
+      storeFilter,
+      expiryFilterDays,
+      serialStatus,
+      serialLookupQuery,
+    },
+    onRestore: (snap) => {
+      if (snap.subTab === 'batches' || snap.subTab === 'serials') setActiveTab(snap.subTab);
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.activePreset) setActivePreset(f.activePreset as StandardDatePreset);
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+      if (typeof f.storeFilter === 'number') setStoreFilter(f.storeFilter);
+      if (f.expiryFilterDays !== undefined) setExpiryFilterDays(f.expiryFilterDays as number | undefined);
+      if (f.serialStatus !== undefined) setSerialStatus(f.serialStatus as number | undefined);
+      if (typeof f.serialLookupQuery === 'string') setSerialLookupQuery(f.serialLookupQuery);
+    },
+  });
   const [lookupResult, setLookupResult] = useState<SerialDetail | null | undefined>(undefined);
 
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);

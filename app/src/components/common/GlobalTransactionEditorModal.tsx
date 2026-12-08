@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Link2, Receipt, RefreshCw, X } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
+import { restoreOverlaySnapshot } from '../../hooks/useRouteNavigationState';
 import { useDashboardStore } from '../../store/dashboard.store';
 import { usePartyStore } from '../../store/party.store';
 import { useBankingStore } from '../../store/banking.store';
@@ -54,6 +55,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
   const [showBillLinking, setShowBillLinking] = useState(false);
   const [billScope, setBillScope] = useState<'SALE' | 'PURCHASE' | 'ALL'>('ALL');
   const [manualAllocations, setManualAllocations] = useState<Record<number, number>>({});
+  const lastSavedTxnIdRef = useRef<number | null>(null);
 
   // Expense edit state
   const [expForm, setExpForm] = useState({
@@ -69,12 +71,33 @@ export const GlobalTransactionEditorModal: React.FC = () => {
     return [...parties].sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
   }, [parties]);
 
+  const handleCloseWithRestore = (overrideId?: number | null) => {
+    const targetId = overrideId ?? lastSavedTxnIdRef.current ?? globalEditorTarget?.txnId;
+    lastSavedTxnIdRef.current = null;
+    const ui = useUIStore.getState();
+    const top = ui.routeHistory[ui.routeHistory.length - 1];
+    closeEditableTransaction();
+    if (top && top.route === ui.currentRoute) {
+      restoreOverlaySnapshot(
+        {
+          route: ui.currentRoute,
+          scrollTop: top.scrollTop,
+          innerScrolls: top.innerScrolls,
+          subTab: top.subTab,
+          filters: top.filters,
+          lastInteractedId: targetId ?? top.lastInteractedId,
+        },
+        targetId ?? top.lastInteractedId
+      );
+    }
+  };
+
   useEffect(() => {
     if (!paymentTxn && !expenseTxn) return;
-    const onDoubleEsc = () => closeEditableTransaction();
+    const onDoubleEsc = () => handleCloseWithRestore();
     window.addEventListener('bgs:double-esc-exit', onDoubleEsc);
     return () => window.removeEventListener('bgs:double-esc-exit', onDoubleEsc);
-  }, [paymentTxn, expenseTxn, closeEditableTransaction]);
+  }, [paymentTxn, expenseTxn, globalEditorTarget]);
 
   useEffect(() => {
     if (!globalEditorTarget || !window.api) {
@@ -184,8 +207,11 @@ export const GlobalTransactionEditorModal: React.FC = () => {
       <SaleInvoiceFormView
         editingTransaction={saleTxn}
         initialDocType={saleTxn.txn_type}
-        onClose={closeEditableTransaction}
-        onSuccess={notifySaved}
+        onClose={() => handleCloseWithRestore()}
+        onSuccess={(saved) => {
+          lastSavedTxnIdRef.current = saved?.txn_id ?? saleTxn.txn_id;
+          notifySaved();
+        }}
       />
     );
   }
@@ -195,8 +221,11 @@ export const GlobalTransactionEditorModal: React.FC = () => {
       <PurchaseFormView
         editingTransaction={purchaseTxn}
         initialDocType={purchaseTxn.txn_type}
-        onClose={closeEditableTransaction}
-        onSuccess={notifySaved}
+        onClose={() => handleCloseWithRestore()}
+        onSuccess={(saved) => {
+          lastSavedTxnIdRef.current = saved?.txn_id ?? purchaseTxn.txn_id;
+          notifySaved();
+        }}
       />
     );
   }
@@ -234,7 +263,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
       setIsSaving(false);
       if (ok) {
         notifySaved();
-        closeEditableTransaction();
+        handleCloseWithRestore(paymentTxn.txn_id);
       } else {
         setFormErr(usePaymentStore.getState().error || 'Failed to update payment voucher.');
       }
@@ -242,7 +271,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
 
     return (
       <div
-        onClick={closeEditableTransaction}
+        onClick={() => handleCloseWithRestore()}
         className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
       >
         <div
@@ -254,7 +283,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
               {isPayIn ? <ArrowDownLeft className="w-5 h-5 text-emerald-600" /> : <ArrowUpRight className="w-5 h-5 text-rose-600" />}
               <span>Edit {isPayIn ? 'Payment-In' : 'Payment-Out'} ({paymentTxn.txn_ref_number_char})</span>
             </h3>
-            <button onClick={closeEditableTransaction} className="text-muted-foreground hover:text-foreground">
+            <button onClick={() => handleCloseWithRestore()} className="text-muted-foreground hover:text-foreground">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -464,7 +493,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
       setIsSaving(false);
       if (ok) {
         notifySaved();
-        closeEditableTransaction();
+        handleCloseWithRestore(expenseTxn.txn_id);
       } else {
         setFormErr(usePaymentStore.getState().error || 'Failed to update expense.');
       }
@@ -472,7 +501,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
 
     return (
       <div
-        onClick={closeEditableTransaction}
+        onClick={() => handleCloseWithRestore()}
         className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
       >
         <div
@@ -484,7 +513,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
               <Receipt className="w-5 h-5 text-rose-600" />
               <span>Edit Expense ({expenseTxn.txn_ref_number_char})</span>
             </h3>
-            <button onClick={closeEditableTransaction} className="text-muted-foreground hover:text-foreground">
+            <button onClick={() => handleCloseWithRestore()} className="text-muted-foreground hover:text-foreground">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -548,7 +577,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
               />
             </div>
             <div className="flex justify-end gap-2 pt-3 border-t border-border">
-              <Button type="button" variant="outline" onClick={closeEditableTransaction}>
+              <Button type="button" variant="outline" onClick={() => handleCloseWithRestore()}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSaving} className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
@@ -563,7 +592,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
 
   return (
     <div
-      onClick={closeEditableTransaction}
+      onClick={() => handleCloseWithRestore()}
       className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
     >
       <div
@@ -572,7 +601,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
       >
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h3 className="font-bold text-sm">Transaction Editor Notice</h3>
-          <button onClick={closeEditableTransaction} className="text-muted-foreground hover:text-foreground">
+          <button onClick={() => handleCloseWithRestore()} className="text-muted-foreground hover:text-foreground">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -581,7 +610,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
           the Banking Ledger or Accounting Journal rather than the quick invoice modal.
         </p>
         <div className="flex justify-end">
-          <Button type="button" size="sm" onClick={closeEditableTransaction}>
+          <Button type="button" size="sm" onClick={() => handleCloseWithRestore()}>
             Close
           </Button>
         </div>

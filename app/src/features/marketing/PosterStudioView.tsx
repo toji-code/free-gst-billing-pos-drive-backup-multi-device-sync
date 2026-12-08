@@ -56,6 +56,7 @@ import {
 } from './marketing-shared';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type StudioTab = 'studio' | 'history';
 type QuickSendMode = 'single' | 'groups' | 'custom';
@@ -77,7 +78,11 @@ const getFormulaOptions = (sym: string): { value: OfferFormulaType; label: strin
 export const PosterStudioView: React.FC = () => {
   const activeCurrencySymbol = useActiveCurrencySymbol();
   const formulaOptions = React.useMemo(() => getFormulaOptions(activeCurrencySymbol), [activeCurrencySymbol]);
-  const [activeTab, setActiveTab] = useState<StudioTab>('studio');
+  const initialSnap = React.useMemo(() => getInitialRouteSnapshot('marketing-poster-studio'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [activeTab, setActiveTab] = useState<StudioTab>(() =>
+    initialSnap?.subTab === 'history' ? 'history' : 'studio'
+  );
   const waState = useWhatsAppLiveStatus();
   const { toast, showToast } = useMarketingToast();
   const branding = useBusinessBranding();
@@ -89,17 +94,54 @@ export const PosterStudioView: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgUploadRef = useRef<HTMLInputElement | null>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState<PosterCategory>('All');
-  const [presetSearch, setPresetSearch] = useState('');
-  const [itemSearch, setItemSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<PosterCategory>(
+    () => (initialSnapFilters?.selectedCategory as PosterCategory) || 'All'
+  );
+  const [presetSearch, setPresetSearch] = useState(
+    () => (typeof initialSnapFilters?.presetSearch === 'string' ? initialSnapFilters.presetSearch : '')
+  );
+  const [itemSearch, setItemSearch] = useState(
+    () => (typeof initialSnapFilters?.itemSearch === 'string' ? initialSnapFilters.itemSearch : '')
+  );
   const [designNameToSave, setDesignNameToSave] = useState('');
   const [savedDesigns, setSavedDesigns] = useState<MarketingSavedDesign[]>([]);
   const [storeShareUrl, setStoreShareUrl] = useState('');
 
   // Quick Direct Send state inside Studio
-  const [quickMode, setQuickMode] = useState<QuickSendMode>('single');
-  const [partyGroupFilter, setPartyGroupFilter] = useState<PartyGroupFilter>('ALL');
-  const [recipientSearch, setRecipientSearch] = useState('');
+  const [quickMode, setQuickMode] = useState<QuickSendMode>(() => {
+    const qm = initialSnapFilters?.quickMode;
+    return qm === 'groups' || qm === 'custom' ? qm : 'single';
+  });
+  const [partyGroupFilter, setPartyGroupFilter] = useState<PartyGroupFilter>(() => {
+    const pgf = initialSnapFilters?.partyGroupFilter;
+    return pgf === 'CUSTOMERS' || pgf === 'SUPPLIERS' || pgf === 'WITH_DUES' ? pgf : 'ALL';
+  });
+  const [recipientSearch, setRecipientSearch] = useState(
+    () => (typeof initialSnapFilters?.recipientSearch === 'string' ? initialSnapFilters.recipientSearch : '')
+  );
+
+  useRouteNavigationState({
+    subTab: activeTab,
+    filters: {
+      selectedCategory,
+      presetSearch,
+      itemSearch,
+      quickMode,
+      partyGroupFilter,
+      recipientSearch,
+    },
+    onRestore: (snap) => {
+      if (snap.subTab === 'studio' || snap.subTab === 'history') setActiveTab(snap.subTab);
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (f.selectedCategory) setSelectedCategory(f.selectedCategory as PosterCategory);
+      if (typeof f.presetSearch === 'string') setPresetSearch(f.presetSearch);
+      if (typeof f.itemSearch === 'string') setItemSearch(f.itemSearch);
+      if (f.quickMode === 'single' || f.quickMode === 'groups' || f.quickMode === 'custom') setQuickMode(f.quickMode);
+      if (f.partyGroupFilter) setPartyGroupFilter(f.partyGroupFilter as PartyGroupFilter);
+      if (typeof f.recipientSearch === 'string') setRecipientSearch(f.recipientSearch);
+    },
+  });
   const [previewZoom, setPreviewZoom] = useState<'fit' | '85' | '100'>('fit');
   const [selectedPartyId, setSelectedPartyId] = useState<number | ''>('');
   const [customRecipientName, setCustomRecipientName] = useState('');

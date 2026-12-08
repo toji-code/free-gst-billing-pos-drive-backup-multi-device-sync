@@ -92,8 +92,11 @@ export function useConfiguredDateRangeState(
   const [dateFilter, setDateFilter] = useState<StandardDatePreset>(resolved);
   const [customStartDate, setCustomStartDate] = useState<string>(initialRange.startDate);
   const [customEndDate, setCustomEndDate] = useState<string>(initialRange.endDate);
+  const prevResolvedRef = React.useRef(resolved);
 
   useEffect(() => {
+    if (prevResolvedRef.current === resolved) return;
+    prevResolvedRef.current = resolved;
     const nextRange = getPresetDateRange(resolved);
     setDateFilter(resolved);
     setCustomStartDate(nextRange.startDate);

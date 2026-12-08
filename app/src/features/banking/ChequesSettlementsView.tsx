@@ -40,6 +40,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type ChequeSortCol = 'number' | 'direction' | 'party' | 'bank' | 'date' | 'amount' | 'status';
 
@@ -58,14 +59,49 @@ export const ChequesSettlementsView: React.FC = () => {
   const { parties, loadParties } = usePartyStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('banking-cheques'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const defaultRange = useMemo(() => getPresetDateRange('this_year'), []);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState<StandardDatePreset>('this_year');
-  const [startDate, setStartDate] = useState(defaultRange.startDate);
-  const [endDate, setEndDate] = useState(defaultRange.endDate);
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [dateFilter, setDateFilter] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.dateFilter as StandardDatePreset) || 'this_year'
+  );
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaultRange.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
+  );
 
-  const [directionFilter, setDirectionFilter] = useState<'ALL' | 'INWARD' | 'OUTWARD'>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | 'CLEARED' | 'BOUNCED'>('ALL');
+  const [directionFilter, setDirectionFilter] = useState<'ALL' | 'INWARD' | 'OUTWARD'>(() => {
+    const df = initialSnapFilters?.directionFilter;
+    return df === 'INWARD' || df === 'OUTWARD' ? df : 'ALL';
+  });
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | 'CLEARED' | 'BOUNCED'>(() => {
+    const sf = initialSnapFilters?.statusFilter;
+    return sf === 'OPEN' || sf === 'CLEARED' || sf === 'BOUNCED' ? sf : 'ALL';
+  });
+
+  useRouteNavigationState({
+    route: 'banking-cheques',
+    filters: { searchQuery, dateFilter, startDate, endDate, directionFilter, statusFilter },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+      if (f.directionFilter === 'ALL' || f.directionFilter === 'INWARD' || f.directionFilter === 'OUTWARD') {
+        setDirectionFilter(f.directionFilter);
+      }
+      if (f.statusFilter === 'ALL' || f.statusFilter === 'OPEN' || f.statusFilter === 'CLEARED' || f.statusFilter === 'BOUNCED') {
+        setStatusFilter(f.statusFilter);
+      }
+    },
+  });
 
   const [isNewChequeOpen, setIsNewChequeOpen] = useState(false);
   const [editingChequeId, setEditingChequeId] = useState<number | null>(null);

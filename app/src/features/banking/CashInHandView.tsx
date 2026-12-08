@@ -35,6 +35,7 @@ import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type CashSortCol = 'type' | 'ref' | 'party' | 'date' | 'inflow' | 'outflow' | 'balance';
 
@@ -56,12 +57,41 @@ export const CashInHandView: React.FC = () => {
   const { openEditableTransaction } = useUIStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('banking-cash'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const defaultRange = useMemo(() => getPresetDateRange('this_month'), []);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState<StandardDatePreset>('this_month');
-  const [startDate, setStartDate] = useState(defaultRange.startDate);
-  const [endDate, setEndDate] = useState(defaultRange.endDate);
-  const [flowFilter, setFlowFilter] = useState<'ALL' | 'IN' | 'OUT'>('ALL');
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [dateFilter, setDateFilter] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.dateFilter as StandardDatePreset) || 'this_month'
+  );
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaultRange.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
+  );
+  const [flowFilter, setFlowFilter] = useState<'ALL' | 'IN' | 'OUT'>(() => {
+    const ff = initialSnapFilters?.flowFilter;
+    return ff === 'IN' || ff === 'OUT' ? ff : 'ALL';
+  });
+
+  useRouteNavigationState({
+    route: 'banking-cash',
+    filters: { searchQuery, dateFilter, startDate, endDate, flowFilter },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+      if (f.flowFilter === 'ALL' || f.flowFilter === 'IN' || f.flowFilter === 'OUT') {
+        setFlowFilter(f.flowFilter);
+      }
+    },
+  });
 
   const [isAdjustOpen, setIsAdjustOpen] = useState(false);
   const [editingAdjId, setEditingAdjId] = useState<number | null>(null);
@@ -706,6 +736,7 @@ export const CashInHandView: React.FC = () => {
                   return (
                     <tr
                       key={entry.id}
+                      data-row-id={entry.txn_id || undefined}
                       onClick={() => {
                         if (entry.txn_id && entry.txn_type) {
                           openEditableTransaction(entry.txn_id, entry.txn_type);

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -65,6 +65,7 @@ import {
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type StoreTab = 'designer' | 'catalog' | 'orders';
 type OrdersSubView = 'queue' | 'logs';
@@ -166,7 +167,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   const setCurrentSubTab = useUIStore((s) => s.setCurrentSubTab);
   const pendingScrollRestore = useUIStore((s) => s.pendingScrollRestore);
   const highlightedOnlineOrderNumber = useUIStore((s) => s.highlightedOnlineOrderNumber);
-  const prevInitialTabRef = React.useRef<StoreTab | undefined>(initialTab);
+  const initialSnap = useMemo(() => getInitialRouteSnapshot(), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const prevInitialTabRef = useRef<StoreTab | undefined>(initialTab);
   const setHighlightedOnlineOrderNumber = useUIStore((s) => s.setHighlightedOnlineOrderNumber);
   const [activeHighlightedCode, setActiveHighlightedCode] = useState<string | null>(null);
 
@@ -201,9 +204,16 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
   // Catalog Items & Multi-Select Bulk State
   const [items, setItems] = useState<OnlineStoreItemRow[]>([]);
-  const [itemSearch, setItemSearch] = useState('');
-  const [itemCategory, setItemCategory] = useState('ALL');
-  const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('ALL');
+  const [itemSearch, setItemSearch] = useState(
+    () => (typeof initialSnapFilters?.itemSearch === 'string' ? initialSnapFilters.itemSearch : '')
+  );
+  const [itemCategory, setItemCategory] = useState(
+    () => (typeof initialSnapFilters?.itemCategory === 'string' ? initialSnapFilters.itemCategory : 'ALL')
+  );
+  const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>(() => {
+    const vf = initialSnapFilters?.visibilityFilter;
+    return vf === 'VISIBLE' || vf === 'HIDDEN' || vf === 'FEATURED' ? vf : 'ALL';
+  });
   const [selectedCatalogIds, setSelectedCatalogIds] = useState<number[]>([]);
   const [bulkDiscountPct, setBulkDiscountPct] = useState('10');
   const [itemEdits, setItemEdits] = useState<
@@ -218,17 +228,60 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
   // Orders Inbox & Date Range Filter
   const [orders, setOrders] = useState<OnlineStoreOrder[]>([]);
-  const [orderStatusFilter, setOrderStatusFilter] = useState('ALL');
+  const [orderStatusFilter, setOrderStatusFilter] = useState(
+    () => (typeof initialSnapFilters?.orderStatusFilter === 'string' ? initialSnapFilters.orderStatusFilter : 'ALL')
+  );
   const [orderDatePreset, setOrderDatePreset] = useState<string>(() =>
-    getVal('store_default_orders_date_filter', 'ALL')
+    typeof initialSnapFilters?.orderDatePreset === 'string'
+      ? initialSnapFilters.orderDatePreset
+      : getVal('store_default_orders_date_filter', 'ALL')
   );
   const [orderDateFrom, setOrderDateFrom] = useState<string>(() =>
-    getOrderPresetBounds(getVal('store_default_orders_date_filter', 'ALL')).start
+    typeof initialSnapFilters?.orderDateFrom === 'string'
+      ? initialSnapFilters.orderDateFrom
+      : getOrderPresetBounds(getVal('store_default_orders_date_filter', 'ALL')).start
   );
   const [orderDateTo, setOrderDateTo] = useState<string>(() =>
-    getOrderPresetBounds(getVal('store_default_orders_date_filter', 'ALL')).end
+    typeof initialSnapFilters?.orderDateTo === 'string'
+      ? initialSnapFilters.orderDateTo
+      : getOrderPresetBounds(getVal('store_default_orders_date_filter', 'ALL')).end
   );
-  const [orderSearch, setOrderSearch] = useState('');
+  const [orderSearch, setOrderSearch] = useState(
+    () => (typeof initialSnapFilters?.orderSearch === 'string' ? initialSnapFilters.orderSearch : '')
+  );
+
+  useRouteNavigationState({
+    subTab: activeTab,
+    filters: {
+      ordersSubView,
+      orderStatusFilter,
+      orderDatePreset,
+      orderDateFrom,
+      orderDateTo,
+      orderSearch,
+      itemSearch,
+      itemCategory,
+      visibilityFilter,
+    },
+    onRestore: (snap) => {
+      if (snap.subTab === 'designer' || snap.subTab === 'catalog' || snap.subTab === 'orders') {
+        setActiveTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (f.ordersSubView === 'queue' || f.ordersSubView === 'logs') setOrdersSubView(f.ordersSubView);
+      if (typeof f.orderStatusFilter === 'string') setOrderStatusFilter(f.orderStatusFilter);
+      if (typeof f.orderDatePreset === 'string') setOrderDatePreset(f.orderDatePreset);
+      if (typeof f.orderDateFrom === 'string') setOrderDateFrom(f.orderDateFrom);
+      if (typeof f.orderDateTo === 'string') setOrderDateTo(f.orderDateTo);
+      if (typeof f.orderSearch === 'string') setOrderSearch(f.orderSearch);
+      if (typeof f.itemSearch === 'string') setItemSearch(f.itemSearch);
+      if (typeof f.itemCategory === 'string') setItemCategory(f.itemCategory);
+      if (f.visibilityFilter === 'ALL' || f.visibilityFilter === 'VISIBLE' || f.visibilityFilter === 'HIDDEN' || f.visibilityFilter === 'FEATURED') {
+        setVisibilityFilter(f.visibilityFilter);
+      }
+    },
+  });
   const [showImportTextModal, setShowImportTextModal] = useState(false);
   const [pasteOrderText, setPasteOrderText] = useState('');
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
@@ -2953,6 +3006,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                       <div
                         key={order.order_id}
                         id={`online-order-${order.order_code}`}
+                        data-row-id={order.converted_txn_id || order.order_code}
                         className={`bg-card rounded-xl p-5 shadow-sm space-y-3 border transition-all ${
                           isHighlighted
                             ? 'border-blue-500 ring-2 ring-blue-500/40 bg-blue-50/35 dark:bg-blue-950/25'

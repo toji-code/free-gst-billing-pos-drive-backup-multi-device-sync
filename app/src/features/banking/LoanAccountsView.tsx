@@ -30,6 +30,7 @@ import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type LoanTxnSortCol = 'date' | 'kind' | 'principal' | 'interest' | 'total' | 'mode';
 
@@ -49,15 +50,44 @@ export const LoanAccountsView: React.FC = () => {
   } = useBankingStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
 
-  const [selectedLoanId, setSelectedLoanId] = useState<number | null>(null);
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('banking-loans'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [selectedLoanId, setSelectedLoanId] = useState<number | null>(
+    () => (typeof initialSnapFilters?.selectedLoanId === 'number' ? initialSnapFilters.selectedLoanId : null)
+  );
   const [selectedLoanDetail, setSelectedLoanDetail] = useState<LoanAccount | null>(null);
-  const [railSearch, setRailSearch] = useState('');
+  const [railSearch, setRailSearch] = useState(
+    () => (typeof initialSnapFilters?.railSearch === 'string' ? initialSnapFilters.railSearch : '')
+  );
 
   const defaultRange = useMemo(() => getPresetDateRange('this_year'), []);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState<StandardDatePreset>('this_year');
-  const [startDate, setStartDate] = useState(defaultRange.startDate);
-  const [endDate, setEndDate] = useState(defaultRange.endDate);
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [dateFilter, setDateFilter] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.dateFilter as StandardDatePreset) || 'this_year'
+  );
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaultRange.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
+  );
+
+  useRouteNavigationState({
+    route: 'banking-loans',
+    filters: { selectedLoanId, railSearch, searchQuery, dateFilter, startDate, endDate },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.selectedLoanId === 'number' || f.selectedLoanId === null) setSelectedLoanId(f.selectedLoanId);
+      if (typeof f.railSearch === 'string') setRailSearch(f.railSearch);
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+    },
+  });
 
   const [isLoanModalOpen, setIsLoanModalOpen] = useState(false);
   const [editingLoan, setEditingLoan] = useState<LoanAccount | null>(null);
@@ -373,7 +403,7 @@ export const LoanAccountsView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-border/50">
+          <div data-scroll-key="loans-rail-list" className="flex-1 overflow-y-auto divide-y divide-border/50">
             {filteredRailLoans.length === 0 ? (
               <div className="p-8 text-center space-y-2 text-xs text-muted-foreground">
                 <Building className="w-8 h-8 mx-auto opacity-30" />

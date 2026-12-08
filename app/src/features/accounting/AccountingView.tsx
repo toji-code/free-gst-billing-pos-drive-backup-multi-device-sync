@@ -28,6 +28,7 @@ import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { buildGenericReportAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import { useLedgerStore } from '../../store/ledger.store';
 import { useCompanyStore } from '../../store/company.store';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { useUIStore } from '../../store/ui.store';
 import { useAuthStore } from '../../store/auth.store';
 import { normalizeRole } from '../../utils/role-permissions';
@@ -186,17 +187,31 @@ export const AccountingView: React.FC = () => {
   const [duplicateVoucher, setDuplicateVoucher] = useState<JournalEntry | null>(null);
 
   // DayBook Filter & Action Menu State
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('accounting'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const configuredAccountingPeriod = useAppSettingsStore((s) => s.settings.default_period_accounting);
   const resolvedAccountingPreset = resolveConfiguredDatePreset(configuredAccountingPeriod, 'this_year');
   const defaultRange = useMemo(() => getPresetDateRange(resolvedAccountingPreset), [resolvedAccountingPreset]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activePreset, setActivePreset] = useState<StandardDatePreset>(resolvedAccountingPreset);
-  const [startDate, setStartDate] = useState(defaultRange.startDate);
-  const [endDate, setEndDate] = useState(defaultRange.endDate);
-  const [voucherFilter, setVoucherFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [activePreset, setActivePreset] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.activePreset as StandardDatePreset) || resolvedAccountingPreset
+  );
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaultRange.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
+  );
+  const [voucherFilter, setVoucherFilter] = useState<string>(
+    () => (typeof initialSnapFilters?.voucherFilter === 'string' ? initialSnapFilters.voucherFilter : 'ALL')
+  );
 
   // Chart of Accounts & Ledger state
-  const [coaSearch, setCoaSearch] = useState('');
+  const [coaSearch, setCoaSearch] = useState(
+    () => (typeof initialSnapFilters?.coaSearch === 'string' ? initialSnapFilters.coaSearch : '')
+  );
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     ASSET: true,
     LIABILITY: true,
@@ -204,16 +219,31 @@ export const AccountingView: React.FC = () => {
     INCOME: true,
     EXPENSE: true,
   });
-  const [ledgerPreset, setLedgerPreset] = useState<StandardDatePreset>(resolvedAccountingPreset);
-  const [ledgerStart, setLedgerStart] = useState(defaultRange.startDate);
-  const [ledgerEnd, setLedgerEnd] = useState(defaultRange.endDate);
-  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [ledgerPreset, setLedgerPreset] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.ledgerPreset as StandardDatePreset) || resolvedAccountingPreset
+  );
+  const [ledgerStart, setLedgerStart] = useState(
+    () => (typeof initialSnapFilters?.ledgerStart === 'string' ? initialSnapFilters.ledgerStart : defaultRange.startDate)
+  );
+  const [ledgerEnd, setLedgerEnd] = useState(
+    () => (typeof initialSnapFilters?.ledgerEnd === 'string' ? initialSnapFilters.ledgerEnd : defaultRange.endDate)
+  );
+  const [ledgerSearch, setLedgerSearch] = useState(
+    () => (typeof initialSnapFilters?.ledgerSearch === 'string' ? initialSnapFilters.ledgerSearch : '')
+  );
 
   // Trial Balance View Options
-  const [trialAsOfDate, setTrialAsOfDate] = useState<string>(toLocalYMD(new Date()));
-  const [trialStartDate, setTrialStartDate] = useState<string>(defaultRange.startDate);
+  const [trialAsOfDate, setTrialAsOfDate] = useState<string>(
+    () => (typeof initialSnapFilters?.trialAsOfDate === 'string' ? initialSnapFilters.trialAsOfDate : toLocalYMD(new Date()))
+  );
+  const [trialStartDate, setTrialStartDate] = useState<string>(
+    () => (typeof initialSnapFilters?.trialStartDate === 'string' ? initialSnapFilters.trialStartDate : defaultRange.startDate)
+  );
 
+  const prevResolvedAccRef = useRef(resolvedAccountingPreset);
   useEffect(() => {
+    if (prevResolvedAccRef.current === resolvedAccountingPreset) return;
+    prevResolvedAccRef.current = resolvedAccountingPreset;
     const nextRange = getPresetDateRange(resolvedAccountingPreset);
     setActivePreset(resolvedAccountingPreset);
     setStartDate(nextRange.startDate);
@@ -223,8 +253,50 @@ export const AccountingView: React.FC = () => {
     setLedgerEnd(nextRange.endDate);
     setTrialStartDate(nextRange.startDate);
   }, [resolvedAccountingPreset]);
-  const [trialViewMode, setTrialViewMode] = useState<'detailed' | 'grouped'>('detailed');
-  const [trialSixCol, setTrialSixCol] = useState<boolean>(false);
+  const [trialViewMode, setTrialViewMode] = useState<'detailed' | 'grouped'>(() =>
+    initialSnapFilters?.trialViewMode === 'grouped' ? 'grouped' : 'detailed'
+  );
+  const [trialSixCol, setTrialSixCol] = useState<boolean>(() => Boolean(initialSnapFilters?.trialSixCol));
+
+  const lastEditedVoucherRowRef = useRef<string | number | null>(null);
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
+    route: 'accounting',
+    subTab: activeTab,
+    filters: {
+      searchQuery,
+      activePreset,
+      startDate,
+      endDate,
+      voucherFilter,
+      coaSearch,
+      ledgerPreset,
+      ledgerStart,
+      ledgerEnd,
+      ledgerSearch,
+      trialAsOfDate,
+      trialStartDate,
+      trialViewMode,
+      trialSixCol,
+    },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.activePreset) setActivePreset(f.activePreset as StandardDatePreset);
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+      if (typeof f.voucherFilter === 'string') setVoucherFilter(f.voucherFilter);
+      if (typeof f.coaSearch === 'string') setCoaSearch(f.coaSearch);
+      if (f.ledgerPreset) setLedgerPreset(f.ledgerPreset as StandardDatePreset);
+      if (typeof f.ledgerStart === 'string') setLedgerStart(f.ledgerStart);
+      if (typeof f.ledgerEnd === 'string') setLedgerEnd(f.ledgerEnd);
+      if (typeof f.ledgerSearch === 'string') setLedgerSearch(f.ledgerSearch);
+      if (typeof f.trialAsOfDate === 'string') setTrialAsOfDate(f.trialAsOfDate);
+      if (typeof f.trialStartDate === 'string') setTrialStartDate(f.trialStartDate);
+      if (f.trialViewMode === 'detailed' || f.trialViewMode === 'grouped') setTrialViewMode(f.trialViewMode);
+      if (typeof f.trialSixCol === 'boolean') setTrialSixCol(f.trialSixCol);
+    },
+  });
 
   // Create / Edit Account Modal
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -1136,8 +1208,11 @@ export const AccountingView: React.FC = () => {
                       return (
                         <tr
                           key={row.id}
+                          data-row-id={row.txn_id || row.entry_id || row.id}
                           onClick={async () => {
                             if (row.entry_id) {
+                              lastEditedVoucherRowRef.current = row.entry_id;
+                              captureForOverlay(row.entry_id);
                               const full = await getJournalEntry(row.entry_id);
                               if (full) {
                                 setEditingVoucher(full);
@@ -1835,9 +1910,12 @@ export const AccountingView: React.FC = () => {
       <AccountingVoucherModal
         isOpen={voucherModalOpen}
         onClose={() => {
+          const rid = lastEditedVoucherRowRef.current;
+          lastEditedVoucherRowRef.current = null;
           setVoucherModalOpen(false);
           setEditingVoucher(null);
           setDuplicateVoucher(null);
+          restoreAfterOverlay(rid);
         }}
         initialKind={voucherModalKind}
         editingVoucher={editingVoucher}

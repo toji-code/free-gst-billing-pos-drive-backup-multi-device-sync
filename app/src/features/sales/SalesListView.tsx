@@ -55,6 +55,7 @@ import { Button } from '../../components/ui/button';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import {
   PRESET_LABELS,
+  StandardDatePreset,
   getPresetDateRange,
   useConfiguredDateRangeState,
 } from '../../components/common/TransactionFilterBar';
@@ -64,6 +65,7 @@ import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type SalesSortCol = 'ref' | 'date' | 'customer' | 'total' | 'received' | 'balance' | 'status';
 
@@ -94,8 +96,12 @@ export const SalesListView: React.FC = () => {
     cancelTransaction,
   } = useSalesStore();
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot(), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const defaultSalesPeriod = useAppSettingsStore((s) => s.settings.default_period_sales);
-  const [statusFilter, setStatusFilter] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState<number | null>(
+    () => (initialSnapFilters?.statusFilter as number | null | undefined) ?? null
+  );
   const {
     dateFilter,
     setDateFilter,
@@ -128,9 +134,34 @@ export const SalesListView: React.FC = () => {
       const mainEl = document.querySelector('[data-main-scroll="true"]') as HTMLElement | null;
       if (mainEl) mainEl.scrollTop = 0;
     } else if (lastListScrollRef.current > 0) {
-      useUIStore.getState().setPendingScrollRestore({ scrollTop: lastListScrollRef.current });
+      const st = useSalesStore.getState();
+      const ui = useUIStore.getState();
+      if (!ui.pendingScrollRestore) {
+        ui.setPendingScrollRestore({
+          scrollTop: lastListScrollRef.current,
+          lastInteractedId: st.lastSavedTransactionId ?? st.lastInteractedTransactionId ?? undefined,
+          isOverlayRestore: true,
+        });
+      }
     }
   }, [isEditorOpen]);
+
+  // Point 15: Map current route from LeftSidebar directly to activeDocType
+  useEffect(() => {
+    if (initialSnapFilters && typeof initialSnapFilters.search === 'string') {
+      setFilter({ search: initialSnapFilters.search });
+    }
+    if (initialSnapFilters?.dateFilter) {
+      setDateFilter(initialSnapFilters.dateFilter as StandardDatePreset);
+    }
+    if (typeof initialSnapFilters?.customStartDate === 'string') {
+      setCustomStartDate(initialSnapFilters.customStartDate);
+    }
+    if (typeof initialSnapFilters?.customEndDate === 'string') {
+      setCustomEndDate(initialSnapFilters.customEndDate);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Point 15: Map current route from LeftSidebar directly to activeDocType
   useEffect(() => {
@@ -357,6 +388,7 @@ export const SalesListView: React.FC = () => {
   // 3-State Clickable Column Sorting (Default: normal)
   const {
     sortState,
+    setSortState,
     toggleSort,
     sortedItems: sortedAndFilteredTxns,
   } = useTableSort<SalesTransaction, SalesSortCol>(filteredTxns, {
@@ -367,6 +399,36 @@ export const SalesListView: React.FC = () => {
     received: (t) => t.txn_cash_amount || 0,
     balance: (t) => t.txn_balance_amount || 0,
     status: (t) => t.txn_status || 0,
+  });
+
+  useRouteNavigationState({
+    route: currentRoute,
+    filters: {
+      search: filter.search || '',
+      statusFilter,
+      dateFilter,
+      customStartDate,
+      customEndDate,
+      sortKey: sortState.key,
+      sortDirection: sortState.direction,
+    },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f) return;
+      if (!snap.isOverlayRestore) {
+        if (typeof f.search === 'string') setFilter({ search: f.search });
+        if (f.statusFilter !== undefined) setStatusFilter((f.statusFilter as number | null) ?? null);
+        if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+        if (typeof f.customStartDate === 'string') setCustomStartDate(f.customStartDate);
+        if (typeof f.customEndDate === 'string') setCustomEndDate(f.customEndDate);
+        if (f.sortKey !== undefined) {
+          setSortState({
+            key: (f.sortKey as SalesSortCol | null) ?? null,
+            direction: (f.sortDirection as 'asc' | 'desc' | null) ?? null,
+          });
+        }
+      }
+    },
   });
 
   const {
@@ -779,6 +841,7 @@ export const SalesListView: React.FC = () => {
                   return (
                     <tr
                       key={txn.txn_id}
+                      data-row-id={txn.txn_id}
                       ref={setKbRowRef(rowIdx)}
                       onMouseEnter={() => setKbRowIdx(rowIdx)}
                       onClick={() => {

@@ -551,7 +551,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     };
   }, [settingsMap]);
 
-  // Async-safe Scroll Position Restoration (on Back / Esc) & Clean Top Reset (on Forward Navigation)
+  // Async-safe Scroll, Inner Panel, Filter & Row-Highlight Restoration (on Back / Esc / Overlay Close)
   useEffect(() => {
     const el = mainScrollRef.current;
     if (!el) return;
@@ -574,8 +574,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
     const targetTop = Math.max(0, pendingScrollRestore.scrollTop || 0);
     const innerMap = pendingScrollRestore.innerScrolls;
+    const interactedId = pendingScrollRestore.lastInteractedId;
+    const hasInnerTargets = Boolean(innerMap && Object.keys(innerMap).length > 0);
+    const hasInteractedId =
+      interactedId !== undefined && interactedId !== null && String(interactedId).trim() !== '';
 
-    if (targetTop === 0 && (!innerMap || Object.keys(innerMap).length === 0)) {
+    if (targetTop === 0 && !hasInnerTargets && !hasInteractedId) {
       el.scrollTop = 0;
       setPendingScrollRestore(null);
       return;
@@ -586,7 +590,38 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     let endTimer: number | null = null;
     let settleTimer: number | null = null;
     let ro: ResizeObserver | null = null;
-    const deadlineMs = performance.now() + 1500;
+    let flashedRow = false;
+    const deadlineMs = performance.now() + 2000;
+
+    const findRowElement = (): HTMLElement | null => {
+      if (!hasInteractedId) return null;
+      const raw = String(interactedId);
+      const esc = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(raw) : raw.replace(/"/g, '\\"');
+      return (
+        (el.querySelector(`[data-row-id="${esc}"]`) as HTMLElement | null) ||
+        (document.querySelector(`[data-row-id="${esc}"]`) as HTMLElement | null)
+      );
+    };
+
+    const flashInteractedRow = (rowEl: HTMLElement | null) => {
+      if (!rowEl || flashedRow) return;
+      flashedRow = true;
+      const elRect = el.getBoundingClientRect();
+      const rowRect = rowEl.getBoundingClientRect();
+      const isRowVisible =
+        rowRect.height > 0 &&
+        rowRect.top >= elRect.top + 8 &&
+        rowRect.bottom <= elRect.bottom - 8;
+      if (!isRowVisible) {
+        rowEl.scrollIntoView({ block: 'center', behavior: 'auto' });
+      }
+      rowEl.classList.remove('bgs-row-flash');
+      void rowEl.offsetWidth;
+      rowEl.classList.add('bgs-row-flash');
+      window.setTimeout(() => {
+        rowEl.classList.remove('bgs-row-flash');
+      }, 1600);
+    };
 
     const cleanup = () => {
       cancelled = true;
@@ -608,7 +643,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
     const handlePointerDown = (e: PointerEvent) => {
       const rect = el.getBoundingClientRect();
-      // Cancel immediately if user clicks/drags the scrollbar track
       if (e.clientX >= rect.right - 20) {
         cancelByUser();
       }
@@ -619,18 +653,19 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         e.key === 'ArrowUp' ||
         e.key === 'ArrowDown' ||
         e.key === 'PageUp' ||
-        e.key === 'PageDown'
+        e.key === 'PageDown' ||
+        (e.key === ' ' && !isEditableElement(e.target))
       ) {
         cancelByUser();
       }
     };
 
-    const applySnapshot = (): boolean => {
-      if (cancelled) return true;
+    const applySnapshot = (): { reachedScroll: boolean; rowEl: HTMLElement | null } => {
+      if (cancelled) return { reachedScroll: true, rowEl: null };
       if (innerMap) {
-        el.querySelectorAll('[data-scroll-restore]').forEach((node) => {
+        el.querySelectorAll('[data-scroll-key], [data-scroll-restore]').forEach((node) => {
           if (node instanceof HTMLElement) {
-            const key = node.dataset.scrollRestore;
+            const key = node.dataset.scrollKey || node.dataset.scrollRestore;
             const saved = key ? innerMap[key] : undefined;
             if (typeof saved === 'number' && saved > 0) {
               const innerMax = Math.max(0, node.scrollHeight - node.clientHeight);
@@ -642,8 +677,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
       const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
       const nextTop = Math.min(targetTop, maxScroll);
-      el.scrollTop = nextTop;
-      return maxScroll >= targetTop && Math.abs(el.scrollTop - targetTop) <= 2;
+      if (targetTop > 0) {
+        el.scrollTop = nextTop;
+      }
+      const reachedScroll = targetTop === 0 || (maxScroll >= targetTop && Math.abs(el.scrollTop - targetTop) <= 2);
+      const rowEl = findRowElement();
+      return { reachedScroll, rowEl };
     };
 
     const scheduleTry = () => {
@@ -652,16 +691,19 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
         if (cancelled) return;
-        const reached = applySnapshot();
-        if (reached) {
+        const { reachedScroll, rowEl } = applySnapshot();
+        const ready = reachedScroll && (!hasInteractedId || Boolean(rowEl));
+        if (ready) {
           if (settleTimer !== null) window.clearTimeout(settleTimer);
           settleTimer = window.setTimeout(() => {
             if (cancelled) return;
-            applySnapshot();
+            const finalCheck = applySnapshot();
+            flashInteractedRow(finalCheck.rowEl);
             cleanup();
             setPendingScrollRestore(null);
           }, 90);
         } else if (performance.now() >= deadlineMs) {
+          flashInteractedRow(rowEl);
           cleanup();
           setPendingScrollRestore(null);
         }
@@ -685,11 +727,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
     endTimer = window.setTimeout(() => {
       if (!cancelled) {
-        applySnapshot();
+        const finalCheck = applySnapshot();
+        flashInteractedRow(finalCheck.rowEl);
         cleanup();
         setPendingScrollRestore(null);
       }
-    }, 1500);
+    }, 2000);
 
     scheduleTry();
 

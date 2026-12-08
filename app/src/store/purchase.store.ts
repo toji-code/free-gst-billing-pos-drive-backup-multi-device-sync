@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useUIStore } from './ui.store';
 import {
   CreatePurchaseTransactionInput,
   PurchaseFilter,
@@ -22,6 +23,8 @@ interface PurchaseState {
   isPrintModalOpen: boolean;
   printingTransaction: PurchaseTransaction | null;
   isLoading: boolean;
+  lastSavedTransactionId: number | null;
+  lastInteractedTransactionId: number | null;
   error: string | null;
 
   loadTransactions: () => Promise<void>;
@@ -54,6 +57,8 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
   isPrintModalOpen: false,
   printingTransaction: null,
   isLoading: false,
+  lastSavedTransactionId: null,
+  lastInteractedTransactionId: null,
   error: null,
 
   loadTransactions: async () => {
@@ -101,14 +106,18 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
   },
 
   openCreateEditor: (docType?: number) => {
+    useUIStore.getState().captureCurrentScrollSnapshot();
     set({
       isEditorOpen: true,
       editorDocType: docType !== undefined ? docType : get().activeDocType,
       editingTransaction: null,
+      lastSavedTransactionId: null,
+      lastInteractedTransactionId: null,
     });
   },
 
   openEditEditor: async (txn: PurchaseTransaction) => {
+    useUIStore.getState().captureCurrentScrollSnapshot({ lastInteractedId: txn.txn_id });
     let full = txn;
     if (!txn.line_items || txn.line_items.length === 0) {
       const loaded = await window.api.getPurchaseTransaction(txn.txn_id);
@@ -118,12 +127,28 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
       isEditorOpen: true,
       editorDocType: full.txn_type,
       editingTransaction: full,
+      lastSavedTransactionId: null,
+      lastInteractedTransactionId: full.txn_id,
       error: null,
     });
   },
 
   closeEditor: () => {
+    const interactedId = get().lastSavedTransactionId ?? get().lastInteractedTransactionId;
     set({ isEditorOpen: false, editingTransaction: null });
+    const ui = useUIStore.getState();
+    const top = ui.routeHistory[ui.routeHistory.length - 1];
+    if (top && top.route === ui.currentRoute && (top.scrollTop > 0 || top.innerScrolls || interactedId)) {
+      ui.setPendingScrollRestore({
+        route: ui.currentRoute,
+        scrollTop: top.scrollTop,
+        innerScrolls: top.innerScrolls,
+        subTab: top.subTab,
+        filters: top.filters,
+        lastInteractedId: interactedId ?? top.lastInteractedId,
+        isOverlayRestore: true,
+      });
+    }
   },
 
   openPrintModal: async (txn: PurchaseTransaction) => {
@@ -151,7 +176,13 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('bgs:data-changed'));
       }
-      set({ isLoading: false, isEditorOpen: false, editingTransaction: null });
+      set({
+        isLoading: false,
+        isEditorOpen: false,
+        editingTransaction: null,
+        lastSavedTransactionId: result.transaction.txn_id,
+        lastInteractedTransactionId: result.transaction.txn_id,
+      });
       return result.transaction;
     } catch (err: any) {
       console.error('[PurchaseStore] createTransaction error:', err);
@@ -172,7 +203,13 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('bgs:data-changed'));
       }
-      set({ isLoading: false, isEditorOpen: false, editingTransaction: null });
+      set({
+        isLoading: false,
+        isEditorOpen: false,
+        editingTransaction: null,
+        lastSavedTransactionId: result.transaction.txn_id,
+        lastInteractedTransactionId: result.transaction.txn_id,
+      });
       return result.transaction;
     } catch (err: any) {
       console.error('[PurchaseStore] updateTransaction error:', err);

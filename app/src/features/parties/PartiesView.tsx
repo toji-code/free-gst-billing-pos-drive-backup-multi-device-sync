@@ -34,6 +34,7 @@ import { buildGenericReportAttachmentHtml } from '../marketing/whatsapp-doc-pdf'
 import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 export const PartiesView: React.FC = () => {
@@ -60,11 +61,68 @@ export const PartiesView: React.FC = () => {
     isLoading,
   } = usePartyStore();
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'transactions'>('transactions');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('parties'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [activeTab, setActiveTab] = useState<'profile' | 'transactions'>(() =>
+    initialSnap?.subTab === 'profile' ? 'profile' : 'transactions'
+  );
   const [partyTransactions, setPartyTransactions] = useState<PartyStatementItem[]>([]);
   const [isLoadingTxns, setIsLoadingTxns] = useState(false);
   const [txnError, setTxnError] = useState<string | null>(null);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+
+  useEffect(() => {
+    if (initialSnapFilters) {
+      if (typeof initialSnapFilters.search === 'string') setFilter({ search: initialSnapFilters.search });
+      if (typeof initialSnapFilters.type === 'number') setFilter({ type: initialSnapFilters.type });
+      if (
+        initialSnapFilters.balanceFilter === 'all' ||
+        initialSnapFilters.balanceFilter === 'receivable' ||
+        initialSnapFilters.balanceFilter === 'payable'
+      ) {
+        setBalanceFilter(initialSnapFilters.balanceFilter);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const savedPartyId = Number(initialSnapFilters?.selectedPartyId || 0);
+    if (savedPartyId > 0 && parties.length > 0 && selectedParty?.name_id !== savedPartyId) {
+      const found = parties.find((p) => p.name_id === savedPartyId);
+      if (found) selectParty(found);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parties]);
+
+  useRouteNavigationState({
+    route: 'parties',
+    subTab: activeTab,
+    filters: {
+      search: filter.search || '',
+      type: filter.type ?? 0,
+      balanceFilter,
+      selectedPartyId: selectedParty?.name_id ?? null,
+    },
+    onRestore: (snap) => {
+      if (snap.subTab === 'profile' || snap.subTab === 'transactions') {
+        setActiveTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore) {
+        if (typeof f.search === 'string') setFilter({ search: f.search });
+        if (typeof f.type === 'number') setFilter({ type: f.type });
+        if (f.balanceFilter === 'all' || f.balanceFilter === 'receivable' || f.balanceFilter === 'payable') {
+          setBalanceFilter(f.balanceFilter);
+        }
+        const pid = Number(f.selectedPartyId || 0);
+        if (pid > 0) {
+          const found = parties.find((p) => p.name_id === pid);
+          if (found) selectParty(found);
+        }
+      }
+    },
+  });
 
   const filteredAndSortedParties = useMemo(() => {
     let list = [...parties];
@@ -395,7 +453,7 @@ export const PartiesView: React.FC = () => {
           )}
 
           {/* Parties Scroll List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-border/50">
+          <div data-scroll-key="parties-master-list" className="flex-1 overflow-y-auto divide-y divide-border/50">
             {isLoading && filteredAndSortedParties.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Loading parties...</div>
             ) : filteredAndSortedParties.length === 0 ? (
@@ -875,6 +933,7 @@ export const PartiesView: React.FC = () => {
                               return (
                                 <tr
                                   key={tx.txn_id ? `${tx.txn_id}-${idx}` : idx}
+                                  data-row-id={tx.txn_id || undefined}
                                   onClick={() => isClickable && handleOpenLedgerTransaction(tx)}
                                   className={`transition-colors ${isClickable
                                     ? 'hover:bg-primary/5 cursor-pointer group'

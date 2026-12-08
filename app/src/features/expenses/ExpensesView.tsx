@@ -42,6 +42,7 @@ import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../uti
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type ExpenseSortCol = 'date' | 'ref' | 'category' | 'vendor' | 'account' | 'notes' | 'amount';
 
@@ -267,12 +268,18 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
 
 export const ExpensesView: React.FC = () => {
   useActiveCurrencySymbol();
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('purchase-expenses'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const defaultPurchasePeriod = useAppSettingsStore((s) => s.settings.default_period_purchase);
   const [expenses, setExpenses] = useState<ExpenseTransaction[]>([]);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    () => (typeof initialSnapFilters?.selectedCategory === 'string' ? initialSnapFilters.selectedCategory : 'ALL')
+  );
   const {
     dateFilter,
     setDateFilter,
@@ -281,6 +288,19 @@ export const ExpensesView: React.FC = () => {
     customEndDate,
     setCustomEndDate,
   } = useConfiguredDateRangeState(defaultPurchasePeriod, 'this_month');
+
+  useEffect(() => {
+    if (initialSnapFilters?.dateFilter) {
+      setDateFilter(initialSnapFilters.dateFilter as StandardDatePreset);
+    }
+    if (typeof initialSnapFilters?.customStartDate === 'string') {
+      setCustomStartDate(initialSnapFilters.customStartDate);
+    }
+    if (typeof initialSnapFilters?.customEndDate === 'string') {
+      setCustomEndDate(initialSnapFilters.customEndDate);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const { setCurrentRoute, setAnalyticsMode } = useUIStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
@@ -387,6 +407,7 @@ export const ExpensesView: React.FC = () => {
   // 3-State Clickable Column Sorting (Default: normal)
   const {
     sortState,
+    setSortState,
     toggleSort,
     sortedItems: sortedExpenses,
   } = useTableSort<ExpenseTransaction, ExpenseSortCol>(filteredExpenses, {
@@ -397,6 +418,34 @@ export const ExpensesView: React.FC = () => {
     account: (e) => (e.payment_mode === 'CASH' ? 'Cash in Hand' : e.bank_account_name || 'Bank Account'),
     notes: (e) => e.notes || '',
     amount: (e) => e.amount || 0,
+  });
+
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
+    route: 'purchase-expenses',
+    filters: {
+      searchQuery,
+      selectedCategory,
+      dateFilter,
+      customStartDate,
+      customEndDate,
+      sortKey: sortState.key,
+      sortDirection: sortState.direction,
+    },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (typeof f.selectedCategory === 'string') setSelectedCategory(f.selectedCategory);
+      if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+      if (typeof f.customStartDate === 'string') setCustomStartDate(f.customStartDate);
+      if (typeof f.customEndDate === 'string') setCustomEndDate(f.customEndDate);
+      if (f.sortKey !== undefined) {
+        setSortState({
+          key: (f.sortKey as ExpenseSortCol | null) ?? null,
+          direction: (f.sortDirection as 'asc' | 'desc' | null) ?? null,
+        });
+      }
+    },
   });
 
   const {
@@ -453,6 +502,7 @@ export const ExpensesView: React.FC = () => {
   }, [filteredExpenses]);
 
   const handleOpenEditExpense = (exp: ExpenseTransaction) => {
+    captureForOverlay(exp.txn_id);
     setEditingExpenseId(exp.txn_id);
     setFormDate((exp.txn_date || '').slice(0, 10) || toLocalYMD(new Date()));
     setFormCategoryId(exp.category_id || categories[0]?.category_id || 1);
@@ -470,6 +520,7 @@ export const ExpensesView: React.FC = () => {
   };
 
   const handleOpenNewExpense = () => {
+    captureForOverlay();
     setEditingExpenseId(null);
     setFormDate(toLocalYMD(new Date()));
     setFormCategoryId(categories[0]?.category_id || 1);
@@ -516,6 +567,7 @@ export const ExpensesView: React.FC = () => {
         ? await window.api.updateExpense(editingExpenseId, payload)
         : await window.api.recordExpense(payload);
       if (res.success) {
+        const savedId = editingExpenseId;
         setIsAddModalOpen(false);
         setEditingExpenseId(null);
         setFormAmount('');
@@ -524,6 +576,7 @@ export const ExpensesView: React.FC = () => {
         setFormRefNumber('');
         setFormNotes('');
         await loadData();
+        restoreAfterOverlay(savedId ?? (res as any).txn_id);
         window.dispatchEvent(new CustomEvent('bgs:data-changed'));
       } else {
         setErrorMsg(res.error || 'Failed to save expense.');
@@ -763,6 +816,7 @@ export const ExpensesView: React.FC = () => {
                 sortedExpenses.map((exp, rowIdx) => (
                   <tr
                     key={exp.txn_id}
+                    data-row-id={exp.txn_id}
                     ref={setKbRowRef(rowIdx)}
                     onMouseEnter={() => setKbRowIdx(rowIdx)}
                     onClick={() => handleOpenEditExpense(exp)}
@@ -882,7 +936,11 @@ export const ExpensesView: React.FC = () => {
       {/* Record Expense Modal */}
       {isAddModalOpen && (
         <div
-          onClick={() => setIsAddModalOpen(false)}
+          onClick={() => {
+            const id = editingExpenseId;
+            setIsAddModalOpen(false);
+            restoreAfterOverlay(id);
+          }}
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
         >
           <div
@@ -1054,7 +1112,11 @@ export const ExpensesView: React.FC = () => {
               <div className="pt-2 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
+                  onClick={() => {
+                    const id = editingExpenseId;
+                    setIsAddModalOpen(false);
+                    restoreAfterOverlay(id);
+                  }}
                   className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
                 >
                   Cancel

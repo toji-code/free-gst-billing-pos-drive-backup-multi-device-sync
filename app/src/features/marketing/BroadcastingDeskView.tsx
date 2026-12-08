@@ -33,6 +33,7 @@ import { usePartyStore } from '../../store/party.store';
 import { useMarketingSharedStore } from '../../store/marketing.store';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
 import { useUIStore } from '../../store/ui.store';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import {
   InvoiceDispatchRow,
   MarketingCampaignRecord,
@@ -96,11 +97,20 @@ const BROADCAST_TAB_TO_ROUTE: Record<
 };
 
 export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ initialTab = 'bulk' }) => {
-  const [activeTab, setActiveTab] = useState<BroadcastTab>(initialTab);
+  const initialSnap = useMemo(() => getInitialRouteSnapshot(), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [activeTab, setActiveTab] = useState<BroadcastTab>(() => {
+    const t = initialSnap?.subTab;
+    return t === 'bulk' || t === 'reminders' || t === 'documents' || t === 'logs' ? t : initialTab;
+  });
   const { setCurrentRoute } = useUIStore();
+  const prevInitialTabRef = useRef<BroadcastTab>(initialTab);
 
   useEffect(() => {
-    setActiveTab(initialTab);
+    if (prevInitialTabRef.current !== initialTab) {
+      prevInitialTabRef.current = initialTab;
+      setActiveTab(initialTab);
+    }
   }, [initialTab]);
   const waState = useWhatsAppLiveStatus();
   const { toast, showToast } = useMarketingToast();
@@ -114,8 +124,13 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
   // Tab 3A: Custom & Bulk Message Broadcaster
   // =========================================================================
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
-  const [recipientFilter, setRecipientFilter] = useState<RecipientFilterMode>('with_phone');
-  const [partySearch, setPartySearch] = useState('');
+  const [recipientFilter, setRecipientFilter] = useState<RecipientFilterMode>(() => {
+    const rf = initialSnapFilters?.recipientFilter;
+    return rf === 'with_phone' || rf === 'with_dues' || rf === 'all' ? rf : 'with_phone';
+  });
+  const [partySearch, setPartySearch] = useState(
+    () => (typeof initialSnapFilters?.partySearch === 'string' ? initialSnapFilters.partySearch : '')
+  );
   const [selectedPartyIds, setSelectedPartyIds] = useState<number[]>([]);
   const [customRecipients, setCustomRecipients] = useState<CustomRecipientRow[]>([]);
   const [newCustomName, setNewCustomName] = useState('');
@@ -132,10 +147,38 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
   // =========================================================================
   // Tab 3B & 3C: Receivables & Dispatch Documents
   // =========================================================================
-  const [docKind, setDocKind] = useState<DocumentFilterKind>('invoices');
-  const [docPayFilter, setDocPayFilter] = useState<DocumentPaymentFilter>('ALL');
-  const [docSearch, setDocSearch] = useState('');
-  const [docPage, setDocPage] = useState(1);
+  const [docKind, setDocKind] = useState<DocumentFilterKind>(() => {
+    const dk = initialSnapFilters?.docKind;
+    return dk === 'estimates' || dk === 'receipts' ? dk : 'invoices';
+  });
+  const [docPayFilter, setDocPayFilter] = useState<DocumentPaymentFilter>(() => {
+    const dpf = initialSnapFilters?.docPayFilter;
+    return dpf === 'UNPAID_PARTIAL' || dpf === 'PAID' ? dpf : 'ALL';
+  });
+  const [docSearch, setDocSearch] = useState(
+    () => (typeof initialSnapFilters?.docSearch === 'string' ? initialSnapFilters.docSearch : '')
+  );
+  const [docPage, setDocPage] = useState(
+    () => (typeof initialSnapFilters?.docPage === 'number' && initialSnapFilters.docPage >= 1 ? initialSnapFilters.docPage : 1)
+  );
+
+  useRouteNavigationState({
+    subTab: activeTab,
+    filters: { recipientFilter, partySearch, docKind, docPayFilter, docSearch, docPage },
+    onRestore: (snap) => {
+      if (snap.subTab === 'bulk' || snap.subTab === 'reminders' || snap.subTab === 'documents' || snap.subTab === 'logs') {
+        setActiveTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (f.recipientFilter) setRecipientFilter(f.recipientFilter as RecipientFilterMode);
+      if (typeof f.partySearch === 'string') setPartySearch(f.partySearch);
+      if (f.docKind) setDocKind(f.docKind as DocumentFilterKind);
+      if (f.docPayFilter) setDocPayFilter(f.docPayFilter as DocumentPaymentFilter);
+      if (typeof f.docSearch === 'string') setDocSearch(f.docSearch);
+      if (typeof f.docPage === 'number' && f.docPage >= 1) setDocPage(f.docPage);
+    },
+  });
   const [selectedDocIds, setSelectedDocIds] = useState<number[]>([]);
   const [sentDocIds, setSentDocIds] = useState<Record<number, boolean>>({});
   const [dispatchInvoices, setDispatchInvoices] = useState<InvoiceDispatchRow[]>([]);

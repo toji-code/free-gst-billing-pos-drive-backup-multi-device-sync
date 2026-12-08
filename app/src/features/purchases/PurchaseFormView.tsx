@@ -61,7 +61,7 @@ import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface PurchaseFormViewProps {
   onClose: () => void;
-  onSuccess?: () => void;
+  onSuccess?: (savedTxn?: PurchaseTransaction) => void;
   initialDocType?: number;
   editingTransaction?: PurchaseTransaction | null;
 }
@@ -1104,7 +1104,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
       if (andPrint) {
         openPrintModal(saved);
       }
-      if (onSuccess) onSuccess();
+      if (onSuccess) onSuccess(saved);
       onClose();
     } else {
       setFormError(usePurchaseStore.getState().error || 'Failed to save purchase bill.');

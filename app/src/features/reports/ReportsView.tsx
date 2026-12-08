@@ -59,6 +59,7 @@ import {
 } from './ReportsCustomViews';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 const inr = (n: number): string =>
   `${getActiveCurrencySymbol()}${(Number(n) || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -182,12 +183,30 @@ export const ReportsView: React.FC = () => {
   const { currentUser } = useAuthStore();
   const isAccountantRole = normalizeRole(currentUser?.role) === 'ACCOUNTANT';
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('reports'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const [stores, setStores] = useState<Array<{ store_id: number; store_name: string }>>([]);
-  const [navSearch, setNavSearch] = useState('');
-  const [tableSearch, setTableSearch] = useState('');
+  const [navSearch, setNavSearch] = useState(
+    () => (typeof initialSnapFilters?.navSearch === 'string' ? initialSnapFilters.navSearch : '')
+  );
+  const [tableSearch, setTableSearch] = useState(
+    () => (typeof initialSnapFilters?.tableSearch === 'string' ? initialSnapFilters.tableSearch : '')
+  );
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
   const [isCategorySidebarCollapsed, setIsCategorySidebarCollapsed] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+
+  useRouteNavigationState({
+    route: 'reports',
+    subTab: report,
+    filters: { navSearch, tableSearch },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.navSearch === 'string') setNavSearch(f.navSearch);
+      if (typeof f.tableSearch === 'string') setTableSearch(f.tableSearch);
+    },
+  });
 
   useEffect(() => {
     void loadParties();
@@ -724,7 +743,7 @@ export const ReportsView: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
+        <div data-scroll-key="reports-nav-list" className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
           {filteredCatalog.map((group) => {
             const isCollapsed = !navSearch && Boolean(collapsedCats[group.category]);
             const hasActiveChild = group.items.some((i) => i.id === report);
@@ -1150,6 +1169,7 @@ export const ReportsView: React.FC = () => {
                         return (
                           <tr
                             key={row.txnId ? `${row.txnId}-${rIdx}` : rIdx}
+                            data-row-id={row.txnId || undefined}
                             onClick={() => {
                               if (isInteractive) {
                                 if (report === 'eway_bill') {

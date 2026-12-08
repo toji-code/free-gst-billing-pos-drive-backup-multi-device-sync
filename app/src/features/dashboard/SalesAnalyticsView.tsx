@@ -37,6 +37,7 @@ import {
 } from '../../components/charts/AnalyticsCharts';
 import { toLocalYMD } from '../../utils/date';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type ChartMode = 'spline' | 'bar' | 'pie';
 type ItemTab = 'top' | 'profit' | 'slow';
@@ -54,16 +55,50 @@ export const SalesAnalyticsView: React.FC = () => {
     return toLocalYMD(new Date(d.getFullYear(), d.getMonth(), 1));
   }, []);
 
-  const [startDate, setStartDate] = useState(monthStartStr);
-  const [endDate, setEndDate] = useState(todayStr);
-  const [activeChip, setActiveChip] = useState<'today' | 'this_week' | 'this_month' | 'last_month' | 'this_quarter' | 'half_year' | 'this_year' | 'custom'>('this_month');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('sales-analytics'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : monthStartStr)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : todayStr)
+  );
+  const [activeChip, setActiveChip] = useState<'today' | 'this_week' | 'this_month' | 'last_month' | 'this_quarter' | 'half_year' | 'this_year' | 'custom'>(
+    () => (initialSnapFilters?.activeChip as any) || 'this_month'
+  );
 
   // View state
   const [analytics, setAnalytics] = useState<DeepBusinessAnalytics | null>(null);
   const [loading, setLoading] = useState(false);
-  const [chartMode, setChartMode] = useState<ChartMode>('spline');
-  const [activeItemTab, setActiveItemTab] = useState<ItemTab>('top');
-  const [itemSearchQuery, setItemSearchQuery] = useState('');
+  const [chartMode, setChartMode] = useState<ChartMode>(() => {
+    const cm = initialSnapFilters?.chartMode;
+    return cm === 'spline' || cm === 'bar' || cm === 'pie' ? cm : 'spline';
+  });
+  const [activeItemTab, setActiveItemTab] = useState<ItemTab>(() => {
+    const it = initialSnap?.subTab || initialSnapFilters?.activeItemTab;
+    return it === 'top' || it === 'profit' || it === 'slow' ? it : 'top';
+  });
+  const [itemSearchQuery, setItemSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.itemSearchQuery === 'string' ? initialSnapFilters.itemSearchQuery : '')
+  );
+
+  useRouteNavigationState({
+    route: 'sales-analytics',
+    subTab: activeItemTab,
+    filters: { startDate, endDate, activeChip, chartMode, activeItemTab, itemSearchQuery },
+    onRestore: (snap) => {
+      if (snap.subTab === 'top' || snap.subTab === 'profit' || snap.subTab === 'slow') {
+        setActiveItemTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+      if (f.activeChip) setActiveChip(f.activeChip);
+      if (f.chartMode === 'spline' || f.chartMode === 'bar' || f.chartMode === 'pie') setChartMode(f.chartMode);
+      if (typeof f.itemSearchQuery === 'string') setItemSearchQuery(f.itemSearchQuery);
+    },
+  });
 
   // Load analytics from SQLite via IPC
   const fetchAnalytics = async (s: string, e: string, mode: 'sales' | 'purchase') => {

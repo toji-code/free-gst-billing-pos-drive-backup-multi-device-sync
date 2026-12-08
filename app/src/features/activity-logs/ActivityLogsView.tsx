@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Download,
@@ -28,6 +28,7 @@ import { exportReportToExcel, exportToCsv } from '../../utils/export-utils';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { ModernFilterSelect } from '../../components/common/ModernFilterSelect';
 
 const ACTION_BADGE_MAP: Record<ActivityActionType, { label: string; cls: string }> = {
@@ -71,12 +72,44 @@ export const ActivityLogsView: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   // Filters
-  const [search, setSearch] = useState('');
-  const [staffOrRoleFilter, setStaffOrRoleFilter] = useState<string>('ALL');
-  const [actionFilter, setActionFilter] = useState<string>('ALL');
-  const [datePreset, setDatePreset] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'ALL'>('ALL');
-  const [startDate, setStartDate] = useState<string>('');
-  const [endDate, setEndDate] = useState<string>('');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('activity-logs'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [search, setSearch] = useState(
+    () => (typeof initialSnapFilters?.search === 'string' ? initialSnapFilters.search : '')
+  );
+  const [staffOrRoleFilter, setStaffOrRoleFilter] = useState<string>(
+    () => (typeof initialSnapFilters?.staffOrRoleFilter === 'string' ? initialSnapFilters.staffOrRoleFilter : 'ALL')
+  );
+  const [actionFilter, setActionFilter] = useState<string>(
+    () => (typeof initialSnapFilters?.actionFilter === 'string' ? initialSnapFilters.actionFilter : 'ALL')
+  );
+  const [datePreset, setDatePreset] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'ALL'>(() => {
+    const dp = initialSnapFilters?.datePreset;
+    return dp === 'TODAY' || dp === 'WEEK' || dp === 'MONTH' ? dp : 'ALL';
+  });
+  const [startDate, setStartDate] = useState<string>(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : '')
+  );
+  const [endDate, setEndDate] = useState<string>(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : '')
+  );
+
+  useRouteNavigationState({
+    route: 'activity-logs',
+    filters: { search, staffOrRoleFilter, actionFilter, datePreset, startDate, endDate },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.search === 'string') setSearch(f.search);
+      if (typeof f.staffOrRoleFilter === 'string') setStaffOrRoleFilter(f.staffOrRoleFilter);
+      if (typeof f.actionFilter === 'string') setActionFilter(f.actionFilter);
+      if (f.datePreset === 'TODAY' || f.datePreset === 'WEEK' || f.datePreset === 'MONTH' || f.datePreset === 'ALL') {
+        setDatePreset(f.datePreset);
+      }
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+    },
+  });
 
   // Strict Owner Guard
   useEffect(() => {

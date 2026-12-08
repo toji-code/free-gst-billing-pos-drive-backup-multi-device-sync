@@ -48,6 +48,7 @@ import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type POSSortCol = 'ref' | 'date' | 'customer' | 'total' | 'received' | 'balance' | 'status';
 
@@ -59,10 +60,16 @@ export const POSSalesListView: React.FC = () => {
   const posDefaultPrintMode = usePrintStore((s) => s.config.posDefaultPrintMode || 'thermal');
   const { openWhatsAppShare } = useWhatsAppShareStore();
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('sales-pos'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const defaultSalesPeriod = useAppSettingsStore((s) => s.settings.default_period_sales);
   const [transactions, setTransactions] = useState<SalesTransaction[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [statusFilter, setStatusFilter] = useState<number | null>(
+    () => (initialSnapFilters?.statusFilter as number | null | undefined) ?? null
+  );
   const {
     dateFilter,
     setDateFilter,
@@ -77,6 +84,20 @@ export const POSSalesListView: React.FC = () => {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [printingTransaction, setPrintingTransaction] = useState<SalesTransaction | null>(null);
   const [registerPrintTarget, setRegisterPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const lastEditedIdRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    if (initialSnapFilters?.dateFilter) {
+      setDateFilter(initialSnapFilters.dateFilter as StandardDatePreset);
+    }
+    if (typeof initialSnapFilters?.customStartDate === 'string') {
+      setCustomStartDate(initialSnapFilters.customStartDate);
+    }
+    if (typeof initialSnapFilters?.customEndDate === 'string') {
+      setCustomEndDate(initialSnapFilters.customEndDate);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadPosTransactions = useCallback(async () => {
     setIsLoading(true);
@@ -107,6 +128,8 @@ export const POSSalesListView: React.FC = () => {
   }, [loadPosTransactions]);
 
   const handleOpenEdit = async (txn: SalesTransaction) => {
+    lastEditedIdRef.current = txn.txn_id;
+    captureForOverlay(txn.txn_id);
     try {
       const full = await window.api.getSalesTransaction(txn.txn_id);
       setEditingTransaction(full || txn);
@@ -157,6 +180,7 @@ export const POSSalesListView: React.FC = () => {
 
   const {
     sortState,
+    setSortState,
     toggleSort,
     sortedItems: sortedAndFilteredTxns,
   } = useTableSort<SalesTransaction, POSSortCol>(filteredTxns, {
@@ -167,6 +191,34 @@ export const POSSalesListView: React.FC = () => {
     received: (t) => t.txn_cash_amount || 0,
     balance: (t) => t.txn_balance_amount || 0,
     status: (t) => t.txn_status || 0,
+  });
+
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
+    route: 'sales-pos',
+    filters: {
+      searchQuery,
+      statusFilter,
+      dateFilter,
+      customStartDate,
+      customEndDate,
+      sortKey: sortState.key,
+      sortDirection: sortState.direction,
+    },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.statusFilter !== undefined) setStatusFilter((f.statusFilter as number | null) ?? null);
+      if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+      if (typeof f.customStartDate === 'string') setCustomStartDate(f.customStartDate);
+      if (typeof f.customEndDate === 'string') setCustomEndDate(f.customEndDate);
+      if (f.sortKey !== undefined) {
+        setSortState({
+          key: (f.sortKey as POSSortCol | null) ?? null,
+          direction: (f.sortDirection as 'asc' | 'desc' | null) ?? null,
+        });
+      }
+    },
   });
 
   const {
@@ -304,10 +356,16 @@ export const POSSalesListView: React.FC = () => {
   if (editingTransaction) {
     return (
       <SaleInvoiceFormView
-        onClose={() => setEditingTransaction(null)}
-        onSuccess={() => {
+        onClose={() => {
+          const id = lastEditedIdRef.current;
+          setEditingTransaction(null);
+          restoreAfterOverlay(id);
+        }}
+        onSuccess={(savedTxn) => {
+          if (savedTxn?.txn_id) lastEditedIdRef.current = savedTxn.txn_id;
           setEditingTransaction(null);
           loadPosTransactions();
+          restoreAfterOverlay(savedTxn?.txn_id ?? lastEditedIdRef.current);
         }}
         initialDocType={TXN_TYPE_SALE_INVOICE}
         editingTransaction={editingTransaction}
@@ -578,6 +636,7 @@ export const POSSalesListView: React.FC = () => {
                   return (
                     <tr
                       key={txn.txn_id}
+                      data-row-id={txn.txn_id}
                       ref={setKbRowRef(rowIdx)}
                       onMouseEnter={() => setKbRowIdx(rowIdx)}
                       onClick={() => {

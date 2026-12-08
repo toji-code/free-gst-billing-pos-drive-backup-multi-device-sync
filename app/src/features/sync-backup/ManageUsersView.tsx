@@ -28,6 +28,7 @@ import { AddEditStaffUserModal } from './AddEditStaffUserModal';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { MultiUserLockedBanner } from '../../components/common/MultiUserLockedBanner';
 import { SecuritySetupWizardModal } from '../settings/SecuritySetupWizardModal';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 function getCredentialBadge(u: User): { label: string } {
   const mode: CredentialType =
@@ -62,7 +63,22 @@ export const ManageUsersView: React.FC = () => {
   const isMultiUserLocked = !isMultiUserEnabled;
   const lockedBtnClass = 'opacity-50 pointer-events-none select-none cursor-not-allowed';
 
-  const [search, setSearch] = useState('');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('sync-manage-users'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [search, setSearch] = useState(
+    () => (typeof initialSnapFilters?.search === 'string' ? initialSnapFilters.search : '')
+  );
+
+  useRouteNavigationState({
+    route: 'sync-manage-users',
+    filters: { search },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore && typeof f.search === 'string') {
+        setSearch(f.search);
+      }
+    },
+  });
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [staffModalOpen, setStaffModalOpen] = useState(false);
   const [setupWizardOpen, setSetupWizardOpen] = useState(false);

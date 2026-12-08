@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useUIStore } from './ui.store';
 import {
   CreateSalesTransactionInput,
   SalesFilter,
@@ -24,6 +25,8 @@ interface SalesState {
   isPrintModalOpen: boolean;
   printingTransaction: SalesTransaction | null;
   isLoading: boolean;
+  lastSavedTransactionId: number | null;
+  lastInteractedTransactionId: number | null;
   error: string | null;
 
   loadTransactions: () => Promise<void>;
@@ -56,6 +59,8 @@ export const useSalesStore = create<SalesState>((set, get) => ({
   isPrintModalOpen: false,
   printingTransaction: null,
   isLoading: false,
+  lastSavedTransactionId: null,
+  lastInteractedTransactionId: null,
   error: null,
 
   loadTransactions: async () => {
@@ -113,21 +118,51 @@ export const useSalesStore = create<SalesState>((set, get) => ({
   },
 
   openCreateEditor: (docType) => {
+    useUIStore.getState().captureCurrentScrollSnapshot();
     const targetType = docType || get().activeDocType || TXN_TYPE_SALE_INVOICE;
-    set({ isEditorOpen: true, editorDocType: targetType, editingTransaction: null, error: null });
+    set({
+      isEditorOpen: true,
+      editorDocType: targetType,
+      editingTransaction: null,
+      lastSavedTransactionId: null,
+      lastInteractedTransactionId: null,
+      error: null,
+    });
   },
 
   openEditEditor: async (txn) => {
+    useUIStore.getState().captureCurrentScrollSnapshot({ lastInteractedId: txn.txn_id });
     let full = txn;
     if (!txn.line_items || txn.line_items.length === 0) {
       const loaded = await window.api.getSalesTransaction(txn.txn_id);
       if (loaded) full = loaded;
     }
-    set({ isEditorOpen: true, editorDocType: full.txn_type, editingTransaction: full, error: null });
+    set({
+      isEditorOpen: true,
+      editorDocType: full.txn_type,
+      editingTransaction: full,
+      lastSavedTransactionId: null,
+      lastInteractedTransactionId: full.txn_id,
+      error: null,
+    });
   },
 
   closeEditor: () => {
+    const interactedId = get().lastSavedTransactionId ?? get().lastInteractedTransactionId;
     set({ isEditorOpen: false, editingTransaction: null, error: null });
+    const ui = useUIStore.getState();
+    const top = ui.routeHistory[ui.routeHistory.length - 1];
+    if (top && top.route === ui.currentRoute && (top.scrollTop > 0 || top.innerScrolls || interactedId)) {
+      ui.setPendingScrollRestore({
+        route: ui.currentRoute,
+        scrollTop: top.scrollTop,
+        innerScrolls: top.innerScrolls,
+        subTab: top.subTab,
+        filters: top.filters,
+        lastInteractedId: interactedId ?? top.lastInteractedId,
+        isOverlayRestore: true,
+      });
+    }
   },
 
   openPrintModal: async (txn) => {
@@ -153,7 +188,13 @@ export const useSalesStore = create<SalesState>((set, get) => ({
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
         }
-        set({ isEditorOpen: false, editingTransaction: null, isLoading: false });
+        set({
+          isEditorOpen: false,
+          editingTransaction: null,
+          isLoading: false,
+          lastSavedTransactionId: res.transaction.txn_id,
+          lastInteractedTransactionId: res.transaction.txn_id,
+        });
         return res.transaction;
       } else {
         set({ error: res.error || 'Failed to save transaction', isLoading: false });
@@ -176,7 +217,13 @@ export const useSalesStore = create<SalesState>((set, get) => ({
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
         }
-        set({ isEditorOpen: false, editingTransaction: null, isLoading: false });
+        set({
+          isEditorOpen: false,
+          editingTransaction: null,
+          isLoading: false,
+          lastSavedTransactionId: res.transaction.txn_id,
+          lastInteractedTransactionId: res.transaction.txn_id,
+        });
         return res.transaction;
       } else {
         set({ error: res.error || 'Failed to update transaction', isLoading: false });

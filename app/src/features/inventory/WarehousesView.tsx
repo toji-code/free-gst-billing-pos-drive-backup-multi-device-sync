@@ -43,6 +43,7 @@ import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type DetailTab = 'inventory' | 'transfers' | 'movements';
 
@@ -82,22 +83,79 @@ export const WarehousesView: React.FC = () => {
   const { openWhatsAppShare } = useWhatsAppShareStore();
 
   // Master-detail state: null selectedStoreId => Consolidated ("All Warehouses")
-  const [selectedStoreId, setSelectedStoreId] = useState<number | null>(null);
-  const [railSearch, setRailSearch] = useState('');
-  const [detailTab, setDetailTab] = useState<DetailTab>('inventory');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('warehouses'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [selectedStoreId, setSelectedStoreId] = useState<number | null>(
+    () => (typeof initialSnapFilters?.selectedStoreId === 'number' ? initialSnapFilters.selectedStoreId : null)
+  );
+  const [railSearch, setRailSearch] = useState(
+    () => (typeof initialSnapFilters?.railSearch === 'string' ? initialSnapFilters.railSearch : '')
+  );
+  const [detailTab, setDetailTab] = useState<DetailTab>(() => {
+    const t = initialSnap?.subTab;
+    return t === 'transfers' || t === 'movements' || t === 'inventory' ? t : 'inventory';
+  });
 
   // Filter states for Detail pane
-  const [invSearch, setInvSearch] = useState('');
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [invSearch, setInvSearch] = useState(
+    () => (typeof initialSnapFilters?.invSearch === 'string' ? initialSnapFilters.invSearch : '')
+  );
+  const [lowStockOnly, setLowStockOnly] = useState(() => Boolean(initialSnapFilters?.lowStockOnly));
 
   const defaultRange = useMemo(() => getPresetDateRange('this_year'), []);
-  const [movSearch, setMovSearch] = useState('');
-  const [movPreset, setMovPreset] = useState<StandardDatePreset>('this_year');
-  const [movStartDate, setMovStartDate] = useState(defaultRange.startDate);
-  const [movEndDate, setMovEndDate] = useState(defaultRange.endDate);
-  const [movTypeFilter, setMovTypeFilter] = useState<string>('ALL');
+  const [movSearch, setMovSearch] = useState(
+    () => (typeof initialSnapFilters?.movSearch === 'string' ? initialSnapFilters.movSearch : '')
+  );
+  const [movPreset, setMovPreset] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.movPreset as StandardDatePreset) || 'this_year'
+  );
+  const [movStartDate, setMovStartDate] = useState(
+    () => (typeof initialSnapFilters?.movStartDate === 'string' ? initialSnapFilters.movStartDate : defaultRange.startDate)
+  );
+  const [movEndDate, setMovEndDate] = useState(
+    () => (typeof initialSnapFilters?.movEndDate === 'string' ? initialSnapFilters.movEndDate : defaultRange.endDate)
+  );
+  const [movTypeFilter, setMovTypeFilter] = useState<string>(
+    () => (typeof initialSnapFilters?.movTypeFilter === 'string' ? initialSnapFilters.movTypeFilter : 'ALL')
+  );
 
-  const [transferSearch, setTransferSearch] = useState('');
+  const [transferSearch, setTransferSearch] = useState(
+    () => (typeof initialSnapFilters?.transferSearch === 'string' ? initialSnapFilters.transferSearch : '')
+  );
+
+  useRouteNavigationState({
+    route: 'warehouses',
+    subTab: detailTab,
+    filters: {
+      selectedStoreId,
+      railSearch,
+      invSearch,
+      lowStockOnly,
+      movSearch,
+      movPreset,
+      movStartDate,
+      movEndDate,
+      movTypeFilter,
+      transferSearch,
+    },
+    onRestore: (snap) => {
+      if (snap.subTab === 'inventory' || snap.subTab === 'transfers' || snap.subTab === 'movements') {
+        setDetailTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.selectedStoreId === 'number' || f.selectedStoreId === null) setSelectedStoreId(f.selectedStoreId);
+      if (typeof f.railSearch === 'string') setRailSearch(f.railSearch);
+      if (typeof f.invSearch === 'string') setInvSearch(f.invSearch);
+      if (typeof f.lowStockOnly === 'boolean') setLowStockOnly(f.lowStockOnly);
+      if (typeof f.movSearch === 'string') setMovSearch(f.movSearch);
+      if (f.movPreset) setMovPreset(f.movPreset as StandardDatePreset);
+      if (typeof f.movStartDate === 'string') setMovStartDate(f.movStartDate);
+      if (typeof f.movEndDate === 'string') setMovEndDate(f.movEndDate);
+      if (typeof f.movTypeFilter === 'string') setMovTypeFilter(f.movTypeFilter);
+      if (typeof f.transferSearch === 'string') setTransferSearch(f.transferSearch);
+    },
+  });
 
   // Inline rack/bin editing modal
   const [editingRackRow, setEditingRackRow] = useState<WarehouseInventoryRow | null>(null);
@@ -803,7 +861,7 @@ export const WarehousesView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+          <div data-scroll-key="warehouses-rail-list" className="flex-1 overflow-y-auto p-2.5 space-y-2">
             {/* Consolidated All Warehouses Card */}
             <button
               type="button"

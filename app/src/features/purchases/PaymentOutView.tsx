@@ -39,6 +39,7 @@ import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { getPreferredMsgChannel, renderTxnMessageTemplate, shouldAutoTriggerTxnMessage } from '../../utils/messaging';
 import { useEmailShareStore } from '../../store/email-share.store';
@@ -64,8 +65,12 @@ export const PaymentOutView: React.FC = () => {
   const { setCurrentRoute, setAnalyticsMode } = useUIStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('purchase-payment-out'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const defaultPurchasePeriod = useAppSettingsStore((s) => s.settings.default_period_purchase);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(
+    () => (typeof initialSnapFilters?.searchTerm === 'string' ? initialSnapFilters.searchTerm : '')
+  );
   const {
     dateFilter,
     setDateFilter,
@@ -74,6 +79,19 @@ export const PaymentOutView: React.FC = () => {
     customEndDate,
     setCustomEndDate,
   } = useConfiguredDateRangeState(defaultPurchasePeriod, 'this_month');
+
+  useEffect(() => {
+    if (initialSnapFilters?.dateFilter) {
+      setDateFilter(initialSnapFilters.dateFilter as StandardDatePreset);
+    }
+    if (typeof initialSnapFilters?.customStartDate === 'string') {
+      setCustomStartDate(initialSnapFilters.customStartDate);
+    }
+    if (typeof initialSnapFilters?.customEndDate === 'string') {
+      setCustomEndDate(initialSnapFilters.customEndDate);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -146,6 +164,7 @@ export const PaymentOutView: React.FC = () => {
 
   const {
     sortState,
+    setSortState,
     toggleSort,
     sortedItems: vouchers,
   } = useTableSort<PaymentTransaction, PaymentOutSortCol>(filteredVouchers, {
@@ -155,6 +174,32 @@ export const PaymentOutView: React.FC = () => {
     mode: (r) => `${r.payment_mode || ''} ${r.bank_account_name || ''}`,
     settled: (r) => (r.allocated_invoices || []).map((i) => i.invoice_ref).join(', '),
     amount: (r) => r.total_amount || 0,
+  });
+
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
+    route: 'purchase-payment-out',
+    filters: {
+      searchTerm,
+      dateFilter,
+      customStartDate,
+      customEndDate,
+      sortKey: sortState.key,
+      sortDirection: sortState.direction,
+    },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchTerm === 'string') setSearchTerm(f.searchTerm);
+      if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+      if (typeof f.customStartDate === 'string') setCustomStartDate(f.customStartDate);
+      if (typeof f.customEndDate === 'string') setCustomEndDate(f.customEndDate);
+      if (f.sortKey !== undefined) {
+        setSortState({
+          key: (f.sortKey as PaymentOutSortCol | null) ?? null,
+          direction: (f.sortDirection as 'asc' | 'desc' | null) ?? null,
+        });
+      }
+    },
   });
 
   const {
@@ -215,6 +260,7 @@ export const PaymentOutView: React.FC = () => {
   };
 
   const openNewPaymentModal = () => {
+    captureForOverlay();
     setEditingPaymentId(null);
     setBillLookupScope('PURCHASE');
     setPaymentForm({
@@ -235,6 +281,7 @@ export const PaymentOutView: React.FC = () => {
   };
 
   const openEditPaymentModal = async (r: PaymentTransaction) => {
+    captureForOverlay(r.txn_id);
     setEditingPaymentId(r.txn_id);
     setBillLookupScope('PURCHASE');
     setPaymentForm({
@@ -306,11 +353,13 @@ export const PaymentOutView: React.FC = () => {
 
       if (success) {
         const wasNew = !editingPaymentId;
+        const savedId = editingPaymentId;
         const pObj = parties.find((p) => p.name_id === paymentForm.party_id);
         setIsModalOpen(false);
         setEditingPaymentId(null);
         setManualAllocations({});
-        loadPayments();
+        await loadPayments();
+        restoreAfterOverlay(savedId);
         const appSettings = useAppSettingsStore.getState().settings;
         if (wasNew && shouldAutoTriggerTxnMessage('msg_trigger_payment_out', appSettings)) {
           const msg = renderTxnMessageTemplate(
@@ -581,6 +630,7 @@ export const PaymentOutView: React.FC = () => {
                 vouchers.map((r, rowIdx) => (
                   <tr
                     key={r.txn_id}
+                    data-row-id={r.txn_id}
                     ref={setKbRowRef(rowIdx)}
                     onMouseEnter={() => setKbRowIdx(rowIdx)}
                     onClick={() => openEditPaymentModal(r)}
@@ -745,7 +795,11 @@ export const PaymentOutView: React.FC = () => {
       {/* RECORD PAYMENT-OUT MODAL */}
       {isModalOpen && (
         <div
-          onClick={() => setIsModalOpen(false)}
+          onClick={() => {
+            const id = editingPaymentId;
+            setIsModalOpen(false);
+            restoreAfterOverlay(id);
+          }}
           className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-4"
         >
           <div
@@ -758,7 +812,11 @@ export const PaymentOutView: React.FC = () => {
                 <span>{editingPaymentId ? 'Edit Payment-Out Voucher' : 'Record Payment-Out'}</span>
               </h3>
               <button
-                onClick={() => setIsModalOpen(false)}
+                onClick={() => {
+                  const id = editingPaymentId;
+                  setIsModalOpen(false);
+                  restoreAfterOverlay(id);
+                }}
                 className="text-muted-foreground hover:text-foreground text-sm font-bold"
               >
                 &times;
@@ -1014,7 +1072,11 @@ export const PaymentOutView: React.FC = () => {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={() => {
+                    const id = editingPaymentId;
+                    setIsModalOpen(false);
+                    restoreAfterOverlay(id);
+                  }}
                   disabled={isSubmitting}
                 >
                   Cancel

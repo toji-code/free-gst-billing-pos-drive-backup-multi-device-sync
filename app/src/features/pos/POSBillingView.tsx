@@ -566,11 +566,7 @@ export const POSBillingView: React.FC = () => {
   };
 
   const leavePOS = () => {
-    if (previousRoute === 'sales-pos') {
-      goBack('sales-pos');
-    } else {
-      setCurrentRoute('sales-pos');
-    }
+    goBack('sales-pos');
   };
 
   const handleExitPOS = () => {

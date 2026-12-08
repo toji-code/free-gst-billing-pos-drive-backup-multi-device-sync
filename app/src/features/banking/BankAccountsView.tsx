@@ -40,6 +40,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type BankStmtSortCol = 'type' | 'ref' | 'party' | 'date' | 'deposit' | 'withdrawal' | 'balance';
 
@@ -76,15 +77,44 @@ export const BankAccountsView: React.FC = () => {
     [accounts]
   );
 
-  const [selectedBankId, setSelectedBankId] = useState<number | null>(null);
-  const [accountSearch, setAccountSearch] = useState('');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('banking-banks'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [selectedBankId, setSelectedBankId] = useState<number | null>(
+    () => (typeof initialSnapFilters?.selectedBankId === 'number' ? initialSnapFilters.selectedBankId : null)
+  );
+  const [accountSearch, setAccountSearch] = useState(
+    () => (typeof initialSnapFilters?.accountSearch === 'string' ? initialSnapFilters.accountSearch : '')
+  );
 
   // Statement Filters
   const defaultRange = useMemo(() => getPresetDateRange('this_year'), []);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState<StandardDatePreset>('this_year');
-  const [startDate, setStartDate] = useState(defaultRange.startDate);
-  const [endDate, setEndDate] = useState(defaultRange.endDate);
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [dateFilter, setDateFilter] = useState<StandardDatePreset>(
+    () => (initialSnapFilters?.dateFilter as StandardDatePreset) || 'this_year'
+  );
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaultRange.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
+  );
+
+  useRouteNavigationState({
+    route: 'banking-banks',
+    filters: { selectedBankId, accountSearch, searchQuery, dateFilter, startDate, endDate },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.selectedBankId === 'number' || f.selectedBankId === null) setSelectedBankId(f.selectedBankId);
+      if (typeof f.accountSearch === 'string') setAccountSearch(f.accountSearch);
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.dateFilter) setDateFilter(f.dateFilter as StandardDatePreset);
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+    },
+  });
 
   // Action Dropdowns & Row Menus
   const [depositMenuOpen, setDepositMenuOpen] = useState(false);
@@ -472,7 +502,7 @@ export const BankAccountsView: React.FC = () => {
             <span>Balance</span>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-border/50">
+          <div data-scroll-key="banks-rail-list" className="flex-1 overflow-y-auto divide-y divide-border/50">
             {filteredRailBanks.length === 0 ? (
               <div className="p-8 text-center space-y-2 text-xs text-muted-foreground">
                 <Landmark className="w-8 h-8 mx-auto opacity-30" />
@@ -812,6 +842,7 @@ export const BankAccountsView: React.FC = () => {
                         sortedItems.map((entry) => (
                           <tr
                             key={entry.id}
+                            data-row-id={entry.txn_id || undefined}
                             onClick={() => {
                               if (entry.txn_id && entry.txn_type) {
                                 openEditableTransaction(entry.txn_id, entry.txn_type);

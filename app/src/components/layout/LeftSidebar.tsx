@@ -225,7 +225,7 @@ export const LeftSidebar: React.FC = () => {
 
   const navigate = (route: AppRoute) => {
     if (canAccessRoute(route)) {
-      setCurrentRoute(route);
+      setCurrentRoute(route, { fresh: true });
     }
   };
 
@@ -242,14 +242,25 @@ export const LeftSidebar: React.FC = () => {
 
   const handleQuickSale = (docType: number, e: React.MouseEvent) => {
     e.stopPropagation();
+    const routeByDocType: Record<number, AppRoute> = {
+      27: 'sales-estimates',
+      83: 'sales-proforma',
+      24: 'sales-orders',
+      30: 'sales-challans',
+      21: 'sales-returns',
+    };
+    setCurrentRoute(routeByDocType[docType] || 'sales-invoices');
     openSaleEditor(docType);
-    setCurrentRoute('sales');
   };
 
   const handleQuickPurchase = (docType: number, e: React.MouseEvent) => {
     e.stopPropagation();
+    const routeByDocType: Record<number, AppRoute> = {
+      28: 'purchase-orders',
+      23: 'purchase-returns',
+    };
+    setCurrentRoute(routeByDocType[docType] || 'purchase-bills');
     openPurchaseEditor(docType);
-    setCurrentRoute('purchases');
   };
 
   const sidebarWidthClass = sidebarCollapsed

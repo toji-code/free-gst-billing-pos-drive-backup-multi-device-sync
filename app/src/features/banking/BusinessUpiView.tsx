@@ -31,6 +31,7 @@ import { Badge } from '../../components/ui/badge';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 function maskLast4(accNo?: string | null): string {
   const clean = (accNo || '').trim();
@@ -133,8 +134,28 @@ export const BusinessUpiView: React.FC = () => {
     [accounts]
   );
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'LINKED' | 'UNLINKED' | 'INACTIVE'>('ALL');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('banking-upi'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [searchQuery, setSearchQuery] = useState(
+    () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
+  );
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'LINKED' | 'UNLINKED' | 'INACTIVE'>(() => {
+    const sf = initialSnapFilters?.statusFilter;
+    return sf === 'LINKED' || sf === 'UNLINKED' || sf === 'INACTIVE' ? sf : 'ALL';
+  });
+
+  useRouteNavigationState({
+    route: 'banking-upi',
+    filters: { searchQuery, statusFilter },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.searchQuery === 'string') setSearchQuery(f.searchQuery);
+      if (f.statusFilter === 'ALL' || f.statusFilter === 'LINKED' || f.statusFilter === 'UNLINKED' || f.statusFilter === 'INACTIVE') {
+        setStatusFilter(f.statusFilter);
+      }
+    },
+  });
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { CurrencyIcon } from '../common/CurrencyIcon';
-import { useUIStore } from '../../store/ui.store';
+import { AppRoute, useUIStore } from '../../store/ui.store';
 import { useAuthStore } from '../../store/auth.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { useSalesStore } from '../../store/sales.store';
@@ -39,7 +39,7 @@ import {
 
 export const TopQuickActions: React.FC = () => {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const { currentRoute, setCurrentRoute, returnHome } = useUIStore();
+  const { currentRoute, routeHistory, setCurrentRoute, goBack, returnHome } = useUIStore();
   const { canAccessRoute } = useAuthStore();
   const showShortcutHints = useAppSettingsStore((s) => s.settings.shortcuts_show_button_hints !== '0');
   const { openCreateEditor: openSaleEditor } = useSalesStore();
@@ -52,20 +52,45 @@ export const TopQuickActions: React.FC = () => {
   const canHome = canAccessRoute('dashboard');
 
   const handleAddSale = (docType: number = TXN_TYPE_SALE_INVOICE) => {
+    const routeByDocType: Record<number, AppRoute> = {
+      [TXN_TYPE_ESTIMATE]: 'sales-estimates',
+      [TXN_TYPE_PROFORMA_INVOICE]: 'sales-proforma',
+      [TXN_TYPE_SALE_ORDER]: 'sales-orders',
+      [TXN_TYPE_DELIVERY_CHALLAN]: 'sales-challans',
+      [TXN_TYPE_SALE_RETURN]: 'sales-returns',
+    };
+    setCurrentRoute(routeByDocType[docType] || 'sales-invoices');
     openSaleEditor(docType);
-    setCurrentRoute('sales');
     setIsMoreOpen(false);
   };
 
   const handleAddPurchase = (docType: number = TXN_TYPE_PURCHASE_BILL) => {
+    const routeByDocType: Record<number, AppRoute> = {
+      [TXN_TYPE_PURCHASE_ORDER]: 'purchase-orders',
+      [TXN_TYPE_PURCHASE_RETURN]: 'purchase-returns',
+    };
+    setCurrentRoute(routeByDocType[docType] || 'purchase-bills');
     openPurchaseEditor(docType);
-    setCurrentRoute('purchases');
     setIsMoreOpen(false);
   };
+
+  const hasBackHistory = routeHistory.length > 1;
 
   return (
     <div className="h-11 border-b border-border bg-card/60 backdrop-blur-sm px-4 flex items-center justify-between gap-2 select-none overflow-x-auto no-scrollbar">
       <div className="flex items-center gap-2 shrink-0">
+        {hasBackHistory && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => goBack('dashboard')}
+            className="h-8 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
+            title="Go Back to Previous Screen (Restores Position & Filters)"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-primary" />
+            <span>Back</span>
+          </Button>
+        )}
         {currentRoute !== 'dashboard' && canHome && (
           <>
             <Button
@@ -75,7 +100,7 @@ export const TopQuickActions: React.FC = () => {
               className="h-8 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
               title="Return to Home Dashboard"
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-primary" />
+              {!hasBackHistory && <ArrowLeft className="w-3.5 h-3.5 text-primary" />}
               <span>Home</span>
             </Button>
             <div className="h-5 w-px bg-border mx-0.5" />
