@@ -14,6 +14,7 @@ import {
 import { SecurityStatusSnapshot } from '../../types/user';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 interface SecuritySetupWizardModalProps {
   isOpen: boolean;
@@ -64,6 +65,9 @@ export const SecuritySetupWizardModal: React.FC<SecuritySetupWizardModalProps> =
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const canDismissWizard = isOpen && step === 1 && !totpVerified && !busy;
+  useEscapeKeyDismiss(canDismissWizard, onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -220,7 +224,12 @@ export const SecuritySetupWizardModal: React.FC<SecuritySetupWizardModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && canDismissWizard) onClose();
+      }}
+      className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+    >
       <div className="w-full max-w-2xl bg-card border border-border rounded-3xl shadow-2xl overflow-hidden my-auto">
         {/* Header */}
         <div className="px-6 py-4 bg-secondary/40 border-b border-border flex items-center justify-between">

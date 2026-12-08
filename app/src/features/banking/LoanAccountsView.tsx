@@ -30,7 +30,7 @@ import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type LoanTxnSortCol = 'date' | 'kind' | 'principal' | 'interest' | 'total' | 'mode';
 
@@ -74,7 +74,7 @@ export const LoanAccountsView: React.FC = () => {
     () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
   );
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'banking-loans',
     filters: { selectedLoanId, railSearch, searchQuery, dateFilter, startDate, endDate },
     onRestore: (snap) => {
@@ -126,6 +126,15 @@ export const LoanAccountsView: React.FC = () => {
   });
 
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+
+  useOverlayFocusRestore(
+    Boolean(isLoanModalOpen || isEmiModalOpen || isTopUpOpen || printTarget),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(isLoanModalOpen, () => setIsLoanModalOpen(false));
+  useEscapeKeyDismiss(isEmiModalOpen, () => setIsEmiModalOpen(false));
+  useEscapeKeyDismiss(isTopUpOpen, () => setIsTopUpOpen(false));
 
   useEffect(() => {
     loadAccounts();

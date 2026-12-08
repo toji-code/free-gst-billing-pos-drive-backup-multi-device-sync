@@ -148,3 +148,72 @@ export function useRouteNavigationState<F extends Record<string, unknown>>(optio
     restoreAfterOverlay,
   };
 }
+
+/**
+ * Automatically captures scroll & inner-panel positions whenever an overlay/modal
+ * opens and restores them when all tracked overlays close.
+ */
+export function useOverlayFocusRestore(
+  isAnyOverlayOpen: boolean,
+  captureForOverlay: (interactedId?: string | number | null) => void,
+  restoreAfterOverlay: (overrideInteractedId?: string | number | null) => void,
+  interactedId?: string | number | null
+) {
+  const wasOpenRef = useRef(false);
+  const lastIdRef = useRef<string | number | null | undefined>(interactedId);
+  if (interactedId !== undefined && interactedId !== null) {
+    lastIdRef.current = interactedId;
+  }
+
+  useEffect(() => {
+    if (isAnyOverlayOpen && !wasOpenRef.current) {
+      wasOpenRef.current = true;
+      captureForOverlay(lastIdRef.current);
+    } else if (!isAnyOverlayOpen && wasOpenRef.current) {
+      wasOpenRef.current = false;
+      restoreAfterOverlay(lastIdRef.current);
+    }
+  }, [isAnyOverlayOpen, captureForOverlay, restoreAfterOverlay]);
+}
+
+// LIFO Escape stack so only the top-most open modal/overlay/dropdown closes on Esc,
+// without leaking to underlying views or AppShell's double-Esc exit handler.
+const escapeDismissStack: Array<{ id: symbol; onClose: () => void }> = [];
+let globalEscBound = false;
+
+function handleDocumentEscapeBubble(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+  if (e.defaultPrevented) return;
+  if (escapeDismissStack.length === 0) return;
+  const top = escapeDismissStack[escapeDismissStack.length - 1];
+  if (!top) return;
+  e.preventDefault();
+  e.stopPropagation();
+  e.stopImmediatePropagation();
+  top.onClose();
+}
+
+/**
+ * Registers an open modal/overlay/dropdown on a LIFO Escape stack so pressing Escape
+ * cleanly dismisses only the top-most open layer and stops propagation to AppShell/routes.
+ */
+export function useEscapeKeyDismiss(isOpen: boolean, onClose: () => void) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!globalEscBound) {
+      // Attach on document in bubble phase so capture-phase portal dropdowns (e.g. ModernSelect)
+      // close first via stopPropagation, while window-level route/AppShell listeners run afterwards.
+      document.addEventListener('keydown', handleDocumentEscapeBubble, false);
+      globalEscBound = true;
+    }
+    const id = Symbol('esc-layer');
+    escapeDismissStack.push({ id, onClose: () => onCloseRef.current() });
+    return () => {
+      const idx = escapeDismissStack.findIndex((item) => item.id === id);
+      if (idx !== -1) escapeDismissStack.splice(idx, 1);
+    };
+  }, [isOpen]);
+}

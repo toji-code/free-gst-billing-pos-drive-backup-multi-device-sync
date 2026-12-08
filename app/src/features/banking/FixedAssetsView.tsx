@@ -32,7 +32,7 @@ import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 const ASSET_CATEGORIES = [
   'Machinery & Equipment',
@@ -79,7 +79,7 @@ export const FixedAssetsView: React.FC = () => {
     () => (typeof initialSnapFilters?.selectedCategory === 'string' ? initialSnapFilters.selectedCategory : 'ALL')
   );
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'banking-assets',
     filters: { searchQuery, dateFilter, startDate, endDate, selectedCategory },
     onRestore: (snap) => {
@@ -118,6 +118,14 @@ export const FixedAssetsView: React.FC = () => {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
 
+  useOverlayFocusRestore(
+    Boolean(isAssetModalOpen || disposeAsset || printTarget),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(isAssetModalOpen, () => setIsAssetModalOpen(false));
+  useEscapeKeyDismiss(Boolean(disposeAsset), () => setDisposeAsset(null));
+
   useEffect(() => {
     loadAccounts();
     loadFixedAssets();
@@ -143,6 +151,9 @@ export const FixedAssetsView: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return fixedAssets.filter((a) => {
       if (selectedCategory !== 'ALL' && a.category !== selectedCategory) return false;
+      const pDate = String(a.purchase_date || '').slice(0, 10);
+      if (startDate && pDate && pDate < startDate) return false;
+      if (endDate && pDate && pDate > endDate) return false;
       if (!q) return true;
       return (
         a.asset_name.toLowerCase().includes(q) ||
@@ -150,7 +161,7 @@ export const FixedAssetsView: React.FC = () => {
         (a.category || '').toLowerCase().includes(q)
       );
     });
-  }, [fixedAssets, selectedCategory, searchQuery]);
+  }, [fixedAssets, selectedCategory, searchQuery, startDate, endDate]);
 
   const { sortState, toggleSort, sortedItems } = useTableSort<FixedAsset, AssetSortCol>(
     filteredAssets,

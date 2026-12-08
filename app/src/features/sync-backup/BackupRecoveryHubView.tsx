@@ -33,6 +33,7 @@ import { CloudCredentialsModal } from './CloudCredentialsModal';
 import { StorageHivePanel } from './StorageHivePanel';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getInitialRouteSnapshot, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type DriveInterval = 'HOURLY' | 'EVERY_6_HOURS' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ON_SAVE';
 
@@ -85,8 +86,13 @@ export const BackupRecoveryHubView: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [isCredModalOpen, setIsCredModalOpen] = useState(false);
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('sync-backup'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+
   const [cloudBackups, setCloudBackups] = useState<GoogleDriveBackupFile[]>([]);
-  const [cloudSearch, setCloudSearch] = useState('');
+  const [cloudSearch, setCloudSearch] = useState(
+    () => (typeof initialSnapFilters?.cloudSearch === 'string' ? initialSnapFilters.cloudSearch : '')
+  );
   const [loadingBackups, setLoadingBackups] = useState(false);
   const [isBackingUpCloud, setIsBackingUpCloud] = useState(false);
   const [isRestoringId, setIsRestoringId] = useState<string | null>(null);
@@ -94,12 +100,29 @@ export const BackupRecoveryHubView: React.FC = () => {
 
   // Local Encrypted Vault State
   const [localBackups, setLocalBackups] = useState<BackupVersionMeta[]>([]);
-  const [localSearch, setLocalSearch] = useState('');
+  const [localSearch, setLocalSearch] = useState(
+    () => (typeof initialSnapFilters?.localSearch === 'string' ? initialSnapFilters.localSearch : '')
+  );
   const [backupsDir, setBackupsDir] = useState('');
-  const [localFormat, setLocalFormat] = useState<'bgsbak' | 'sqlite'>('bgsbak');
+  const [localFormat, setLocalFormat] = useState<'bgsbak' | 'sqlite'>(() =>
+    initialSnapFilters?.localFormat === 'sqlite' ? 'sqlite' : 'bgsbak'
+  );
   const [customBackupFolder, setCustomBackupFolder] = useState('');
   const [localBusy, setLocalBusy] = useState(false);
   const [verifyStatusMap, setVerifyStatusMap] = useState<Record<string, { valid: boolean; msg: string }>>({});
+
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
+    route: 'sync-backup',
+    filters: { cloudSearch, localSearch, localFormat },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.cloudSearch === 'string') setCloudSearch(f.cloudSearch);
+      if (typeof f.localSearch === 'string') setLocalSearch(f.localSearch);
+      if (f.localFormat === 'bgsbak' || f.localFormat === 'sqlite') setLocalFormat(f.localFormat);
+    },
+  });
+  useOverlayFocusRestore(isCredModalOpen, captureForOverlay, restoreAfterOverlay);
 
   const loadCloudBackups = useCallback(async () => {
     setLoadingBackups(true);

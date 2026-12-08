@@ -46,7 +46,13 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import {
+  getActiveCurrencySymbol,
+  getBaseCurrencyMeta,
+  getDualCurrencyCellDisplay,
+  resolveTransactionCurrencyMeta,
+  useActiveCurrencySymbol,
+} from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
@@ -62,7 +68,8 @@ export const POSSalesListView: React.FC = () => {
 
   const initialSnap = useMemo(() => getInitialRouteSnapshot('sales-pos'), []);
   const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
-  const defaultSalesPeriod = useAppSettingsStore((s) => s.settings.default_period_sales);
+  const appSettings = useAppSettingsStore((s) => s.settings);
+  const defaultSalesPeriod = appSettings.default_period_sales;
   const [transactions, setTransactions] = useState<SalesTransaction[]>([]);
   const [searchQuery, setSearchQuery] = useState(
     () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
@@ -632,6 +639,10 @@ export const POSSalesListView: React.FC = () => {
                   const isUnpaid = txn.txn_status === TXN_STATUS_UNPAID;
                   const isCancelled = txn.txn_status === TXN_STATUS_CANCELLED;
                   const isKbActive = kbRowIdx === rowIdx;
+                  const fxMeta = resolveTransactionCurrencyMeta(txn, appSettings);
+                  const totalDisp = getDualCurrencyCellDisplay(txn.txn_total_amount, fxMeta, txn.txn_foreign_total);
+                  const recDisp = getDualCurrencyCellDisplay(txn.txn_cash_amount, fxMeta);
+                  const balDisp = getDualCurrencyCellDisplay(txn.txn_balance_amount, fxMeta);
 
                   return (
                     <tr
@@ -672,14 +683,36 @@ export const POSSalesListView: React.FC = () => {
                           {txn.customer_gstin && <span>&bull; {txn.customer_gstin}</span>}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-foreground">
-                        {getActiveCurrencySymbol()}{txn.txn_total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                      <td className="py-3 px-4 text-right font-mono font-bold text-foreground tabular-nums">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <span>{totalDisp.primaryText}</span>
+                          {totalDisp.badgeCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-500/12 text-blue-600 dark:text-blue-400 border border-blue-500/25 text-[10px] font-sans font-bold">
+                              {totalDisp.badgeCode}
+                            </span>
+                          )}
+                        </div>
+                        {totalDisp.subText && (
+                          <div className="text-[10.5px] font-normal text-muted-foreground mt-0.5 tabular-nums">
+                            {totalDisp.subText}
+                          </div>
+                        )}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                        {getActiveCurrencySymbol()}{txn.txn_cash_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                      <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        <div>{recDisp.primaryText}</div>
+                        {recDisp.subText && (
+                          <div className="text-[10.5px] font-normal text-muted-foreground mt-0.5 tabular-nums">
+                            {recDisp.subText}
+                          </div>
+                        )}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-semibold text-rose-600 dark:text-rose-400">
-                        {getActiveCurrencySymbol()}{txn.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                      <td className="py-3 px-4 text-right font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
+                        <div>{balDisp.primaryText}</div>
+                        {balDisp.subText && (
+                          <div className="text-[10.5px] font-normal text-muted-foreground mt-0.5 tabular-nums">
+                            {balDisp.subText}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-center">
                         {isPaid && (

@@ -15,6 +15,7 @@ import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 interface AdjustStockModalProps {
   item?: Item | null;
@@ -52,6 +53,8 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
   const isOpen = propIsOpen !== undefined ? propIsOpen : storeIsOpen;
   const item = propItem !== undefined ? propItem : storeItem;
   const handleClose = propOnClose || closeAdjustStockModal;
+
+  useEscapeKeyDismiss(Boolean(isOpen && item), handleClose);
 
   const { stores, loadStores } = useInventoryStore();
 

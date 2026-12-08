@@ -18,6 +18,7 @@ import {
 import { Button } from '../ui/button';
 import { CurrencyIcon } from '../common/CurrencyIcon';
 import { AppRoute, useUIStore } from '../../store/ui.store';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 import { useAuthStore } from '../../store/auth.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { useSalesStore } from '../../store/sales.store';
@@ -44,6 +45,8 @@ export const TopQuickActions: React.FC = () => {
   const showShortcutHints = useAppSettingsStore((s) => s.settings.shortcuts_show_button_hints !== '0');
   const { openCreateEditor: openSaleEditor } = useSalesStore();
   const { openCreateEditor: openPurchaseEditor } = usePurchaseStore();
+
+  useEscapeKeyDismiss(isMoreOpen, () => setIsMoreOpen(false));
 
   const canSale = canAccessRoute('sales-invoices');
   const canPurchase = canAccessRoute('purchase-bills');
@@ -244,7 +247,11 @@ export const TopQuickActions: React.FC = () => {
                 <button
                   onClick={() => {
                     setIsMoreOpen(false);
-                    setCurrentRoute('banking');
+                    (window as any).__bgsPendingShortcutAction = 'new-payment-out';
+                    setCurrentRoute('purchase-payment-out');
+                    window.dispatchEvent(
+                      new CustomEvent('bgs:shortcut-action', { detail: { action: 'new-payment-out' } })
+                    );
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-50 text-slate-700 hover:text-slate-900 transition-colors text-left"
                 >

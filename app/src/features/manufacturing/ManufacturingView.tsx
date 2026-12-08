@@ -32,7 +32,7 @@ import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 export const ManufacturingView: React.FC = () => {
   useActiveCurrencySymbol();
@@ -97,7 +97,7 @@ export const ManufacturingView: React.FC = () => {
   );
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'manufacturing',
     subTab: activeTab,
     filters: { searchQuery, activePreset, startDate, endDate },
@@ -113,6 +113,14 @@ export const ManufacturingView: React.FC = () => {
       if (typeof f.endDate === 'string') setEndDate(f.endDate);
     },
   });
+
+  useOverlayFocusRestore(
+    Boolean(isBOMModalOpen || isProduceModalOpen || printTarget),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(isBOMModalOpen, closeBOMModal);
+  useEscapeKeyDismiss(isProduceModalOpen, closeProduceModal);
 
   useEffect(() => {
     loadBOMs();

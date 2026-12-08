@@ -39,7 +39,7 @@ import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { getPreferredMsgChannel, renderTxnMessageTemplate, shouldAutoTriggerTxnMessage } from '../../utils/messaging';
 import { useEmailShareStore } from '../../store/email-share.store';
@@ -210,6 +210,12 @@ export const PaymentOutView: React.FC = () => {
   } = useKeyboardListNav({
     items: vouchers,
     onSelect: (r) => openEditPaymentModal(r),
+  });
+
+  useEscapeKeyDismiss(isModalOpen, () => {
+    const id = editingPaymentId;
+    setIsModalOpen(false);
+    restoreAfterOverlay(id);
   });
 
   // KPIs

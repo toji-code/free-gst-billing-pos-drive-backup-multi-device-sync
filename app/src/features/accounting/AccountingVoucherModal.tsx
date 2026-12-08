@@ -22,6 +22,7 @@ import { Button } from '../../components/ui/button';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 interface VoucherLineDraft {
   side: 'Dr' | 'Cr';
@@ -53,6 +54,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
   onSaved,
 }) => {
   useActiveCurrencySymbol();
+  useEscapeKeyDismiss(isOpen, onClose);
   const { accounts, createJournalEntry, updateJournalEntry, loading } = useLedgerStore();
 
   const [voucherType, setVoucherType] = useState<AccountingVoucherKind>(initialKind);

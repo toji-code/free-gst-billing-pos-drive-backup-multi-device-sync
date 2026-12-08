@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 import { useAuthStore } from '../../store/auth.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
@@ -70,6 +71,8 @@ export const TopHeader: React.FC = () => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [isSyncPopoverOpen, setIsSyncPopoverOpen] = useState(false);
+
+  useEscapeKeyDismiss(isDropdownOpen, () => setIsDropdownOpen(false));
   const [syncBusyMode, setSyncBusyMode] = useState<SyncMode | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const syncPopoverRef = useRef<HTMLDivElement | null>(null);
@@ -97,6 +100,8 @@ export const TopHeader: React.FC = () => {
   const [pinSaveError, setPinSaveError] = useState<string | null>(null);
   const [newPinInput, setNewPinInput] = useState('');
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot | null>(null);
+
+  useEscapeKeyDismiss(isUserDropdownOpen && !promptPinUser && !isSettingPin, () => setIsUserDropdownOpen(false));
 
   const refreshGoogleStatus = React.useCallback(async () => {
     try {

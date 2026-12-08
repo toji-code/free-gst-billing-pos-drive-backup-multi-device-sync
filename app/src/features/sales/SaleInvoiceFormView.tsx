@@ -2493,7 +2493,16 @@ Thank you for your business!`;
         {/* Left: Link Payment button */}
         <button
           type="button"
-          onClick={() => setCurrentRoute('banking')}
+          onClick={() => {
+            if (activeDraft.selectedPartyId) {
+              (window as any).__bgsPendingPaymentPartyId = activeDraft.selectedPartyId;
+            }
+            (window as any).__bgsPendingShortcutAction = 'new-payment-in';
+            setCurrentRoute('sales-payment-in');
+            window.dispatchEvent(
+              new CustomEvent('bgs:shortcut-action', { detail: { action: 'new-payment-in' } })
+            );
+          }}
           className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <LinkIcon className="w-4 h-4" />

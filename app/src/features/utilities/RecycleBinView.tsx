@@ -15,6 +15,7 @@ import { useAuthStore } from '../../store/auth.store';
 import { formatINR } from '../../utils/print-calculations';
 import { useActiveCurrencySymbol } from '../../utils/currency';
 import { UtilitiesPageShell, cx, useUtilitiesFeedback } from './UtilitiesPageShell';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type BinFilter = 'all' | 'transactions' | 'items' | 'parties';
 
@@ -68,15 +69,43 @@ export const RecycleBinView: React.FC = () => {
   const isOwner = String(currentUser?.role || '').toUpperCase() === 'OWNER';
   const { feedback, pushFeedback, clearFeedback } = useUtilitiesFeedback();
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('utilities-recycle-bin'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+
   const [data, setData] = useState<{ transactions: any[]; items: any[]; parties: any[] }>({
     transactions: [],
     items: [],
     parties: [],
   });
-  const [filter, setFilter] = useState<BinFilter>('all');
-  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<BinFilter>(() => {
+    const st = initialSnap?.subTab;
+    return st === 'transactions' || st === 'items' || st === 'parties' || st === 'all' ? st : 'all';
+  });
+  const [search, setSearch] = useState(
+    () => (typeof initialSnapFilters?.search === 'string' ? initialSnapFilters.search : '')
+  );
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  useRouteNavigationState({
+    route: 'utilities-recycle-bin',
+    subTab: filter,
+    filters: { search },
+    onRestore: (snap) => {
+      if (
+        snap.subTab === 'all' ||
+        snap.subTab === 'transactions' ||
+        snap.subTab === 'items' ||
+        snap.subTab === 'parties'
+      ) {
+        setFilter(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore && typeof f.search === 'string') {
+        setSearch(f.search);
+      }
+    },
+  });
 
   const loadRecycle = async () => {
     setLoading(true);

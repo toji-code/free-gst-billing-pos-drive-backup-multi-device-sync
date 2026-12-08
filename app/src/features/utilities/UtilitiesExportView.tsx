@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Database, DownloadCloud, FileCode, FileSpreadsheet } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { UtilitiesPageShell, cx, useUtilitiesFeedback } from './UtilitiesPageShell';
 import { ExportMastersAndDataWorkspace, TallyXmlWorkspace } from './UtilitiesImportersWorkspace';
 
@@ -13,9 +14,28 @@ function resolveInitialExportTab(route: string): ExportTab {
 }
 
 export const UtilitiesExportView: React.FC = () => {
-  const { currentRoute } = useUIStore();
-  const [activeTab, setActiveTab] = useState<ExportTab>(() => resolveInitialExportTab(currentRoute));
+  const { currentRoute, setCurrentSubTab } = useUIStore();
+  const [activeTab, setActiveTab] = useState<ExportTab>(() => {
+    const snap = getInitialRouteSnapshot('utilities-export');
+    if (snap?.subTab === 'tally' || snap?.subTab === 'masters' || snap?.subTab === 'full_data') {
+      return snap.subTab;
+    }
+    return resolveInitialExportTab(currentRoute);
+  });
   const { feedback, pushFeedback, clearFeedback } = useUtilitiesFeedback();
+
+  useEffect(() => {
+    setCurrentSubTab(activeTab);
+  }, [activeTab, setCurrentSubTab]);
+
+  useRouteNavigationState({
+    subTab: activeTab,
+    onRestore: (snap) => {
+      if (snap.subTab === 'tally' || snap.subTab === 'masters' || snap.subTab === 'full_data') {
+        setActiveTab(snap.subTab);
+      }
+    },
+  });
 
   useEffect(() => {
     if (

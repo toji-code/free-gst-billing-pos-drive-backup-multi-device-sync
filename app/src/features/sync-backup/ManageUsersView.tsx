@@ -28,7 +28,7 @@ import { AddEditStaffUserModal } from './AddEditStaffUserModal';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { MultiUserLockedBanner } from '../../components/common/MultiUserLockedBanner';
 import { SecuritySetupWizardModal } from '../settings/SecuritySetupWizardModal';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 function getCredentialBadge(u: User): { label: string } {
   const mode: CredentialType =
@@ -69,7 +69,7 @@ export const ManageUsersView: React.FC = () => {
     () => (typeof initialSnapFilters?.search === 'string' ? initialSnapFilters.search : '')
   );
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'sync-manage-users',
     filters: { search },
     onRestore: (snap) => {
@@ -90,6 +90,14 @@ export const ManageUsersView: React.FC = () => {
   const [purgePin, setPurgePin] = useState('');
   const [purgeBusy, setPurgeBusy] = useState(false);
   const [purgeError, setPurgeError] = useState<string | null>(null);
+
+  useOverlayFocusRestore(
+    Boolean(staffModalOpen || setupWizardOpen || switchPromptUser || purgeModalOpen),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(Boolean(switchPromptUser), () => setSwitchPromptUser(null));
+  useEscapeKeyDismiss(purgeModalOpen, () => setPurgeModalOpen(false));
 
   const refreshUsers = useCallback(async () => {
     await loadUsers(true);

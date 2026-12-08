@@ -23,7 +23,9 @@ import {
   Copy,
   Boxes,
   Warehouse,
+  Eye,
 } from 'lucide-react';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 import { usePurchaseStore } from '../../store/purchase.store';
 import { usePartyStore } from '../../store/party.store';
 import { useItemStore } from '../../store/item.store';
@@ -181,6 +183,14 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const priceInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
+  const billUploadInputRef = useRef<HTMLInputElement>(null);
+  const [billPreviewAtt, setBillPreviewAtt] = useState<{
+    id: string;
+    name: string;
+    type: string;
+    size: number;
+    dataUrl?: string;
+  } | null>(null);
 
   const pendingItemRowRef = useRef<number | null>(null);
   const pendingPartySelectRef = useRef<boolean>(false);
@@ -331,6 +341,33 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const activeDraft = useMemo(() => {
     return drafts.find((d) => d.id === activeDraftId) || drafts[0];
   }, [drafts, activeDraftId]);
+
+  useEffect(() => {
+    if (!editingTxn?.txn_id) return;
+    let cancelled = false;
+    void window.api
+      ?.getSetting?.(`purchase_bill_attachments_${editingTxn.txn_id}`)
+      .then((res) => {
+        const raw = typeof res === 'string' ? res : (res as any)?.value;
+        if (cancelled || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setDrafts((prev) =>
+            prev.map((d) =>
+              d.id === `edit-pur-${editingTxn.txn_id}` ? { ...d, attachments: parsed } : d
+            )
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [editingTxn?.txn_id]);
+
+  useEscapeKeyDismiss(batchModalRowIdx !== null, () => setBatchModalRowIdx(null));
+  useEscapeKeyDismiss(billPreviewAtt !== null, () => setBillPreviewAtt(null));
+  useEscapeKeyDismiss(showCalculator, () => setShowCalculator(false));
 
   // Update active draft helper
   const updateActiveDraft = (updater: (prev: DraftPurchaseInvoice) => DraftPurchaseInvoice) => {
@@ -608,6 +645,36 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       };
       reader.readAsDataURL(file);
     });
+    e.target.value = '';
+  };
+
+  const handleBillFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setFormError('Supplier bill file exceeds 4 MB limit. Please upload a smaller image or PDF.');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const dataUrl = evt.target?.result as string;
+      const att = {
+        id: `bill-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        name: file.name,
+        type: file.type || 'application/pdf',
+        size: file.size,
+        dataUrl,
+      };
+      updateActiveDraft((prev) => ({
+        ...prev,
+        attachments: [
+          ...(prev.attachments || []).filter((a) => !a.id.startsWith('bill-')),
+          att,
+        ],
+      }));
+    };
+    reader.readAsDataURL(file);
     e.target.value = '';
   };
 
@@ -1231,6 +1298,19 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
     setIsSubmitting(false);
 
     if (saved) {
+      try {
+        const atts = (activeDraft.attachments || []).slice(0, 8);
+        if (atts.length > 0) {
+          await window.api?.setSetting?.(
+            `purchase_bill_attachments_${saved.txn_id}`,
+            JSON.stringify(atts)
+          );
+        } else if (editingTxn?.txn_id) {
+          await window.api?.setSetting?.(`purchase_bill_attachments_${saved.txn_id}`, '');
+        }
+      } catch {
+        // Non-fatal attachment persistence fallback
+      }
       loadItems();
       loadBatches();
       window.dispatchEvent(new CustomEvent('bgs:data-changed'));
@@ -2289,20 +2369,56 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
 
       {/* Fixed Bottom Footer Bar */}
       <div className="fixed bottom-0 left-0 right-0 h-14 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-5 flex items-center justify-between z-40 shadow-lg">
-        {/* Left: Upload Bill button */}
-        <button
-          type="button"
-          onClick={() => {
-            const input = document.createElement('input');
-            input.type = 'file';
-            input.accept = 'image/*,application/pdf';
-            input.click();
-          }}
-          className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          <UploadCloud className="w-4 h-4" />
-          <span>Upload Bill</span>
-        </button>
+        {/* Left: Upload Bill button + attached supplier bill badge */}
+        <div className="flex items-center gap-2 min-w-0">
+          <input
+            ref={billUploadInputRef}
+            type="file"
+            accept="image/*,.pdf"
+            onChange={handleBillFileUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => billUploadInputRef.current?.click()}
+            className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+          >
+            <UploadCloud className="w-4 h-4" />
+            <span>{activeDraft.attachments?.some((a) => a.id.startsWith('bill-')) ? 'Replace Bill' : 'Upload Bill'}</span>
+          </button>
+          {(() => {
+            const billAtt =
+              activeDraft.attachments?.find((a) => a.id.startsWith('bill-')) ||
+              activeDraft.attachments?.[0];
+            if (!billAtt) return null;
+            return (
+              <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-700 dark:text-blue-300 max-w-[230px]">
+                <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate font-semibold" title={billAtt.name}>
+                  {billAtt.name}
+                </span>
+                {billAtt.dataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setBillPreviewAtt(billAtt)}
+                    className="p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-600 dark:text-blue-300"
+                    title="Preview Attached Bill"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAttachment(billAtt.id)}
+                  className="p-0.5 rounded hover:bg-rose-100 dark:hover:bg-rose-900/50 text-slate-500 hover:text-rose-600"
+                  title="Remove Attached Bill"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })()}
+        </div>
 
         {/* Right: Share & Save buttons */}
         <div className="flex items-center gap-3 relative">
@@ -2633,6 +2749,42 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   Done
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Supplier Bill Attachment Preview Modal */}
+      {billPreviewAtt && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setBillPreviewAtt(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <Paperclip className="w-4 h-4 text-blue-600 shrink-0" />
+                <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">{billPreviewAtt.name}</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBillPreviewAtt(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-auto flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950/60">
+              {billPreviewAtt.type.startsWith('image/') && billPreviewAtt.dataUrl ? (
+                <img src={billPreviewAtt.dataUrl} alt={billPreviewAtt.name} className="max-w-full max-h-[72vh] rounded-lg object-contain shadow-sm" />
+              ) : billPreviewAtt.dataUrl ? (
+                <iframe src={billPreviewAtt.dataUrl} title={billPreviewAtt.name} className="w-full h-[70vh] rounded-lg border border-slate-200 dark:border-slate-800 bg-white" />
+              ) : (
+                <p className="text-sm text-slate-500">Preview unavailable for this attachment.</p>
+              )}
             </div>
           </div>
         </div>

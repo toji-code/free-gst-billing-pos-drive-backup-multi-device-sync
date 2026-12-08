@@ -51,6 +51,14 @@ const formatINR = (amount: number): string => {
 interface CompanyAnalyticsEngineProps {
   companyName: string;
   onNotify?: (msg: string, isError?: boolean) => void;
+  period?: CompanyHubAnalyticsPeriod;
+  onPeriodChange?: (p: CompanyHubAnalyticsPeriod) => void;
+  customStart?: string;
+  onCustomStartChange?: (d: string) => void;
+  customEnd?: string;
+  onCustomEndChange?: (d: string) => void;
+  showTableCounts?: boolean;
+  onShowTableCountsChange?: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 const PERIOD_OPTIONS: Array<{ id: CompanyHubAnalyticsPeriod; label: string }> = [
@@ -65,19 +73,36 @@ const PERIOD_OPTIONS: Array<{ id: CompanyHubAnalyticsPeriod; label: string }> = 
 export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
   companyName,
   onNotify,
+  period: propPeriod,
+  onPeriodChange,
+  customStart: propCustomStart,
+  onCustomStartChange,
+  customEnd: propCustomEnd,
+  onCustomEndChange,
+  showTableCounts: propShowTableCounts,
+  onShowTableCountsChange,
 }) => {
   useActiveCurrencySymbol();
   const { setCurrentRoute, openPageAnalytics, setCompanyHubTargetTab } = useUIStore();
   const openWhatsAppShare = useWhatsAppShareStore((s) => s.openWhatsAppShare);
-  const [period, setPeriod] = useState<CompanyHubAnalyticsPeriod>('this_fy');
-  const [customStart, setCustomStart] = useState<string>(() => {
+  const [localPeriod, setLocalPeriod] = useState<CompanyHubAnalyticsPeriod>('this_fy');
+  const [localCustomStart, setLocalCustomStart] = useState<string>(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
   });
-  const [customEnd, setCustomEnd] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [localCustomEnd, setLocalCustomEnd] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [analytics, setAnalytics] = useState<CompanyHubAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showTableCounts, setShowTableCounts] = useState(false);
+  const [localShowTableCounts, setLocalShowTableCounts] = useState(false);
+
+  const period = propPeriod ?? localPeriod;
+  const setPeriod = onPeriodChange ?? setLocalPeriod;
+  const customStart = propCustomStart ?? localCustomStart;
+  const setCustomStart = onCustomStartChange ?? setLocalCustomStart;
+  const customEnd = propCustomEnd ?? localCustomEnd;
+  const setCustomEnd = onCustomEndChange ?? setLocalCustomEnd;
+  const showTableCounts = propShowTableCounts ?? localShowTableCounts;
+  const setShowTableCounts = onShowTableCountsChange ?? setLocalShowTableCounts;
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
   const [healingBusy, setHealingBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);

@@ -39,7 +39,7 @@ import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { getPreferredMsgChannel, renderTxnMessageTemplate, shouldAutoTriggerTxnMessage } from '../../utils/messaging';
 import { useEmailShareStore } from '../../store/email-share.store';
@@ -212,6 +212,12 @@ export const PaymentInView: React.FC = () => {
     onSelect: (r) => openEditPaymentModal(r),
   });
 
+  useEscapeKeyDismiss(isModalOpen, () => {
+    const id = editingPaymentId;
+    setIsModalOpen(false);
+    restoreAfterOverlay(id);
+  });
+
   // KPIs
   const totalReceived = useMemo(() => {
     return receipts.reduce((sum, p) => sum + (p.total_amount || 0), 0);
@@ -261,10 +267,12 @@ export const PaymentInView: React.FC = () => {
 
   const openNewPaymentModal = () => {
     captureForOverlay();
+    const pendingPartyId = Number((window as any).__bgsPendingPaymentPartyId || 0);
+    (window as any).__bgsPendingPaymentPartyId = null;
     setEditingPaymentId(null);
     setBillLookupScope('SALE');
     setPaymentForm({
-      party_id: 0,
+      party_id: pendingPartyId > 0 ? pendingPartyId : 0,
       payment_date: toLocalYMD(new Date()),
       total_amount: 0,
       payment_mode: 'CASH',
@@ -278,6 +286,9 @@ export const PaymentInView: React.FC = () => {
     });
     setManualAllocations({});
     setIsModalOpen(true);
+    if (pendingPartyId > 0) {
+      void loadUnpaidInvoices(pendingPartyId, 'SALE');
+    }
   };
 
   const openEditPaymentModal = async (r: PaymentTransaction) => {

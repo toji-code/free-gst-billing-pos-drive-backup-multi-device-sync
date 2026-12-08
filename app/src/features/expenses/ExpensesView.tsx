@@ -42,7 +42,7 @@ import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../uti
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type ExpenseSortCol = 'date' | 'ref' | 'category' | 'vendor' | 'account' | 'notes' | 'amount';
 
@@ -485,6 +485,16 @@ export const ExpensesView: React.FC = () => {
     onSelect: (exp) => handleOpenEditExpense(exp),
   });
 
+  useEscapeKeyDismiss(isAddModalOpen, () => {
+    const id = editingExpenseId;
+    setIsAddModalOpen(false);
+    restoreAfterOverlay(id);
+  });
+  useEscapeKeyDismiss(isAddCatModalOpen, () => {
+    setIsAddCatModalOpen(false);
+    restoreAfterOverlay();
+  });
+
   const handleExportXLS = () => {
     const headers = ['Date', 'Reference ID', 'Expense Category', 'Vendor / Payee', 'Payment Account', 'Description / Notes', 'Amount'];
     const rows = sortedExpenses.map((exp) => [
@@ -627,6 +637,7 @@ export const ExpensesView: React.FC = () => {
         setIsAddCatModalOpen(false);
         setNewCatName('');
         setNewCatDesc('');
+        restoreAfterOverlay();
       }
     } catch (err) {
       console.error('Failed to create category:', err);
@@ -650,7 +661,10 @@ export const ExpensesView: React.FC = () => {
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
-              onClick={() => setIsAddCatModalOpen(true)}
+              onClick={() => {
+                captureForOverlay();
+                setIsAddCatModalOpen(true);
+              }}
               className="h-9 px-3.5 inline-flex items-center gap-1.5 border border-border bg-card hover:bg-secondary text-foreground rounded-lg text-[13px] font-semibold shadow-xs transition-all"
             >
               <Tag className="w-3.5 h-3.5 text-primary" />
@@ -980,7 +994,11 @@ export const ExpensesView: React.FC = () => {
                 {editingExpenseId ? 'Edit Expense Entry' : 'Record Business Expense'}
               </h3>
               <button
-                onClick={() => setIsAddModalOpen(false)}
+                onClick={() => {
+                  const id = editingExpenseId;
+                  setIsAddModalOpen(false);
+                  restoreAfterOverlay(id);
+                }}
                 className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/50"
               >
                 <X className="w-5 h-5" />
@@ -1164,7 +1182,10 @@ export const ExpensesView: React.FC = () => {
       {/* Add Category Modal */}
       {isAddCatModalOpen && (
         <div
-          onClick={() => setIsAddCatModalOpen(false)}
+          onClick={() => {
+            setIsAddCatModalOpen(false);
+            restoreAfterOverlay();
+          }}
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
         >
           <div
@@ -1177,7 +1198,10 @@ export const ExpensesView: React.FC = () => {
                 Add Expense Category
               </h3>
               <button
-                onClick={() => setIsAddCatModalOpen(false)}
+                onClick={() => {
+                  setIsAddCatModalOpen(false);
+                  restoreAfterOverlay();
+                }}
                 className="p-1 text-slate-400 hover:text-slate-600 rounded"
               >
                 <X className="w-4 h-4" />
@@ -1215,7 +1239,10 @@ export const ExpensesView: React.FC = () => {
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsAddCatModalOpen(false)}
+                  onClick={() => {
+                    setIsAddCatModalOpen(false);
+                    restoreAfterOverlay();
+                  }}
                   className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
                 >
                   Cancel

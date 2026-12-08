@@ -34,7 +34,7 @@ import { buildGenericReportAttachmentHtml } from '../marketing/whatsapp-doc-pdf'
 import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 export const PartiesView: React.FC = () => {
@@ -95,7 +95,7 @@ export const PartiesView: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parties]);
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'parties',
     subTab: activeTab,
     filters: {
@@ -123,6 +123,8 @@ export const PartiesView: React.FC = () => {
       }
     },
   });
+
+  useOverlayFocusRestore(Boolean(printTarget), captureForOverlay, restoreAfterOverlay, selectedParty?.name_id);
 
   const filteredAndSortedParties = useMemo(() => {
     let list = [...parties];

@@ -17,6 +17,7 @@ import { useDashboardStore } from '../../store/dashboard.store';
 import { useUIStore } from '../../store/ui.store';
 import { SalesGraphPeriod } from '../../types/reports';
 import { getBaseCurrencyMeta, getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 // ---------------------------------------------------------------------------
 // 1. Monotone Cubic Spline (Fritsch-Carlson) Algorithm
@@ -177,6 +178,20 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [hoveredPieIndex, setHoveredPieIndex] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEscapeKeyDismiss(isDropdownOpen, () => setIsDropdownOpen(false));
+
+  useEffect(() => {
+    if (!isDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isDropdownOpen]);
 
   useEffect(() => {
     loadSalesGraphData();
@@ -374,7 +389,7 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
         </div>
 
         {/* Right Side: Clean Pill Dropdown for 6 Periods */}
-        <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+        <div ref={dropdownRef} className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}

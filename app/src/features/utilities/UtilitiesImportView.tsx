@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Database, FileCode, PackagePlus, UploadCloud, Users } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { UtilitiesPageShell, cx, useUtilitiesFeedback } from './UtilitiesPageShell';
 import { ImportItemsWorkspace, ImportPartiesWorkspace, TallyXmlWorkspace } from './UtilitiesImportersWorkspace';
 import { VyaparMigrationWorkspace } from './VyaparMigrationWorkspace';
@@ -15,9 +16,49 @@ function resolveInitialImportTab(route: string): ImportTab {
 }
 
 export const UtilitiesImportView: React.FC = () => {
-  const { currentRoute } = useUIStore();
-  const [activeTab, setActiveTab] = useState<ImportTab>(() => resolveInitialImportTab(currentRoute));
+  const { currentRoute, setCurrentSubTab } = useUIStore();
+  const initialSnap = React.useMemo(() => getInitialRouteSnapshot('utilities-import'), []);
+  const initialFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [activeTab, setActiveTab] = useState<ImportTab>(() => {
+    if (
+      initialSnap?.subTab === 'items' ||
+      initialSnap?.subTab === 'parties' ||
+      initialSnap?.subTab === 'tally' ||
+      initialSnap?.subTab === 'vyapar'
+    ) {
+      return initialSnap.subTab;
+    }
+    return resolveInitialImportTab(currentRoute);
+  });
+  const [vyaparStep, setVyaparStep] = useState<1 | 2 | 3 | 4>(() => {
+    const st = Number(initialFilters?.vyaparStep);
+    return st === 2 || st === 3 || st === 4 ? st : 1;
+  });
   const { feedback, pushFeedback, clearFeedback } = useUtilitiesFeedback();
+
+  useEffect(() => {
+    setCurrentSubTab(activeTab);
+  }, [activeTab, setCurrentSubTab]);
+
+  useRouteNavigationState({
+    subTab: activeTab,
+    filters: { vyaparStep },
+    onRestore: (snap) => {
+      if (
+        snap.subTab === 'items' ||
+        snap.subTab === 'parties' ||
+        snap.subTab === 'tally' ||
+        snap.subTab === 'vyapar'
+      ) {
+        setActiveTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore) {
+        const st = Number(f.vyaparStep);
+        if (st === 1 || st === 2 || st === 3 || st === 4) setVyaparStep(st);
+      }
+    },
+  });
 
   useEffect(() => {
     if (
@@ -114,7 +155,13 @@ export const UtilitiesImportView: React.FC = () => {
         {activeTab === 'items' && <ImportItemsWorkspace onFeedback={pushFeedback} />}
         {activeTab === 'parties' && <ImportPartiesWorkspace onFeedback={pushFeedback} />}
         {activeTab === 'tally' && <TallyXmlWorkspace mode="import" onFeedback={pushFeedback} />}
-        {activeTab === 'vyapar' && <VyaparMigrationWorkspace onFeedback={pushFeedback} />}
+        {activeTab === 'vyapar' && (
+        <VyaparMigrationWorkspace
+          onFeedback={pushFeedback}
+          step={vyaparStep}
+          onStepChange={setVyaparStep}
+        />
+      )}
       </div>
     </UtilitiesPageShell>
   );

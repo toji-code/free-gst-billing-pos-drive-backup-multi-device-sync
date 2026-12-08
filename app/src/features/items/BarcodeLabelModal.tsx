@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/button';
 import { cn } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 interface BarcodeLabelModalProps {
   item: Item | null;
@@ -16,6 +17,7 @@ interface BarcodeLabelModalProps {
 
 export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({ item, isOpen, onClose }) => {
   useActiveCurrencySymbol();
+  useEscapeKeyDismiss(Boolean(isOpen && item), onClose);
   const { activeCompany } = useCompanyStore();
   const [layout, setLayout] = useState<'thermal' | 'a4-24' | 'a4-40'>('thermal');
   const [copies, setCopies] = useState<number>(1);

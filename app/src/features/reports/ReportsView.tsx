@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ChevronDown,
@@ -195,12 +195,25 @@ export const ReportsView: React.FC = () => {
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
   const [isCategorySidebarCollapsed, setIsCategorySidebarCollapsed] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const skipNextSearchResetRef = useRef(false);
+
+  useEffect(() => {
+    if (initialSnap?.subTab && initialSnap.subTab !== report) {
+      skipNextSearchResetRef.current = true;
+      setReport(initialSnap.subTab as any);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useRouteNavigationState({
     route: 'reports',
     subTab: report,
     filters: { navSearch, tableSearch },
     onRestore: (snap) => {
+      if (snap.subTab && snap.subTab !== report) {
+        skipNextSearchResetRef.current = true;
+        setReport(snap.subTab as any);
+      }
       const f = snap.filters as Record<string, any> | undefined;
       if (!f || snap.isOverlayRestore) return;
       if (typeof f.navSearch === 'string') setNavSearch(f.navSearch);
@@ -232,6 +245,10 @@ export const ReportsView: React.FC = () => {
   }, [loadActiveReport]);
 
   useEffect(() => {
+    if (skipNextSearchResetRef.current) {
+      skipNextSearchResetRef.current = false;
+      return;
+    }
     setTableSearch('');
   }, [report]);
 

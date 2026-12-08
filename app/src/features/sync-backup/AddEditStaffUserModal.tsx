@@ -23,6 +23,7 @@ import {
   User,
 } from '../../types/user';
 import { ROLE_METADATA_MAP } from '../../utils/role-permissions';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 interface AddEditStaffUserModalProps {
   isOpen: boolean;
@@ -154,6 +155,8 @@ export const AddEditStaffUserModal: React.FC<AddEditStaffUserModalProps> = ({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEscapeKeyDismiss(isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen) return;

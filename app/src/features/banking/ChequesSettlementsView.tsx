@@ -40,7 +40,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type ChequeSortCol = 'number' | 'direction' | 'party' | 'bank' | 'date' | 'amount' | 'status';
 
@@ -84,7 +84,7 @@ export const ChequesSettlementsView: React.FC = () => {
     return sf === 'OPEN' || sf === 'CLEARED' || sf === 'BOUNCED' ? sf : 'ALL';
   });
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'banking-cheques',
     filters: { searchQuery, dateFilter, startDate, endDate, directionFilter, statusFilter },
     onRestore: (snap) => {
@@ -125,6 +125,15 @@ export const ChequesSettlementsView: React.FC = () => {
   const [bounceReason, setBounceReason] = useState('Insufficient Funds');
 
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+
+  useOverlayFocusRestore(
+    Boolean(isNewChequeOpen || clearModalCheque || bounceModalCheque || printTarget),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(isNewChequeOpen, () => setIsNewChequeOpen(false));
+  useEscapeKeyDismiss(Boolean(clearModalCheque), () => setClearModalCheque(null));
+  useEscapeKeyDismiss(Boolean(bounceModalCheque), () => setBounceModalCheque(null));
 
   useEffect(() => {
     loadAccounts();

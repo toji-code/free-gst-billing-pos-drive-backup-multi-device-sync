@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button';
 import { useItemStore } from '../../store/item.store';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 interface BulkUpdateItemsModalProps {
   isOpen: boolean;
@@ -25,6 +26,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
   onUpdated,
 }) => {
   useActiveCurrencySymbol();
+  useEscapeKeyDismiss(isOpen, onClose);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | undefined>(undefined);
   const [selectedTaxId, setSelectedTaxId] = useState<number | undefined>(undefined);

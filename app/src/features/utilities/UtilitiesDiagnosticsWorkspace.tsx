@@ -21,6 +21,7 @@ import { Button } from '../../components/ui/button';
 import { useCompanyStore } from '../../store/company.store';
 import { DeepDataVerificationReport, YearEndPreviewSummary } from '../../types/utilities';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 // ===========================================================================
 // 9. VERIFY & HEAL MY DATA (8 CHECKS + 1-CLICK AUTO-HEALER)
@@ -29,10 +30,25 @@ export const VerifyHealDataWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
   useActiveCurrencySymbol();
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('utilities-verify-heal'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
   const [report, setReport] = useState<DeepDataVerificationReport | null>(null);
   const [scanning, setScanning] = useState(false);
   const [healing, setHealing] = useState(false);
-  const [expandedCheckId, setExpandedCheckId] = useState<string | null>(null);
+  const [expandedCheckId, setExpandedCheckId] = useState<string | null>(() =>
+    typeof initialSnapFilters?.expandedCheckId === 'string' ? initialSnapFilters.expandedCheckId : null
+  );
+
+  useRouteNavigationState({
+    route: 'utilities-verify-heal',
+    filters: { expandedCheckId },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore && (typeof f.expandedCheckId === 'string' || f.expandedCheckId === null)) {
+        setExpandedCheckId(f.expandedCheckId);
+      }
+    },
+  });
 
   const runScan = async () => {
     setScanning(true);

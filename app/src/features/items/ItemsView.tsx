@@ -27,7 +27,7 @@ import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
 import { useItemStore } from '../../store/item.store';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useTaxStore } from '../../store/tax.store';
 import { useUIStore } from '../../store/ui.store';
@@ -202,7 +202,7 @@ export const ItemsView: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'items',
     subTab: detailTab,
     filters: {
@@ -241,6 +241,11 @@ export const ItemsView: React.FC = () => {
         }
       }
     },
+  });
+
+  useEscapeKeyDismiss(Boolean(isQuickBatchOpen && selectedItem), () => {
+    setIsQuickBatchOpen(false);
+    restoreAfterOverlay(selectedItem?.item_id || selectedItem?.id);
   });
 
   const visibleItems = useMemo(() => {
@@ -448,7 +453,8 @@ export const ItemsView: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
-            onClick={() =>
+            onClick={() => {
+              captureForOverlay(selectedItemId);
               setPrintTarget({
                 kind: 'report',
                 report: {
@@ -487,8 +493,8 @@ export const ItemsView: React.FC = () => {
                     value: `${getActiveCurrencySymbol()}${visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                   },
                 },
-              })
-            }
+              });
+            }}
             className="h-8 text-xs gap-1"
             title="Print Stock Valuation Report"
           >
@@ -499,7 +505,10 @@ export const ItemsView: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => setIsPartyRatesOpen(true)}
+            onClick={() => {
+              captureForOverlay(selectedItemId);
+              setIsPartyRatesOpen(true);
+            }}
             className="h-8 text-xs gap-1"
           >
             <Tag className="w-3.5 h-3.5 text-primary" />
@@ -527,7 +536,10 @@ export const ItemsView: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => setIsBulkUpdateOpen(true)}
+            onClick={() => {
+              captureForOverlay(selectedItemId);
+              setIsBulkUpdateOpen(true);
+            }}
             className="h-8 text-xs gap-1"
           >
             <Layers className="w-3.5 h-3.5 text-primary" />
@@ -1344,7 +1356,10 @@ export const ItemsView: React.FC = () => {
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setIsQuickBatchOpen(false);
+            if (e.target === e.currentTarget) {
+              setIsQuickBatchOpen(false);
+              restoreAfterOverlay(selectedItem?.item_id || selectedItem?.id);
+            }
           }}
         >
           <div className="bg-card border border-border rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
@@ -1355,7 +1370,10 @@ export const ItemsView: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setIsQuickBatchOpen(false)}
+                onClick={() => {
+                  setIsQuickBatchOpen(false);
+                  restoreAfterOverlay(selectedItem?.item_id || selectedItem?.id);
+                }}
                 className="text-muted-foreground hover:text-foreground text-sm"
               >
                 &times;
@@ -1431,7 +1449,15 @@ export const ItemsView: React.FC = () => {
                 <span>Also add quantity to Warehouse Stock</span>
               </label>
               <div className="flex justify-end gap-2 pt-3 border-t border-border">
-                <Button type="button" variant="outline" size="sm" onClick={() => setIsQuickBatchOpen(false)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setIsQuickBatchOpen(false);
+                    restoreAfterOverlay(selectedItem?.item_id || selectedItem?.id);
+                  }}
+                >
                   Cancel
                 </Button>
                 <Button type="submit" size="sm">
@@ -1448,11 +1474,17 @@ export const ItemsView: React.FC = () => {
       <BarcodeLabelModal
         item={barcodeModalItem}
         isOpen={Boolean(barcodeModalItem)}
-        onClose={() => setBarcodeModalItem(null)}
+        onClose={() => {
+          setBarcodeModalItem(null);
+          restoreAfterOverlay();
+        }}
       />
       <BulkUpdateItemsModal
         isOpen={isBulkUpdateOpen}
-        onClose={() => setIsBulkUpdateOpen(false)}
+        onClose={() => {
+          setIsBulkUpdateOpen(false);
+          restoreAfterOverlay();
+        }}
         items={items}
         categories={categories}
         taxes={taxCodes}
@@ -1464,14 +1496,20 @@ export const ItemsView: React.FC = () => {
       />
       <PartyRatesModal
         isOpen={isPartyRatesOpen}
-        onClose={() => setIsPartyRatesOpen(false)}
+        onClose={() => {
+          setIsPartyRatesOpen(false);
+          restoreAfterOverlay();
+        }}
         items={items}
       />
 
       <UniversalPrintPreviewModal
         target={printTarget}
         isOpen={Boolean(printTarget)}
-        onClose={() => setPrintTarget(null)}
+        onClose={() => {
+          setPrintTarget(null);
+          restoreAfterOverlay();
+        }}
       />
     </div>
   );

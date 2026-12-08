@@ -32,15 +32,23 @@ import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol }
 
 interface Props {
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
+  step?: 1 | 2 | 3 | 4;
+  onStepChange?: (next: 1 | 2 | 3 | 4) => void;
 }
 
-export const VyaparMigrationWorkspace: React.FC<Props> = ({ onFeedback }) => {
+export const VyaparMigrationWorkspace: React.FC<Props> = ({
+  onFeedback,
+  step: propStep,
+  onStepChange,
+}) => {
   useActiveCurrencySymbol();
   const { activeCompany, fetchCompanies } = useCompanyStore();
   const { loadItems, loadCategories, loadUnits } = useItemStore();
   const { loadParties } = usePartyStore();
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [localStep, setLocalStep] = useState<1 | 2 | 3 | 4>(1);
+  const step = propStep ?? localStep;
+  const setStep = onStepChange ?? setLocalStep;
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [preview, setPreview] = useState<VypPreviewSummary | null>(null);
   const [isInspecting, setIsInspecting] = useState(false);

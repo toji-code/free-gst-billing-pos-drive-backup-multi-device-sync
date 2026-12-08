@@ -20,6 +20,7 @@ import { Badge } from '../../components/ui/badge';
 import { useCompanyStore } from '../../store/company.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { UtilitiesPageShell, useUtilitiesFeedback } from './UtilitiesPageShell';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 function getCurrentFyDates(): { startDate: string; endDate: string } {
   const now = new Date();
@@ -40,8 +41,13 @@ export const AccountantAccessView: React.FC = () => {
   const [caUsers, setCaUsers] = useState<any[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
 
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('utilities-ca-access'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+
   // Create CA login form
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(
+    () => Boolean(initialSnapFilters?.showCreateForm)
+  );
   const [username, setUsername] = useState('ca_auditor');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,8 +63,12 @@ export const AccountantAccessView: React.FC = () => {
 
   // Audit package filter & state
   const defaults = useMemo(() => getCurrentFyDates(), []);
-  const [startDate, setStartDate] = useState(defaults.startDate);
-  const [endDate, setEndDate] = useState(defaults.endDate);
+  const [startDate, setStartDate] = useState(
+    () => (typeof initialSnapFilters?.startDate === 'string' ? initialSnapFilters.startDate : defaults.startDate)
+  );
+  const [endDate, setEndDate] = useState(
+    () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaults.endDate)
+  );
   const [generatingPkg, setGeneratingPkg] = useState(false);
   const [lastPkgResult, setLastPkgResult] = useState<{
     packageDir: string;
@@ -66,7 +76,22 @@ export const AccountantAccessView: React.FC = () => {
   } | null>(null);
 
   // Share via email / Drive
-  const [caDispatchEmail, setCaDispatchEmail] = useState('');
+  const [caDispatchEmail, setCaDispatchEmail] = useState(
+    () => (typeof initialSnapFilters?.caDispatchEmail === 'string' ? initialSnapFilters.caDispatchEmail : '')
+  );
+
+  useRouteNavigationState({
+    route: 'utilities-ca-access',
+    filters: { startDate, endDate, caDispatchEmail, showCreateForm },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.startDate === 'string') setStartDate(f.startDate);
+      if (typeof f.endDate === 'string') setEndDate(f.endDate);
+      if (typeof f.caDispatchEmail === 'string') setCaDispatchEmail(f.caDispatchEmail);
+      if (typeof f.showCreateForm === 'boolean') setShowCreateForm(f.showCreateForm);
+    },
+  });
   const [sendingEmail, setSendingEmail] = useState(false);
   const [driveStatus, setDriveStatus] = useState<any>(null);
   const [driveAvatarFailed, setDriveAvatarFailed] = useState(false);

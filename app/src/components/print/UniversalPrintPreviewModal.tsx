@@ -36,6 +36,7 @@ import { VoucherPrintTemplate } from './VoucherPrintTemplate';
 import { ReportAndRegisterPrintTemplate } from './ReportAndRegisterPrintTemplate';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
 import { ModernSelect } from '../common/ModernSelect';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface UniversalPrintPreviewModalProps {
@@ -76,6 +77,8 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const directPrintTriggeredRef = useRef(false);
+
+  useEscapeKeyDismiss(isOpen && Boolean(target), onClose);
 
   const isDirectSalesPrint = Boolean(
     isOpen &&

@@ -35,7 +35,7 @@ import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type CashSortCol = 'type' | 'ref' | 'party' | 'date' | 'inflow' | 'outflow' | 'balance';
 
@@ -77,7 +77,7 @@ export const CashInHandView: React.FC = () => {
     return ff === 'IN' || ff === 'OUT' ? ff : 'ALL';
   });
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'banking-cash',
     filters: { searchQuery, dateFilter, startDate, endDate, flowFilter },
     onRestore: (snap) => {
@@ -113,6 +113,14 @@ export const CashInHandView: React.FC = () => {
   });
 
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+
+  useOverlayFocusRestore(
+    Boolean(isAdjustOpen || isContraOpen || printTarget),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(isAdjustOpen, () => setIsAdjustOpen(false));
+  useEscapeKeyDismiss(isContraOpen, () => setIsContraOpen(false));
 
   useEffect(() => {
     loadAccounts();

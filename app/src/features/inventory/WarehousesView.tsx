@@ -43,7 +43,7 @@ import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type DetailTab = 'inventory' | 'transfers' | 'movements';
 
@@ -123,7 +123,7 @@ export const WarehousesView: React.FC = () => {
     () => (typeof initialSnapFilters?.transferSearch === 'string' ? initialSnapFilters.transferSearch : '')
   );
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'warehouses',
     subTab: detailTab,
     filters: {
@@ -168,6 +168,15 @@ export const WarehousesView: React.FC = () => {
   // Print target & sync toast
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  useOverlayFocusRestore(
+    Boolean(isStoreModalOpen || isTransferModalOpen || editingRackRow || adjustModalItem || printTarget),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(isStoreModalOpen, closeStoreModal);
+  useEscapeKeyDismiss(isTransferModalOpen, closeTransferModal);
+  useEscapeKeyDismiss(Boolean(editingRackRow), () => setEditingRackRow(null));
 
   // Store Create/Edit Modal State
   const [storeName, setStoreName] = useState('');

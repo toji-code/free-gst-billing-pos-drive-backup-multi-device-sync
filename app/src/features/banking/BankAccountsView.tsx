@@ -40,7 +40,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type BankStmtSortCol = 'type' | 'ref' | 'party' | 'date' | 'deposit' | 'withdrawal' | 'balance';
 
@@ -101,7 +101,7 @@ export const BankAccountsView: React.FC = () => {
     () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : defaultRange.endDate)
   );
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'banking-banks',
     filters: { selectedBankId, accountSearch, searchQuery, dateFilter, startDate, endDate },
     onRestore: (snap) => {
@@ -156,6 +156,18 @@ export const BankAccountsView: React.FC = () => {
   const [upiPreviewBank, setUpiPreviewBank] = useState<BankAccount | null>(null);
   const [deleteBankTarget, setDeleteBankTarget] = useState<BankAccount | null>(null);
   const [reassignBankId, setReassignBankId] = useState<string>('');
+
+  useOverlayFocusRestore(
+    Boolean(isBankModalOpen || transferModalOpen || adjustModalOpen || upiPreviewBank || deleteBankTarget || printTarget),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(depositMenuOpen, () => setDepositMenuOpen(false));
+  useEscapeKeyDismiss(isBankModalOpen, () => setIsBankModalOpen(false));
+  useEscapeKeyDismiss(transferModalOpen, () => setTransferModalOpen(false));
+  useEscapeKeyDismiss(adjustModalOpen, () => setAdjustModalOpen(false));
+  useEscapeKeyDismiss(Boolean(upiPreviewBank), () => setUpiPreviewBank(null));
+  useEscapeKeyDismiss(Boolean(deleteBankTarget), () => setDeleteBankTarget(null));
 
   useEffect(() => {
     loadAccounts();

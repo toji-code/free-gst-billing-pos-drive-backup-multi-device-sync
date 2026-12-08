@@ -85,13 +85,16 @@ export const SalesAnalyticsView: React.FC = () => {
   useRouteNavigationState({
     route: 'sales-analytics',
     subTab: activeItemTab,
-    filters: { startDate, endDate, activeChip, chartMode, activeItemTab, itemSearchQuery },
+    filters: { analyticsMode, startDate, endDate, activeChip, chartMode, activeItemTab, itemSearchQuery },
     onRestore: (snap) => {
       if (snap.subTab === 'top' || snap.subTab === 'profit' || snap.subTab === 'slow') {
         setActiveItemTab(snap.subTab);
       }
       const f = snap.filters as Record<string, any> | undefined;
       if (!f || snap.isOverlayRestore) return;
+      if (f.analyticsMode === 'sales' || f.analyticsMode === 'purchase') {
+        setAnalyticsMode(f.analyticsMode);
+      }
       if (typeof f.startDate === 'string') setStartDate(f.startDate);
       if (typeof f.endDate === 'string') setEndDate(f.endDate);
       if (f.activeChip) setActiveChip(f.activeChip);
@@ -99,6 +102,14 @@ export const SalesAnalyticsView: React.FC = () => {
       if (typeof f.itemSearchQuery === 'string') setItemSearchQuery(f.itemSearchQuery);
     },
   });
+
+  useEffect(() => {
+    const mode = initialSnapFilters?.analyticsMode;
+    if (mode === 'sales' || mode === 'purchase') {
+      setAnalyticsMode(mode);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Load analytics from SQLite via IPC
   const fetchAnalytics = async (s: string, e: string, mode: 'sales' | 'purchase') => {

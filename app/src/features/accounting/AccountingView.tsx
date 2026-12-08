@@ -28,7 +28,7 @@ import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { buildGenericReportAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import { useLedgerStore } from '../../store/ledger.store';
 import { useCompanyStore } from '../../store/company.store';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { useUIStore } from '../../store/ui.store';
 import { useAuthStore } from '../../store/auth.store';
 import { normalizeRole } from '../../utils/role-permissions';
@@ -131,7 +131,7 @@ export const AccountingView: React.FC = () => {
   } = useLedgerStore();
 
   const { activeCompany } = useCompanyStore();
-  const { openEditableTransaction, setCurrentSubTab, pendingScrollRestore } = useUIStore();
+  const { openEditableTransaction, setCurrentSubTab, pendingScrollRestore, goBack } = useUIStore();
   const { currentUser } = useAuthStore();
   const isAccountantRole = normalizeRole(currentUser?.role) === 'ACCOUNTANT';
 
@@ -212,13 +212,35 @@ export const AccountingView: React.FC = () => {
   const [coaSearch, setCoaSearch] = useState(
     () => (typeof initialSnapFilters?.coaSearch === 'string' ? initialSnapFilters.coaSearch : '')
   );
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    ASSET: true,
-    LIABILITY: true,
-    EQUITY: true,
-    INCOME: true,
-    EXPENSE: true,
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
+    const saved = initialSnapFilters?.expandedGroups;
+    if (saved && typeof saved === 'object') return saved as Record<string, boolean>;
+    return {
+      ASSET: true,
+      LIABILITY: true,
+      EQUITY: true,
+      INCOME: true,
+      EXPENSE: true,
+    };
   });
+  const [pnlLayout, setPnlLayout] = useState<'horizontal' | 'vertical'>(() =>
+    initialSnapFilters?.pnlLayout === 'vertical' ? 'vertical' : 'horizontal'
+  );
+  const [bsLayout, setBsLayout] = useState<'horizontal' | 'vertical'>(() =>
+    initialSnapFilters?.bsLayout === 'vertical' ? 'vertical' : 'horizontal'
+  );
+  const [brsBankCoaId, setBrsBankCoaId] = useState<number>(() =>
+    typeof initialSnapFilters?.brsBankCoaId === 'number' ? initialSnapFilters.brsBankCoaId : 2
+  );
+  const [brsAsOfDate, setBrsAsOfDate] = useState<string>(() =>
+    typeof initialSnapFilters?.brsAsOfDate === 'string' ? initialSnapFilters.brsAsOfDate : toLocalYMD(new Date())
+  );
+  const [auditSearch, setAuditSearch] = useState<string>(() =>
+    typeof initialSnapFilters?.auditSearch === 'string' ? initialSnapFilters.auditSearch : ''
+  );
+  const [auditAction, setAuditAction] = useState<string>(() =>
+    typeof initialSnapFilters?.auditAction === 'string' ? initialSnapFilters.auditAction : 'ALL'
+  );
   const [ledgerPreset, setLedgerPreset] = useState<StandardDatePreset>(
     () => (initialSnapFilters?.ledgerPreset as StandardDatePreset) || resolvedAccountingPreset
   );
@@ -277,6 +299,14 @@ export const AccountingView: React.FC = () => {
       trialStartDate,
       trialViewMode,
       trialSixCol,
+      selectedAccountId,
+      expandedGroups,
+      pnlLayout,
+      bsLayout,
+      brsBankCoaId,
+      brsAsOfDate,
+      auditSearch,
+      auditAction,
     },
     onRestore: (snap) => {
       const f = snap.filters as Record<string, any> | undefined;
@@ -295,6 +325,16 @@ export const AccountingView: React.FC = () => {
       if (typeof f.trialStartDate === 'string') setTrialStartDate(f.trialStartDate);
       if (f.trialViewMode === 'detailed' || f.trialViewMode === 'grouped') setTrialViewMode(f.trialViewMode);
       if (typeof f.trialSixCol === 'boolean') setTrialSixCol(f.trialSixCol);
+      if (typeof f.selectedAccountId === 'number' || f.selectedAccountId === null) {
+        setSelectedAccountId(f.selectedAccountId);
+      }
+      if (f.expandedGroups && typeof f.expandedGroups === 'object') setExpandedGroups(f.expandedGroups);
+      if (f.pnlLayout === 'horizontal' || f.pnlLayout === 'vertical') setPnlLayout(f.pnlLayout);
+      if (f.bsLayout === 'horizontal' || f.bsLayout === 'vertical') setBsLayout(f.bsLayout);
+      if (typeof f.brsBankCoaId === 'number') setBrsBankCoaId(f.brsBankCoaId);
+      if (typeof f.brsAsOfDate === 'string') setBrsAsOfDate(f.brsAsOfDate);
+      if (typeof f.auditSearch === 'string') setAuditSearch(f.auditSearch);
+      if (typeof f.auditAction === 'string') setAuditAction(f.auditAction);
     },
   });
 
@@ -315,6 +355,29 @@ export const AccountingView: React.FC = () => {
 
   // Universal Print Modal Target
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+
+  useOverlayFocusRestore(Boolean(accountModalOpen || printTarget), captureForOverlay, restoreAfterOverlay);
+  useEscapeKeyDismiss(showVoucherMenu, () => setShowVoucherMenu(false));
+  useEscapeKeyDismiss(accountModalOpen, () => setAccountModalOpen(false));
+
+  useEffect(() => {
+    const handleRouteEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (e.defaultPrevented) return;
+      const ui = useUIStore.getState();
+      if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
+      if (voucherModalOpen || accountModalOpen || printTarget || showVoucherMenu) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (ui.routeHistory.length > 1) {
+        e.preventDefault();
+        goBack('dashboard');
+      }
+    };
+    window.addEventListener('keydown', handleRouteEsc);
+    return () => window.removeEventListener('keydown', handleRouteEsc);
+  }, [accountModalOpen, goBack, printTarget, showVoucherMenu, voucherModalOpen]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -1269,6 +1332,8 @@ export const AccountingView: React.FC = () => {
                                     onClick={async () => {
                                       closeMenu();
                                       if (row.entry_id) {
+                                        lastEditedVoucherRowRef.current = row.entry_id;
+                                        captureForOverlay(row.entry_id);
                                         const full = await getJournalEntry(row.entry_id);
                                         if (full) {
                                           setEditingVoucher(full);
@@ -1403,7 +1468,10 @@ export const AccountingView: React.FC = () => {
               </Button>
             </div>
 
-            <div className="p-2.5 space-y-2">
+            <div
+              data-scroll-key="accounting-coa-list"
+              className="p-2.5 space-y-2 max-h-[68vh] overflow-y-auto"
+            >
               {groupedCoa.map((grp) => {
                 const isExp = expandedGroups[grp.key];
                 return (
@@ -1767,19 +1835,46 @@ export const AccountingView: React.FC = () => {
 
       {/* TAB 4: PROFIT & LOSS */}
       {activeTab === 'pnl' && (
-        <ProfitAndLossTab onDrillAccount={handleDrillToAccount} startDate={startDate} endDate={endDate} />
+        <ProfitAndLossTab
+          onDrillAccount={handleDrillToAccount}
+          startDate={startDate}
+          endDate={endDate}
+          layout={pnlLayout}
+          onLayoutChange={setPnlLayout}
+        />
       )}
 
       {/* TAB 5: BALANCE SHEET */}
       {activeTab === 'balance_sheet' && (
-        <BalanceSheetTab onDrillAccount={handleDrillToAccount} startDate={startDate} endDate={endDate} />
+        <BalanceSheetTab
+          onDrillAccount={handleDrillToAccount}
+          startDate={startDate}
+          endDate={endDate}
+          layout={bsLayout}
+          onLayoutChange={setBsLayout}
+        />
       )}
 
       {/* TAB 6: BANK RECONCILIATION */}
-      {activeTab === 'brs' && <BankReconciliationTab accounts={accounts} />}
+      {activeTab === 'brs' && (
+        <BankReconciliationTab
+          accounts={accounts}
+          selectedBankCoaId={brsBankCoaId}
+          onSelectedBankCoaIdChange={setBrsBankCoaId}
+          asOfDate={brsAsOfDate}
+          onAsOfDateChange={setBrsAsOfDate}
+        />
+      )}
 
       {/* TAB 7: CA AUDIT TRAIL & TAX SUMMARY */}
-      {activeTab === 'audit' && <AuditAndTaxTab />}
+      {activeTab === 'audit' && (
+        <AuditAndTaxTab
+          search={auditSearch}
+          onSearchChange={setAuditSearch}
+          actionFilter={auditAction}
+          onActionFilterChange={setAuditAction}
+        />
+      )}
 
       {/* ADD / EDIT LEDGER ACCOUNT MODAL */}
       {accountModalOpen && (

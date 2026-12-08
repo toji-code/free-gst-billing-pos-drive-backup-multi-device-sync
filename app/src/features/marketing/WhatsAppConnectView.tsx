@@ -30,6 +30,7 @@ import {
   useMarketingToast,
   useWhatsAppLiveStatus,
 } from './marketing-shared';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 export const WhatsAppConnectView: React.FC = () => {
   const waState = useWhatsAppLiveStatus();
@@ -37,7 +38,22 @@ export const WhatsAppConnectView: React.FC = () => {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const { getBool, setSetting } = useAppSettingsStore();
   const multiAccountEnabled = getBool('wa_multi_account_enabled', false);
-  const [newSlotLabel, setNewSlotLabel] = useState('');
+  const initialSnap = React.useMemo(() => getInitialRouteSnapshot('marketing-whatsapp'), []);
+  const initialFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [newSlotLabel, setNewSlotLabel] = useState(
+    () => (typeof initialFilters?.newSlotLabel === 'string' ? initialFilters.newSlotLabel : '')
+  );
+
+  useRouteNavigationState({
+    route: 'marketing-whatsapp',
+    filters: { newSlotLabel },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore && typeof f.newSlotLabel === 'string') {
+        setNewSlotLabel(f.newSlotLabel);
+      }
+    },
+  });
 
   // Automation settings persisted in kb_settings
   const [settings, setSettings] = useState<WhatsAppAutomationSettings>({

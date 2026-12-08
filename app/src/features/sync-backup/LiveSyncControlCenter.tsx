@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -28,6 +28,7 @@ import {
   SyncTransferProgressEvent,
 } from '../../types/sync';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 interface LiveSyncControlCenterProps {
   isOwner: boolean;
@@ -96,9 +97,26 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
   const [lanPortInput, setLanPortInput] = useState('47820');
 
   // Client pairing inputs
-  const [pairIp, setPairIp] = useState('');
-  const [pairPort, setPairPort] = useState('47820');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('sync-multi-pc'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+  const [pairIp, setPairIp] = useState(
+    () => (typeof initialSnapFilters?.pairIp === 'string' ? initialSnapFilters.pairIp : '')
+  );
+  const [pairPort, setPairPort] = useState(
+    () => (typeof initialSnapFilters?.pairPort === 'string' ? initialSnapFilters.pairPort : '47820')
+  );
   const [pairPin, setPairPin] = useState('');
+
+  useRouteNavigationState({
+    route: 'sync-multi-pc',
+    filters: { pairIp, pairPort },
+    onRestore: (snap) => {
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.pairIp === 'string') setPairIp(f.pairIp);
+      if (typeof f.pairPort === 'string') setPairPort(f.pairPort);
+    },
+  });
 
   // Live transfer progress, host peer activity notification & cloud discovery
   const [transferProgress, setTransferProgress] = useState<SyncTransferProgressEvent | null>(null);

@@ -28,6 +28,7 @@ import { YearEndPreviewSummary } from '../../types/utilities';
 import { formatINR } from '../../utils/print-calculations';
 import { useActiveCurrencySymbol } from '../../utils/currency';
 import { UtilitiesPageShell, cx, useUtilitiesFeedback } from './UtilitiesPageShell';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 function getDefaultClosingDate(): string {
   const now = new Date();
@@ -43,11 +44,21 @@ export const CloseFinancialYearView: React.FC = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
   const isOwner = String(currentUser?.role || '').toUpperCase() === 'OWNER';
   const { activeCompany, closeFiscalYearAndRollover, fetchCompanies } = useCompanyStore();
-  const { setCurrentRoute } = useUIStore();
+  const { setCurrentRoute, setCurrentSubTab } = useUIStore();
   const { feedback, pushFeedback, clearFeedback } = useUtilitiesFeedback();
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [closingDate, setClosingDate] = useState<string>(() => getDefaultClosingDate());
+  const initialSnap = React.useMemo(() => getInitialRouteSnapshot('utilities-close-year'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(() => {
+    const s = Number(initialSnap?.subTab || initialSnapFilters?.step);
+    return s === 2 || s === 3 || s === 4 ? s : 1;
+  });
+  const [closingDate, setClosingDate] = useState<string>(() =>
+    typeof initialSnapFilters?.closingDate === 'string'
+      ? initialSnapFilters.closingDate
+      : getDefaultClosingDate()
+  );
   const [preview, setPreview] = useState<YearEndPreviewSummary | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
 
@@ -57,10 +68,48 @@ export const CloseFinancialYearView: React.FC = () => {
   const [backupLabel, setBackupLabel] = useState('');
 
   // Step 3: Rollover options
-  const [rolloverMode, setRolloverMode] = useState<'in_place' | 'archive_new_company'>('in_place');
-  const [lockClosedBooks, setLockClosedBooks] = useState(true);
-  const [resetVoucherSequences, setResetVoucherSequences] = useState(true);
-  const [nextFyLabel, setNextFyLabel] = useState('');
+  const [rolloverMode, setRolloverMode] = useState<'in_place' | 'archive_new_company'>(() =>
+    initialSnapFilters?.rolloverMode === 'archive_new_company' ? 'archive_new_company' : 'in_place'
+  );
+  const [lockClosedBooks, setLockClosedBooks] = useState(() =>
+    initialSnapFilters?.lockClosedBooks !== undefined ? Boolean(initialSnapFilters.lockClosedBooks) : true
+  );
+  const [resetVoucherSequences, setResetVoucherSequences] = useState(() =>
+    initialSnapFilters?.resetVoucherSequences !== undefined ? Boolean(initialSnapFilters.resetVoucherSequences) : true
+  );
+  const [nextFyLabel, setNextFyLabel] = useState(
+    () => (typeof initialSnapFilters?.nextFyLabel === 'string' ? initialSnapFilters.nextFyLabel : '')
+  );
+
+  useEffect(() => {
+    setCurrentSubTab(String(step));
+  }, [setCurrentSubTab, step]);
+
+  useRouteNavigationState({
+    route: 'utilities-close-year',
+    subTab: String(step),
+    filters: {
+      step,
+      closingDate,
+      rolloverMode,
+      lockClosedBooks,
+      resetVoucherSequences,
+      nextFyLabel,
+    },
+    onRestore: (snap) => {
+      const s = Number(snap.subTab);
+      if (s === 1 || s === 2 || s === 3 || s === 4) setStep(s);
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.closingDate === 'string') setClosingDate(f.closingDate);
+      if (f.rolloverMode === 'in_place' || f.rolloverMode === 'archive_new_company') {
+        setRolloverMode(f.rolloverMode);
+      }
+      if (typeof f.lockClosedBooks === 'boolean') setLockClosedBooks(f.lockClosedBooks);
+      if (typeof f.resetVoucherSequences === 'boolean') setResetVoucherSequences(f.resetVoucherSequences);
+      if (typeof f.nextFyLabel === 'string') setNextFyLabel(f.nextFyLabel);
+    },
+  });
 
   // Step 4: Final confirmation & certificate
   const [confirmPhrase, setConfirmPhrase] = useState('');

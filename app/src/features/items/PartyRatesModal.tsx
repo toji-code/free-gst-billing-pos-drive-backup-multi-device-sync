@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button';
 import { usePartyStore } from '../../store/party.store';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 interface PartyRatesModalProps {
   isOpen: boolean;
@@ -15,6 +16,7 @@ interface PartyRatesModalProps {
 
 export const PartyRatesModal: React.FC<PartyRatesModalProps> = ({ isOpen, onClose, items }) => {
   useActiveCurrencySymbol();
+  useEscapeKeyDismiss(isOpen, onClose);
   const { parties, loadParties } = usePartyStore();
   const [selectedPartyId, setSelectedPartyId] = useState<number | null>(null);
   const [partyRates, setPartyRates] = useState<any[]>([]);

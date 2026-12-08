@@ -33,7 +33,7 @@ import { usePartyStore } from '../../store/party.store';
 import { useMarketingSharedStore } from '../../store/marketing.store';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
 import { useUIStore } from '../../store/ui.store';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import {
   InvoiceDispatchRow,
   MarketingCampaignRecord,
@@ -162,7 +162,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
     () => (typeof initialSnapFilters?.docPage === 'number' && initialSnapFilters.docPage >= 1 ? initialSnapFilters.docPage : 1)
   );
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     subTab: activeTab,
     filters: { recipientFilter, partySearch, docKind, docPayFilter, docSearch, docPage },
     onRestore: (snap) => {
@@ -190,6 +190,9 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
   const [emailModal, setEmailModal] = useState<EmailComposeTarget | null>(null);
   const [sendingEmailBusy, setSendingEmailBusy] = useState(false);
   const [bulkPdfBusy, setBulkPdfBusy] = useState(false);
+
+  useOverlayFocusRestore(Boolean(emailModal), captureForOverlay, restoreAfterOverlay);
+  useEscapeKeyDismiss(Boolean(emailModal), () => setEmailModal(null));
 
   // =========================================================================
   // Tab 3D: Campaigns Summary
@@ -2182,7 +2185,12 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
 
       {/* Email Dispatch Modal (Send Reminders & Send Invoices / Receipts) */}
       {emailModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEmailModal(null);
+          }}
+        >
           <div className="bg-card border border-border rounded-2xl w-full max-w-lg p-5 shadow-2xl space-y-3 text-xs">
             <div className="flex items-center justify-between border-b border-border pb-2.5">
               <div className="flex items-center gap-2">

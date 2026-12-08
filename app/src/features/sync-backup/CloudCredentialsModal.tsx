@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, KeyRound, Mail, CheckCircle2, AlertCircle, ShieldCheck, ExternalLink } from 'lucide-react';
 import { Button } from '../../components/ui/button';
+import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 
 interface CloudCredentialsModalProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ export const CloudCredentialsModal: React.FC<CloudCredentialsModalProps> = ({ is
 
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEscapeKeyDismiss(isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen || !window.api) return;

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Link2, Receipt, RefreshCw, X } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
-import { restoreOverlaySnapshot } from '../../hooks/useRouteNavigationState';
+import { restoreOverlaySnapshot, useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 import { useDashboardStore } from '../../store/dashboard.store';
 import { usePartyStore } from '../../store/party.store';
 import { useBankingStore } from '../../store/banking.store';
@@ -98,6 +98,11 @@ export const GlobalTransactionEditorModal: React.FC = () => {
     window.addEventListener('bgs:double-esc-exit', onDoubleEsc);
     return () => window.removeEventListener('bgs:double-esc-exit', onDoubleEsc);
   }, [paymentTxn, expenseTxn, globalEditorTarget]);
+
+  useEscapeKeyDismiss(
+    Boolean(globalEditorTarget && !loading && !saleTxn && !purchaseTxn),
+    () => handleCloseWithRestore()
+  );
 
   useEffect(() => {
     if (!globalEditorTarget || !window.api) {
@@ -454,7 +459,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-border">
-              <Button type="button" variant="outline" onClick={closeEditableTransaction}>
+              <Button type="button" variant="outline" onClick={() => handleCloseWithRestore()}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold">

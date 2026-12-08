@@ -25,6 +25,8 @@ interface StatementsTabProps {
   onDrillAccount: (accountId: number) => void;
   startDate: string;
   endDate: string;
+  layout?: 'horizontal' | 'vertical';
+  onLayoutChange?: (next: 'horizontal' | 'vertical') => void;
 }
 
 const fmtINR = (val: number) =>
@@ -33,10 +35,16 @@ const fmtINR = (val: number) =>
     maximumFractionDigits: 2,
   })}${val < 0 ? ' (Dr/Loss)' : ''}`;
 
-export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount }) => {
+export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({
+  onDrillAccount,
+  layout: propLayout,
+  onLayoutChange,
+}) => {
   useActiveCurrencySymbol();
   const { financialStatements, accounts } = useLedgerStore();
-  const [layout, setLayout] = useState<'horizontal' | 'vertical'>('horizontal');
+  const [localLayout, setLocalLayout] = useState<'horizontal' | 'vertical'>('horizontal');
+  const layout = propLayout ?? localLayout;
+  const setLayout = onLayoutChange ?? setLocalLayout;
 
   const drillByCode = (code: string, fallbackId: number) => {
     const match = accounts.find((a) => a.account_code === code);
@@ -314,10 +322,16 @@ export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount 
   );
 };
 
-export const BalanceSheetTab: React.FC<StatementsTabProps> = ({ onDrillAccount }) => {
+export const BalanceSheetTab: React.FC<StatementsTabProps> = ({
+  onDrillAccount,
+  layout: propLayout,
+  onLayoutChange,
+}) => {
   useActiveCurrencySymbol();
   const { financialStatements } = useLedgerStore();
-  const [layout, setLayout] = useState<'horizontal' | 'vertical'>('horizontal');
+  const [localLayout, setLocalLayout] = useState<'horizontal' | 'vertical'>('horizontal');
+  const layout = propLayout ?? localLayout;
+  const setLayout = onLayoutChange ?? setLocalLayout;
 
   if (!financialStatements) {
     return <div className="p-8 text-center text-xs text-muted-foreground">Loading Balance Sheet...</div>;
@@ -517,7 +531,21 @@ export const BalanceSheetTab: React.FC<StatementsTabProps> = ({ onDrillAccount }
   );
 };
 
-export const BankReconciliationTab: React.FC<{ accounts: ChartOfAccount[] }> = ({ accounts }) => {
+interface BankReconciliationTabProps {
+  accounts: ChartOfAccount[];
+  selectedBankCoaId?: number;
+  onSelectedBankCoaIdChange?: (id: number) => void;
+  asOfDate?: string;
+  onAsOfDateChange?: (d: string) => void;
+}
+
+export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
+  accounts,
+  selectedBankCoaId: propBankId,
+  onSelectedBankCoaIdChange,
+  asOfDate: propAsOfDate,
+  onAsOfDateChange,
+}) => {
   useActiveCurrencySymbol();
   const { bankReconciliation, loadBankReconciliation, reconcileBankLines, loading } = useLedgerStore();
 
@@ -533,8 +561,12 @@ export const BankReconciliationTab: React.FC<{ accounts: ChartOfAccount[] }> = (
     [accounts]
   );
 
-  const [selectedBankCoaId, setSelectedBankCoaId] = useState<number>(bankLedgers[0]?.account_id || 2);
-  const [asOfDate, setAsOfDate] = useState<string>(toLocalYMD(new Date()));
+  const [localBankCoaId, setLocalBankCoaId] = useState<number>(bankLedgers[0]?.account_id || 2);
+  const [localAsOfDate, setLocalAsOfDate] = useState<string>(toLocalYMD(new Date()));
+  const selectedBankCoaId = propBankId ?? localBankCoaId;
+  const setSelectedBankCoaId = onSelectedBankCoaIdChange ?? setLocalBankCoaId;
+  const asOfDate = propAsOfDate ?? localAsOfDate;
+  const setAsOfDate = onAsOfDateChange ?? setLocalAsOfDate;
   const [draftDates, setDraftDates] = useState<Record<number, string>>({});
   const [draftRefs, setDraftRefs] = useState<Record<number, string>>({});
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -721,11 +753,27 @@ export const BankReconciliationTab: React.FC<{ accounts: ChartOfAccount[] }> = (
   );
 };
 
-export const AuditAndTaxTab: React.FC = () => {
+interface AuditAndTaxTabProps {
+  search?: string;
+  onSearchChange?: (q: string) => void;
+  actionFilter?: string;
+  onActionFilterChange?: (a: string) => void;
+}
+
+export const AuditAndTaxTab: React.FC<AuditAndTaxTabProps> = ({
+  search: propSearch,
+  onSearchChange,
+  actionFilter: propAction,
+  onActionFilterChange,
+}) => {
   useActiveCurrencySymbol();
   const { auditLogs, financialStatements, loadAuditLogs } = useLedgerStore();
-  const [search, setSearch] = useState('');
-  const [actionFilter, setActionFilter] = useState('ALL');
+  const [localSearch, setLocalSearch] = useState('');
+  const [localActionFilter, setLocalActionFilter] = useState('ALL');
+  const search = propSearch ?? localSearch;
+  const setSearch = onSearchChange ?? setLocalSearch;
+  const actionFilter = propAction ?? localActionFilter;
+  const setActionFilter = onActionFilterChange ?? setLocalActionFilter;
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   useEffect(() => {

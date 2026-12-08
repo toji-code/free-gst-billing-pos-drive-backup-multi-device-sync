@@ -43,6 +43,7 @@ import {
 import { exportReportToExcel, exportToCsv } from '../../utils/export-utils';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 // ===========================================================================
 // 2. SET UP MY BUSINESS — GUIDED INTERACTIVE CHECKLIST
@@ -471,13 +472,35 @@ export const BarcodeLabelStudioWorkspace: React.FC<{
   const { items } = useItemStore();
   const { activeCompany } = useCompanyStore();
 
-  const [printerType, setPrinterType] = useState<'thermal' | 'a4'>('thermal');
-  const [presetId, setPresetId] = useState<string>('t-2up-50x25');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('utilities-barcode'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+
+  const [printerType, setPrinterType] = useState<'thermal' | 'a4'>(() =>
+    initialSnap?.subTab === 'a4' || initialSnapFilters?.printerType === 'a4' ? 'a4' : 'thermal'
+  );
+  const [presetId, setPresetId] = useState<string>(() =>
+    typeof initialSnapFilters?.presetId === 'string' ? initialSnapFilters.presetId : 't-2up-50x25'
+  );
   const [customW, setCustomW] = useState(50);
   const [customH, setCustomH] = useState(30);
 
-  const [itemSearch, setItemSearch] = useState('');
+  const [itemSearch, setItemSearch] = useState(
+    () => (typeof initialSnapFilters?.itemSearch === 'string' ? initialSnapFilters.itemSearch : '')
+  );
   const [queue, setQueue] = useState<Array<{ item: any; copies: number; batchText: string }>>([]);
+
+  useRouteNavigationState({
+    route: 'utilities-barcode',
+    subTab: printerType,
+    filters: { printerType, presetId, itemSearch },
+    onRestore: (snap) => {
+      if (snap.subTab === 'thermal' || snap.subTab === 'a4') setPrinterType(snap.subTab);
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.presetId === 'string') setPresetId(f.presetId);
+      if (typeof f.itemSearch === 'string') setItemSearch(f.itemSearch);
+    },
+  });
 
   // Sticker Toggles
   const [showCompany, setShowCompany] = useState(true);
@@ -954,10 +977,33 @@ export const BulkUpdateItemsWorkspace: React.FC<{
   const { taxCodes, loadTaxCodes } = useTaxStore();
   const { stores, loadStores } = useInventoryStore();
 
-  const [tab, setTab] = useState<'pricing' | 'stock' | 'info'>('pricing');
-  const [search, setSearch] = useState('');
+  const initialSnap = useMemo(() => getInitialRouteSnapshot('utilities-bulk-update'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+
+  const [tab, setTab] = useState<'pricing' | 'stock' | 'info'>(() => {
+    const st = initialSnap?.subTab;
+    return st === 'stock' || st === 'info' ? st : 'pricing';
+  });
+  const [search, setSearch] = useState(
+    () => (typeof initialSnapFilters?.search === 'string' ? initialSnapFilters.search : '')
+  );
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
+
+  useRouteNavigationState({
+    route: 'utilities-bulk-update',
+    subTab: tab,
+    filters: { search },
+    onRestore: (snap) => {
+      if (snap.subTab === 'pricing' || snap.subTab === 'stock' || snap.subTab === 'info') {
+        setTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (f && !snap.isOverlayRestore && typeof f.search === 'string') {
+        setSearch(f.search);
+      }
+    },
+  });
 
   // Store pending row edits keyed by item_id, separated by tab tracking for live counters
   const [editsByItem, setEditsByItem] = useState<Record<number, BulkSpreadsheetItemUpdate>>({});

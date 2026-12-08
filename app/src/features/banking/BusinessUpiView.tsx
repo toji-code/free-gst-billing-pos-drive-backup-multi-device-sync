@@ -31,7 +31,7 @@ import { Badge } from '../../components/ui/badge';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 function maskLast4(accNo?: string | null): string {
   const clean = (accNo || '').trim();
@@ -144,7 +144,7 @@ export const BusinessUpiView: React.FC = () => {
     return sf === 'LINKED' || sf === 'UNLINKED' || sf === 'INACTIVE' ? sf : 'ALL';
   });
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'banking-upi',
     filters: { searchQuery, statusFilter },
     onRestore: (snap) => {
@@ -180,6 +180,10 @@ export const BusinessUpiView: React.FC = () => {
   const [qrAmount, setQrAmount] = useState<string>('');
   const [qrNote, setQrNote] = useState<string>('');
   const [qrExporting, setQrExporting] = useState(false);
+
+  useOverlayFocusRestore(Boolean(isModalOpen || qrModalUpi), captureForOverlay, restoreAfterOverlay);
+  useEscapeKeyDismiss(isModalOpen, () => setIsModalOpen(false));
+  useEscapeKeyDismiss(Boolean(qrModalUpi), () => setQrModalUpi(null));
 
   const isUpiBridgeReady =
     typeof window !== 'undefined' &&

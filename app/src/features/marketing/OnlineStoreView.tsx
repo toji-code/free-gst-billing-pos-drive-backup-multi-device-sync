@@ -65,7 +65,7 @@ import {
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
-import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { getInitialRouteSnapshot, useEscapeKeyDismiss, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
 type StoreTab = 'designer' | 'catalog' | 'orders';
 type OrdersSubView = 'queue' | 'logs';
@@ -250,7 +250,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
     () => (typeof initialSnapFilters?.orderSearch === 'string' ? initialSnapFilters.orderSearch : '')
   );
 
-  useRouteNavigationState({
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     subTab: activeTab,
     filters: {
       ordersSubView,
@@ -295,6 +295,16 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
   // Scoped Store Sync Logs
   const [syncLogs, setSyncLogs] = useState<OnlineStoreSyncLog[]>([]);
+
+  useOverlayFocusRestore(
+    Boolean(detailOrder || showImportTextModal || showManualOrderModal || ordersPrintTarget),
+    captureForOverlay,
+    restoreAfterOverlay,
+    detailOrder?.converted_txn_id || detailOrder?.order_code
+  );
+  useEscapeKeyDismiss(Boolean(detailOrder), () => setDetailOrder(null));
+  useEscapeKeyDismiss(showImportTextModal, () => setShowImportTextModal(false));
+  useEscapeKeyDismiss(showManualOrderModal, () => setShowManualOrderModal(false));
 
   const loadAllStoreData = useCallback(async () => {
     const [cfgRes, itemRows, urlRes, orderRows, logRows] = await Promise.all([
@@ -3341,7 +3351,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
       {/* Modal: Order Details & Timeline */}
       {detailOrder && (
-        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDetailOrder(null);
+          }}
+        >
           <div className="bg-card border border-border rounded-2xl w-full max-w-2xl p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
@@ -3442,7 +3457,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
       {/* Modal: Paste WhatsApp Order */}
       {showImportTextModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowImportTextModal(false);
+          }}
+        >
           <div className="bg-card border border-border rounded-2xl w-full max-w-lg p-5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-foreground">
@@ -3480,7 +3500,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
       {/* Modal: Manual Order */}
       {showManualOrderModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowManualOrderModal(false);
+          }}
+        >
           <div className="bg-card border border-border rounded-2xl w-full max-w-xl p-5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-extrabold text-foreground">

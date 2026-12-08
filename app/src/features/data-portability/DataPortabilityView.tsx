@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useMigrationStore, MigrationTab } from '../../store/migration.store';
 import { useUIStore } from '../../store/ui.store';
+import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button, cn } from '../../components/ui/button';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
@@ -88,7 +89,33 @@ export const DataPortabilityView: React.FC = () => {
     exportBackupToFile,
   } = useMigrationStore();
 
-  const { setCurrentRoute } = useUIStore();
+  const { setCurrentRoute, setCurrentSubTab } = useUIStore();
+
+  useEffect(() => {
+    const snap = getInitialRouteSnapshot('data-portability');
+    const st = snap?.subTab;
+    if (st === 'vyp-migration' || st === 'excel-tally' || st === 'encrypted-backups') {
+      setActiveTab(st);
+    }
+  }, [setActiveTab]);
+
+  useEffect(() => {
+    setCurrentSubTab(activeTab);
+  }, [activeTab, setCurrentSubTab]);
+
+  useRouteNavigationState({
+    route: 'data-portability',
+    subTab: activeTab,
+    onRestore: (snap) => {
+      if (
+        snap.subTab === 'vyp-migration' ||
+        snap.subTab === 'excel-tally' ||
+        snap.subTab === 'encrypted-backups'
+      ) {
+        setActiveTab(snap.subTab);
+      }
+    },
+  });
 
   const [showPassphrase, setShowPassphrase] = useState(false);
   const [restorePassInput, setRestorePassInput] = useState('');

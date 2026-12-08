@@ -52,6 +52,13 @@ import { cleanSignatureImage } from '../../utils/image-clean';
 import { evaluateUserSwitchPermission, normalizeRole } from '../../utils/role-permissions';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import {
+  getInitialRouteSnapshot,
+  useEscapeKeyDismiss,
+  useOverlayFocusRestore,
+  useRouteNavigationState,
+} from '../../hooks/useRouteNavigationState';
+import { CompanyHubAnalyticsPeriod } from '../../types/company-hub';
 
 type CompanyTab = 'profile' | 'health' | 'security' | 'social';
 type LogoShape = 'square' | 'circle' | 'banner';
@@ -179,7 +186,55 @@ export const MyCompanyView: React.FC = () => {
   useEffect(() => {
     setCurrentSubTab(activeTab);
   }, [activeTab, setCurrentSubTab]);
-  const [isEditMode, setIsEditMode] = useState(false);
+  const initialSnap = React.useMemo(() => getInitialRouteSnapshot('my-company'), []);
+  const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
+
+  const [isEditMode, setIsEditMode] = useState<boolean>(() => Boolean(initialSnapFilters?.isEditMode));
+  const [healthPeriod, setHealthPeriod] = useState<CompanyHubAnalyticsPeriod>(
+    () => (initialSnapFilters?.healthPeriod as CompanyHubAnalyticsPeriod) || 'this_fy'
+  );
+  const [healthStart, setHealthStart] = useState<string>(() => {
+    if (typeof initialSnapFilters?.healthStart === 'string') return initialSnapFilters.healthStart;
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+  });
+  const [healthEnd, setHealthEnd] = useState<string>(() =>
+    typeof initialSnapFilters?.healthEnd === 'string'
+      ? initialSnapFilters.healthEnd
+      : new Date().toISOString().slice(0, 10)
+  );
+  const [healthShowTableCounts, setHealthShowTableCounts] = useState<boolean>(() =>
+    Boolean(initialSnapFilters?.healthShowTableCounts)
+  );
+
+  const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
+    route: 'my-company',
+    subTab: activeTab,
+    filters: {
+      isEditMode,
+      healthPeriod,
+      healthStart,
+      healthEnd,
+      healthShowTableCounts,
+    },
+    onRestore: (snap) => {
+      if (
+        snap.subTab === 'profile' ||
+        snap.subTab === 'health' ||
+        snap.subTab === 'security' ||
+        snap.subTab === 'social'
+      ) {
+        setActiveTab(snap.subTab);
+      }
+      const f = snap.filters as Record<string, any> | undefined;
+      if (!f || snap.isOverlayRestore) return;
+      if (typeof f.isEditMode === 'boolean') setIsEditMode(f.isEditMode);
+      if (typeof f.healthPeriod === 'string') setHealthPeriod(f.healthPeriod as CompanyHubAnalyticsPeriod);
+      if (typeof f.healthStart === 'string') setHealthStart(f.healthStart);
+      if (typeof f.healthEnd === 'string') setHealthEnd(f.healthEnd);
+      if (typeof f.healthShowTableCounts === 'boolean') setHealthShowTableCounts(f.healthShowTableCounts);
+    },
+  });
 
   const [formData, setFormData] = useState<CompanyProfile>({
     firm_name: '',
@@ -241,13 +296,28 @@ export const MyCompanyView: React.FC = () => {
 
   const [isCredModalOpen, setIsCredModalOpen] = useState(false);
 
+  useOverlayFocusRestore(
+    Boolean(
+      staffModalOpen ||
+        switchPinPromptUser ||
+        isCredModalOpen ||
+        switchCompanyModalOpen ||
+        logoLightboxOpen ||
+        signatureLightboxOpen
+    ),
+    captureForOverlay,
+    restoreAfterOverlay
+  );
+  useEscapeKeyDismiss(Boolean(switchPinPromptUser), () => setSwitchPinPromptUser(null));
+  useEscapeKeyDismiss(logoLightboxOpen, () => setLogoLightboxOpen(false));
+  useEscapeKeyDismiss(signatureLightboxOpen, () => setSignatureLightboxOpen(false));
+  useEscapeKeyDismiss(switchCompanyModalOpen, () => setSwitchCompanyModalOpen(false));
+
   useEffect(() => {
-    if (activeTab !== 'health') return;
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
       if (e.defaultPrevented) return;
       if (
-        isEditMode ||
         staffModalOpen ||
         switchPinPromptUser ||
         isCredModalOpen ||
@@ -261,14 +331,23 @@ export const MyCompanyView: React.FC = () => {
       const ui = useUIStore.getState();
       if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
       if (document.querySelector('[role="dialog"]')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      goBack('dashboard');
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (isEditMode) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsEditMode(false);
+        return;
+      }
+      if (ui.routeHistory.length > 1) {
+        e.preventDefault();
+        e.stopPropagation();
+        goBack('dashboard');
+      }
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [
-    activeTab,
     goBack,
     isCredModalOpen,
     isEditMode,
@@ -1958,7 +2037,18 @@ export const MyCompanyView: React.FC = () => {
           TAB 2: DEEP BUSINESS & APP WORKINGS ANALYTICS ENGINE
       ========================================================================= */}
       {activeTab === 'health' && (
-        <CompanyAnalyticsEngine companyName={companyDisplayName} onNotify={notify} />
+        <CompanyAnalyticsEngine
+          companyName={companyDisplayName}
+          onNotify={notify}
+          period={healthPeriod}
+          onPeriodChange={setHealthPeriod}
+          customStart={healthStart}
+          onCustomStartChange={setHealthStart}
+          customEnd={healthEnd}
+          onCustomEndChange={setHealthEnd}
+          showTableCounts={healthShowTableCounts}
+          onShowTableCountsChange={setHealthShowTableCounts}
+        />
       )}
 
       {/* =========================================================================
