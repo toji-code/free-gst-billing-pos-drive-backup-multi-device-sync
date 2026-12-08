@@ -15,6 +15,7 @@ import {
   FileText,
   Globe,
   Image as ImageIcon,
+  Lock,
   MapPin,
   PenTool,
   Phone,
@@ -23,6 +24,7 @@ import {
   Save,
   Share2,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -46,6 +48,7 @@ import { CompanyProfile } from '../../types/company';
 import { User } from '../../types/user';
 import { SyncMode, SyncStatusSnapshot } from '../../types/sync';
 import { generateQrDataUrl, generateUpiUrl } from '../../utils/upi-qr';
+import { cleanSignatureImage } from '../../utils/image-clean';
 import { evaluateUserSwitchPermission, normalizeRole } from '../../utils/role-permissions';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
@@ -112,6 +115,7 @@ export const MyCompanyView: React.FC = () => {
   } = useCompanyStore();
   const {
     currentUser,
+    securityStatus,
     setCurrentUser,
     loadUsers: reloadAuthUsers,
     switchUser,
@@ -131,6 +135,7 @@ export const MyCompanyView: React.FC = () => {
   } = useBankingStore();
 
   const isOwner = normalizeRole(currentUser?.role) === 'OWNER';
+  const canManageSignature = isOwner || !securityStatus?.multiUserStaffEnabled;
 
   const [activeTab, setActiveTab] = useState<CompanyTab>(() => {
     if (companyHubTargetTab) return companyHubTargetTab;
@@ -208,6 +213,9 @@ export const MyCompanyView: React.FC = () => {
   const [logoShape, setLogoShape] = useState<LogoShape>('square');
   const [logoLightboxOpen, setLogoLightboxOpen] = useState(false);
   const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
+  const [signatureLightboxOpen, setSignatureLightboxOpen] = useState(false);
+  const [autoCleanSig, setAutoCleanSig] = useState(true);
+  const [cleaningSig, setCleaningSig] = useState(false);
   const [upiQrDataUrl, setUpiQrDataUrl] = useState<string>('');
   const [showUpiOnInvoices, setShowUpiOnInvoices] = useState<boolean>(true);
   const [customFields, setCustomFields] = useState<CustomMetadataField[]>(DEFAULT_CUSTOM_FIELDS);
@@ -245,6 +253,7 @@ export const MyCompanyView: React.FC = () => {
         isCredModalOpen ||
         switchCompanyModalOpen ||
         logoLightboxOpen ||
+        signatureLightboxOpen ||
         useQrLightboxStore.getState().target !== null
       ) {
         return;
@@ -264,6 +273,7 @@ export const MyCompanyView: React.FC = () => {
     isCredModalOpen,
     isEditMode,
     logoLightboxOpen,
+    signatureLightboxOpen,
     staffModalOpen,
     switchCompanyModalOpen,
     switchPinPromptUser,
@@ -284,8 +294,16 @@ export const MyCompanyView: React.FC = () => {
         const p = res.profile;
         const ext = p.extended || {};
         const compKey = activeCompany?.id || 'default';
-        const lsLogo = ext.logo_data_url || localStorage.getItem(`company_logo_${compKey}`) || '';
-        const lsSig = ext.signature_data_url || localStorage.getItem(`company_sig_${compKey}`) || '';
+        const lsLogo =
+          ext.logo_data_url !== undefined
+            ? ext.logo_data_url || ''
+            : localStorage.getItem(`company_logo_${compKey}`) || '';
+        const lsSig =
+          ext.signature_data_url !== undefined
+            ? ext.signature_data_url || ''
+            : localStorage.getItem(`company_signature_${compKey}`) ||
+              localStorage.getItem(`company_sig_${compKey}`) ||
+              '';
         const derivedPan =
           ext.pan_number ||
           (p.firm_gstin_number && p.firm_gstin_number.length >= 12
@@ -478,20 +496,88 @@ export const MyCompanyView: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
+  const persistSignatureValue = async (nextSig: string, showOnDocs?: boolean) => {
+    const compKey = activeCompany?.id || 'default';
+    setSignaturePreview(nextSig || null);
+    const updatedForm: CompanyProfile = {
+      ...formData,
+      extended: { ...(formData.extended || {}), signature_data_url: nextSig },
+    };
+    setFormData(updatedForm);
+    if (nextSig) {
+      localStorage.setItem(`company_sig_${compKey}`, nextSig);
+      localStorage.setItem(`company_signature_${compKey}`, nextSig);
+    } else {
+      localStorage.removeItem(`company_sig_${compKey}`);
+      localStorage.removeItem(`company_signature_${compKey}`);
+    }
+    try {
+      await window.api?.updateCompanyProfile?.(updatedForm);
+      await updatePrintConfig({
+        signatureDataUrl: nextSig,
+        ...(showOnDocs !== undefined ? { showSignature: showOnDocs } : {}),
+      });
+    } catch {
+      notify('Could not persist signature change cleanly.', true);
+    }
+  };
+
   const handleSignatureUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canManageSignature) {
+      notify('Only the Owner can change the Authorized Signature when Multi-User PIN is enabled.', true);
+      return;
+    }
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      setSignaturePreview(result);
-      setFormData((prev) => ({
-        ...prev,
-        extended: { ...(prev.extended || {}), signature_data_url: result },
-      }));
-      localStorage.setItem(`company_sig_${activeCompany?.id || 'default'}`, result);
+    reader.onload = async () => {
+      const raw = reader.result as string;
+      setCleaningSig(true);
+      try {
+        const finalSig = autoCleanSig ? await cleanSignatureImage(raw) : raw;
+        await persistSignatureValue(finalSig, true);
+        notify(
+          autoCleanSig
+            ? 'Signature cleaned (transparent ink) & synced across all bills!'
+            : 'Authorized Signature updated & synced across all bills!'
+        );
+      } finally {
+        setCleaningSig(false);
+      }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleCleanExistingSignature = async () => {
+    if (!canManageSignature || !signaturePreview) return;
+    setCleaningSig(true);
+    try {
+      const cleaned = await cleanSignatureImage(signaturePreview);
+      await persistSignatureValue(cleaned, true);
+      notify('Paper background removed — transparent signature saved!');
+    } finally {
+      setCleaningSig(false);
+    }
+  };
+
+  const handleRemoveSignature = async () => {
+    if (!canManageSignature) {
+      notify('Only the Owner can remove the Authorized Signature when Multi-User PIN is enabled.', true);
+      return;
+    }
+    await persistSignatureValue('');
+    notify('Authorized Signature removed across company profile and print templates.');
+  };
+
+  const handleDownloadSignaturePng = () => {
+    if (!signaturePreview) return;
+    const a = document.createElement('a');
+    a.href = signaturePreview;
+    a.download = `${(formData.firm_name || 'company').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-signature.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -499,17 +585,22 @@ export const MyCompanyView: React.FC = () => {
     setIsSaving(true);
     try {
       const finalLogo = logoPreview || formData.extended?.logo_data_url || '';
+      const finalSig = signaturePreview || formData.extended?.signature_data_url || '';
       const payload: CompanyProfile = {
         ...formData,
         extended: {
           ...(formData.extended || {}),
           logo_data_url: finalLogo,
-          signature_data_url: signaturePreview || formData.extended?.signature_data_url || '',
+          signature_data_url: finalSig,
         },
       };
       const res = await window.api?.updateCompanyProfile?.(payload);
       if (res?.success) {
-        await updatePrintConfig({ logoDataUrl: finalLogo || undefined });
+        await updatePrintConfig({
+          logoDataUrl: finalLogo || undefined,
+          signatureDataUrl: finalSig,
+          ...(finalSig ? { showSignature: true } : {}),
+        });
         if (payload.firm_upi_bank_account_number !== undefined) {
           await setBusinessUpi(
             payload.firm_upi_bank_account_number || '',
@@ -1321,33 +1412,37 @@ export const MyCompanyView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-border shadow-2xs flex flex-col items-center justify-center min-w-[160px] min-h-[92px] mx-auto sm:mx-0">
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-border shadow-2xs flex flex-col items-center justify-center min-w-[168px] min-h-[96px] mx-auto sm:mx-0">
                     {signaturePreview ? (
                       <button
                         type="button"
-                        onClick={() =>
-                          openQrLightbox({
-                            title: `${companyDisplayName} — Authorized Signature`,
-                            subtitle: 'Auto-stamped on PDF and printed tax invoices',
-                            src: signaturePreview,
-                            fileName: 'authorized-signature.png',
-                          })
-                        }
-                        className="cursor-pointer hover:opacity-85 transition-opacity"
-                        title="Click to enlarge signature"
+                        onClick={() => setSignatureLightboxOpen(true)}
+                        className="cursor-pointer hover:opacity-85 transition-opacity flex flex-col items-center gap-1"
+                        title="Click to inspect, clean background, replace or remove signature"
                       >
                         <img
                           src={signaturePreview}
                           alt="Authorized Signature"
                           className="max-h-14 max-w-[135px] object-contain"
                         />
+                        <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                          Manage Signature →
+                        </span>
                       </button>
-                    ) : (
-                      <label className="text-center text-muted-foreground cursor-pointer hover:text-primary transition-colors">
+                    ) : canManageSignature ? (
+                      <button
+                        type="button"
+                        onClick={() => setSignatureLightboxOpen(true)}
+                        className="text-center text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                      >
                         <PenTool className="w-5 h-5 mx-auto mb-1 opacity-60" />
                         <span className="text-[11px] font-semibold">Upload Signature</span>
-                        <input type="file" accept="image/*" onChange={handleSignatureUpload} className="hidden" />
-                      </label>
+                      </button>
+                    ) : (
+                      <div className="text-center text-muted-foreground">
+                        <Lock className="w-4 h-4 mx-auto mb-1 opacity-60" />
+                        <span className="text-[10.5px] font-semibold">Owner Managed</span>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1768,29 +1863,90 @@ export const MyCompanyView: React.FC = () => {
                 </div>
               </Card>
 
-              <Card className="p-5 bg-card border-border shadow-xs space-y-4 text-center">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Authorized Signature
-                </h3>
-                <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-border rounded-xl bg-secondary/20 min-h-[120px]">
-                  {signaturePreview ? (
-                    <img
-                      src={signaturePreview}
-                      alt="Signature"
-                      className="max-h-16 max-w-full object-contain mb-2"
-                    />
-                  ) : (
-                    <PenTool className="w-8 h-8 text-muted-foreground/60 mb-2" />
+              <Card className="p-5 rounded-xl bg-card border-border shadow-xs space-y-4 text-center">
+                <div className="flex items-center justify-center gap-2">
+                  <h3 className="text-[15px] font-semibold text-foreground">
+                    Authorized Signature
+                  </h3>
+                  {!canManageSignature && (
+                    <Badge variant="outline" className="text-[10px] gap-1 text-amber-600 border-amber-500/30">
+                      <Lock className="w-2.5 h-2.5" /> Owner Only
+                    </Badge>
                   )}
-                  <label className="cursor-pointer text-xs font-semibold text-primary hover:underline">
-                    <span>{signaturePreview ? 'Change Signature' : 'Upload Signature'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleSignatureUpload}
-                      className="hidden"
-                    />
-                  </label>
+                </div>
+                <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-border rounded-xl bg-secondary/20 min-h-[140px] gap-3">
+                  {signaturePreview ? (
+                    <div
+                      className="p-2 rounded-lg border border-border/70 bg-[linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%,#f1f5f9),linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%,#f1f5f9)] bg-[length:12px_12px] bg-[position:0_0,6px_6px] dark:bg-[linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b),linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b)]"
+                    >
+                      <img
+                        src={signaturePreview}
+                        alt="Signature"
+                        className="max-h-16 max-w-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <PenTool className="w-8 h-8 text-muted-foreground/60" />
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 w-full">
+                    <label
+                      className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-[13px] font-semibold transition-colors shadow-xs ${
+                        canManageSignature && !cleaningSig
+                          ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                          : 'bg-muted text-muted-foreground opacity-60 cursor-not-allowed pointer-events-none'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{signaturePreview ? 'Change Signature' : 'Upload Signature'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={!canManageSignature || cleaningSig}
+                        onChange={handleSignatureUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!signaturePreview || !canManageSignature || cleaningSig}
+                      onClick={() => void handleRemoveSignature()}
+                      className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5 text-rose-600 dark:text-rose-400 border-rose-500/30 hover:bg-rose-500/10"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove Signature</span>
+                    </Button>
+                  </div>
+
+                  <div className="w-full pt-2 border-t border-border/60 flex flex-col gap-2 text-left">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoCleanSig}
+                        disabled={!canManageSignature}
+                        onChange={(e) => setAutoCleanSig(e.target.checked)}
+                        className="rounded accent-blue-600"
+                      />
+                      <span>Auto-Clean Paper Background (Transparent Ink)</span>
+                    </label>
+                    {signaturePreview && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={!canManageSignature || cleaningSig}
+                        onClick={() => void handleCleanExistingSignature()}
+                        className="h-8 w-full rounded-lg text-xs font-semibold gap-1.5 text-indigo-600 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/10"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>
+                          {cleaningSig ? 'Cleaning Paper Background...' : 'Clean White Background (Transparent Ink)'}
+                        </span>
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </Card>
             </div>
@@ -2021,6 +2177,125 @@ export const MyCompanyView: React.FC = () => {
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Remove</span>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Authorized Signature Lightbox Modal */}
+      {signatureLightboxOpen && (
+        <div
+          onClick={() => setSignatureLightboxOpen(false)}
+          className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-card border border-border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl text-foreground"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="text-[15px] font-semibold text-foreground">
+                  {companyDisplayName} — Authorized Signature
+                </h3>
+                <p className="text-[12px] text-muted-foreground">
+                  Synced with Print &amp; Templates across all GST bills &amp; vouchers
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSignatureLightboxOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex justify-center">
+              <div className="w-full h-40 rounded-xl border border-border p-4 flex items-center justify-center overflow-hidden bg-[linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%,#f1f5f9),linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%,#f1f5f9)] bg-[length:14px_14px] bg-[position:0_0,7px_7px] dark:bg-[linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b),linear-gradient(45deg,#1e293b_25%,transparent_25%,transparent_75%,#1e293b_75%,#1e293b)]">
+                {signaturePreview ? (
+                  <img
+                    src={signaturePreview}
+                    alt="Authorized Signature"
+                    className="max-h-32 max-w-full object-contain"
+                  />
+                ) : (
+                  <div className="text-center text-muted-foreground">
+                    <PenTool className="w-10 h-10 mx-auto mb-1 opacity-50" />
+                    <span className="text-xs font-semibold">No Signature Uploaded</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoCleanSig}
+                  disabled={!canManageSignature}
+                  onChange={(e) => setAutoCleanSig(e.target.checked)}
+                  className="rounded accent-blue-600"
+                />
+                <span>Auto-Clean Paper Background (Transparent Ink) on upload</span>
+              </label>
+
+              {signaturePreview && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!canManageSignature || cleaningSig}
+                  onClick={() => void handleCleanExistingSignature()}
+                  className="h-9 w-full rounded-lg text-xs font-semibold gap-1.5 text-indigo-600 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/10"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {cleaningSig ? 'Cleaning Background...' : 'Clean White Background (Transparent Ink)'}
+                  </span>
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <label
+                className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold ${
+                  canManageSignature && !cleaningSig
+                    ? 'bg-primary text-primary-foreground cursor-pointer hover:opacity-90'
+                    : 'bg-muted text-muted-foreground opacity-60 cursor-not-allowed pointer-events-none'
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{signaturePreview ? 'Replace' : 'Upload'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={!canManageSignature || cleaningSig}
+                  onChange={handleSignatureUpload}
+                  className="hidden"
+                />
+              </label>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!signaturePreview}
+                onClick={handleDownloadSignaturePng}
+                className="h-9 text-xs gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PNG</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!signaturePreview || !canManageSignature || cleaningSig}
+                onClick={() => void handleRemoveSignature()}
+                className="h-9 text-xs gap-1.5 text-rose-600 dark:text-rose-400 border-rose-500/30 hover:bg-rose-500/10"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Remove Signature</span>
               </Button>
             </div>
           </div>

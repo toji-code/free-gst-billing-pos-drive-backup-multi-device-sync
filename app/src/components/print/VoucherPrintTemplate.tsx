@@ -195,20 +195,34 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
       )}
 
       {/* Signatures */}
-      <div className="grid grid-cols-2 gap-6 pt-8 mt-4 border-t border-slate-300 text-[10px]">
+      <div className="grid grid-cols-2 gap-6 pt-8 mt-4 border-t border-slate-300 text-[10px] items-end">
         <div>
+          <div className="h-12" aria-hidden="true" />
           <div className="border-t border-slate-500 pt-1 w-44 text-center font-semibold text-slate-700">
             Receiver&apos;s Signature
           </div>
         </div>
-        <div className="flex flex-col items-end">
-          {config.signatureDataUrl && (
-            <img src={config.signatureDataUrl} alt="Signature" className="h-9 object-contain mb-1" />
-          )}
-          <div className="border-t border-slate-500 pt-1 w-44 text-center font-bold text-slate-900">
-            {config.signatureLabel || 'Authorized Signatory'}
+        {config.showSignature && (
+          <div className="flex flex-col items-end">
+            <div className="w-48 text-center">
+              {config.signatureDataUrl ? (
+                <img
+                  src={config.signatureDataUrl}
+                  alt="Authorised Signature"
+                  className="max-h-14 max-w-[160px] object-contain mx-auto mb-1"
+                />
+              ) : (
+                <div className="h-12" aria-hidden="true" />
+              )}
+              <div className="text-[9px] font-semibold text-slate-600 mb-0.5">
+                For {company?.name || 'Business'}
+              </div>
+              <div className="border-t border-slate-500 pt-1 text-center font-bold text-slate-900">
+                {config.signatureLabel || 'Authorised Signatory'}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

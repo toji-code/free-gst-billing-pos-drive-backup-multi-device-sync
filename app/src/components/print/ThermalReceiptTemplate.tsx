@@ -286,6 +286,24 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
         </div>
       )}
 
+      {/* Authorized Signatory Block */}
+      {config.showSignature && (
+        <div className="py-2 text-center border-b border-dashed border-black">
+          {config.signatureDataUrl ? (
+            <img
+              src={config.signatureDataUrl}
+              alt="Authorised Signature"
+              className="max-h-14 max-w-[160px] object-contain mx-auto mb-1 grayscale contrast-150"
+            />
+          ) : (
+            <div className="h-12" aria-hidden="true" />
+          )}
+          <div className="text-[8.5px] font-semibold">
+            For {company?.name || 'Business'} • {config.signatureLabel || 'Authorised Signatory'}
+          </div>
+        </div>
+      )}
+
       {/* Description / Terms / Footer */}
       <div className="pt-1.5 text-center space-y-1 text-[9px]">
         {config.thermalShowDescription && transaction.txn_notes && (

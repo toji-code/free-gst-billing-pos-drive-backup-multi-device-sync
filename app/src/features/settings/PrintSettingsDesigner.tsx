@@ -14,6 +14,7 @@ import {
   Sparkles,
   FileText,
   Receipt,
+  Lock,
 } from 'lucide-react';
 import {
   ACCENT_COLOR_PRESETS,
@@ -30,6 +31,9 @@ import { Badge } from '../../components/ui/badge';
 import { useCompanyStore } from '../../store/company.store';
 import { useBankingStore } from '../../store/banking.store';
 import { useAppSettingsStore } from '../../store/settings.store';
+import { useAuthStore } from '../../store/auth.store';
+import { normalizeRole } from '../../utils/role-permissions';
+import { cleanSignatureImage } from '../../utils/image-clean';
 import {
   SETTINGS_ACTION_BTN_CLASS,
   SETTINGS_INPUT_CLASS,
@@ -158,6 +162,11 @@ export const PrintSettingsDesigner: React.FC = () => {
     usePrintStore();
   const { activeCompany } = useCompanyStore();
   const { accounts, loadAccounts } = useBankingStore();
+  const { currentUser, securityStatus } = useAuthStore();
+  const canManageSignature =
+    normalizeRole(currentUser?.role) === 'OWNER' || !securityStatus?.multiUserStaffEnabled;
+  const [autoCleanSig, setAutoCleanSig] = useState(true);
+  const [cleaningSig, setCleaningSig] = useState(false);
 
   const [printerTab, setPrinterTab] = useState<'regular' | 'thermal'>(
     config.thermalMakeDefault ? 'thermal' : 'regular'
@@ -190,24 +199,91 @@ export const PrintSettingsDesigner: React.FC = () => {
     </div>
   );
 
+  const syncSignatureToCompany = async (sigDataUrl: string) => {
+    const compKey = activeCompany?.id || 'default';
+    if (sigDataUrl) {
+      localStorage.setItem(`company_sig_${compKey}`, sigDataUrl);
+      localStorage.setItem(`company_signature_${compKey}`, sigDataUrl);
+    } else {
+      localStorage.removeItem(`company_sig_${compKey}`);
+      localStorage.removeItem(`company_signature_${compKey}`);
+    }
+    try {
+      const profRes = await window.api?.getCompanyProfile?.();
+      if (profRes?.success && profRes.profile) {
+        await window.api?.updateCompanyProfile?.({
+          ...profRes.profile,
+          extended: {
+            ...(profRes.profile.extended || {}),
+            signature_data_url: sigDataUrl,
+          },
+        });
+      } else {
+        await window.api?.setSetting?.('company_signature_data_url', sigDataUrl);
+      }
+    } catch {
+      // fallback already mirrored via print store
+    }
+  };
+
   const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     field: 'logoDataUrl' | 'signatureDataUrl',
     label: string
   ) => {
+    if (field === 'signatureDataUrl' && !canManageSignature) {
+      notify('Only Owner can modify Authorized Signature while Multi-User PIN is enabled');
+      return;
+    }
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (file.size > 1024 * 1024) {
       notify(`${label} must be under 1 MB`);
       return;
     }
     try {
-      const dataUrl = await fileToDataUrl(file);
-      await updateConfig({ [field]: dataUrl } as Partial<PrintConfig>);
-      notify(`${label} uploaded`);
+      const rawUrl = await fileToDataUrl(file);
+      if (field === 'signatureDataUrl') {
+        setCleaningSig(true);
+        try {
+          const finalUrl = autoCleanSig ? await cleanSignatureImage(rawUrl) : rawUrl;
+          await updateConfig({ signatureDataUrl: finalUrl, showSignature: true });
+          await syncSignatureToCompany(finalUrl);
+          notify(autoCleanSig ? 'Signature cleaned & synced with My Company' : 'Signature uploaded & synced');
+        } finally {
+          setCleaningSig(false);
+        }
+      } else {
+        await updateConfig({ [field]: rawUrl } as Partial<PrintConfig>);
+        notify(`${label} uploaded`);
+      }
     } catch {
       notify(`Failed to upload ${label}`);
     }
+  };
+
+  const handleCleanExistingSignature = async () => {
+    if (!canManageSignature || !config.signatureDataUrl) return;
+    setCleaningSig(true);
+    try {
+      const cleaned = await cleanSignatureImage(config.signatureDataUrl);
+      await updateConfig({ signatureDataUrl: cleaned, showSignature: true });
+      await syncSignatureToCompany(cleaned);
+      notify('Paper background removed — transparent ink synced');
+    } finally {
+      setCleaningSig(false);
+    }
+  };
+
+  const handleRemoveSignature = async () => {
+    if (!canManageSignature) {
+      notify('Only Owner can remove Authorized Signature while Multi-User PIN is enabled');
+      return;
+    }
+    await updateConfig({ signatureDataUrl: '' });
+    await syncSignatureToCompany('');
+    notify('Signature removed across Print & My Company');
   };
 
   const handleTestPrint = async () => {
@@ -649,38 +725,85 @@ export const PrintSettingsDesigner: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="p-2.5 rounded-lg border border-border bg-secondary/20 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold">Signature Image</span>
-                        <div className="flex items-center gap-2">
-                          <label className="px-2.5 py-1 rounded bg-primary text-primary-foreground cursor-pointer font-semibold flex items-center gap-1 text-[11px]">
-                            <Upload className="w-3 h-3" /> Upload
+                    <div className="p-2.5 rounded-lg border border-border bg-secondary/20 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold">Signature Image</span>
+                          {!canManageSignature && (
+                            <Badge variant="outline" className="text-[10px] gap-1 text-amber-600 border-amber-500/30 px-1.5 py-0">
+                              <Lock className="w-2.5 h-2.5" /> Owner Only
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <label
+                            className={`h-8 px-2.5 rounded-lg font-semibold flex items-center gap-1 text-xs ${
+                              canManageSignature && !cleaningSig
+                                ? 'bg-primary text-primary-foreground cursor-pointer hover:opacity-90'
+                                : 'bg-muted text-muted-foreground opacity-60 cursor-not-allowed pointer-events-none'
+                            }`}
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{config.signatureDataUrl ? 'Change' : 'Upload'}</span>
                             <input
                               type="file"
                               accept="image/*"
+                              disabled={!canManageSignature || cleaningSig}
                               className="hidden"
                               onChange={(e) =>
                                 handleImageUpload(e, 'signatureDataUrl', 'Signature Image')
                               }
                             />
                           </label>
-                          {config.signatureDataUrl && (
-                            <button
-                              onClick={() => updateConfig({ signatureDataUrl: '' })}
-                              className="p-1 text-red-500 hover:bg-red-500/10 rounded"
-                              title="Remove Signature"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            disabled={!config.signatureDataUrl || !canManageSignature || cleaningSig}
+                            onClick={() => void handleRemoveSignature()}
+                            className="h-8 px-2.5 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                            title="Remove Signature"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Remove Signature</span>
+                          </button>
                         </div>
                       </div>
+
+                      {config.signatureDataUrl && (
+                        <div className="flex items-center justify-between gap-2 p-2 rounded-lg border border-border/70 bg-white dark:bg-slate-900">
+                          <img
+                            src={config.signatureDataUrl}
+                            alt="Signature Preview"
+                            className="max-h-12 max-w-[160px] object-contain"
+                          />
+                          <button
+                            type="button"
+                            disabled={!canManageSignature || cleaningSig}
+                            onClick={() => void handleCleanExistingSignature()}
+                            className="h-7 px-2 rounded-md border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>{cleaningSig ? 'Cleaning...' : 'Clean Background'}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      <label className="inline-flex items-center gap-2 text-[11px] font-medium text-muted-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={autoCleanSig}
+                          disabled={!canManageSignature}
+                          onChange={(e) => setAutoCleanSig(e.target.checked)}
+                          className="rounded accent-primary"
+                        />
+                        <span>Auto-Clean Paper Background (Transparent Ink)</span>
+                      </label>
+
                       <input
                         type="text"
                         value={config.signatureLabel}
                         onChange={(e) => updateConfig({ signatureLabel: e.target.value })}
-                        placeholder="Authorized Signatory"
-                        className="w-full h-7 px-2 rounded border border-border bg-background text-[11px]"
+                        placeholder="Authorised Signatory"
+                        className="w-full h-8 px-2.5 rounded-lg border border-border bg-background text-xs"
                       />
                     </div>
                   </div>

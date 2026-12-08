@@ -96,6 +96,7 @@ async function persistConfig(cfg: PrintConfig): Promise<void> {
         window.api.setSetting('print_show_you_saved', cfg.showYouSaved ? '1' : '0'),
         window.api.setSetting('print_show_upi_qr', cfg.showUpiQr ? '1' : '0'),
         window.api.setSetting('print_paper_size', cfg.paperSize),
+        window.api.setSetting('company_signature_data_url', cfg.signatureDataUrl || ''),
       ]);
     }
   } catch (err) {
@@ -154,6 +155,9 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
         }
         if (all?.business_upi_payee_name && !merged.upiPayeeName) {
           merged.upiPayeeName = all.business_upi_payee_name;
+        }
+        if (all?.company_signature_data_url !== undefined) {
+          merged.signatureDataUrl = all.company_signature_data_url || '';
         }
 
         // Also check active bank accounts for default UPI ID and bank details if blank

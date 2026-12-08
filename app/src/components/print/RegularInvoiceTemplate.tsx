@@ -1111,21 +1111,21 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
 
         <div className="col-span-5 text-right flex flex-col items-end justify-end">
           {config.showSignature && (
-            <div className="text-center min-w-[140px]">
-              <div className="text-[9px] font-semibold text-slate-500 mb-1">
-                For {company?.name || 'Business'}
-              </div>
+            <div className="text-center min-w-[148px]">
               {config.signatureDataUrl ? (
                 <img
                   src={config.signatureDataUrl}
-                  alt="Signature"
-                  className="h-10 mx-auto object-contain mb-1"
+                  alt="Authorised Signature"
+                  className="max-h-14 max-w-[160px] object-contain mx-auto mb-1"
                 />
               ) : (
-                <div className="h-8" />
+                <div className="h-12" aria-hidden="true" />
               )}
+              <div className="text-[9px] font-semibold text-slate-600 mb-0.5">
+                For {company?.name || 'Business'}
+              </div>
               <div className="border-t border-slate-500 pt-0.5 text-[9.5px] font-bold text-slate-900">
-                {config.signatureLabel || 'Authorized Signatory'}
+                {config.signatureLabel || 'Authorised Signatory'}
               </div>
             </div>
           )}
