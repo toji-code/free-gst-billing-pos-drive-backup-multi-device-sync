@@ -71,7 +71,7 @@ const CATEGORY_PALETTE = [
 ];
 
 export const POSBillingView: React.FC = () => {
-  const { setCurrentRoute } = useUIStore();
+  const { setCurrentRoute, goBack, previousRoute } = useUIStore();
   const { currentUser } = useAuthStore();
   const {
     carts,
@@ -565,11 +565,19 @@ export const POSBillingView: React.FC = () => {
     });
   };
 
+  const leavePOS = () => {
+    if (previousRoute === 'sales-pos') {
+      goBack('sales-pos');
+    } else {
+      setCurrentRoute('sales-pos');
+    }
+  };
+
   const handleExitPOS = () => {
     if (shouldConfirmVoucherClose() && cartItems.length > 0) {
       setShowCloseConfirm(true);
     } else {
-      setCurrentRoute('sales-pos');
+      leavePOS();
     }
   };
 
@@ -578,7 +586,7 @@ export const POSBillingView: React.FC = () => {
   doubleEscHandlerRef.current = () => {
     if (showCloseConfirm) {
       setShowCloseConfirm(false);
-      setCurrentRoute('sales-pos');
+      leavePOS();
     } else {
       handleExitPOS();
     }
@@ -2167,7 +2175,7 @@ export const POSBillingView: React.FC = () => {
         onCancel={() => setShowCloseConfirm(false)}
         onConfirm={() => {
           setShowCloseConfirm(false);
-          setCurrentRoute('sales-pos');
+          leavePOS();
         }}
       />
     </div>

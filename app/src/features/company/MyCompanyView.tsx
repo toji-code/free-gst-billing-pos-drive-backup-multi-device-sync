@@ -94,7 +94,14 @@ const INDIAN_STATES = [
 ];
 
 export const MyCompanyView: React.FC = () => {
-  const { companyHubTargetTab, setCompanyHubTargetTab, setCurrentRoute, goBack } = useUIStore();
+  const {
+    companyHubTargetTab,
+    setCompanyHubTargetTab,
+    setCurrentSubTab,
+    pendingScrollRestore,
+    setCurrentRoute,
+    goBack,
+  } = useUIStore();
   const openQrLightbox = useQrLightboxStore((s) => s.openQrLightbox);
   const {
     companies,
@@ -125,7 +132,25 @@ export const MyCompanyView: React.FC = () => {
 
   const isOwner = normalizeRole(currentUser?.role) === 'OWNER';
 
-  const [activeTab, setActiveTab] = useState<CompanyTab>(() => companyHubTargetTab || 'profile');
+  const [activeTab, setActiveTab] = useState<CompanyTab>(() => {
+    if (companyHubTargetTab) return companyHubTargetTab;
+    const state = useUIStore.getState();
+    const restoredSub =
+      state.pendingScrollRestore?.route === 'my-company'
+        ? state.pendingScrollRestore.subTab
+        : state.routeHistory[state.routeHistory.length - 1]?.route === 'my-company'
+          ? state.routeHistory[state.routeHistory.length - 1]?.subTab
+          : undefined;
+    if (
+      restoredSub === 'profile' ||
+      restoredSub === 'health' ||
+      restoredSub === 'security' ||
+      restoredSub === 'social'
+    ) {
+      return restoredSub;
+    }
+    return 'profile';
+  });
 
   useEffect(() => {
     if (companyHubTargetTab) {
@@ -133,6 +158,22 @@ export const MyCompanyView: React.FC = () => {
       setCompanyHubTargetTab(null);
     }
   }, [companyHubTargetTab, setCompanyHubTargetTab]);
+
+  useEffect(() => {
+    if (
+      pendingScrollRestore?.route === 'my-company' &&
+      (pendingScrollRestore.subTab === 'profile' ||
+        pendingScrollRestore.subTab === 'health' ||
+        pendingScrollRestore.subTab === 'security' ||
+        pendingScrollRestore.subTab === 'social')
+    ) {
+      setActiveTab(pendingScrollRestore.subTab);
+    }
+  }, [pendingScrollRestore]);
+
+  useEffect(() => {
+    setCurrentSubTab(activeTab);
+  }, [activeTab, setCurrentSubTab]);
   const [isEditMode, setIsEditMode] = useState(false);
 
   const [formData, setFormData] = useState<CompanyProfile>({

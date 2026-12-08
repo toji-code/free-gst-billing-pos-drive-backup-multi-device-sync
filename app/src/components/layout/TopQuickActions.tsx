@@ -39,7 +39,7 @@ import {
 
 export const TopQuickActions: React.FC = () => {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const { currentRoute, setCurrentRoute } = useUIStore();
+  const { currentRoute, setCurrentRoute, returnHome } = useUIStore();
   const { canAccessRoute } = useAuthStore();
   const showShortcutHints = useAppSettingsStore((s) => s.settings.shortcuts_show_button_hints !== '0');
   const { openCreateEditor: openSaleEditor } = useSalesStore();
@@ -71,7 +71,7 @@ export const TopQuickActions: React.FC = () => {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setCurrentRoute('dashboard')}
+              onClick={() => returnHome()}
               className="h-8 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
               title="Return to Home Dashboard"
             >

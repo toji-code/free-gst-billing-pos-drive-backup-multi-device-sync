@@ -130,11 +130,50 @@ export const AccountingView: React.FC = () => {
   } = useLedgerStore();
 
   const { activeCompany } = useCompanyStore();
-  const { openEditableTransaction } = useUIStore();
+  const { openEditableTransaction, setCurrentSubTab, pendingScrollRestore } = useUIStore();
   const { currentUser } = useAuthStore();
   const isAccountantRole = normalizeRole(currentUser?.role) === 'ACCOUNTANT';
 
-  const [activeTab, setActiveTab] = useState<AccountingTab>('daybook');
+  const [activeTab, setActiveTab] = useState<AccountingTab>(() => {
+    const st = useUIStore.getState();
+    const restored =
+      st.pendingScrollRestore?.route === 'accounting'
+        ? st.pendingScrollRestore.subTab
+        : st.routeHistory[st.routeHistory.length - 1]?.route === 'accounting'
+          ? st.routeHistory[st.routeHistory.length - 1]?.subTab
+          : undefined;
+    if (
+      restored === 'daybook' ||
+      restored === 'chart' ||
+      restored === 'trial' ||
+      restored === 'pnl' ||
+      restored === 'balance_sheet' ||
+      restored === 'brs' ||
+      restored === 'audit'
+    ) {
+      return restored;
+    }
+    return 'daybook';
+  });
+
+  useEffect(() => {
+    const r = pendingScrollRestore?.route === 'accounting' ? pendingScrollRestore.subTab : undefined;
+    if (
+      r === 'daybook' ||
+      r === 'chart' ||
+      r === 'trial' ||
+      r === 'pnl' ||
+      r === 'balance_sheet' ||
+      r === 'brs' ||
+      r === 'audit'
+    ) {
+      setActiveTab(r);
+    }
+  }, [pendingScrollRestore]);
+
+  useEffect(() => {
+    setCurrentSubTab(activeTab);
+  }, [activeTab, setCurrentSubTab]);
 
   // Top split dropdown for "+ New Accounting Voucher"
   const [showVoucherMenu, setShowVoucherMenu] = useState(false);

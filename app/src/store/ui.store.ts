@@ -20,6 +20,46 @@ export type { AppRoute };
 export type TextSizeOption = 'compact' | 'comfortable' | 'large' | 'extra-large';
 export type SidebarSizeOption = 'standard' | 'large' | 'extra-large';
 
+export interface RouteHistoryEntry {
+  route: AppRoute;
+  scrollTop: number;
+  innerScrolls?: Record<string, number>;
+  subTab?: string;
+  params?: Record<string, unknown>;
+}
+
+export interface ScrollSnapshot {
+  scrollTop: number;
+  innerScrolls?: Record<string, number>;
+  subTab?: string;
+  params?: Record<string, unknown>;
+}
+
+export interface PendingScrollRestore extends ScrollSnapshot {
+  route: AppRoute;
+  nonce: number;
+}
+
+const readDomScrollSnapshot = (): {
+  scrollTop: number;
+  innerScrolls?: Record<string, number>;
+} => {
+  if (typeof document === 'undefined') return { scrollTop: 0 };
+  const mainEl = document.querySelector('[data-main-scroll="true"]') as HTMLElement | null;
+  const scrollTop = mainEl ? Math.max(0, Math.round(mainEl.scrollTop)) : 0;
+  let innerScrolls: Record<string, number> | undefined;
+  document.querySelectorAll('[data-scroll-restore]').forEach((node) => {
+    if (node instanceof HTMLElement) {
+      const key = node.dataset.scrollRestore;
+      if (key && node.scrollTop > 0) {
+        if (!innerScrolls) innerScrolls = {};
+        innerScrolls[key] = Math.round(node.scrollTop);
+      }
+    }
+  });
+  return { scrollTop, innerScrolls };
+};
+
 interface UIState {
   theme: 'dark' | 'light';
   textSize: TextSizeOption;
@@ -28,7 +68,8 @@ interface UIState {
   sidebarCollapsedBeforeSettings: boolean | null;
   currentRoute: AppRoute;
   previousRoute: AppRoute | null;
-  routeHistory: AppRoute[];
+  routeHistory: RouteHistoryEntry[];
+  pendingScrollRestore: PendingScrollRestore | null;
   analyticsMode: 'sales' | 'purchase';
   pageAnalyticsContext: PageAnalyticsContext | null;
   upiBankFilterId: number | null;
@@ -50,8 +91,15 @@ interface UIState {
   setSettingsTargetTab: (tab: string | null) => void;
   setHighlightedOnlineOrderNumber: (orderNumber: string | null) => void;
   navigateToOnlineOrders: (orderNumber?: string | null) => void;
-  setCurrentRoute: (route: AppRoute) => void;
+  captureCurrentScrollSnapshot: (patch?: Partial<ScrollSnapshot>) => void;
+  setCurrentSubTab: (subTab?: string, params?: Record<string, unknown>) => void;
+  setPendingScrollRestore: (
+    snapshot: (Partial<ScrollSnapshot> & { route?: AppRoute }) | null
+  ) => void;
+  navigateTo: (route: AppRoute, options?: { subTab?: string; params?: Record<string, unknown> }) => void;
+  setCurrentRoute: (route: AppRoute, options?: { subTab?: string; params?: Record<string, unknown> }) => void;
   goBack: (fallback?: AppRoute) => void;
+  returnHome: () => void;
   setAnalyticsMode: (mode: 'sales' | 'purchase') => void;
   openPageAnalytics: (ctx: PageAnalyticsContext) => void;
   setUpiBankFilterId: (bankId: number | null) => void;
@@ -110,7 +158,8 @@ export const useUIStore = create<UIState>((set) => ({
   sidebarCollapsedBeforeSettings: null,
   currentRoute: 'dashboard',
   previousRoute: null,
-  routeHistory: ['dashboard'],
+  routeHistory: [{ route: 'dashboard', scrollTop: 0 }],
+  pendingScrollRestore: null,
   analyticsMode: 'sales',
   pageAnalyticsContext: null,
   upiBankFilterId: null,
@@ -183,7 +232,60 @@ export const useUIStore = create<UIState>((set) => ({
       window.dispatchEvent(new CustomEvent('bgs:expand-sidebar-group', { detail: { group: 'online-store' } }));
     }
   },
-  setCurrentRoute: (route: AppRoute) => {
+  captureCurrentScrollSnapshot: (patch) => {
+    const domSnap = readDomScrollSnapshot();
+    set((state) => {
+      const history = state.routeHistory.length
+        ? [...state.routeHistory]
+        : [{ route: state.currentRoute, scrollTop: 0 }];
+      const lastIdx = history.length - 1;
+      history[lastIdx] = {
+        ...history[lastIdx],
+        scrollTop: patch?.scrollTop ?? domSnap.scrollTop,
+        innerScrolls: patch?.innerScrolls ?? domSnap.innerScrolls ?? history[lastIdx].innerScrolls,
+        ...(patch?.subTab !== undefined ? { subTab: patch.subTab } : {}),
+        ...(patch?.params !== undefined ? { params: patch.params } : {}),
+      };
+      return { routeHistory: history };
+    });
+  },
+  setCurrentSubTab: (subTab, params) => {
+    set((state) => {
+      const history = state.routeHistory.length
+        ? [...state.routeHistory]
+        : [{ route: state.currentRoute, scrollTop: 0 }];
+      const lastIdx = history.length - 1;
+      const cur = history[lastIdx];
+      if (cur.subTab === subTab && params === undefined) return {};
+      history[lastIdx] = {
+        ...cur,
+        subTab,
+        ...(params !== undefined ? { params } : {}),
+      };
+      return { routeHistory: history };
+    });
+  },
+  setPendingScrollRestore: (snapshot) => {
+    if (!snapshot) {
+      set({ pendingScrollRestore: null });
+      return;
+    }
+    set((state) => ({
+      pendingScrollRestore: {
+        route: snapshot.route ?? state.currentRoute,
+        scrollTop: Math.max(0, Math.round(snapshot.scrollTop ?? 0)),
+        innerScrolls: snapshot.innerScrolls,
+        subTab: snapshot.subTab,
+        params: snapshot.params,
+        nonce: Date.now() + Math.random(),
+      },
+    }));
+  },
+  navigateTo: (route, options) => {
+    useUIStore.getState().setCurrentRoute(route, options);
+  },
+  setCurrentRoute: (route: AppRoute, options) => {
+    const domSnap = readDomScrollSnapshot();
     set((state) => {
       if (state.currentRoute !== route && typeof window !== 'undefined' && window.api?.recordActivityLog) {
         const meta = ROUTE_TITLES[route];
@@ -218,15 +320,53 @@ export const useUIStore = create<UIState>((set) => ({
         nextSavedBefore = null;
       }
 
-      const nextHistory =
-        state.currentRoute !== route
-          ? [...state.routeHistory.filter((_, idx) => idx < state.routeHistory.length), route].slice(-20)
-          : state.routeHistory;
+      if (state.currentRoute === route) {
+        if (options?.subTab !== undefined || options?.params !== undefined) {
+          const hist = [...state.routeHistory];
+          const topIdx = hist.length - 1;
+          if (topIdx >= 0) {
+            hist[topIdx] = {
+              ...hist[topIdx],
+              ...(options.subTab !== undefined ? { subTab: options.subTab } : {}),
+              ...(options.params !== undefined ? { params: options.params } : {}),
+            };
+          }
+          return {
+            routeHistory: hist,
+            sidebarCollapsed: nextCollapsed,
+            sidebarCollapsedBeforeSettings: nextSavedBefore,
+          };
+        }
+        return {};
+      }
+
+      const outgoingHistory: RouteHistoryEntry[] = state.routeHistory.length
+        ? state.routeHistory.map((entry, idx) =>
+            idx === state.routeHistory.length - 1
+              ? {
+                  ...entry,
+                  scrollTop: domSnap.scrollTop,
+                  innerScrolls: domSnap.innerScrolls,
+                }
+              : entry
+          )
+        : [{ route: state.currentRoute, scrollTop: domSnap.scrollTop, innerScrolls: domSnap.innerScrolls }];
+
+      const nextHistory: RouteHistoryEntry[] = [
+        ...outgoingHistory,
+        {
+          route,
+          scrollTop: 0,
+          subTab: options?.subTab,
+          params: options?.params,
+        },
+      ].slice(-25);
 
       return {
         currentRoute: route,
-        previousRoute: state.currentRoute !== route ? state.currentRoute : state.previousRoute,
+        previousRoute: state.currentRoute,
         routeHistory: nextHistory,
+        pendingScrollRestore: null,
         sidebarCollapsed: nextCollapsed,
         sidebarCollapsedBeforeSettings: nextSavedBefore,
       };
@@ -234,12 +374,13 @@ export const useUIStore = create<UIState>((set) => ({
   },
   goBack: (fallback: AppRoute = 'dashboard') => {
     set((state) => {
-      const trimmed =
-        state.routeHistory.length > 1
-          ? state.routeHistory.slice(0, state.routeHistory.length - 1)
-          : [fallback];
-      const targetRoute = trimmed[trimmed.length - 1] || fallback;
-      const prevAfter = trimmed.length > 1 ? trimmed[trimmed.length - 2] : null;
+      const hasParent = state.routeHistory.length > 1;
+      const trimmed: RouteHistoryEntry[] = hasParent
+        ? state.routeHistory.slice(0, state.routeHistory.length - 1)
+        : [{ route: fallback, scrollTop: 0 }];
+      const targetEntry = trimmed[trimmed.length - 1] || { route: fallback, scrollTop: 0 };
+      const targetRoute = targetEntry.route;
+      const prevAfter = trimmed.length > 1 ? trimmed[trimmed.length - 2].route : null;
 
       const autoCollapsePref =
         typeof localStorage !== 'undefined'
@@ -266,6 +407,69 @@ export const useUIStore = create<UIState>((set) => ({
         currentRoute: targetRoute,
         previousRoute: prevAfter,
         routeHistory: trimmed,
+        pendingScrollRestore: {
+          route: targetRoute,
+          scrollTop: targetEntry.scrollTop,
+          innerScrolls: targetEntry.innerScrolls,
+          subTab: targetEntry.subTab,
+          params: targetEntry.params,
+          nonce: Date.now() + Math.random(),
+        },
+        ...(targetRoute === 'my-company' && targetEntry.subTab
+          ? { companyHubTargetTab: targetEntry.subTab as UIState['companyHubTargetTab'] }
+          : {}),
+        ...(targetRoute === 'settings' && targetEntry.subTab
+          ? { settingsTargetTab: targetEntry.subTab }
+          : {}),
+        sidebarCollapsed: nextCollapsed,
+        sidebarCollapsedBeforeSettings: nextSavedBefore,
+      };
+    });
+  },
+  returnHome: () => {
+    set((state) => {
+      if (state.currentRoute === 'dashboard') return {};
+      let matchIdx = -1;
+      for (let i = state.routeHistory.length - 2; i >= 0; i--) {
+        if (state.routeHistory[i].route === 'dashboard') {
+          matchIdx = i;
+          break;
+        }
+      }
+      const trimmed: RouteHistoryEntry[] =
+        matchIdx >= 0
+          ? state.routeHistory.slice(0, matchIdx + 1)
+          : [{ route: 'dashboard', scrollTop: 0 }];
+      const targetEntry = trimmed[trimmed.length - 1];
+      const prevAfter = trimmed.length > 1 ? trimmed[trimmed.length - 2].route : null;
+
+      const autoCollapsePref =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem('setting_settings_auto_collapse_sidebar')
+          : null;
+      const autoCollapseEnabled = autoCollapsePref !== '0';
+
+      let nextCollapsed = state.sidebarCollapsed;
+      let nextSavedBefore = state.sidebarCollapsedBeforeSettings;
+      if (state.currentRoute === 'settings') {
+        if (autoCollapseEnabled) {
+          nextCollapsed = state.sidebarCollapsedBeforeSettings === true ? true : false;
+        }
+        nextSavedBefore = null;
+      }
+
+      return {
+        currentRoute: 'dashboard',
+        previousRoute: prevAfter,
+        routeHistory: trimmed,
+        pendingScrollRestore: {
+          route: 'dashboard',
+          scrollTop: targetEntry.scrollTop,
+          innerScrolls: targetEntry.innerScrolls,
+          subTab: targetEntry.subTab,
+          params: targetEntry.params,
+          nonce: Date.now() + Math.random(),
+        },
         sidebarCollapsed: nextCollapsed,
         sidebarCollapsedBeforeSettings: nextSavedBefore,
       };
@@ -298,3 +502,5 @@ export const useUIStore = create<UIState>((set) => ({
     }
   },
 }));
+
+export const useUiStore = useUIStore;

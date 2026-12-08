@@ -141,7 +141,19 @@ function isStorePickupOrder(order: any): boolean {
 }
 
 export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTab }) => {
-  const [activeTab, setActiveTab] = useState<StoreTab>(initialTab || 'designer');
+  const [activeTab, setActiveTab] = useState<StoreTab>(() => {
+    const state = useUIStore.getState();
+    const restored =
+      state.pendingScrollRestore?.route === state.currentRoute
+        ? state.pendingScrollRestore.subTab
+        : state.routeHistory[state.routeHistory.length - 1]?.route === state.currentRoute
+          ? state.routeHistory[state.routeHistory.length - 1]?.subTab
+          : undefined;
+    if (restored === 'designer' || restored === 'catalog' || restored === 'orders') {
+      return restored;
+    }
+    return initialTab || 'designer';
+  });
   const [ordersSubView, setOrdersSubView] = useState<OrdersSubView>('queue');
   const [detailOrder, setDetailOrder] = useState<OnlineStoreOrder | null>(null);
   const [fulfillmentGuardMsg, setFulfillmentGuardMsg] = useState('');
@@ -151,7 +163,10 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   const openWhatsAppShare = useWhatsAppShareStore((s) => s.openWhatsAppShare);
   const { getVal, getNum, setSetting } = useAppSettingsStore();
   const setCurrentRoute = useUIStore((s) => s.setCurrentRoute);
+  const setCurrentSubTab = useUIStore((s) => s.setCurrentSubTab);
+  const pendingScrollRestore = useUIStore((s) => s.pendingScrollRestore);
   const highlightedOnlineOrderNumber = useUIStore((s) => s.highlightedOnlineOrderNumber);
+  const prevInitialTabRef = React.useRef<StoreTab | undefined>(initialTab);
   const setHighlightedOnlineOrderNumber = useUIStore((s) => s.setHighlightedOnlineOrderNumber);
   const [activeHighlightedCode, setActiveHighlightedCode] = useState<string | null>(null);
 
@@ -297,10 +312,24 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   }, [loadAllStoreData, showToast]);
 
   useEffect(() => {
-    if (initialTab) {
-      setActiveTab(initialTab);
+    if (prevInitialTabRef.current !== initialTab) {
+      prevInitialTabRef.current = initialTab;
+      if (initialTab) {
+        setActiveTab(initialTab);
+      }
     }
   }, [initialTab]);
+
+  useEffect(() => {
+    const restored = pendingScrollRestore?.subTab;
+    if (restored === 'designer' || restored === 'catalog' || restored === 'orders') {
+      setActiveTab(restored);
+    }
+  }, [pendingScrollRestore]);
+
+  useEffect(() => {
+    setCurrentSubTab(activeTab);
+  }, [activeTab, setCurrentSubTab]);
 
   useEffect(() => {
     if (!highlightedOnlineOrderNumber) return;

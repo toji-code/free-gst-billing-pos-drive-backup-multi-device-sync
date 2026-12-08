@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import { TopHeader } from './TopHeader';
 import { LeftSidebar } from './LeftSidebar';
@@ -60,7 +60,16 @@ const dispatchShortcutAction = (action: string) => {
 
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const { companies, activeCompany, fetchCompanies, switchCompany, setCreateModalOpen, setFiscalYearModalOpen } = useCompanyStore();
-  const { fetchDbHealth, setSearchOpen, setCurrentRoute } = useUIStore();
+  const {
+    currentRoute,
+    pendingScrollRestore,
+    setPendingScrollRestore,
+    fetchDbHealth,
+    setSearchOpen,
+    setCurrentRoute,
+  } = useUIStore();
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const prevRouteForScrollRef = useRef(currentRoute);
   const [newOrderToast, setNewOrderToast] = useState<{
     orderNumber: string;
     title: string;
@@ -542,6 +551,153 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     };
   }, [settingsMap]);
 
+  // Async-safe Scroll Position Restoration (on Back / Esc) & Clean Top Reset (on Forward Navigation)
+  useEffect(() => {
+    const el = mainScrollRef.current;
+    if (!el) return;
+
+    const routeChanged = prevRouteForScrollRef.current !== currentRoute;
+    prevRouteForScrollRef.current = currentRoute;
+
+    if (!pendingScrollRestore || pendingScrollRestore.route !== currentRoute) {
+      if (routeChanged) {
+        el.scrollTop = 0;
+        const resetRaf = window.requestAnimationFrame(() => {
+          if (mainScrollRef.current) {
+            mainScrollRef.current.scrollTop = 0;
+          }
+        });
+        return () => window.cancelAnimationFrame(resetRaf);
+      }
+      return;
+    }
+
+    const targetTop = Math.max(0, pendingScrollRestore.scrollTop || 0);
+    const innerMap = pendingScrollRestore.innerScrolls;
+
+    if (targetTop === 0 && (!innerMap || Object.keys(innerMap).length === 0)) {
+      el.scrollTop = 0;
+      setPendingScrollRestore(null);
+      return;
+    }
+
+    let cancelled = false;
+    let rafId: number | null = null;
+    let endTimer: number | null = null;
+    let settleTimer: number | null = null;
+    let ro: ResizeObserver | null = null;
+    const deadlineMs = performance.now() + 1500;
+
+    const cleanup = () => {
+      cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (endTimer !== null) window.clearTimeout(endTimer);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      ro?.disconnect();
+      el.removeEventListener('wheel', cancelByUser);
+      el.removeEventListener('touchmove', cancelByUser);
+      el.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleScrollKeyDown, true);
+    };
+
+    const cancelByUser = () => {
+      if (cancelled) return;
+      cleanup();
+      setPendingScrollRestore(null);
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const rect = el.getBoundingClientRect();
+      // Cancel immediately if user clicks/drags the scrollbar track
+      if (e.clientX >= rect.right - 20) {
+        cancelByUser();
+      }
+    };
+
+    const handleScrollKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'PageUp' ||
+        e.key === 'PageDown'
+      ) {
+        cancelByUser();
+      }
+    };
+
+    const applySnapshot = (): boolean => {
+      if (cancelled) return true;
+      if (innerMap) {
+        el.querySelectorAll('[data-scroll-restore]').forEach((node) => {
+          if (node instanceof HTMLElement) {
+            const key = node.dataset.scrollRestore;
+            const saved = key ? innerMap[key] : undefined;
+            if (typeof saved === 'number' && saved > 0) {
+              const innerMax = Math.max(0, node.scrollHeight - node.clientHeight);
+              node.scrollTop = Math.min(saved, innerMax);
+            }
+          }
+        });
+      }
+
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      const nextTop = Math.min(targetTop, maxScroll);
+      el.scrollTop = nextTop;
+      return maxScroll >= targetTop && Math.abs(el.scrollTop - targetTop) <= 2;
+    };
+
+    const scheduleTry = () => {
+      if (cancelled) return;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (cancelled) return;
+        const reached = applySnapshot();
+        if (reached) {
+          if (settleTimer !== null) window.clearTimeout(settleTimer);
+          settleTimer = window.setTimeout(() => {
+            if (cancelled) return;
+            applySnapshot();
+            cleanup();
+            setPendingScrollRestore(null);
+          }, 90);
+        } else if (performance.now() >= deadlineMs) {
+          cleanup();
+          setPendingScrollRestore(null);
+        }
+      });
+    };
+
+    el.addEventListener('wheel', cancelByUser, { passive: true });
+    el.addEventListener('touchmove', cancelByUser, { passive: true });
+    el.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    window.addEventListener('keydown', handleScrollKeyDown, true);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        scheduleTry();
+      });
+      ro.observe(el);
+      if (el.firstElementChild) {
+        ro.observe(el.firstElementChild);
+      }
+    }
+
+    endTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        applySnapshot();
+        cleanup();
+        setPendingScrollRestore(null);
+      }
+    }, 1500);
+
+    scheduleTry();
+
+    return () => {
+      cleanup();
+    };
+  }, [currentRoute, pendingScrollRestore, setPendingScrollRestore]);
+
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden bg-background text-foreground">
       {/* 1. Header Bar */}
@@ -592,7 +748,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
           )}
           <TopQuickActions />
-          <main className="flex-1 overflow-y-auto px-6 pt-5 pb-8 bg-secondary/15">{children}</main>
+          <main
+            ref={mainScrollRef}
+            data-main-scroll="true"
+            className="flex-1 overflow-y-auto px-6 pt-5 pb-8 bg-secondary/15"
+          >
+            {children}
+          </main>
         </div>
       </div>
 

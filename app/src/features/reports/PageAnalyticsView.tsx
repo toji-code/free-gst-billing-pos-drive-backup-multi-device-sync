@@ -31,7 +31,7 @@ import { PrintPreviewTarget } from '../../types/print';
 type ChartMode = 'spline' | 'bar' | 'pie';
 
 export const PageAnalyticsView: React.FC = () => {
-  const { pageAnalyticsContext, setCurrentRoute } = useUIStore();
+  const { pageAnalyticsContext, goBack } = useUIStore();
 
   const todayStr = useMemo(() => toLocalYMD(new Date()), []);
   const monthStartStr = useMemo(() => {
@@ -68,11 +68,11 @@ export const PageAnalyticsView: React.FC = () => {
       if (document.querySelector('[role="dialog"]')) return;
       e.preventDefault();
       e.stopPropagation();
-      setCurrentRoute(sourceRoute);
+      goBack(sourceRoute);
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [printTarget, setCurrentRoute, sourceRoute]);
+  }, [goBack, printTarget, sourceRoute]);
 
   const loadAnalytics = async () => {
     if (!window.api?.getContextAnalytics) return;
@@ -174,7 +174,7 @@ export const PageAnalyticsView: React.FC = () => {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setCurrentRoute(sourceRoute)}
+            onClick={() => goBack(sourceRoute)}
             className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
           >
             <ArrowLeft className="w-3.5 h-3.5" />

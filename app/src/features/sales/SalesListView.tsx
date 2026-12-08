@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   ShoppingCart,
   Plus,
@@ -104,6 +104,32 @@ export const SalesListView: React.FC = () => {
     setCustomEndDate,
   } = useConfiguredDateRangeState(defaultSalesPeriod, 'this_month');
   const [registerPrintTarget, setRegisterPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const lastListScrollRef = useRef(0);
+  const wasEditorOpenRef = useRef(isEditorOpen);
+
+  useEffect(() => {
+    if (isEditorOpen) return;
+    const mainEl = document.querySelector('[data-main-scroll="true"]') as HTMLElement | null;
+    if (!mainEl) return;
+    const onScroll = () => {
+      lastListScrollRef.current = Math.max(0, Math.round(mainEl.scrollTop));
+    };
+    onScroll();
+    mainEl.addEventListener('scroll', onScroll, { passive: true });
+    return () => mainEl.removeEventListener('scroll', onScroll);
+  }, [isEditorOpen]);
+
+  useEffect(() => {
+    const prev = wasEditorOpenRef.current;
+    wasEditorOpenRef.current = isEditorOpen;
+    if (prev === isEditorOpen) return;
+    if (isEditorOpen) {
+      const mainEl = document.querySelector('[data-main-scroll="true"]') as HTMLElement | null;
+      if (mainEl) mainEl.scrollTop = 0;
+    } else if (lastListScrollRef.current > 0) {
+      useUIStore.getState().setPendingScrollRestore({ scrollTop: lastListScrollRef.current });
+    }
+  }, [isEditorOpen]);
 
   // Point 15: Map current route from LeftSidebar directly to activeDocType
   useEffect(() => {

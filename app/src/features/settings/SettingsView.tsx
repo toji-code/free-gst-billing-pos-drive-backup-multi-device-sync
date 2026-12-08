@@ -77,7 +77,7 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className
 
 export const SettingsView: React.FC = () => {
   const { activeCompany } = useCompanyStore();
-  const { settingsTargetTab, setSettingsTargetTab } = useUIStore();
+  const { settingsTargetTab, setSettingsTargetTab, setCurrentSubTab, pendingScrollRestore } = useUIStore();
   const { loadTaxCodes } = useTaxStore();
   const { loadUnits, loadCategories } = useItemStore();
   const { loadUsers } = useAuthStore();
@@ -90,7 +90,19 @@ export const SettingsView: React.FC = () => {
     importSettingsProfileJson,
   } = useAppSettingsStore();
 
-  const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>('general');
+  const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>(() => {
+    const st = useUIStore.getState();
+    const restored =
+      st.pendingScrollRestore?.route === 'settings'
+        ? st.pendingScrollRestore.subTab
+        : st.routeHistory[st.routeHistory.length - 1]?.route === 'settings'
+          ? st.routeHistory[st.routeHistory.length - 1]?.subTab
+          : undefined;
+    if (restored && SETTINGS_CATEGORIES.some((c) => c.id === restored)) {
+      return restored as SettingsCategoryId;
+    }
+    return 'general';
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
@@ -103,6 +115,20 @@ export const SettingsView: React.FC = () => {
     }
     setSettingsTargetTab(null);
   }, [settingsTargetTab, setSettingsTargetTab]);
+
+  useEffect(() => {
+    if (
+      pendingScrollRestore?.route === 'settings' &&
+      pendingScrollRestore.subTab &&
+      SETTINGS_CATEGORIES.some((c) => c.id === pendingScrollRestore.subTab)
+    ) {
+      setActiveCategory(pendingScrollRestore.subTab as SettingsCategoryId);
+    }
+  }, [pendingScrollRestore]);
+
+  useEffect(() => {
+    setCurrentSubTab(activeCategory);
+  }, [activeCategory, setCurrentSubTab]);
 
   useEffect(() => {
     void Promise.all([
