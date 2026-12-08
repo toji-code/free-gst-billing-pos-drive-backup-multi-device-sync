@@ -17,21 +17,10 @@ interface CustomTitleBarProps {
   lockOrLoginMode?: boolean;
 }
 
-const isDarwinPlatform = (): boolean => {
-  if (typeof process !== 'undefined' && typeof process.platform === 'string') {
-    return process.platform === 'darwin';
-  }
-  if (typeof navigator !== 'undefined') {
-    return /mac/i.test(navigator.platform || navigator.userAgent || '');
-  }
-  return false;
-};
-
 export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
   forceVisible = false,
   lockOrLoginMode = false,
 }) => {
-  const isDarwin = isDarwinPlatform();
   const [revealed, setRevealed] = useState(!lockOrLoginMode);
   const [isFullScreen, setIsFullScreen] = useState(true);
   const [currentVersion, setCurrentVersion] = useState('1.0.10');
@@ -153,13 +142,13 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
       scheduleHide(3000);
     }
 
-    const isInCornerHotZone = (clientX: number, clientY: number) => {
+    const isInCornerTrigger = (clientX: number, clientY: number) => {
       if (clientY > 3) return false;
-      return isDarwin ? clientX <= 140 : clientX >= window.innerWidth - 180;
+      return clientX <= 220 || clientX >= window.innerWidth - 200;
     };
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (isInCornerHotZone(e.clientX, e.clientY)) {
+      if (isInCornerTrigger(e.clientX, e.clientY)) {
         clearHideTimer();
         startDwellReveal();
       } else {
@@ -198,7 +187,7 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
       unsubWinState?.();
       unsubProgress?.();
     };
-  }, [clearDwellTimer, clearHideTimer, isDarwin, scheduleHide, startDwellReveal]);
+  }, [clearDwellTimer, clearHideTimer, scheduleHide, startDwellReveal]);
 
   const handleBarMouseEnter = () => {
     barHoveredRef.current = true;
@@ -278,13 +267,20 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
 
   return (
     <>
-      {/* Strict 3px corner edge hot-zone (250ms dwell) so top header controls never trigger accidental reveal */}
+      {/* Strict 3px dual-corner edge hot-zones (250ms dwell) on top-left & top-right; center remains a dead-zone */}
       <div
         onMouseEnter={startDwellReveal}
         onMouseLeave={clearDwellTimer}
-        className={`fixed top-0 h-[3px] z-[9998] bg-transparent ${
-          isDarwin ? 'left-0 w-[140px]' : 'right-0 w-[180px]'
-        } ${isBarVisible ? 'pointer-events-none' : 'pointer-events-auto'}`}
+        className={`fixed top-0 left-0 w-[220px] h-[3px] z-[9998] bg-transparent ${
+          isBarVisible ? 'pointer-events-none' : 'pointer-events-auto'
+        }`}
+      />
+      <div
+        onMouseEnter={startDwellReveal}
+        onMouseLeave={clearDwellTimer}
+        className={`fixed top-0 right-0 w-[200px] h-[3px] z-[9998] bg-transparent ${
+          isBarVisible ? 'pointer-events-none' : 'pointer-events-auto'
+        }`}
       />
       <div
         onMouseEnter={handleBarMouseEnter}
