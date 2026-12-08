@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
 import { useBankingStore } from '../../store/banking.store';
+import { useUIStore } from '../../store/ui.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { LoanAccount, LoanTransactionRecord } from '../../types/banking';
 import { PrintPreviewTarget } from '../../types/print';
@@ -617,6 +618,17 @@ export const LoanAccountsView: React.FC = () => {
                     setEndDate(d);
                     setDateFilter('custom');
                   }}
+                  onAnalyticsClick={() =>
+                    useUIStore.getState().openPageAnalytics({
+                      module: 'LOANS',
+                      title: 'Loan Accounts & EMI Analytics',
+                      sourceRoute: 'banking-loans',
+                      sourceLabel: 'Loan Accounts',
+                      dateFrom: startDate,
+                      dateTo: endDate,
+                    })
+                  }
+                  analyticsTitle="Open Loan Accounts Analytics"
                   onExportClick={() =>
                     exportReportToExcel(`Loan_History_${activeLoan.account_name}`, [
                       {
@@ -635,6 +647,7 @@ export const LoanAccountsView: React.FC = () => {
                   }
                   onPrintClick={handlePrintLoan}
                   printTitle="Print Loan Statement"
+                  stackPresetsBelow
                 />
 
                 <div className="bg-card border border-border rounded-xl overflow-x-auto">

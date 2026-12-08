@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -987,6 +988,40 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
         toast={toast}
         tabs={[]}
         hideWhatsAppPill={activeTab === 'logs'}
+        rightSlot={
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              useUIStore.getState().openPageAnalytics({
+                module: 'BROADCASTING',
+                title: 'WhatsApp & Broadcast Analytics',
+                subtitle: 'Campaign dispatch volume, delivery rate, and recipient breakdown',
+                sourceRoute:
+                  activeTab === 'reminders'
+                    ? 'marketing-reminders'
+                    : activeTab === 'documents'
+                      ? 'marketing-invoices'
+                      : activeTab === 'logs'
+                        ? 'marketing-logs'
+                        : 'marketing-broadcast',
+                sourceLabel:
+                  activeTab === 'reminders'
+                    ? 'Send Reminders'
+                    : activeTab === 'documents'
+                      ? 'Send Invoices & Receipts'
+                      : activeTab === 'logs'
+                        ? 'Broadcasting Logs'
+                        : 'Bulk Broadcast',
+              })
+            }
+            className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
+          >
+            <BarChart3 className="w-4 h-4 text-blue-600" />
+            <span>Analytics</span>
+          </Button>
+        }
       />
 
       {/* =====================================================================

@@ -16,6 +16,7 @@ import {
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { useSalesStore } from '../../store/sales.store';
 import { usePOSStore } from '../../store/pos.store';
 import { usePrintStore } from '../../store/print.store';
@@ -423,11 +424,17 @@ export const POSSalesListView: React.FC = () => {
           setCustomEndDate(d);
           setDateFilter('custom');
         }}
-        onAnalyticsClick={() => {
-          setAnalyticsMode('sales');
-          setCurrentRoute('sales-analytics');
-        }}
-        analyticsTitle="Open Sales Analytics Dashboard"
+        onAnalyticsClick={() =>
+          useUIStore.getState().openPageAnalytics({
+            module: 'POS_BILLS',
+            title: 'POS Bills Analytics',
+            sourceRoute: 'sales-pos',
+            sourceLabel: 'POS Bills',
+            dateFrom: customStartDate,
+            dateTo: customEndDate,
+          })
+        }
+        analyticsTitle="Open POS Bills Analytics"
         onExportClick={handleExportXLS}
         exportTitle="Export POS Sales to Excel / CSV"
         onPrintClick={() =>
@@ -473,7 +480,7 @@ export const POSSalesListView: React.FC = () => {
         printTitle="Print POS Sales Register"
       >
         {/* Status Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-border/50">
+        <div className="flex items-center gap-1.5 overflow-x-auto">
           <button
             onClick={() => setStatusFilter(null)}
             className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${
@@ -585,7 +592,16 @@ export const POSSalesListView: React.FC = () => {
                           POS &bull; {txn.payment_type_name || 'Cash'}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-muted-foreground font-mono">{txn.txn_date}</td>
+                      <td className="py-3 px-4 whitespace-nowrap tabular-nums">
+                        <div className="text-[13px] font-medium text-foreground">
+                          {formatVoucherDateShort(txn.txn_date)}
+                        </div>
+                        {formatVoucherTime(txn.txn_date_created) && (
+                          <div className="text-[11px] font-normal text-slate-400">
+                            {formatVoucherTime(txn.txn_date_created)}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-foreground">
                           {txn.customer_name || 'Walk-in Customer'}

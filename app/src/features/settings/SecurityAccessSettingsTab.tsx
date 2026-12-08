@@ -31,7 +31,7 @@ import { PinRecoveryPanel } from '../auth/PinRecoveryPanel';
 export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null }> = ({
   highlightKey,
 }) => {
-  const { refreshSecurityStatus, checkAuthStatus, users, currentUser } = useAuthStore();
+  const { refreshSecurityStatus, checkAuthStatus, users, currentUser, loadUsers } = useAuthStore();
   const { setCurrentRoute } = useUIStore();
   const { getBool, getVal, setSetting } = useAppSettingsStore();
   const [status, setStatus] = useState<SecurityStatusSnapshot | null>(null);
@@ -40,9 +40,11 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
   const [disablePin, setDisablePin] = useState('');
   const [disableError, setDisableError] = useState<string | null>(null);
   const [showDisableRecovery, setShowDisableRecovery] = useState(false);
+  const [purgeModalOpen, setPurgeModalOpen] = useState(false);
+  const [purgePin, setPurgePin] = useState('');
+  const [purgeError, setPurgeError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [showMatrixWhenOff, setShowMatrixWhenOff] = useState(false);
 
   const isOwner = normalizeRole(currentUser?.role) === 'OWNER';
 
@@ -108,11 +110,29 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
 
   const activeMode = status?.activeMode || 'OFF';
   const anyLockEnabled = activeMode === 'APP_LOCK' || activeMode === 'MULTI_USER_STAFF';
-  const isStaffMatrixHighlighted =
-    highlightKey === 'startup_default_user_id' ||
-    highlightKey === 'owner_require_password_on_startup' ||
-    highlightKey === 'users_summary';
-  const showStaffMatrix = activeMode === 'MULTI_USER_STAFF' || showMatrixWhenOff || isStaffMatrixHighlighted;
+  const showStaffMatrix = activeMode === 'MULTI_USER_STAFF';
+
+  const handleConfirmPurgeStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPurgeError(null);
+    setBusy(true);
+    try {
+      const res = await window.api.purgeAllStaff(purgePin.trim() || undefined);
+      if (res.success) {
+        setPurgeModalOpen(false);
+        setPurgePin('');
+        await loadUsers();
+        await refreshSecurityStatus();
+        setFeedback(`Purged ${res.purgedCount ?? 0} non-owner staff profile(s) permanently.`);
+      } else {
+        setPurgeError(res.error || 'Failed to purge staff profiles.');
+      }
+    } catch (err: any) {
+      setPurgeError(err?.message || 'Failed to purge staff profiles.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const isCostMasked =
     getBool('hide_cost_for_counter_staff', true) || getBool('users_mask_cost_margin_staff', false);
@@ -382,7 +402,8 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
         </CardContent>
       </Card>
 
-      {/* 3. Staff Accounts & Role Permission Matrix (Auto-Expanded in Multi-User Mode, Collapsible Otherwise) */}
+      {/* 3. Staff Accounts & Role Permission Matrix (Shown strictly when Multi-User Staff PIN is enabled) */}
+      {showStaffMatrix && (
       <Card className="border-border/80 bg-card/90">
         <CardContent className="p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -392,47 +413,40 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                 Staff Accounts &amp; Role Permission Matrix
               </h3>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                {activeMode === 'MULTI_USER_STAFF'
-                  ? 'Multi-User Staff PIN is active — review role distribution, startup operator policy, and credential rules.'
-                  : 'Optional reference & operator settings for Owner, Manager, Accountant, and Counter Biller profiles.'}
+                Multi-User Staff PIN is active — review role distribution, startup operator policy, and credential rules.
               </p>
             </div>
             <div className="flex items-center gap-2">
               {isOwner && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setCurrentRoute('sync-manage-users')}
-                  className="h-8 text-xs gap-1.5"
-                >
-                  Manage Staff Profiles
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </Button>
-              )}
-              {activeMode !== 'MULTI_USER_STAFF' && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowMatrixWhenOff((v) => !v)}
-                  className="h-8 text-xs gap-1"
-                >
-                  {showMatrixWhenOff ? (
-                    <>
-                      Hide Matrix <ChevronUp className="w-3.5 h-3.5" />
-                    </>
-                  ) : (
-                    <>
-                      Expand Matrix <ChevronDown className="w-3.5 h-3.5" />
-                    </>
-                  )}
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setPurgePin('');
+                      setPurgeError(null);
+                      setPurgeModalOpen(true);
+                    }}
+                    className="h-8 text-xs gap-1.5 border-rose-500/30 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700"
+                  >
+                    Purge All Staff Profiles
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCurrentRoute('sync-manage-users')}
+                    className="h-8 text-xs gap-1.5"
+                  >
+                    Manage Staff Profiles
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Button>
+                </>
               )}
             </div>
           </div>
 
-          {showStaffMatrix && (
             <div className="space-y-4 pt-2 border-t border-border/60">
               {/* 4 Role Summary Cards */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -541,9 +555,56 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                 </div>
               </div>
             </div>
-          )}
         </CardContent>
       </Card>
+      )}
+
+      {/* Purge All Staff Profiles Confirmation Modal */}
+      {purgeModalOpen && (
+        <div
+          className="fixed inset-0 z-[125] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPurgeModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[420px] bg-card border border-border rounded-2xl shadow-2xl overflow-hidden text-foreground"
+          >
+            <div className="px-5 py-4 bg-gradient-to-r from-[#DC2626] to-[#B91C1C] text-white flex items-center gap-2.5">
+              <Lock className="w-5 h-5 shrink-0" />
+              <div>
+                <h3 className="text-sm font-bold">Purge All Staff Profiles</h3>
+                <p className="text-[11px] text-white/80">
+                  Permanently deletes all Manager, Accountant &amp; Counter Biller accounts.
+                </p>
+              </div>
+            </div>
+            <form onSubmit={handleConfirmPurgeStaff} className="p-5 space-y-4">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Historical invoices and audit logs remain preserved under Master Owner. Enter your Owner PIN / Password to confirm.
+              </p>
+              <input
+                type="password"
+                autoFocus
+                value={purgePin}
+                onChange={(e) => setPurgePin(e.target.value)}
+                placeholder="Enter Master Owner PIN or Password"
+                className="w-full h-10 px-3 rounded-xl border border-border bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+              {purgeError && (
+                <p className="text-xs font-medium text-rose-600">{purgeError}</p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setPurgeModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" disabled={busy} className="bg-rose-600 hover:bg-rose-700 text-white">
+                  {busy ? 'Purging...' : 'Confirm Purge'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <SecuritySetupWizardModal
         isOpen={Boolean(wizardMode)}

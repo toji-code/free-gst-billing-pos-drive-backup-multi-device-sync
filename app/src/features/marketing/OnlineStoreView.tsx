@@ -35,10 +35,15 @@ import {
   Truck,
   X,
   ZoomIn,
+  BarChart3,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
-import { toLocalYMD } from '../../utils/date';
+import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
+import { exportReportToExcel } from '../../utils/export-utils';
+import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
+import { PrintPreviewTarget } from '../../types/print';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
 import { useAppSettingsStore } from '../../store/settings.store';
@@ -157,6 +162,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   const [showCustomDomain, setShowCustomDomain] = useState(false);
   const [showRelayConfig, setShowRelayConfig] = useState(false);
   const [relayLastChecked, setRelayLastChecked] = useState('');
+  const [ordersPrintTarget, setOrdersPrintTarget] = useState<PrintPreviewTarget | null>(null);
 
   // Catalog Items & Multi-Select Bulk State
   const [items, setItems] = useState<OnlineStoreItemRow[]>([]);
@@ -369,22 +375,136 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   }, [orders, orderStatusFilter, orderSearch, orderDatePreset, orderDateFrom, orderDateTo]);
 
   const orderKpis = useMemo(() => {
-    const placedCount = orders.filter((o) => o.status === 'PLACED' || o.status === 'NEW').length;
-    const inProgressCount = orders.filter(
+    const activeOrders = filteredOrders.filter((o) => o.status !== 'CANCELLED');
+    const placedCount = filteredOrders.filter((o) => o.status === 'PLACED' || o.status === 'NEW').length;
+    const inProgressCount = filteredOrders.filter(
       (o) =>
         o.status === 'ACCEPTED' ||
         o.status === 'CONFIRMED' ||
         o.status === 'PACKED_DISPATCHED' ||
         o.status === 'DISPATCHED'
     ).length;
-    const completedCount = orders.filter(
+    const completedCount = filteredOrders.filter(
       (o) => o.status === 'DELIVERED' || o.status === 'CONVERTED'
     ).length;
-    const revenue = orders
-      .filter((o) => o.status !== 'CANCELLED')
-      .reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
-    return { placedCount, inProgressCount, completedCount, revenue };
-  }, [orders]);
+    const revenue = activeOrders.reduce((acc, o) => acc + Number(o.total_amount || 0), 0);
+    const avgOrderValue = activeOrders.length > 0 ? revenue / activeOrders.length : 0;
+    const fulfillmentRate =
+      activeOrders.length > 0 ? Math.round((completedCount / activeOrders.length) * 1000) / 10 : 0;
+    const pendingActionCount = placedCount + inProgressCount;
+    return {
+      placedCount,
+      inProgressCount,
+      completedCount,
+      pendingActionCount,
+      orderCount: filteredOrders.length,
+      activeOrderCount: activeOrders.length,
+      avgOrderValue,
+      fulfillmentRate,
+      revenue,
+    };
+  }, [filteredOrders]);
+
+  const openOnlineOrdersAnalytics = () => {
+    const bounds =
+      orderDatePreset === 'CUSTOM'
+        ? { start: orderDateFrom || undefined, end: orderDateTo || undefined }
+        : getOrderPresetBounds(orderDatePreset);
+    useUIStore.getState().openPageAnalytics({
+      module: 'ONLINE_ORDERS',
+      title: 'Online Store Orders Analytics',
+      subtitle: 'Storefront & WhatsApp order revenue, fulfillment conversion, and customer queue',
+      sourceRoute: 'online-store-orders',
+      sourceLabel: 'Online Orders',
+      dateFrom: bounds.start,
+      dateTo: bounds.end,
+      statusFilter: orderStatusFilter,
+    });
+  };
+
+  const handleExportOnlineOrdersExcel = () => {
+    const exportRows = filteredOrders.map((o) => {
+      const itemListStr = (o.items || [])
+        .map((it) => `${it.item_name} x${it.qty}`)
+        .join(', ');
+      const d = String(o.created_at || '').slice(0, 10);
+      const tm = formatVoucherTime(o.created_at);
+      return {
+        'Order Code': o.order_code,
+        Date: formatVoucherDateShort(d),
+        Time: tm || '-',
+        'Customer Name': o.customer_name,
+        Phone: o.customer_phone || '-',
+        Address: o.customer_address || '-',
+        'Items Summary': itemListStr || '-',
+        'Payment Mode': o.payment_mode,
+        Status: o.status,
+        'Linked Bill / SO': o.converted_ref_number || o.linked_sale_order_ref || '-',
+        'Total (₹)': Number(o.total_amount || 0),
+      };
+    });
+    const bounds =
+      orderDatePreset === 'CUSTOM'
+        ? { start: orderDateFrom || 'All', end: orderDateTo || 'Today' }
+        : getOrderPresetBounds(orderDatePreset);
+    exportReportToExcel(`Online_Orders_${bounds.start || 'All'}_to_${bounds.end || 'Today'}`, [
+      { name: 'Online Orders', data: exportRows },
+    ]);
+    showToast('success', `Exported ${exportRows.length} online order(s) to Excel.`);
+  };
+
+  const handlePrintOnlineOrders = () => {
+    const bounds =
+      orderDatePreset === 'CUSTOM'
+        ? { start: orderDateFrom || 'All Time', end: orderDateTo || toLocalYMD(new Date()) }
+        : getOrderPresetBounds(orderDatePreset);
+    setOrdersPrintTarget({
+      kind: 'report',
+      report: {
+        title: 'ONLINE STORE ORDERS REGISTER',
+        dateRange: `${bounds.start || 'All Time'} to ${bounds.end || toLocalYMD(new Date())}`,
+        summaryCards: [
+          { label: 'Total Orders', value: `${orderKpis.orderCount}` },
+          {
+            label: 'Total Revenue',
+            value: `₹${orderKpis.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          },
+          {
+            label: 'Fulfillment Rate',
+            value: `${orderKpis.fulfillmentRate}%`,
+          },
+          {
+            label: 'Pending Action',
+            value: `${orderKpis.pendingActionCount}`,
+          },
+        ],
+        columns: [
+          { key: 'code', label: 'Order #', isMono: true },
+          { key: 'date', label: 'Date & Time', isMono: true },
+          { key: 'customer', label: 'Customer' },
+          { key: 'phone', label: 'Phone', isMono: true },
+          { key: 'status', label: 'Status' },
+          { key: 'total', label: 'Amount (₹)', align: 'right', isCurrency: true },
+        ],
+        rows: filteredOrders.map((o) => {
+          const d = String(o.created_at || '').slice(0, 10);
+          const tm = formatVoucherTime(o.created_at);
+          return {
+            code: o.order_code,
+            date: tm ? `${formatVoucherDateShort(d)} ${tm}` : formatVoucherDateShort(d),
+            customer: o.customer_name,
+            phone: o.customer_phone || '-',
+            status: o.status.replace(/_/g, ' '),
+            total: `₹${Number(o.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          };
+        }),
+        totalsRow: {
+          customer: 'TOTAL (NON-CANCELLED)',
+          total: `₹${orderKpis.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+        },
+      },
+    });
+  };
 
   const visibleCount = useMemo(() => items.filter((i) => i.is_visible).length, [items]);
   const publicShareLink = shareUrls.hostedUrl || shareUrls.compactLinkUrl || shareUrls.defaultPagesBaseUrl;
@@ -2032,14 +2152,33 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             title="Online Store Inventory"
             subtitle="Manage item visibility, featured stars, store pricing, and promo tags across your live storefront."
             actions={
-              <Button
-                disabled={busyAction !== null}
-                onClick={() => void handlePublishStore('Catalog synced to live storefront')}
-                className="h-9 px-4 rounded-lg text-[13px] font-semibold shadow-xs"
-              >
-                <RefreshCw className={`w-4 h-4 mr-2 ${busyAction === 'publish' ? 'animate-spin' : ''}`} />
-                {busyAction === 'publish' ? 'Syncing Catalog...' : 'Sync Catalog'}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    useUIStore.getState().openPageAnalytics({
+                      module: 'ONLINE_CATALOG',
+                      title: 'Online Store Catalog Analytics',
+                      subtitle: 'Published SKU readiness, store pricing, and category distribution',
+                      sourceRoute: 'online-store-inventory',
+                      sourceLabel: 'Online Store Inventory',
+                    })
+                  }
+                  className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
+                >
+                  <BarChart3 className="w-4 h-4 text-blue-600" />
+                  <span>Analytics</span>
+                </Button>
+                <Button
+                  disabled={busyAction !== null}
+                  onClick={() => void handlePublishStore('Catalog synced to live storefront')}
+                  className="h-9 px-4 rounded-lg text-[13px] font-semibold shadow-xs"
+                >
+                  <RefreshCw className={`w-4 h-4 mr-2 ${busyAction === 'publish' ? 'animate-spin' : ''}`} />
+                  {busyAction === 'publish' ? 'Syncing Catalog...' : 'Sync Catalog'}
+                </Button>
+              </div>
             }
           />
 
@@ -2478,76 +2617,97 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             }
           />
 
-          {/* KPI Strip */}
+          {/* Live Filtered KPI Strip (Clickable -> Online Orders Analytics) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
-                Placed (New)
-              </div>
-              <div className="text-[22px] font-bold tracking-tight tabular-nums text-amber-600 mt-1">{orderKpis.placedCount}</div>
-            </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
-                Accepted / Dispatched
-              </div>
-              <div className="text-[22px] font-bold tracking-tight tabular-nums text-blue-600 mt-1">
-                {orderKpis.inProgressCount}
-              </div>
-            </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
-                Delivered / GST Billed
-              </div>
-              <div className="text-[22px] font-bold tracking-tight tabular-nums text-emerald-600 mt-1">
-                {orderKpis.completedCount}
-              </div>
-            </div>
-            <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
+            <div
+              onClick={openOnlineOrdersAnalytics}
+              className="bg-card border border-border rounded-xl p-4 shadow-xs hover:border-blue-500/50 hover:bg-secondary/30 transition-all cursor-pointer group"
+              title="Click to open Online Store Orders Analytics"
+            >
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
                 Total Online Revenue
               </div>
-              <div className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1 group-hover:text-blue-600 transition-colors">
                 ₹{orderKpis.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </div>
+              <div className="text-[11px] text-muted-foreground mt-1">
+                {orderKpis.activeOrderCount} active order(s)
+              </div>
+            </div>
+            <div
+              onClick={openOnlineOrdersAnalytics}
+              className="bg-card border border-border rounded-xl p-4 shadow-xs hover:border-blue-500/50 hover:bg-secondary/30 transition-all cursor-pointer group"
+              title="Click to open Online Store Orders Analytics"
+            >
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+                Orders &amp; Avg Order Value
+              </div>
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-blue-600 mt-1">
+                {orderKpis.orderCount} Orders
+              </div>
+              <div className="text-[11px] text-muted-foreground mt-1 tabular-nums">
+                AOV: ₹{orderKpis.avgOrderValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+            </div>
+            <div
+              onClick={openOnlineOrdersAnalytics}
+              className="bg-card border border-border rounded-xl p-4 shadow-xs hover:border-emerald-500/50 hover:bg-secondary/30 transition-all cursor-pointer group"
+              title="Click to open Online Store Orders Analytics"
+            >
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+                Fulfillment Rate
+              </div>
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-emerald-600 mt-1">
+                {orderKpis.fulfillmentRate}%
+              </div>
+              <div className="text-[11px] text-muted-foreground mt-1">
+                {orderKpis.completedCount} Delivered / GST Billed
+              </div>
+            </div>
+            <div
+              onClick={openOnlineOrdersAnalytics}
+              className="bg-card border border-border rounded-xl p-4 shadow-xs hover:border-amber-500/50 hover:bg-secondary/30 transition-all cursor-pointer group"
+              title="Click to open Online Store Orders Analytics"
+            >
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+                Pending Action Orders
+              </div>
+              <div className="text-[22px] font-bold tracking-tight tabular-nums text-amber-600 mt-1">
+                {orderKpis.pendingActionCount}
+              </div>
+              <div className="text-[11px] text-muted-foreground mt-1">
+                {orderKpis.placedCount} New &bull; {orderKpis.inProgressCount} Dispatched
               </div>
             </div>
           </div>
 
           {true ? (
             <>
-              {/* Unified Linear Filter Bar (Search + Period + Date Range + Status Pills) */}
-              <div className="bg-card border border-border rounded-xl p-3 shadow-xs space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="relative flex-1 min-w-[220px] max-w-sm">
-                    <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              {/* Compact Two-Row Filter Bar matching Sale Invoices Standard */}
+              <div className="bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-xs space-y-2">
+                <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={orderSearch}
                       onChange={(e) => setOrderSearch(e.target.value)}
                       placeholder="Search order #, customer..."
-                      className="h-9 w-full pl-9 pr-3 text-[13px] bg-background border border-input rounded-lg"
+                      className="w-full h-8 bg-secondary/35 border border-border rounded-lg pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/40 transition-all"
                     />
+                    {orderSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setOrderSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded"
+                        title="Clear search"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={orderDatePreset}
-                      onChange={(e) => {
-                        const preset = e.target.value as any;
-                        const bounds = getOrderPresetBounds(preset);
-                        setOrderDatePreset(preset);
-                        setOrderDateFrom(bounds.start);
-                        setOrderDateTo(bounds.end);
-                      }}
-                      className="h-9 px-3 text-[13px] font-medium bg-background border border-input rounded-lg"
-                    >
-                      <option value="ALL">All Orders Period</option>
-                      <option value="TODAY">Today</option>
-                      <option value="THIS_WEEK">This Week</option>
-                      <option value="THIS_MONTH">This Month</option>
-                      <option value="LAST_MONTH">Last Month</option>
-                      <option value="THIS_QUARTER">This Quarter</option>
-                      <option value="HALF_YEAR">Half Year</option>
-                      <option value="THIS_YEAR">This Year</option>
-                    </select>
+
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 ml-auto shrink-0 max-w-full">
                     <DateRangePickers
                       startDate={orderDateFrom}
                       endDate={orderDateTo}
@@ -2561,35 +2721,108 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                       }}
                       allowClear
                       variant="compact"
+                      className="shrink-0 flex-nowrap"
                     />
+
+                    <div
+                      className="inline-flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/80 p-0.5 rounded-lg border border-border/70 overflow-x-auto max-w-full"
+                      role="group"
+                      aria-label="Order date range presets"
+                    >
+                      {(
+                        [
+                          ['ALL', 'All'],
+                          ['TODAY', 'Today'],
+                          ['THIS_WEEK', 'This Week'],
+                          ['THIS_MONTH', 'This Month'],
+                          ['LAST_MONTH', 'Last Month'],
+                          ['THIS_QUARTER', 'This Quarter'],
+                          ['HALF_YEAR', 'Half Year'],
+                          ['THIS_YEAR', 'This Year'],
+                        ] as const
+                      ).map(([preset, label]) => {
+                        const isActive = orderDatePreset === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              const bounds = getOrderPresetBounds(preset);
+                              setOrderDatePreset(preset);
+                              setOrderDateFrom(bounds.start);
+                              setOrderDateTo(bounds.end);
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-[11.5px] leading-tight transition-all whitespace-nowrap shrink-0 ${
+                              isActive
+                                ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs ring-1 ring-border/60 font-semibold'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-white/60 dark:hover:bg-slate-700/40 font-medium'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/60">
-                  {(
-                    [
-                      ['ALL', 'All Statuses'],
-                      ['PLACED', 'Placed'],
-                      ['ACCEPTED', 'Accepted'],
-                      ['PACKED_DISPATCHED', 'Packed & Dispatched'],
-                      ['DELIVERED', 'Delivered'],
-                      ['CONVERTED', 'GST Billed'],
-                      ['CANCELLED', 'Cancelled'],
-                    ] as const
-                  ).map(([st, label]) => (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+                    {(
+                      [
+                        ['ALL', 'All Statuses'],
+                        ['PLACED', 'Placed'],
+                        ['ACCEPTED', 'Accepted'],
+                        ['PACKED_DISPATCHED', 'Packed & Dispatched'],
+                        ['DELIVERED', 'Delivered'],
+                        ['CONVERTED', 'GST Billed'],
+                        ['CANCELLED', 'Cancelled'],
+                      ] as const
+                    ).map(([st, label]) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setOrderStatusFilter(st)}
+                        className={`px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
+                          orderStatusFilter === st
+                            ? 'bg-primary text-primary-foreground shadow-sm'
+                            : 'bg-secondary/40 text-muted-foreground hover:bg-secondary hover:text-foreground'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 ml-auto shrink-0">
                     <button
-                      key={st}
                       type="button"
-                      onClick={() => setOrderStatusFilter(st)}
-                      className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                        orderStatusFilter === st
-                          ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
-                          : 'bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground'
-                      }`}
+                      onClick={openOnlineOrdersAnalytics}
+                      className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-blue-600 hover:border-blue-500/40 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 transition-colors"
+                      title="Open Online Store Orders Analytics"
                     >
-                      {label}
+                      <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
+                      <span className="hidden sm:inline">Analytics</span>
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={handleExportOnlineOrdersExcel}
+                      className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-emerald-600 hover:border-emerald-500/40 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors"
+                      title="Export filtered online orders to Excel (.xlsx)"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="hidden sm:inline">Excel</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePrintOnlineOrders}
+                      className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-foreground hover:border-slate-400/50 hover:bg-secondary/70 transition-colors"
+                      title="Print date-filtered Online Orders Register"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Print</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -3229,6 +3462,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
           </div>
         </div>
       )}
+
+      <UniversalPrintPreviewModal
+        isOpen={Boolean(ordersPrintTarget)}
+        target={ordersPrintTarget}
+        onClose={() => setOrdersPrintTarget(null)}
+      />
     </div>
   );
 };

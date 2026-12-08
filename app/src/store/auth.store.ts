@@ -131,8 +131,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
 
+      const ownerFirst = users.find((u) => u.role === 'OWNER') || null;
+      const isMultiUser = Boolean(status.securityStatus?.multiUserStaffEnabled);
+
       if (lockMode === 'OFF' && status.hasRememberedSession && status.rememberedUser) {
-        const remembered = status.rememberedUser;
+        const effectiveUser = !isMultiUser && ownerFirst ? ownerFirst : status.rememberedUser;
         set({
           authInitialized: true,
           zeroCompanies: false,
@@ -144,16 +147,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           activeCompany: status.activeCompany || null,
           lockMode,
           securityStatus: status.securityStatus || null,
-          currentUser: remembered,
-          startupSuggestedUser: status.startupSuggestedUser || remembered,
+          currentUser: effectiveUser,
+          startupSuggestedUser: status.startupSuggestedUser || effectiveUser,
           users,
           hasGoogleOAuthConfigured: status.hasGoogleOAuthConfigured,
           smtpConfigured: status.smtpConfigured,
           isLoading: false,
         });
         const ui = useUIStore.getState();
-        if (!canRoleAccessRoute(remembered.role, ui.currentRoute)) {
-          ui.setCurrentRoute(getDefaultRouteForRole(remembered.role));
+        if (!canRoleAccessRoute(effectiveUser.role, ui.currentRoute)) {
+          ui.setCurrentRoute(getDefaultRouteForRole(effectiveUser.role));
         }
         return;
       }
@@ -259,6 +262,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const res = await window.api.getSecurityStatus();
       if (res.success && res.status) {
         set({ securityStatus: res.status, lockMode: res.status.activeMode });
+        await get().loadUsers();
+        if (!res.status.multiUserStaffEnabled) {
+          const allUsers = get().users;
+          const masterOwner = allUsers.find((u) => u.role === 'OWNER') || null;
+          if (masterOwner && get().currentUser?.user_id !== masterOwner.user_id) {
+            set({ currentUser: masterOwner });
+          }
+          const ui = useUIStore.getState();
+          if (ui.currentRoute === 'sync-manage-users') {
+            ui.setCurrentRoute('dashboard');
+          }
+        }
         return res.status;
       }
       return null;
@@ -527,10 +542,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const res = await window.api.listUsers(includeInactive);
       if (res.success && res.users) {
+        const sec = get().securityStatus;
         const current = get().currentUser;
-        const refreshedCurrent = current
-          ? res.users.find((u) => u.user_id === current.user_id) || current
-          : null;
+        const masterOwner = res.users.find((u) => u.role === 'OWNER') || null;
+        const refreshedCurrent =
+          sec && !sec.multiUserStaffEnabled && masterOwner
+            ? masterOwner
+            : current
+              ? res.users.find((u) => u.user_id === current.user_id) || masterOwner || current
+              : null;
         set({
           users: res.users,
           currentUser: refreshedCurrent,
@@ -542,6 +562,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   switchUser: async (user: User, secretOrPin?: string) => {
+    if (!get().securityStatus?.multiUserStaffEnabled) {
+      set({ error: 'Multi-User Staff PIN is disabled' });
+      return false;
+    }
     try {
       const res = await window.api.switchActiveUser({
         userId: user.user_id,

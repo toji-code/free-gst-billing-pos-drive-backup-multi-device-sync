@@ -27,7 +27,7 @@ import {
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore, AppRoute } from '../../store/ui.store';
 import { useDashboardStore } from '../../store/dashboard.store';
-import { usePartyStore } from '../../store/party.store';
+import { AnalyticsModuleId } from '../../types/reports';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { SalesGraphWidget } from './SalesGraphWidget';
@@ -39,6 +39,7 @@ interface ActiveWidgets {
   cashInHand: boolean;
   lowStock: boolean;
   bankBalance: boolean;
+  onlineOrders: boolean;
   totalSales: boolean;
   netProfit: boolean;
   todaySales: boolean;
@@ -61,6 +62,7 @@ const DEFAULT_WIDGETS: ActiveWidgets = {
   cashInHand: true,
   lowStock: true,
   bankBalance: true,
+  onlineOrders: true,
   totalSales: false,
   netProfit: false,
   todaySales: false,
@@ -83,6 +85,7 @@ interface WidgetDef {
   description: string;
   badgeText: string;
   route: AppRoute;
+  analyticsModule: AnalyticsModuleId;
   borderClass: string;
   iconBgClass: string;
   titleColorClass: string;
@@ -99,6 +102,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Closing inventory valuation at purchase cost',
     badgeText: 'As of Now',
     route: 'items',
+    analyticsModule: 'ITEMS',
     borderClass: 'border-indigo-400 dark:border-indigo-600',
     iconBgClass: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400',
     titleColorClass: 'text-indigo-700 dark:text-indigo-300',
@@ -112,6 +116,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Cumulative supplier purchase bills in active FY',
     badgeText: 'As of Now',
     route: 'purchase-bills',
+    analyticsModule: 'PURCHASES',
     borderClass: 'border-amber-400 dark:border-amber-600',
     iconBgClass: 'bg-amber-100 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400',
     titleColorClass: 'text-amber-700 dark:text-amber-300',
@@ -126,6 +131,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Total business overheads & operating costs',
     badgeText: 'As of Now',
     route: 'purchase-expenses',
+    analyticsModule: 'EXPENSES',
     borderClass: 'border-rose-400 dark:border-rose-600',
     iconBgClass: 'bg-rose-100 text-rose-500 dark:bg-rose-950/70 dark:text-rose-400',
     titleColorClass: 'text-rose-700 dark:text-rose-300',
@@ -140,6 +146,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Live physical cash register balance',
     badgeText: 'As of Now',
     route: 'banking-cash',
+    analyticsModule: 'CASH_IN_HAND',
     borderClass: 'border-teal-400 dark:border-teal-600',
     iconBgClass: 'bg-teal-100 text-teal-600 dark:bg-teal-950/70 dark:text-teal-400',
     titleColorClass: 'text-teal-700 dark:text-teal-300',
@@ -153,6 +160,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Products at or below reorder alert level',
     badgeText: 'As of Now',
     route: 'items',
+    analyticsModule: 'LOW_STOCK',
     borderClass: 'border-yellow-400 dark:border-yellow-600',
     iconBgClass: 'bg-yellow-100 text-yellow-600 dark:bg-yellow-950/70 dark:text-yellow-400',
     titleColorClass: 'text-yellow-700 dark:text-yellow-400',
@@ -167,11 +175,27 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Combined balance across active bank accounts',
     badgeText: 'As of Now',
     route: 'banking-banks',
+    analyticsModule: 'BANKING',
     borderClass: 'border-cyan-400 dark:border-cyan-600',
     iconBgClass: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-950/70 dark:text-cyan-400',
     titleColorClass: 'text-cyan-700 dark:text-cyan-300',
     icon: Landmark,
     getValue: (m) => `₹ ${(m?.bankBalances || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+  },
+  {
+    key: 'onlineOrders',
+    category: 'Sales & Profitability',
+    title: 'Online Store Orders',
+    description: 'Website & WhatsApp storefront orders and cumulative revenue',
+    badgeText: 'Live Store',
+    route: 'online-store-orders',
+    analyticsModule: 'ONLINE_ORDERS',
+    borderClass: 'border-blue-400 dark:border-blue-600',
+    iconBgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400',
+    titleColorClass: 'text-blue-700 dark:text-blue-300',
+    icon: ShoppingCart,
+    getValue: (m) => `₹ ${(m?.onlineOrdersRevenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getSubtext: (m) => `${m?.onlineOrdersCount || 0} orders • ${m?.onlineOrdersPendingCount || 0} pending`,
   },
   {
     key: 'totalSales',
@@ -180,6 +204,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Cumulative sales revenue & invoice volume',
     badgeText: 'As of Now',
     route: 'sales-invoices',
+    analyticsModule: 'SALE_INVOICES',
     borderClass: 'border-blue-400 dark:border-blue-600',
     iconBgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400',
     titleColorClass: 'text-blue-700 dark:text-blue-300',
@@ -194,6 +219,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Net Sales less Item COGS & Business Expenses',
     badgeText: 'As of Now',
     route: 'sales-analytics',
+    analyticsModule: 'SALE_INVOICES',
     borderClass: 'border-emerald-400 dark:border-emerald-600',
     iconBgClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-400',
     titleColorClass: 'text-emerald-700 dark:text-emerald-300',
@@ -208,6 +234,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Sales invoices billed today',
     badgeText: 'Today',
     route: 'sales-invoices',
+    analyticsModule: 'POS_BILLS',
     borderClass: 'border-sky-400 dark:border-sky-600',
     iconBgClass: 'bg-sky-100 text-sky-600 dark:bg-sky-950/70 dark:text-sky-400',
     titleColorClass: 'text-sky-700 dark:text-sky-300',
@@ -222,6 +249,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Open customer quotes ready to convert',
     badgeText: 'As of Now',
     route: 'sales-estimates',
+    analyticsModule: 'ESTIMATES',
     borderClass: 'border-violet-400 dark:border-violet-600',
     iconBgClass: 'bg-violet-100 text-violet-600 dark:bg-violet-950/70 dark:text-violet-400',
     titleColorClass: 'text-violet-700 dark:text-violet-300',
@@ -236,6 +264,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Confirmed orders awaiting invoicing',
     badgeText: 'As of Now',
     route: 'sales-orders',
+    analyticsModule: 'SALE_ORDERS',
     borderClass: 'border-purple-400 dark:border-purple-600',
     iconBgClass: 'bg-purple-100 text-purple-600 dark:bg-purple-950/70 dark:text-purple-400',
     titleColorClass: 'text-purple-700 dark:text-purple-300',
@@ -250,6 +279,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Dispatched goods pending invoice closure',
     badgeText: 'As of Now',
     route: 'sales-challans',
+    analyticsModule: 'DELIVERY_CHALLANS',
     borderClass: 'border-fuchsia-400 dark:border-fuchsia-600',
     iconBgClass: 'bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-950/70 dark:text-fuchsia-400',
     titleColorClass: 'text-fuchsia-700 dark:text-fuchsia-300',
@@ -264,6 +294,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Cumulative goods returned by customers',
     badgeText: 'As of Now',
     route: 'sales-returns',
+    analyticsModule: 'CREDIT_NOTES',
     borderClass: 'border-orange-400 dark:border-orange-600',
     iconBgClass: 'bg-orange-100 text-orange-600 dark:bg-orange-950/70 dark:text-orange-400',
     titleColorClass: 'text-orange-700 dark:text-orange-300',
@@ -277,6 +308,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Output GST collected minus Input Tax Credit (ITC)',
     badgeText: 'As of Now',
     route: 'reports',
+    analyticsModule: 'ACCOUNTING',
     borderClass: 'border-blue-500 dark:border-blue-500',
     iconBgClass: 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300',
     titleColorClass: 'text-blue-800 dark:text-blue-300',
@@ -292,6 +324,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Payment-In receipts minus Payment-Out payouts',
     badgeText: 'As of Now',
     route: 'banking-cash',
+    analyticsModule: 'CASH_IN_HAND',
     borderClass: 'border-emerald-500 dark:border-emerald-500',
     iconBgClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
     titleColorClass: 'text-emerald-800 dark:text-emerald-300',
@@ -307,6 +340,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Supplier POs awaiting inward stock delivery',
     badgeText: 'As of Now',
     route: 'purchase-orders',
+    analyticsModule: 'PURCHASE_ORDERS',
     borderClass: 'border-amber-500 dark:border-amber-500',
     iconBgClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300',
     titleColorClass: 'text-amber-800 dark:text-amber-300',
@@ -321,6 +355,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Cumulative supplier returns & debit notes',
     badgeText: 'As of Now',
     route: 'purchase-returns',
+    analyticsModule: 'DEBIT_NOTES',
     borderClass: 'border-rose-500 dark:border-rose-500',
     iconBgClass: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
     titleColorClass: 'text-rose-800 dark:text-rose-300',
@@ -334,6 +369,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Post-dated & pending cheques in register',
     badgeText: 'As of Now',
     route: 'banking-cheques',
+    analyticsModule: 'CHEQUES',
     borderClass: 'border-slate-400 dark:border-slate-600',
     iconBgClass: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
     titleColorClass: 'text-slate-700 dark:text-slate-300',
@@ -348,6 +384,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     description: 'Active party ledger directory breakdown',
     badgeText: 'As of Now',
     route: 'parties',
+    analyticsModule: 'PARTIES',
     borderClass: 'border-teal-500 dark:border-teal-500',
     iconBgClass: 'bg-teal-100 text-teal-700 dark:bg-teal-950/70 dark:text-teal-300',
     titleColorClass: 'text-teal-800 dark:text-teal-300',
@@ -359,7 +396,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
 
 export const DashboardView: React.FC = () => {
   const { activeCompany } = useCompanyStore();
-  const { setCurrentRoute, openEditableTransaction } = useUIStore();
+  const { setCurrentRoute, openEditableTransaction, openPageAnalytics } = useUIStore();
   const { metrics, loadMetrics } = useDashboardStore();
   const [recentFilter, setRecentFilter] = useState<'ALL' | 'SALES' | 'PURCHASE' | 'PAYMENT' | 'EXPENSE'>('ALL');
 
@@ -432,10 +469,15 @@ export const DashboardView: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Total Receivable */}
             <div
-              onClick={() => {
-                usePartyStore.getState().setBalanceFilter('receivable');
-                setCurrentRoute('parties');
-              }}
+              onClick={() =>
+                openPageAnalytics({
+                  module: 'RECEIVABLES',
+                  title: 'Customer Receivables Analytics',
+                  subtitle: 'Outstanding customer dues, credit exposure, and collection pipeline',
+                  sourceRoute: 'dashboard',
+                  sourceLabel: 'Dashboard',
+                })
+              }
               className="bg-card border-2 border-emerald-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl p-5 shadow-sm transition-all cursor-pointer flex items-center justify-between group"
             >
               <div>
@@ -467,10 +509,15 @@ export const DashboardView: React.FC = () => {
 
             {/* Total Payable */}
             <div
-              onClick={() => {
-                usePartyStore.getState().setBalanceFilter('payable');
-                setCurrentRoute('parties');
-              }}
+              onClick={() =>
+                openPageAnalytics({
+                  module: 'PAYABLES',
+                  title: 'Supplier Payables Analytics',
+                  subtitle: 'Outstanding supplier payables and payment commitments',
+                  sourceRoute: 'dashboard',
+                  sourceLabel: 'Dashboard',
+                })
+              }
               className="bg-card border-2 border-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl p-5 shadow-sm transition-all cursor-pointer flex items-center justify-between group"
             >
               <div>
@@ -515,7 +562,15 @@ export const DashboardView: React.FC = () => {
             return (
               <div
                 key={widget.key}
-                onClick={() => setCurrentRoute(widget.route)}
+                onClick={() =>
+                  openPageAnalytics({
+                    module: widget.analyticsModule,
+                    title: `${widget.title} Analytics`,
+                    subtitle: widget.description,
+                    sourceRoute: 'dashboard',
+                    sourceLabel: 'Dashboard',
+                  })
+                }
                 className={`bg-card border-2 ${widget.borderClass} hover:bg-slate-100 dark:hover:bg-slate-800 p-4 rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-between group relative`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -758,7 +813,15 @@ export const DashboardView: React.FC = () => {
           </h3>
           <div className="space-y-3">
             <div
-              onClick={() => setCurrentRoute('sales-orders')}
+              onClick={() =>
+                openPageAnalytics({
+                  module: 'SALE_ORDERS',
+                  title: 'Open Sale Orders Analytics',
+                  subtitle: 'Confirmed customer orders awaiting billing or dispatch',
+                  sourceRoute: 'dashboard',
+                  sourceLabel: 'Dashboard',
+                })
+              }
               className="p-3 bg-secondary/40 hover:bg-secondary/70 border border-border/60 rounded-lg cursor-pointer transition-colors flex items-center justify-between"
             >
               <div className="flex items-center gap-2.5">
@@ -776,7 +839,15 @@ export const DashboardView: React.FC = () => {
             </div>
 
             <div
-              onClick={() => setCurrentRoute('sales-challans')}
+              onClick={() =>
+                openPageAnalytics({
+                  module: 'DELIVERY_CHALLANS',
+                  title: 'Delivery Challans Analytics',
+                  subtitle: 'Dispatched goods pending final invoice settlement',
+                  sourceRoute: 'dashboard',
+                  sourceLabel: 'Dashboard',
+                })
+              }
               className="p-3 bg-secondary/40 hover:bg-secondary/70 border border-border/60 rounded-lg cursor-pointer transition-colors flex items-center justify-between"
             >
               <div className="flex items-center gap-2.5">

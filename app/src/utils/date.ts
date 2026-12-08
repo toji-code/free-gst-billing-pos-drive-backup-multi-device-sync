@@ -43,3 +43,37 @@ export function getDaysInMonth(year: number, month0: number): number {
 export function getFirstWeekdayOfMonth(year: number, month0: number): number {
   return new Date(year, month0, 1).getDay();
 }
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Format YYYY-MM-DD cleanly as DD MMM YYYY (e.g. "07 Dec 2026") */
+export function formatVoucherDateShort(ymd?: string | null): string {
+  const parsed = parseYMD(ymd);
+  if (!parsed) return ymd || '-';
+  return `${pad2(parsed.day)} ${SHORT_MONTHS[parsed.month]} ${parsed.year}`;
+}
+
+/** Parse SQLite CURRENT_TIMESTAMP (UTC) or ISO string and return "HH:MM AM/PM" */
+export function formatVoucherTime(timestamp?: string | null): string {
+  if (!timestamp || typeof timestamp !== 'string') return '';
+  const trimmed = timestamp.trim();
+  if (!trimmed) return '';
+  const sqliteUtc = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(trimmed);
+  const normalized = sqliteUtc ? `${trimmed.replace(' ', 'T')}Z` : trimmed;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return '';
+  return d
+    .toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .toUpperCase();
+}
+
+/** Format "DD-MM-YYYY • HH:MM AM/PM" for print invoices and thermal receipts */
+export function formatVoucherDateTimePrint(ymd?: string | null, timestamp?: string | null): string {
+  const datePart = formatDisplayDate(ymd, ymd || '-');
+  const timePart = formatVoucherTime(timestamp);
+  return timePart ? `${datePart} • ${timePart}` : datePart;
+}

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus,
   DollarSign,
@@ -9,6 +10,8 @@ import {
   Building2,
   X,
   Check,
+  ChevronDown,
+  Search,
   AlertCircle,
   RefreshCw,
   Printer,
@@ -36,9 +39,229 @@ import {
 import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
-import { toLocalYMD } from '../../utils/date';
+import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 
 type ExpenseSortCol = 'date' | 'ref' | 'category' | 'vendor' | 'account' | 'notes' | 'amount';
+
+interface ExpenseCategoryDropdownProps {
+  categories: ExpenseCategory[];
+  selectedCategory: string;
+  onSelect: (categoryName: string) => void;
+}
+
+const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
+  categories,
+  selectedCategory,
+  onSelect,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; flipUp: boolean }>({
+    top: 0,
+    left: 0,
+    width: 240,
+    flipUp: false,
+  });
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = () => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipUp = spaceBelow < 260 && rect.top > 240;
+    setPos({
+      top: flipUp ? rect.top - 6 : rect.bottom + 6,
+      left: Math.min(rect.left, window.innerWidth - 260),
+      width: Math.max(rect.width, 236),
+      flipUp,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) {
+      setQuery('');
+      return;
+    }
+    updatePosition();
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        triggerRef.current &&
+        !triggerRef.current.contains(target) &&
+        menuRef.current &&
+        !menuRef.current.contains(target)
+      ) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const handleReposition = () => updatePosition();
+
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [open]);
+
+  const filteredCategories = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => c.category_name.toLowerCase().includes(q));
+  }, [categories, query]);
+
+  const isFiltered = selectedCategory !== 'ALL';
+
+  return (
+    <div className="inline-flex items-center gap-1.5">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-2 border transition-all cursor-pointer ${
+          isFiltered
+            ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+            : 'bg-secondary/45 text-foreground border-border hover:bg-secondary/80 hover:border-border/90'
+        }`}
+      >
+        <Tag className={`w-3.5 h-3.5 shrink-0 ${isFiltered ? 'text-primary-foreground' : 'text-primary'}`} />
+        <span className="truncate max-w-[190px]">
+          {isFiltered ? selectedCategory : 'All Categories'}
+        </span>
+        <span
+          className={`text-[10.5px] px-1.5 py-0.2 rounded-md tabular-nums font-semibold ${
+            isFiltered
+              ? 'bg-white/20 text-white'
+              : 'bg-background/80 text-muted-foreground border border-border/60'
+          }`}
+        >
+          {categories.length}
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {isFiltered && (
+        <button
+          type="button"
+          onClick={() => onSelect('ALL')}
+          title="Reset to All Categories"
+          className="h-8 px-2 rounded-lg text-[11.5px] font-medium border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60 inline-flex items-center gap-1 transition-colors"
+        >
+          <X className="w-3 h-3" />
+          <span>Reset</span>
+        </button>
+      )}
+
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            style={{
+              position: 'fixed',
+              top: pos.flipUp ? undefined : pos.top,
+              bottom: pos.flipUp ? window.innerHeight - pos.top : undefined,
+              left: pos.left,
+              minWidth: pos.width,
+            }}
+            className="z-[9999] max-w-[280px] rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
+          >
+            {categories.length > 5 && (
+              <div className="relative pb-0.5">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Filter categories..."
+                  autoFocus
+                  className="w-full h-7 pl-7 pr-6 rounded-lg bg-secondary/40 border border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="max-h-60 overflow-y-auto space-y-0.5 pr-0.5">
+              <button
+                type="button"
+                role="option"
+                aria-selected={selectedCategory === 'ALL'}
+                onClick={() => {
+                  onSelect('ALL');
+                  setOpen(false);
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors ${
+                  selectedCategory === 'ALL'
+                    ? 'bg-primary text-primary-foreground font-semibold shadow-2xs'
+                    : 'text-foreground hover:bg-secondary/70 font-medium'
+                }`}
+              >
+                <span className="truncate">All Categories</span>
+                {selectedCategory === 'ALL' ? (
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <span className="text-[10.5px] text-muted-foreground tabular-nums">{categories.length}</span>
+                )}
+              </button>
+
+              {filteredCategories.length > 0 ? (
+                filteredCategories.map((c) => {
+                  const active = selectedCategory === c.category_name;
+                  return (
+                    <button
+                      key={c.category_id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        onSelect(c.category_name);
+                        setOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors ${
+                        active
+                          ? 'bg-primary text-primary-foreground font-semibold shadow-2xs'
+                          : 'text-foreground hover:bg-secondary/70 font-medium'
+                      }`}
+                    >
+                      <span className="truncate">{c.category_name}</span>
+                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })
+              ) : (
+                <div className="px-2.5 py-3 text-center text-[11px] text-muted-foreground">
+                  No matching categories
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};
 
 export const ExpensesView: React.FC = () => {
   const defaultPurchasePeriod = useAppSettingsStore((s) => s.settings.default_period_purchase);
@@ -438,11 +661,17 @@ export const ExpensesView: React.FC = () => {
           setCustomEndDate(d);
           setDateFilter('custom');
         }}
-        onAnalyticsClick={() => {
-          setAnalyticsMode('purchase');
-          setCurrentRoute('sales-analytics');
-        }}
-        analyticsTitle="Open Purchase & Expense Analytics Dashboard"
+        onAnalyticsClick={() =>
+          useUIStore.getState().openPageAnalytics({
+            module: 'EXPENSES',
+            title: 'Business Expenses Analytics',
+            sourceRoute: 'purchase-expenses',
+            sourceLabel: 'Expenses',
+            dateFrom: customStartDate,
+            dateTo: customEndDate,
+          })
+        }
+        analyticsTitle="Open Expenses Analytics"
         onExportClick={handleExportXLS}
         exportTitle="Export Expenses to Excel / CSV"
         onPrintClick={() =>
@@ -488,34 +717,12 @@ export const ExpensesView: React.FC = () => {
         }
         printTitle="Print Expenses Register"
       >
-        {/* Category Filter Pills (Consistent with Sale & Purchase filter bar) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-border/50">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory('ALL')}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-all shrink-0 ${
-              selectedCategory === 'ALL'
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'bg-secondary/40 text-muted-foreground hover:bg-secondary hover:text-foreground'
-            }`}
-          >
-            All Categories
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c.category_id}
-              type="button"
-              onClick={() => setSelectedCategory(c.category_name)}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all shrink-0 ${
-                selectedCategory === c.category_name
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'bg-secondary/40 text-muted-foreground hover:bg-secondary hover:text-foreground'
-              }`}
-            >
-              {c.category_name}
-            </button>
-          ))}
-        </div>
+        {/* Modern Category Filter Dropdown (All Categories default) */}
+        <ExpenseCategoryDropdown
+          categories={categories}
+          selectedCategory={selectedCategory}
+          onSelect={setSelectedCategory}
+        />
       </TransactionFilterBar>
 
       {/* Expenses Table */}
@@ -561,7 +768,16 @@ export const ExpensesView: React.FC = () => {
                       kbRowIdx === rowIdx ? 'bg-primary/10 ring-1 ring-inset ring-primary/40' : ''
                     }`}
                   >
-                    <td className="py-3.5 px-4 font-mono text-muted-foreground">{exp.txn_date}</td>
+                    <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                      <div className="text-[13px] font-medium text-foreground">
+                        {formatVoucherDateShort(exp.txn_date)}
+                      </div>
+                      {formatVoucherTime(exp.txn_date_created) && (
+                        <div className="text-[11px] font-normal text-slate-400">
+                          {formatVoucherTime(exp.txn_date_created)}
+                        </div>
+                      )}
+                    </td>
                     <td className="py-3.5 px-4 font-mono font-bold text-foreground">
                       {exp.txn_ref_number_char}
                     </td>

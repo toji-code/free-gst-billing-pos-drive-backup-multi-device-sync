@@ -766,10 +766,22 @@ export const BankAccountsView: React.FC = () => {
                     setEndDate(d);
                     setDateFilter('custom');
                   }}
+                  onAnalyticsClick={() =>
+                    useUIStore.getState().openPageAnalytics({
+                      module: 'BANKING',
+                      title: 'Bank Accounts & Liquidity Analytics',
+                      sourceRoute: 'banking-banks',
+                      sourceLabel: 'Bank Accounts',
+                      dateFrom: startDate,
+                      dateTo: endDate,
+                    })
+                  }
+                  analyticsTitle="Open Bank Liquidity Analytics"
                   onExportClick={handleExportExcel}
                   exportTitle="Export Bank Statement (.xlsx)"
                   onPrintClick={handlePrintStatement}
                   printTitle="Print / PDF Bank Statement"
+                  stackPresetsBelow
                 />
 
                 <div className="bg-card border border-border rounded-xl overflow-x-auto">

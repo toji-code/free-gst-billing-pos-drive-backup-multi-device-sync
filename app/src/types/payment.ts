@@ -42,6 +42,7 @@ export interface PaymentTransaction {
   txn_ref_number_char: string;
   txn_type: number; // 3 = Payment In, 4 = Payment Out
   txn_date: string;
+  txn_date_created?: string;
   party_id: number;
   party_name: string;
   party_phone?: string;
@@ -87,6 +88,7 @@ export interface ExpenseTransaction {
   txn_id: number;
   txn_ref_number_char: string;
   txn_date: string;
+  txn_date_created?: string;
   category_id: number;
   category_name: string;
   amount: number;

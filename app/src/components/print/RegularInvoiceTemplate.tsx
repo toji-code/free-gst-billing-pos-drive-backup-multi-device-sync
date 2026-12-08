@@ -29,6 +29,7 @@ import {
   PrintableLineItemLike,
   resolveEffectiveUpi,
 } from '../../utils/print-calculations';
+import { formatVoucherDateTimePrint } from '../../utils/date';
 
 interface RegularInvoiceTemplateProps {
   kind: 'sale' | 'purchase';
@@ -280,8 +281,10 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               <span className="font-mono font-bold text-slate-900">{transaction.txn_ref_number_char}</span>
             </div>
             <div className="rounded px-2.5 py-1.5 bg-slate-100 text-[10px] text-center">
-              <span className="text-slate-500 font-semibold">Invoice Date: </span>
-              <span className="font-bold text-slate-900">{transaction.txn_date}</span>
+              <span className="text-slate-500 font-semibold">Date &amp; Time: </span>
+              <span className="font-bold text-slate-900">
+                {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}
+              </span>
             </div>
             <div className="rounded px-2.5 py-1.5 bg-slate-100 text-[10px] text-right">
               <span className="text-slate-500 font-semibold">Due Date: </span>
@@ -403,8 +406,10 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 <div className="font-mono font-bold">{transaction.txn_ref_number_char}</div>
               </div>
               <div className="p-2 border-b" style={{ borderColor: borderCol }}>
-                <div className="text-slate-500">Invoice Date:</div>
-                <div className="font-bold">{transaction.txn_date}</div>
+                <div className="text-slate-500">Date &amp; Time:</div>
+                <div className="font-bold">
+                  {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}
+                </div>
               </div>
               <div className="p-2 border-r" style={{ borderColor: borderCol }}>
                 <div className="text-slate-500">Place of Supply:</div>
@@ -483,7 +488,9 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
             <div className="text-[11px] font-mono font-bold mt-0.5">
               #{transaction.txn_ref_number_char}
             </div>
-            <div className="text-[10px] opacity-90">Date: {transaction.txn_date}</div>
+            <div className="text-[10px] opacity-90">
+              Date &amp; Time: {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}
+            </div>
           </div>
         </div>
       ) : (
@@ -536,20 +543,11 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 </span>
               </div>
               <div>
-                <span className="text-slate-500">Date:</span>{' '}
-                <span className="font-semibold text-slate-900">{transaction.txn_date}</span>
+                <span className="text-slate-500">Date &amp; Time:</span>{' '}
+                <span className="font-semibold text-slate-900">
+                  {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}
+                </span>
               </div>
-              {config.showInvoiceTime && transaction.txn_date_created && (
-                <div>
-                  <span className="text-slate-500">Time:</span>{' '}
-                  <span className="font-mono text-slate-700">
-                    {new Date(transaction.txn_date_created).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-              )}
               {purchTxn?.supplier_invoice_number && (
                 <div>
                   <span className="text-slate-500">Supplier Inv:</span>{' '}

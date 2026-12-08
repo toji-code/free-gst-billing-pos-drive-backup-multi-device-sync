@@ -628,12 +628,23 @@ export const CashInHandView: React.FC = () => {
           setEndDate(d);
           setDateFilter('custom');
         }}
+        onAnalyticsClick={() =>
+          useUIStore.getState().openPageAnalytics({
+            module: 'CASH_IN_HAND',
+            title: 'Cash-in-Hand Register Analytics',
+            sourceRoute: 'banking-cash',
+            sourceLabel: 'Cash in Hand',
+            dateFrom: startDate,
+            dateTo: endDate,
+          })
+        }
+        analyticsTitle="Open Cash Flow Analytics"
         onExportClick={handleExportExcel}
         exportTitle="Export Cash Ledger (.xlsx)"
         onPrintClick={handlePrint}
         printTitle="Print Cash Register"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5">
             {(
               [

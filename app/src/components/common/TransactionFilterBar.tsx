@@ -132,6 +132,8 @@ interface TransactionFilterBarProps {
   printTitle?: string;
 
   extraLeftControls?: React.ReactNode;
+  /** Places quick date presets below search & calendar pickers (ideal for narrow split-pane panels) */
+  stackPresetsBelow?: boolean;
   children?: React.ReactNode; // Optional second row (e.g. status filter pills)
 }
 
@@ -153,14 +155,44 @@ export const TransactionFilterBar: React.FC<TransactionFilterBarProps> = ({
   onPrintClick,
   printTitle = 'Print Register',
   extraLeftControls,
+  stackPresetsBelow = false,
   children,
 }) => {
+  const presetStrip = (
+    <div
+      className="inline-flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/80 p-0.5 rounded-lg border border-border/70 overflow-x-auto max-w-full"
+      role="group"
+      aria-label="Quick date range presets"
+    >
+      {PRESET_LABELS.map((preset) => {
+        const isActive = activePreset === preset.id;
+        return (
+          <button
+            key={preset.id}
+            type="button"
+            onClick={() => {
+              const range = getPresetDateRange(preset.id);
+              onPresetChange(preset.id, range.startDate, range.endDate);
+            }}
+            className={`px-2.5 py-1 rounded-md text-[11.5px] leading-tight transition-all whitespace-nowrap shrink-0 ${
+              isActive
+                ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs ring-1 ring-border/60 font-semibold'
+                : 'text-muted-foreground hover:text-foreground hover:bg-white/60 dark:hover:bg-slate-700/40 font-medium'
+            }`}
+          >
+            {preset.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
-    <div className="bg-card border border-border/80 rounded-2xl p-3.5 shadow-sm space-y-2.5">
-      {/* Row 1: Search, Optional Left Controls, Date Range & Action Toolbar */}
-      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
-          <div className="relative flex-1 min-w-[210px] max-w-sm">
+    <div className="bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-xs space-y-2">
+      {/* Row 1: Expanded Search Left + Right-Aligned Calendars (+ Quick Date Presets when inline) */}
+      <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-[200px]">
+          <div className="relative flex-1 min-w-[180px]">
             <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -168,7 +200,7 @@ export const TransactionFilterBar: React.FC<TransactionFilterBarProps> = ({
               onChange={(e) => onSearchChange(e.target.value)}
               onKeyDown={onSearchKeyDown}
               placeholder={searchPlaceholder}
-              className="w-full h-9 bg-secondary/35 border border-border rounded-xl pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/40 transition-all"
+              className="w-full h-8 bg-secondary/35 border border-border rounded-lg pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/40 transition-all"
             />
             {searchQuery && (
               <button
@@ -184,85 +216,66 @@ export const TransactionFilterBar: React.FC<TransactionFilterBarProps> = ({
           {extraLeftControls}
         </div>
 
-        {/* Right: Dual Calendar From/To Pickers + Export & Print Toolbar */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {/* Right: Dual Calendar From/To Pickers + Quick Date Presets (inline unless stacked below) */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 ml-auto shrink-0 max-w-full">
           <DateRangePickers
             startDate={startDate}
             endDate={endDate}
             onStartChange={onStartDateChange}
             onEndChange={onEndDateChange}
             variant="compact"
+            className="shrink-0 flex-nowrap"
           />
 
-          <div className="h-5 w-px bg-border/80 mx-0.5 hidden sm:block" />
+          {!stackPresetsBelow && presetStrip}
+        </div>
+      </div>
 
-          <div className="flex items-center gap-1.5">
-            {onAnalyticsClick && (
-              <button
-                type="button"
-                onClick={onAnalyticsClick}
-                className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-border bg-card text-xs font-medium text-muted-foreground hover:text-blue-600 hover:border-blue-500/40 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 transition-colors"
-                title={analyticsTitle}
-              >
-                <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
-                <span className="hidden xl:inline">Analytics</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onExportClick}
-              className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-border bg-card text-xs font-medium text-muted-foreground hover:text-emerald-600 hover:border-emerald-500/40 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors"
-              title={exportTitle}
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="hidden sm:inline">Excel</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onPrintClick}
-              className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-border bg-card text-xs font-medium text-muted-foreground hover:text-foreground hover:border-slate-400/50 hover:bg-secondary/70 transition-colors"
-              title={printTitle}
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Print</span>
-            </button>
+      {/* Row 2: Stacked Date Presets (for split-pane views) / Optional Left Filter Pills + Right-Aligned Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {stackPresetsBelow ? (
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            {presetStrip}
+            {children}
           </div>
+        ) : children ? (
+          <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">{children}</div>
+        ) : null}
+
+        <div className="flex items-center gap-1.5 ml-auto shrink-0">
+          {onAnalyticsClick && (
+            <button
+              type="button"
+              onClick={onAnalyticsClick}
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-blue-600 hover:border-blue-500/40 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 transition-colors"
+              title={analyticsTitle}
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
+              <span className="hidden sm:inline">Analytics</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onExportClick}
+            className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-emerald-600 hover:border-emerald-500/40 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors"
+            title={exportTitle}
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="hidden sm:inline">Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onPrintClick}
+            className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-foreground hover:border-slate-400/50 hover:bg-secondary/70 transition-colors"
+            title={printTitle}
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Print</span>
+          </button>
         </div>
       </div>
-
-      {/* Row 2: Dedicated Single-Line Period Selector */}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50">
-        <div
-          className="inline-flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl border border-border/70 overflow-x-auto max-w-full"
-          role="group"
-          aria-label="Quick date range presets"
-        >
-          {PRESET_LABELS.map((preset) => {
-            const isActive = activePreset === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  const range = getPresetDateRange(preset.id);
-                  onPresetChange(preset.id, range.startDate, range.endDate);
-                }}
-                className={`px-3 py-1 rounded-lg text-[11.5px] leading-tight transition-all whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs ring-1 ring-border/60 font-semibold'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-white/60 dark:hover:bg-slate-700/40 font-medium'
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {children}
     </div>
   );
 };

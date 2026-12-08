@@ -14,6 +14,7 @@ import {
   Printer,
 } from 'lucide-react';
 import { useManufacturingStore } from '../../store/manufacturing.store';
+import { useUIStore } from '../../store/ui.store';
 import { useItemStore } from '../../store/item.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import {
@@ -503,8 +504,17 @@ export const ManufacturingView: React.FC = () => {
             setActivePreset('custom');
             setEndDate(d);
           }}
-          onAnalyticsClick={() => setActiveTab(activeTab === 'recipes' ? 'production_runs' : 'recipes')}
-          analyticsTitle="Switch Recipes / Production Runs"
+          onAnalyticsClick={() =>
+            useUIStore.getState().openPageAnalytics({
+              module: 'MANUFACTURING',
+              title: 'Manufacturing & BOM Analytics',
+              sourceRoute: 'manufacturing',
+              sourceLabel: 'Manufacturing (BOM)',
+              dateFrom: startDate,
+              dateTo: endDate,
+            })
+          }
+          analyticsTitle="Open Manufacturing Analytics"
           onExportClick={handleExportExcel}
           onPrintClick={handlePrint}
         />

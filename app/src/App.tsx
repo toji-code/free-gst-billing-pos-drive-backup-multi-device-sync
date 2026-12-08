@@ -4,6 +4,7 @@ import { CustomTitleBar } from './components/layout/CustomTitleBar';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { DashboardView } from './features/dashboard/DashboardView';
 import { SalesAnalyticsView } from './features/dashboard/SalesAnalyticsView';
+import { PageAnalyticsView } from './features/reports/PageAnalyticsView';
 import { SettingsView } from './features/settings/SettingsView';
 import { PartiesView } from './features/parties/PartiesView';
 import { ItemsView } from './features/items/ItemsView';
@@ -125,6 +126,8 @@ export const App: React.FC = () => {
         return <DashboardView />;
       case 'sales-analytics':
         return <SalesAnalyticsView />;
+      case 'page-analytics':
+        return <PageAnalyticsView />;
       case 'parties':
         return <PartiesView />;
       case 'items':

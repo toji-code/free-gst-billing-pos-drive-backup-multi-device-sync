@@ -10,6 +10,7 @@ import {
   Archive,
   ArrowDownLeft,
   ArrowUpRight,
+  BarChart3,
   Building2,
   Edit2,
   ExternalLink,
@@ -296,7 +297,25 @@ export const PartiesView: React.FC = () => {
             </div>
           </div>
 
-          <Button size="sm" onClick={openCreateModal} className="gap-1.5 ml-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              useUIStore.getState().openPageAnalytics({
+                module: 'PARTIES',
+                title: 'Parties & Ledger Analytics',
+                sourceRoute: 'parties',
+                sourceLabel: 'Parties',
+              })
+            }
+            className="gap-1.5"
+            title="Open Parties Ledger Analytics"
+          >
+            <BarChart3 className="w-4 h-4 text-blue-600" />
+            <span>Analytics</span>
+          </Button>
+
+          <Button size="sm" onClick={openCreateModal} className="gap-1.5 ml-1">
             <Plus className="w-4 h-4" />
             Add Party
           </Button>

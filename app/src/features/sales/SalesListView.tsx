@@ -24,11 +24,13 @@ import {
   MessageSquare,
   Copy,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useSalesStore } from '../../store/sales.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { useEmailShareStore } from '../../store/email-share.store';
 import {
   SalesTransaction,
@@ -51,9 +53,9 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { PrintPreviewTarget } from '../../types/print';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import {
-  TransactionFilterBar,
-  StandardDatePreset,
+  PRESET_LABELS,
   getPresetDateRange,
   useConfiguredDateRangeState,
 } from '../../components/common/TransactionFilterBar';
@@ -484,130 +486,225 @@ export const SalesListView: React.FC = () => {
         </div>
       </div>
 
-      {/* Standardized Filter & Action Icons Bar */}
-      <TransactionFilterBar
-        searchQuery={filter.search || ''}
-        onSearchChange={(val) => setFilter({ search: val })}
-        onSearchKeyDown={handleSearchKeyDown}
-        searchPlaceholder="Search Reference ID, Customer, Phone..."
-        activePreset={dateFilter}
-        onPresetChange={(preset, s, e) => {
-          setDateFilter(preset);
-          setCustomStartDate(s);
-          setCustomEndDate(e);
-        }}
-        startDate={customStartDate}
-        endDate={customEndDate}
-        onStartDateChange={(d) => {
-          setCustomStartDate(d);
-          setDateFilter('custom');
-        }}
-        onEndDateChange={(d) => {
-          setCustomEndDate(d);
-          setDateFilter('custom');
-        }}
-        onAnalyticsClick={() => {
-          setAnalyticsMode('sales');
-          setCurrentRoute('sales-analytics');
-        }}
-        analyticsTitle="Open Sales Analytics Dashboard"
-        onExportClick={handleExportXLS}
-        exportTitle="Export to Excel / CSV (.xlsx)"
-        onPrintClick={() =>
-          setRegisterPrintTarget({
-            kind: 'report',
-            report: {
-              title: 'SALES TRANSACTIONS REGISTER',
-              dateRange: `${customStartDate} to ${customEndDate}`,
-              summaryCards: [
-                { label: 'Bills Count', value: `${sortedAndFilteredTxns.length}` },
-                {
-                  label: 'Total Amount',
-                  value: `₹${sortedAndFilteredTxns
-                    .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                    .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                },
-                {
-                  label: 'Balance Due',
-                  value: `₹${sortedAndFilteredTxns
-                    .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
-                    .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                },
-              ],
-              columns: [
-                { key: 'date', label: 'Date', isMono: true },
-                { key: 'ref', label: 'Invoice #', isMono: true },
-                { key: 'customer', label: 'Customer Name' },
-                { key: 'total', label: 'Total (₹)', align: 'right', isCurrency: true },
-                { key: 'received', label: 'Received (₹)', align: 'right', isCurrency: true },
-                { key: 'balance', label: 'Balance (₹)', align: 'right', isCurrency: true },
-              ],
-              rows: sortedAndFilteredTxns.map((t) => ({
-                date: t.txn_date,
-                ref: t.txn_ref_number_char,
-                customer: t.customer_name || 'Walk-in Cash',
-                total: `₹${(t.txn_total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                received: `₹${(t.txn_cash_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                balance: `₹${(t.txn_balance_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-              })),
-              totalsRow: {
-                customer: 'TOTAL',
-                total: `₹${sortedAndFilteredTxns
-                  .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                  .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                received: `₹${sortedAndFilteredTxns
-                  .reduce((s, t) => s + (t.txn_cash_amount || 0), 0)
-                  .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                balance: `₹${sortedAndFilteredTxns
-                  .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
-                  .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-              },
-            },
-          })
-        }
-        printTitle="Print Sales Register"
-      >
-        {/* Status Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-border/50">
-          <button
-            onClick={() => handleStatusFilter(null)}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === null
-              ? 'bg-primary text-primary-foreground shadow-sm'
-              : 'bg-secondary/40 text-muted-foreground hover:bg-secondary hover:text-foreground'
-              }`}
-          >
-            All Status
-          </button>
-          <button
-            onClick={() => handleStatusFilter(TXN_STATUS_PAID)}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === TXN_STATUS_PAID
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'bg-secondary/40 text-emerald-500 hover:bg-secondary'
-              }`}
-          >
-            Paid
-          </button>
-          <button
-            onClick={() => handleStatusFilter(TXN_STATUS_PARTIAL)}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === TXN_STATUS_PARTIAL
-              ? 'bg-amber-600 text-white shadow-sm'
-              : 'bg-secondary/40 text-amber-500 hover:bg-secondary'
-              }`}
-          >
-            Partial
-          </button>
-          <button
-            onClick={() => handleStatusFilter(TXN_STATUS_UNPAID)}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === TXN_STATUS_UNPAID
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'bg-secondary/40 text-rose-500 hover:bg-secondary'
-              }`}
-          >
-            Unpaid
-          </button>
+      {/* Compact Two-Row Sales Filter & Action Bar */}
+      <div className="bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-xs space-y-2">
+        {/* Row 1: Expanded Search Left + Right-Aligned Calendars & Quick Date Presets */}
+        <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={filter.search || ''}
+              onChange={(e) => setFilter({ search: e.target.value })}
+              onKeyDown={handleSearchKeyDown}
+              placeholder="Search Reference ID, Customer, Phone..."
+              className="w-full h-8 bg-secondary/35 border border-border rounded-lg pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/40 transition-all"
+            />
+            {(filter.search || '') && (
+              <button
+                type="button"
+                onClick={() => setFilter({ search: '' })}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded"
+                title="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 ml-auto shrink-0 max-w-full">
+            <DateRangePickers
+              startDate={customStartDate}
+              endDate={customEndDate}
+              onStartChange={(d) => {
+                setCustomStartDate(d);
+                setDateFilter('custom');
+              }}
+              onEndChange={(d) => {
+                setCustomEndDate(d);
+                setDateFilter('custom');
+              }}
+              variant="compact"
+              className="shrink-0 flex-nowrap"
+            />
+
+            <div
+              className="inline-flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/80 p-0.5 rounded-lg border border-border/70 overflow-x-auto max-w-full"
+              role="group"
+              aria-label="Quick date range presets"
+            >
+              {PRESET_LABELS.map((preset) => {
+                const isActive = dateFilter === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      const range = getPresetDateRange(preset.id);
+                      setDateFilter(preset.id);
+                      setCustomStartDate(range.startDate);
+                      setCustomEndDate(range.endDate);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11.5px] leading-tight transition-all whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs ring-1 ring-border/60 font-semibold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-white/60 dark:hover:bg-slate-700/40 font-medium'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
-      </TransactionFilterBar>
+
+        {/* Row 2: Status Filter Pills & Analytics/Export/Print Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            <button
+              onClick={() => handleStatusFilter(null)}
+              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === null
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'bg-secondary/40 text-muted-foreground hover:bg-secondary hover:text-foreground'
+                }`}
+            >
+              All Status
+            </button>
+            <button
+              onClick={() => handleStatusFilter(TXN_STATUS_PAID)}
+              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === TXN_STATUS_PAID
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'bg-secondary/40 text-emerald-500 hover:bg-secondary'
+                }`}
+            >
+              Paid
+            </button>
+            <button
+              onClick={() => handleStatusFilter(TXN_STATUS_PARTIAL)}
+              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === TXN_STATUS_PARTIAL
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'bg-secondary/40 text-amber-500 hover:bg-secondary'
+                }`}
+            >
+              Partial
+            </button>
+            <button
+              onClick={() => handleStatusFilter(TXN_STATUS_UNPAID)}
+              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${statusFilter === TXN_STATUS_UNPAID
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-secondary/40 text-rose-500 hover:bg-secondary'
+                }`}
+            >
+              Unpaid
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const docModuleMap: Record<number, { module: 'SALE_INVOICES' | 'ESTIMATES' | 'PROFORMA' | 'SALE_ORDERS' | 'DELIVERY_CHALLANS' | 'CREDIT_NOTES'; title: string; label: string }> = {
+                  [TXN_TYPE_ESTIMATE]: { module: 'ESTIMATES', title: 'Estimates & Quotations Analytics', label: 'Estimates' },
+                  [TXN_TYPE_PROFORMA_INVOICE]: { module: 'PROFORMA', title: 'Proforma Invoices Analytics', label: 'Proforma Invoices' },
+                  [TXN_TYPE_SALE_ORDER]: { module: 'SALE_ORDERS', title: 'Sale Orders Analytics', label: 'Sale Orders' },
+                  [TXN_TYPE_DELIVERY_CHALLAN]: { module: 'DELIVERY_CHALLANS', title: 'Delivery Challans Analytics', label: 'Delivery Challans' },
+                  [TXN_TYPE_SALE_RETURN]: { module: 'CREDIT_NOTES', title: 'Sale Returns / Credit Notes Analytics', label: 'Sale Returns' },
+                };
+                const mapped = docModuleMap[activeDocType] || {
+                  module: 'SALE_INVOICES' as const,
+                  title: 'Sale Invoices Analytics',
+                  label: 'Sale Invoices',
+                };
+                useUIStore.getState().openPageAnalytics({
+                  module: mapped.module,
+                  title: mapped.title,
+                  sourceRoute: currentRoute,
+                  sourceLabel: mapped.label,
+                  dateFrom: customStartDate,
+                  dateTo: customEndDate,
+                });
+              }}
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-blue-600 hover:border-blue-500/40 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 transition-colors"
+              title="Open Context Analytics"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
+              <span className="hidden sm:inline">Analytics</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportXLS}
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-emerald-600 hover:border-emerald-500/40 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors"
+              title="Export to Excel / CSV (.xlsx)"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="hidden sm:inline">Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setRegisterPrintTarget({
+                  kind: 'report',
+                  report: {
+                    title: 'SALES TRANSACTIONS REGISTER',
+                    dateRange: `${customStartDate} to ${customEndDate}`,
+                    summaryCards: [
+                      { label: 'Bills Count', value: `${sortedAndFilteredTxns.length}` },
+                      {
+                        label: 'Total Amount',
+                        value: `₹${sortedAndFilteredTxns
+                          .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
+                          .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                      },
+                      {
+                        label: 'Balance Due',
+                        value: `₹${sortedAndFilteredTxns
+                          .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
+                          .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                      },
+                    ],
+                    columns: [
+                      { key: 'date', label: 'Date', isMono: true },
+                      { key: 'ref', label: 'Invoice #', isMono: true },
+                      { key: 'customer', label: 'Customer Name' },
+                      { key: 'total', label: 'Total (₹)', align: 'right', isCurrency: true },
+                      { key: 'received', label: 'Received (₹)', align: 'right', isCurrency: true },
+                      { key: 'balance', label: 'Balance (₹)', align: 'right', isCurrency: true },
+                    ],
+                    rows: sortedAndFilteredTxns.map((t) => ({
+                      date: t.txn_date,
+                      ref: t.txn_ref_number_char,
+                      customer: t.customer_name || 'Walk-in Cash',
+                      total: `₹${(t.txn_total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                      received: `₹${(t.txn_cash_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                      balance: `₹${(t.txn_balance_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                    })),
+                    totalsRow: {
+                      customer: 'TOTAL',
+                      total: `₹${sortedAndFilteredTxns
+                        .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
+                        .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                      received: `₹${sortedAndFilteredTxns
+                        .reduce((s, t) => s + (t.txn_cash_amount || 0), 0)
+                        .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                      balance: `₹${sortedAndFilteredTxns
+                        .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
+                        .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                    },
+                  },
+                })
+              }
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-foreground hover:border-slate-400/50 hover:bg-secondary/70 transition-colors"
+              title="Print Sales Register"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Print</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* Main Transactions Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
@@ -687,7 +784,16 @@ export const SalesListView: React.FC = () => {
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-muted-foreground font-mono">{txn.txn_date}</td>
+                      <td className="py-3 px-4 whitespace-nowrap tabular-nums">
+                        <div className="text-[13px] font-medium text-foreground">
+                          {formatVoucherDateShort(txn.txn_date)}
+                        </div>
+                        {formatVoucherTime(txn.txn_date_created) && (
+                          <div className="text-[11px] font-normal text-slate-400">
+                            {formatVoucherTime(txn.txn_date_created)}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-foreground">
                           {txn.customer_name || 'Walk-in Customer'}

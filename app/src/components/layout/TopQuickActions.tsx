@@ -64,8 +64,8 @@ export const TopQuickActions: React.FC = () => {
   };
 
   return (
-    <div className="h-11 border-b border-border bg-card/60 backdrop-blur-sm px-4 flex items-center justify-between gap-3 select-none">
-      <div className="flex items-center gap-2">
+    <div className="h-11 border-b border-border bg-card/60 backdrop-blur-sm px-4 flex items-center justify-between gap-2 select-none overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-2 shrink-0">
         {currentRoute !== 'dashboard' && canHome && (
           <>
             <Button

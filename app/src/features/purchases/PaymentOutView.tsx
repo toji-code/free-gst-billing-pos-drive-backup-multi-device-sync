@@ -37,7 +37,7 @@ import {
 import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
-import { toLocalYMD } from '../../utils/date';
+import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 
 type PaymentOutSortCol = 'date' | 'voucher' | 'party' | 'mode' | 'settled' | 'amount';
 
@@ -445,11 +445,17 @@ export const PaymentOutView: React.FC = () => {
           setCustomEndDate(d);
           setDateFilter('custom');
         }}
-        onAnalyticsClick={() => {
-          setAnalyticsMode('purchase');
-          setCurrentRoute('sales-analytics');
-        }}
-        analyticsTitle="Open Purchase Analytics Dashboard"
+        onAnalyticsClick={() =>
+          useUIStore.getState().openPageAnalytics({
+            module: 'PAYMENT_OUT',
+            title: 'Payment-Out Vouchers Analytics',
+            sourceRoute: 'purchase-payment-out',
+            sourceLabel: 'Payment-Out',
+            dateFrom: customStartDate,
+            dateTo: customEndDate,
+          })
+        }
+        analyticsTitle="Open Payment-Out Analytics"
         onExportClick={handleExportExcel}
         exportTitle="Export Payment-Out Vouchers to Excel / CSV"
         onPrintClick={() =>
@@ -537,7 +543,16 @@ export const PaymentOutView: React.FC = () => {
                       kbRowIdx === rowIdx ? 'bg-primary/10 ring-1 ring-inset ring-primary/40' : ''
                     }`}
                   >
-                    <td className="py-2.5 px-3 font-mono text-muted-foreground">{r.txn_date}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap tabular-nums">
+                      <div className="text-[13px] font-medium text-foreground">
+                        {formatVoucherDateShort(r.txn_date)}
+                      </div>
+                      {formatVoucherTime(r.txn_date_created) && (
+                        <div className="text-[11px] font-normal text-slate-400">
+                          {formatVoucherTime(r.txn_date_created)}
+                        </div>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 font-mono font-bold text-rose-600 dark:text-rose-400">
                       {r.txn_ref_number_char}
                     </td>

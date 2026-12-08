@@ -42,7 +42,7 @@ type ChartMode = 'spline' | 'bar' | 'pie';
 type ItemTab = 'top' | 'profit' | 'slow';
 
 export const SalesAnalyticsView: React.FC = () => {
-  const { setCurrentRoute, analyticsMode, setAnalyticsMode } = useUIStore();
+  const { setCurrentRoute, analyticsMode, setAnalyticsMode, openPageAnalytics } = useUIStore();
   const { activeCompany } = useCompanyStore();
   const isPurchaseMode = analyticsMode === 'purchase';
 
@@ -398,7 +398,19 @@ export const SalesAnalyticsView: React.FC = () => {
           SELECTED PERIOD KPIS (5 Cards)
       ========================================================================= */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <Card className="p-4 bg-card border-border shadow-xs">
+        <Card
+          onClick={() =>
+            openPageAnalytics({
+              module: isPurchaseMode ? 'PURCHASES' : 'SALE_INVOICES',
+              title: isPurchaseMode ? 'Purchase Bills Analytics' : 'Sale Invoices Analytics',
+              sourceRoute: 'sales-analytics',
+              sourceLabel: 'Sales Analytics',
+              dateFrom: startDate,
+              dateTo: endDate,
+            })
+          }
+          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-blue-500/50 transition-all"
+        >
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {isPurchaseMode ? 'Period Purchases' : 'Period Revenue'}
           </div>
@@ -410,7 +422,19 @@ export const SalesAnalyticsView: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-card border-border shadow-xs">
+        <Card
+          onClick={() =>
+            openPageAnalytics({
+              module: isPurchaseMode ? 'PURCHASES' : 'ITEMS',
+              title: isPurchaseMode ? 'Purchase Input Tax Breakdown' : 'Items Cost & Valuation Analytics',
+              sourceRoute: 'sales-analytics',
+              sourceLabel: 'Sales Analytics',
+              dateFrom: startDate,
+              dateTo: endDate,
+            })
+          }
+          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-blue-500/50 transition-all"
+        >
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {isPurchaseMode ? 'Input GST / Tax' : 'Cost of Goods'}
           </div>
@@ -422,7 +446,19 @@ export const SalesAnalyticsView: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-card border-border shadow-xs">
+        <Card
+          onClick={() =>
+            openPageAnalytics({
+              module: isPurchaseMode ? 'PAYMENT_OUT' : 'ACCOUNTING',
+              title: isPurchaseMode ? 'Supplier Settlements Analytics' : 'Gross Profit & Margin Ledger',
+              sourceRoute: 'sales-analytics',
+              sourceLabel: 'Sales Analytics',
+              dateFrom: startDate,
+              dateTo: endDate,
+            })
+          }
+          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-emerald-500/50 transition-all"
+        >
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {isPurchaseMode ? 'Paid to Suppliers' : 'Gross Profit'}
           </div>
@@ -434,7 +470,19 @@ export const SalesAnalyticsView: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-card border-border shadow-xs">
+        <Card
+          onClick={() =>
+            openPageAnalytics({
+              module: isPurchaseMode ? 'PURCHASES' : 'POS_BILLS',
+              title: isPurchaseMode ? 'Purchase Bills Volume Analytics' : 'POS & Counter Invoice Velocity',
+              sourceRoute: 'sales-analytics',
+              sourceLabel: 'Sales Analytics',
+              dateFrom: startDate,
+              dateTo: endDate,
+            })
+          }
+          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-purple-500/50 transition-all"
+        >
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {isPurchaseMode ? 'Bills & Avg Bill' : 'Invoices & AOV'}
           </div>
@@ -446,7 +494,19 @@ export const SalesAnalyticsView: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="p-4 bg-card border-border shadow-xs">
+        <Card
+          onClick={() =>
+            openPageAnalytics({
+              module: isPurchaseMode ? 'PURCHASES' : 'ONLINE_ORDERS',
+              title: isPurchaseMode ? 'Spend Velocity Analytics' : 'Online & Storefront Velocity Analytics',
+              sourceRoute: 'sales-analytics',
+              sourceLabel: 'Sales Analytics',
+              dateFrom: startDate,
+              dateTo: endDate,
+            })
+          }
+          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-emerald-500/50 transition-all"
+        >
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {isPurchaseMode ? 'Spend Velocity' : 'Velocity Growth'}
           </div>

@@ -9,8 +9,10 @@ import {
   Tag,
   ShieldCheck,
   RefreshCw,
+  Warehouse,
 } from 'lucide-react';
 import { useInventoryStore } from '../../store/inventory.store';
+import { useUIStore } from '../../store/ui.store';
 import {
   ItemBatch,
   SERIAL_STATUS_DEFECTIVE,
@@ -25,6 +27,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { PrintPreviewTarget } from '../../types/print';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { Button } from '../../components/ui/button';
+import { ModernFilterSelect } from '../../components/common/ModernFilterSelect';
 
 export const BatchSerialTrackerView: React.FC = () => {
   const {
@@ -74,23 +77,35 @@ export const BatchSerialTrackerView: React.FC = () => {
   const expiringSoonCount = useMemo(() => batches.filter((b) => b.expiry_status === 'expiring_soon').length, [batches]);
   const inStockSerials = useMemo(() => serials.filter((s) => s.status === SERIAL_STATUS_IN_STOCK).length, [serials]);
 
-  // Filtered Batches
+  // Filtered Batches (functional across Search, Warehouse, Expiry Window, and Date Range)
   const filteredBatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return batches.filter((b) => {
-      if (storeFilter > 0 && b.store_id !== storeFilter) return false;
+      if (storeFilter > 0 && Number(b.store_id) !== Number(storeFilter)) return false;
       if (expiryFilterDays !== undefined) {
-        if (expiryFilterDays === 0 && b.expiry_status !== 'expired') return false;
-        if (expiryFilterDays > 0 && b.expiry_status !== 'expiring_soon' && b.expiry_status !== 'expired') return false;
+        const dte = b.days_to_expiry;
+        if (expiryFilterDays === 0) {
+          if (b.expiry_status !== 'expired' && !(dte !== null && dte !== undefined && dte <= 0)) {
+            return false;
+          }
+        } else if (dte !== null && dte !== undefined) {
+          if (dte > expiryFilterDays) return false;
+        } else if (b.expiry_status !== 'expiring_soon' && b.expiry_status !== 'expired') {
+          return false;
+        }
       }
+      const batchDate = (b.created_at || b.mfg_date || '').slice(0, 10);
+      if (startDate && batchDate && batchDate < startDate) return false;
+      if (endDate && batchDate && batchDate > endDate) return false;
       if (!q) return true;
       return (
         b.batch_number.toLowerCase().includes(q) ||
         (b.item_name || '').toLowerCase().includes(q) ||
+        (b.item_code || '').toLowerCase().includes(q) ||
         (b.store_name || '').toLowerCase().includes(q)
       );
     });
-  }, [batches, searchQuery, storeFilter, expiryFilterDays]);
+  }, [batches, searchQuery, storeFilter, expiryFilterDays, startDate, endDate]);
 
   const batchSort = useTableSort<ItemBatch, 'batch_number' | 'item_name' | 'store_name' | 'expiry_date' | 'available_qty' | 'mrp'>(
     filteredBatches,
@@ -108,8 +123,8 @@ export const BatchSerialTrackerView: React.FC = () => {
   const filteredSerials = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return serials.filter((s) => {
-      if (storeFilter > 0 && s.store_id !== storeFilter) return false;
-      if (serialStatus !== undefined && s.status !== serialStatus) return false;
+      if (storeFilter > 0 && Number(s.store_id) !== Number(storeFilter)) return false;
+      if (serialStatus !== undefined && Number(s.status) !== Number(serialStatus)) return false;
       const d = (s.created_at || '').slice(0, 10);
       if (startDate && d && d < startDate) return false;
       if (endDate && d && d > endDate) return false;
@@ -117,6 +132,7 @@ export const BatchSerialTrackerView: React.FC = () => {
       return (
         s.serial_number.toLowerCase().includes(q) ||
         (s.item_name || '').toLowerCase().includes(q) ||
+        (s.item_code || '').toLowerCase().includes(q) ||
         (s.store_name || '').toLowerCase().includes(q) ||
         (s.purchase_ref_number || '').toLowerCase().includes(q) ||
         (s.sale_ref_number || '').toLowerCase().includes(q)
@@ -293,7 +309,7 @@ export const BatchSerialTrackerView: React.FC = () => {
       </div>
 
       {/* 4 Executive KPI Cards */}
-      <div className="px-6 py-3 grid grid-cols-2 lg:grid-cols-4 gap-3 border-b border-border bg-card/10">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-card border border-border rounded-xl px-4 py-3 flex items-center justify-between">
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
@@ -348,7 +364,7 @@ export const BatchSerialTrackerView: React.FC = () => {
       </div>
 
       {/* Main Tabs + Unified TransactionFilterBar */}
-      <div className="px-6 pt-3 pb-3 border-b border-border space-y-3 bg-card/20">
+      <div className="space-y-3">
         <div className="flex items-center gap-2">
           <div className="inline-flex items-center gap-1 bg-secondary/60 p-1 rounded-xl border border-border">
             <button
@@ -402,57 +418,88 @@ export const BatchSerialTrackerView: React.FC = () => {
             setActivePreset('custom');
             setEndDate(d);
           }}
-          onAnalyticsClick={() => setActiveTab(activeTab === 'batches' ? 'serials' : 'batches')}
-          analyticsTitle="Switch Batch / Serial View"
+          onAnalyticsClick={() =>
+            useUIStore.getState().openPageAnalytics({
+              module: 'BATCH_SERIAL',
+              title: 'Batch, Expiry & Serial Analytics',
+              sourceRoute: 'batch-serial',
+              sourceLabel: 'Batch & Serial',
+              dateFrom: startDate,
+              dateTo: endDate,
+            })
+          }
+          analyticsTitle="Open Batch & Expiry Analytics"
           onExportClick={handleExportExcel}
           onPrintClick={handlePrint}
-          extraLeftControls={
-            <div className="flex items-center gap-2">
-              <select
-                value={storeFilter}
-                onChange={(e) => setStoreFilter(Number(e.target.value) || 0)}
-                className="h-8 px-2.5 text-xs rounded-lg bg-secondary border border-border text-foreground outline-none"
-              >
-                <option value={0}>All Warehouses</option>
-                {stores.map((s) => (
-                  <option key={s.store_id} value={s.store_id}>
-                    {s.store_name}
-                  </option>
-                ))}
-              </select>
+        >
+          {/* Row 2 Left: Modern Warehouse & Expiry / Status Dropdowns */}
+          <div className="flex flex-wrap items-center gap-2">
+            <ModernFilterSelect
+              value={String(storeFilter)}
+              defaultValue="0"
+              onChange={(val) => setStoreFilter(Number(val) || 0)}
+              ariaLabel="Filter by Warehouse"
+              icon={<Warehouse className="w-3.5 h-3.5" />}
+              searchPlaceholder="Filter godowns..."
+              showCountBadge
+              options={[
+                { value: '0', label: 'All Warehouses' },
+                ...stores.map((s) => ({ value: String(s.store_id), label: s.store_name })),
+              ]}
+            />
 
-              {activeTab === 'batches' ? (
-                <select
-                  value={expiryFilterDays !== undefined ? String(expiryFilterDays) : ''}
-                  onChange={(e) => setExpiryFilterDays(e.target.value === '' ? undefined : Number(e.target.value))}
-                  className="h-8 px-2.5 text-xs rounded-lg bg-secondary border border-border text-foreground outline-none"
-                >
-                  <option value="">All Expiry Windows</option>
-                  <option value="0">Expired Only</option>
-                  <option value="30">Expiring &lt;= 30 Days</option>
-                  <option value="60">Expiring &lt;= 60 Days</option>
-                </select>
-              ) : (
-                <select
-                  value={serialStatus !== undefined ? String(serialStatus) : ''}
-                  onChange={(e) => setSerialStatus(e.target.value === '' ? undefined : Number(e.target.value))}
-                  className="h-8 px-2.5 text-xs rounded-lg bg-secondary border border-border text-foreground outline-none"
-                >
-                  <option value="">All Statuses</option>
-                  <option value={String(SERIAL_STATUS_IN_STOCK)}>In Stock</option>
-                  <option value={String(SERIAL_STATUS_SOLD)}>Sold</option>
-                  <option value={String(SERIAL_STATUS_RETURNED)}>Returned</option>
-                  <option value={String(SERIAL_STATUS_DEFECTIVE)}>Defective</option>
-                </select>
-              )}
-            </div>
-          }
-        />
+            {activeTab === 'batches' ? (
+              <ModernFilterSelect
+                value={expiryFilterDays !== undefined ? String(expiryFilterDays) : ''}
+                defaultValue=""
+                onChange={(val) => setExpiryFilterDays(val === '' ? undefined : Number(val))}
+                ariaLabel="Filter by Expiry Window"
+                icon={<Clock className="w-3.5 h-3.5" />}
+                options={[
+                  { value: '', label: 'All Expiry Windows' },
+                  { value: '0', label: 'Expired Only' },
+                  { value: '30', label: 'Expiring <= 30 Days' },
+                  { value: '60', label: 'Expiring <= 60 Days' },
+                ]}
+              />
+            ) : (
+              <ModernFilterSelect
+                value={serialStatus !== undefined ? String(serialStatus) : ''}
+                defaultValue=""
+                onChange={(val) => setSerialStatus(val === '' ? undefined : Number(val))}
+                ariaLabel="Filter by Serial Status"
+                icon={<Tag className="w-3.5 h-3.5" />}
+                options={[
+                  { value: '', label: 'All Statuses' },
+                  { value: String(SERIAL_STATUS_IN_STOCK), label: 'In Stock' },
+                  { value: String(SERIAL_STATUS_SOLD), label: 'Sold' },
+                  { value: String(SERIAL_STATUS_RETURNED), label: 'Returned' },
+                  { value: String(SERIAL_STATUS_DEFECTIVE), label: 'Defective' },
+                ]}
+              />
+            )}
+
+            {(storeFilter > 0 || expiryFilterDays !== undefined || serialStatus !== undefined || searchQuery.trim() !== '') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStoreFilter(0);
+                  setExpiryFilterDays(undefined);
+                  setSerialStatus(undefined);
+                  setSearchQuery('');
+                }}
+                className="h-8 px-2.5 rounded-lg text-xs font-medium border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors"
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+        </TransactionFilterBar>
       </div>
 
       {/* Tab 1: Batches Table */}
       {activeTab === 'batches' && (
-        <div className="p-6">
+        <div>
           <div className="bg-card border border-border rounded-xl shadow-xs overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-secondary/60 text-[10px] uppercase font-bold tracking-wider text-muted-foreground border-b border-border">
@@ -516,7 +563,7 @@ export const BatchSerialTrackerView: React.FC = () => {
 
       {/* Tab 2: Serials / IMEI Audit + Quick Lookup */}
       {activeTab === 'serials' && (
-        <div className="p-6 space-y-4">
+        <div className="space-y-4">
           <div className="bg-card border border-border rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div>
               <h3 className="text-xs font-bold text-foreground flex items-center gap-1.5">

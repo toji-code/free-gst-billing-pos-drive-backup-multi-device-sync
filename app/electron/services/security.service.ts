@@ -310,6 +310,7 @@ export class SecurityService {
         this.setDbSetting(db, 'multi_user_pin_enabled', '0');
         this.setDbSetting(db, 'app_passcode_enabled', '0');
         this.setDbSetting(db, 'owner_require_password_on_startup', '0');
+        this.syncMultiUserStaffState(db, false);
       }
 
       return { success: true, status: this.getActiveSecurityStatus(db || undefined) };
@@ -358,6 +359,8 @@ export class SecurityService {
            WHERE user_id = ?`
         ).run(plainEnc, pinHash, pinSalt, pinScrypt, pinSalt, encTotp, ownerRow.user_id);
       }
+
+      this.syncMultiUserStaffState(db, true);
     });
 
     try {
@@ -377,6 +380,42 @@ export class SecurityService {
     return { success: true, status: this.getActiveSecurityStatus(db) };
   }
 
+  private static syncMultiUserStaffState(db: SQLiteConnection, multiUserEnabled: boolean): void {
+    try {
+      db.prepare(
+        `UPDATE urp_users
+         SET is_active = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE UPPER(role) NOT IN ('OWNER', 'ADMIN')`
+      ).run(multiUserEnabled ? 1 : 0);
+
+      const primaryOwner = db
+        .prepare(
+          `SELECT user_id, username
+           FROM urp_users
+           WHERE UPPER(role) IN ('OWNER', 'ADMIN')
+           ORDER BY CASE WHEN is_active = 1 THEN 0 ELSE 1 END, user_id ASC
+           LIMIT 1`
+        )
+        .get() as { user_id: number; username: string } | undefined;
+
+      if (primaryOwner) {
+        db.prepare(
+          `UPDATE urp_users SET role = 'OWNER', is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
+        ).run(primaryOwner.user_id);
+
+        if (!multiUserEnabled) {
+          ActivityLoggerService.setCurrentActor({
+            userId: primaryOwner.user_id,
+            userName: primaryOwner.username,
+            userRole: 'OWNER',
+          });
+        }
+      }
+    } catch {
+      // Ignore if urp_users is unavailable
+    }
+  }
+
   public static disableAllLocks(conn?: SQLiteConnection): SecurityStatusSnapshot {
     SecureVaultService.setDeviceLockConfig({ enabled: false });
     const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
@@ -388,6 +427,7 @@ export class SecurityService {
         this.setDbSetting(db, 'owner_require_password_on_startup', '0');
         this.setDbSetting(db, 'require_owner_pin', '0');
         this.setDbSetting(db, 'require_user_pin', '0');
+        this.syncMultiUserStaffState(db, false);
       });
     }
     return this.getActiveSecurityStatus(db || undefined);

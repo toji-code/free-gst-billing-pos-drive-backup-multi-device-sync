@@ -236,6 +236,8 @@ contextBridge.exposeInMainWorld('api', {
   getDashboardMetrics: () => ipcRenderer.invoke('reports:getDashboardMetrics'),
   getSalesGraphData: (period?: any) => ipcRenderer.invoke('reports:getSalesGraphData', { period }),
   getDeepBusinessAnalytics: (filter?: any) => ipcRenderer.invoke('reports:getDeepBusinessAnalytics', filter),
+  getContextAnalytics: (input: { module: string; dateFrom?: string; dateTo?: string; statusFilter?: string }) =>
+    ipcRenderer.invoke('reports:getContextAnalytics', input),
 
   // Statutory GST Compliance APIs
   getGSTR1Report: (filter?: any) => ipcRenderer.invoke('gst:getGSTR1', filter),
@@ -327,6 +329,7 @@ contextBridge.exposeInMainWorld('api', {
   createUser: (input: any) => ipcRenderer.invoke('user:create', input),
   updateUser: (userId: number, input: any) => ipcRenderer.invoke('user:update', userId, input),
   deleteUser: (userId: number) => ipcRenderer.invoke('user:delete', userId),
+  purgeAllStaff: (ownerPasswordOrPin?: string) => ipcRenderer.invoke('user:purgeAllStaff', ownerPasswordOrPin),
   getUserEditableCredential: (userId: number) =>
     ipcRenderer.invoke('user:getEditableCredential', userId),
 

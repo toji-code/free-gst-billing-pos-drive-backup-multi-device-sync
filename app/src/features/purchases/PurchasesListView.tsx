@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { usePurchaseStore } from '../../store/purchase.store';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import {
   PurchaseTransaction,
   TXN_STATUS_CANCELLED,
@@ -463,10 +464,25 @@ export const PurchasesListView: React.FC = () => {
           setDateFilter('custom');
         }}
         onAnalyticsClick={() => {
-          setAnalyticsMode('purchase');
-          setCurrentRoute('sales-analytics');
+          const purchModuleMap: Record<number, { module: 'PURCHASES' | 'PURCHASE_ORDERS' | 'DEBIT_NOTES'; title: string; label: string }> = {
+            [TXN_TYPE_PURCHASE_ORDER]: { module: 'PURCHASE_ORDERS', title: 'Purchase Orders Analytics', label: 'Purchase Orders' },
+            [TXN_TYPE_PURCHASE_RETURN]: { module: 'DEBIT_NOTES', title: 'Purchase Returns / Debit Notes Analytics', label: 'Purchase Returns' },
+          };
+          const mapped = purchModuleMap[activeDocType] || {
+            module: 'PURCHASES' as const,
+            title: 'Purchase Bills Analytics',
+            label: 'Purchase Bills',
+          };
+          useUIStore.getState().openPageAnalytics({
+            module: mapped.module,
+            title: mapped.title,
+            sourceRoute: currentRoute,
+            sourceLabel: mapped.label,
+            dateFrom: customStartDate,
+            dateTo: customEndDate,
+          });
         }}
-        analyticsTitle="Open Purchase Analytics Dashboard"
+        analyticsTitle="Open Context Analytics"
         onExportClick={handleExportXLS}
         exportTitle="Export Purchases to Excel / CSV"
         onPrintClick={() =>
@@ -524,7 +540,7 @@ export const PurchasesListView: React.FC = () => {
         printTitle="Print Purchase Register"
       >
         {/* Status Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-border/50 text-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
           <button
             onClick={() => handleStatusFilter(null)}
             className={`px-3 py-1 rounded-lg font-medium transition-all ${
@@ -618,8 +634,15 @@ export const PurchasesListView: React.FC = () => {
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-muted-foreground whitespace-nowrap">
-                      {txn.txn_date}
+                    <td className="py-3 px-4 whitespace-nowrap tabular-nums">
+                      <div className="text-[13px] font-medium text-foreground">
+                        {formatVoucherDateShort(txn.txn_date)}
+                      </div>
+                      {formatVoucherTime(txn.txn_date_created) && (
+                        <div className="text-[11px] font-normal text-slate-400">
+                          {formatVoucherTime(txn.txn_date_created)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-semibold text-foreground">

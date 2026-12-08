@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
 import { useBankingStore } from '../../store/banking.store';
+import { useUIStore } from '../../store/ui.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { FixedAsset } from '../../types/banking';
 import { PrintPreviewTarget } from '../../types/print';
@@ -352,6 +353,17 @@ export const FixedAssetsView: React.FC = () => {
           setEndDate(d);
           setDateFilter('custom');
         }}
+        onAnalyticsClick={() =>
+          useUIStore.getState().openPageAnalytics({
+            module: 'FIXED_ASSETS',
+            title: 'Fixed Assets & Depreciation Analytics',
+            sourceRoute: 'banking-assets',
+            sourceLabel: 'Fixed Assets',
+            dateFrom: startDate,
+            dateTo: endDate,
+          })
+        }
+        analyticsTitle="Open Fixed Assets Analytics"
         onExportClick={() =>
           exportReportToExcel('Fixed_Assets_Register', [
             {
@@ -374,7 +386,7 @@ export const FixedAssetsView: React.FC = () => {
         onPrintClick={handlePrint}
         printTitle="Print Fixed Assets Register"
       >
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-border/50 text-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
           {['ALL', ...ASSET_CATEGORIES].map((cat) => (
             <button
               key={cat}

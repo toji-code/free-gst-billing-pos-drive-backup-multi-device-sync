@@ -1032,13 +1032,22 @@ export const AccountingView: React.FC = () => {
                 setActivePreset('custom');
                 setEndDate(d);
               }}
-              onAnalyticsClick={() => setActiveTab('pnl')}
-              analyticsTitle="Jump to Profit & Loss Statement"
+              onAnalyticsClick={() =>
+                useUIStore.getState().openPageAnalytics({
+                  module: 'ACCOUNTING',
+                  title: 'Accounting & General Ledger Analytics',
+                  sourceRoute: 'accounting',
+                  sourceLabel: 'Accounting',
+                  dateFrom: startDate,
+                  dateTo: endDate,
+                })
+              }
+              analyticsTitle="Open Accounting & General Ledger Analytics"
               onExportClick={handleExportExcel}
               onPrintClick={() => setPrintTarget(buildPrintableForActiveTab())}
             >
               {/* 9 Voucher Type Filter Pills */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {VOUCHER_FILTER_PILLS.map((pill) => (
                   <button
                     key={pill.id}
@@ -1414,8 +1423,17 @@ export const AccountingView: React.FC = () => {
                       setLedgerEnd(d);
                       loadAccountLedger(currentLedger.account.account_id, { startDate: ledgerStart, endDate: d });
                     }}
-                    onAnalyticsClick={() => setActiveTab('trial')}
-                    analyticsTitle="Open Trial Balance"
+                    onAnalyticsClick={() =>
+                      useUIStore.getState().openPageAnalytics({
+                        module: 'ACCOUNTING',
+                        title: 'Accounting & General Ledger Analytics',
+                        sourceRoute: 'accounting',
+                        sourceLabel: 'Accounting',
+                        dateFrom: ledgerStart,
+                        dateTo: ledgerEnd,
+                      })
+                    }
+                    analyticsTitle="Open Accounting & General Ledger Analytics"
                     onExportClick={handleExportExcel}
                     onPrintClick={() => setPrintTarget(buildPrintableForActiveTab())}
                   />

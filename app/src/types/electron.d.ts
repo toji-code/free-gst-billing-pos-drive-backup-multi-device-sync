@@ -398,6 +398,7 @@ export interface ElectronAPI {
   getDashboardMetrics: () => Promise<{ success: boolean; data?: DashboardMetrics; error?: string }>;
   getSalesGraphData: (period?: SalesGraphPeriod) => Promise<{ success: boolean; data?: SalesGraphResponse; error?: string }>;
   getDeepBusinessAnalytics: (filter?: { startDate?: string; endDate?: string; mode?: 'sales' | 'purchase' }) => Promise<{ success: boolean; data?: DeepBusinessAnalytics; error?: string }>;
+  getContextAnalytics: (input: { module: AnalyticsModuleId; dateFrom?: string; dateTo?: string; statusFilter?: string }) => Promise<{ success: boolean; data?: ContextAnalyticsResult; error?: string }>;
 
   // Statutory GST Compliance APIs
   getGSTR1Report: (filter?: { startDate?: string; endDate?: string }) => Promise<{ success: boolean; data?: GSTR1Report; error?: string }>;
@@ -490,6 +491,7 @@ export interface ElectronAPI {
   createUser: (input: CreateUserInput) => Promise<{ success: boolean; user?: User; error?: string }>;
   updateUser: (userId: number, input: Partial<CreateUserInput>) => Promise<{ success: boolean; user?: User; error?: string }>;
   deleteUser: (userId: number) => Promise<{ success: boolean; error?: string }>;
+  purgeAllStaff: (ownerPasswordOrPin?: string) => Promise<{ success: boolean; purgedCount?: number; owner?: User; error?: string }>;
   getUserEditableCredential: (userId: number) => Promise<{
     success: boolean;
     credential_type?: CredentialType;

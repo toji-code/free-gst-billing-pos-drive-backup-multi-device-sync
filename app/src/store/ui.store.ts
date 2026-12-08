@@ -1,7 +1,19 @@
 import { create } from 'zustand';
 import { DatabaseHealth } from '../types/database';
 import { AppRoute } from '../types/route';
+import { AnalyticsModuleId } from '../types/reports';
 import { ROUTE_TITLES } from '../utils/role-permissions';
+
+export interface PageAnalyticsContext {
+  module: AnalyticsModuleId;
+  title: string;
+  subtitle?: string;
+  sourceRoute: AppRoute;
+  sourceLabel: string;
+  dateFrom?: string;
+  dateTo?: string;
+  statusFilter?: string;
+}
 
 export type { AppRoute };
 
@@ -16,6 +28,7 @@ interface UIState {
   sidebarCollapsedBeforeSettings: boolean | null;
   currentRoute: AppRoute;
   analyticsMode: 'sales' | 'purchase';
+  pageAnalyticsContext: PageAnalyticsContext | null;
   upiBankFilterId: number | null;
   companyHubTargetTab: 'profile' | 'health' | 'security' | 'social' | null;
   settingsTargetTab: string | null;
@@ -34,6 +47,7 @@ interface UIState {
   setSettingsTargetTab: (tab: string | null) => void;
   setCurrentRoute: (route: AppRoute) => void;
   setAnalyticsMode: (mode: 'sales' | 'purchase') => void;
+  openPageAnalytics: (ctx: PageAnalyticsContext) => void;
   setUpiBankFilterId: (bankId: number | null) => void;
   navigateToBusinessUpiForBank: (bankId: number | null) => void;
   setSearchOpen: (open: boolean) => void;
@@ -90,6 +104,7 @@ export const useUIStore = create<UIState>((set) => ({
   sidebarCollapsedBeforeSettings: null,
   currentRoute: 'dashboard',
   analyticsMode: 'sales',
+  pageAnalyticsContext: null,
   upiBankFilterId: null,
   companyHubTargetTab: null,
   settingsTargetTab: null,
@@ -194,6 +209,10 @@ export const useUIStore = create<UIState>((set) => ({
     });
   },
   setAnalyticsMode: (mode: 'sales' | 'purchase') => set({ analyticsMode: mode }),
+  openPageAnalytics: (ctx: PageAnalyticsContext) => {
+    set({ pageAnalyticsContext: ctx });
+    useUIStore.getState().setCurrentRoute('page-analytics');
+  },
   setUpiBankFilterId: (bankId: number | null) => set({ upiBankFilterId: bankId }),
   navigateToBusinessUpiForBank: (bankId: number | null) => {
     set({ upiBankFilterId: bankId, currentRoute: 'banking-upi' });

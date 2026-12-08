@@ -11,6 +11,7 @@ import {
   PrintableLineItemLike,
   resolveEffectiveUpi,
 } from '../../utils/print-calculations';
+import { formatVoucherDateTimePrint } from '../../utils/date';
 
 interface ThermalReceiptTemplateProps {
   kind: 'sale' | 'purchase';
@@ -143,7 +144,7 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
       <div className="py-1.5 border-b border-dashed border-black space-y-0.5 text-[9.5px]">
         <div className="flex justify-between gap-2">
           <span className={headerBold}>No: {transaction.txn_ref_number_char}</span>
-          <span>Dt: {transaction.txn_date}</span>
+          <span>Date &amp; Time: {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}</span>
         </div>
         <div>
           <span>{isSale ? 'Bill To:' : 'From:'} </span>

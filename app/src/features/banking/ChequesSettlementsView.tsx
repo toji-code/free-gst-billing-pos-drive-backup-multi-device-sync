@@ -17,6 +17,7 @@ import {
 import { RowActionMenu } from '../../components/common/RowActionMenu';
 import { useBankingStore } from '../../store/banking.store';
 import { usePartyStore } from '../../store/party.store';
+import { useUIStore } from '../../store/ui.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import {
   CHEQUE_STATUS_BOUNCED,
@@ -449,12 +450,23 @@ export const ChequesSettlementsView: React.FC = () => {
           setEndDate(d);
           setDateFilter('custom');
         }}
+        onAnalyticsClick={() =>
+          useUIStore.getState().openPageAnalytics({
+            module: 'CHEQUES',
+            title: 'Cheques & PDC Settlement Analytics',
+            sourceRoute: 'banking-cheques',
+            sourceLabel: 'Cheques & Settlements',
+            dateFrom: startDate,
+            dateTo: endDate,
+          })
+        }
+        analyticsTitle="Open Cheques Analytics"
         onExportClick={handleExportExcel}
         exportTitle="Export Cheques (.xlsx)"
         onPrintClick={handlePrint}
         printTitle="Print Cheques Register"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [

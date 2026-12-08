@@ -132,6 +132,16 @@ export function registerReportsIPC(db?: SQLiteConnection): void {
     }
   });
 
+  ipcMain.handle('reports:getContextAnalytics', async (_event, input: { module: any; dateFrom?: string; dateTo?: string; statusFilter?: string }) => {
+    try {
+      const data = reportsRepo.getContextAnalytics(input);
+      return { success: true, data };
+    } catch (err: any) {
+      console.error('[IPC] reports:getContextAnalytics error:', err);
+      return { success: false, error: err.message };
+    }
+  });
+
   // -------------------------------------------------------------
   // STATUTORY GST COMPLIANCE & NIC PAYLOADS
   // -------------------------------------------------------------

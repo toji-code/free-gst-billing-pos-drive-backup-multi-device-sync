@@ -64,6 +64,10 @@ export const ManageUsersView: React.FC = () => {
   const [defaultModalRole, setDefaultModalRole] = useState<CanonicalUserRole>('COUNTER_BILLER');
   const [switchPromptUser, setSwitchPromptUser] = useState<User | null>(null);
   const [switchSecret, setSwitchSecret] = useState('');
+  const [purgeModalOpen, setPurgeModalOpen] = useState(false);
+  const [purgePin, setPurgePin] = useState('');
+  const [purgeBusy, setPurgeBusy] = useState(false);
+  const [purgeError, setPurgeError] = useState<string | null>(null);
 
   const refreshUsers = useCallback(async () => {
     await loadUsers(true);
@@ -192,6 +196,23 @@ export const ManageUsersView: React.FC = () => {
               <LogOut className="w-3.5 h-3.5" />
               Switch User / Lock
             </Button>
+
+            {isOwner && (groupedCounts.managers.length + groupedCounts.accountants.length + groupedCounts.billers.length > 0) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setPurgePin('');
+                  setPurgeError(null);
+                  setPurgeModalOpen(true);
+                }}
+                className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5 border-rose-500/30 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Purge All Staff Profiles
+              </Button>
+            )}
 
             {canCreateStaff && (
               <Button
@@ -544,6 +565,79 @@ export const ManageUsersView: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Purge All Staff Profiles Confirmation Modal */}
+      {purgeModalOpen && (
+        <div
+          onClick={() => setPurgeModalOpen(false)}
+          className="fixed inset-0 z-[90] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-card border border-border rounded-2xl p-5 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-sm font-bold text-rose-600 flex items-center gap-2">
+                <Trash2 className="w-4 h-4" />
+                Purge All Staff Profiles
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
+                This will permanently delete all non-owner staff profiles (Managers, Accountants, Counter Billers) while keeping Master Owner and historical vouchers intact.
+              </p>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPurgeError(null);
+                setPurgeBusy(true);
+                try {
+                  const res = await window.api.purgeAllStaff(purgePin.trim() || undefined);
+                  if (res.success) {
+                    setPurgeModalOpen(false);
+                    setPurgePin('');
+                    setActionMessage({
+                      type: 'success',
+                      text: `Permanently purged ${res.purgedCount ?? 0} staff profile(s).`,
+                    });
+                    await refreshUsers();
+                  } else {
+                    setPurgeError(res.error || 'Incorrect Owner PIN or Password.');
+                  }
+                } catch (err: any) {
+                  setPurgeError(err?.message || 'Failed to purge staff profiles.');
+                } finally {
+                  setPurgeBusy(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="password"
+                autoFocus
+                value={purgePin}
+                onChange={(e) => setPurgePin(e.target.value)}
+                placeholder="Enter Master Owner PIN / Password"
+                className="w-full px-3 py-2 rounded-xl bg-background border border-border text-sm font-mono focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+              {purgeError && <p className="text-xs font-medium text-rose-600">{purgeError}</p>}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setPurgeModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={purgeBusy}
+                  className="bg-rose-600 hover:bg-rose-700 text-white"
+                >
+                  {purgeBusy ? 'Purging...' : 'Confirm Purge'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Add / Edit Staff User Modal (Pre-Fills Saved Credentials) */}
       <AddEditStaffUserModal

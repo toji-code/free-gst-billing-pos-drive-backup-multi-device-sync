@@ -4,6 +4,7 @@ import {
   Plus,
   Search,
   AlertTriangle,
+  BarChart3,
   Layers,
   Edit2,
   Trash2,
@@ -430,6 +431,24 @@ export const ItemsView: React.FC = () => {
           >
             <Tag className="w-3.5 h-3.5 text-primary" />
             <span>Party Rates</span>
+          </Button>
+
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              useUIStore.getState().openPageAnalytics({
+                module: 'ITEMS',
+                title: 'Items & Inventory Analytics',
+                sourceRoute: 'items',
+                sourceLabel: 'Items',
+              })
+            }
+            className="h-8 text-xs gap-1"
+            title="Open Items & Stock Valuation Analytics"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
+            <span>Analytics</span>
           </Button>
 
           <Button

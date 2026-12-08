@@ -306,9 +306,150 @@ export class UserRepository {
     };
   }
 
+  public ensureSingleMasterOwner(connOverride?: SQLiteConnection): any {
+    const conn = connOverride || this.getConn();
+    this.ensureCredentialColumns(conn);
+
+    const owners = conn
+      .prepare(
+        `SELECT *
+         FROM urp_users
+         WHERE UPPER(role) IN ('OWNER', 'ADMIN')
+         ORDER BY CASE WHEN is_active = 1 THEN 0 ELSE 1 END, user_id ASC`
+      )
+      .all() as any[];
+
+    if (owners.length === 0) {
+      const firm = conn.prepare('SELECT firm_name, firm_email FROM kb_firms WHERE firm_id = 1').get() as any;
+      const ins = conn
+        .prepare(
+          `INSERT INTO urp_users (username, email, role, credential_type, require_password, is_active, last_login_at)
+           VALUES (?, ?, 'OWNER', 'NONE', 0, 1, CURRENT_TIMESTAMP)`
+        )
+        .run(
+          String(firm?.firm_name || 'Owner').trim().slice(0, 48) || 'Owner',
+          String(firm?.firm_email || '').trim().toLowerCase() || null
+        );
+      return conn.prepare('SELECT * FROM urp_users WHERE user_id = ?').get(ins.lastInsertRowid);
+    }
+
+    const primary = owners[0];
+    const genericNames = new Set(['owner', 'admin', 'administrator']);
+
+    if (owners.length > 1 || String(primary.role || '').toUpperCase() !== 'OWNER' || Number(primary.is_active) !== 1) {
+      let mergedUsername = String(primary.username || 'Owner').trim();
+      let mergedEmail = primary.email || null;
+      let mergedCredType = primary.credential_type || 'NONE';
+      let mergedCredPlain = primary.credential_plain_enc || null;
+      let mergedPwdHash = primary.password_hash || null;
+      let mergedPwdSalt = primary.password_salt || null;
+      let mergedPinHash = primary.pin_hash || null;
+      let mergedPinSalt = primary.pin_salt || null;
+      let mergedRequirePwd = Number(primary.require_password || 0);
+      let mergedTotpEnc = primary.totp_secret_enc || null;
+      let merged2faEnabled = Number(primary.two_factor_enabled || 0);
+      let merged2faMethod = primary.two_factor_method || null;
+      let mergedEmailVerified = Number(primary.email_verified || 0);
+
+      conn.transaction(() => {
+        for (const dup of owners.slice(1)) {
+          const dupName = String(dup.username || '').trim();
+          if (dupName && genericNames.has(mergedUsername.toLowerCase()) && !genericNames.has(dupName.toLowerCase())) {
+            mergedUsername = dupName;
+          }
+          if (!mergedEmail && dup.email) mergedEmail = dup.email;
+          if (!mergedPwdHash && dup.password_hash) {
+            mergedPwdHash = dup.password_hash;
+            mergedPwdSalt = dup.password_salt || mergedPwdSalt;
+          }
+          if (!mergedPinHash && dup.pin_hash) {
+            mergedPinHash = dup.pin_hash;
+            mergedPinSalt = dup.pin_salt || mergedPinSalt;
+          }
+          if ((!mergedCredType || mergedCredType === 'NONE') && dup.credential_type && dup.credential_type !== 'NONE') {
+            mergedCredType = dup.credential_type;
+          }
+          if (!mergedCredPlain && dup.credential_plain_enc) mergedCredPlain = dup.credential_plain_enc;
+          if (!mergedRequirePwd && dup.require_password) mergedRequirePwd = 1;
+          if (!mergedTotpEnc && dup.totp_secret_enc) {
+            mergedTotpEnc = dup.totp_secret_enc;
+            merged2faEnabled = Number(dup.two_factor_enabled || merged2faEnabled);
+            merged2faMethod = dup.two_factor_method || merged2faMethod;
+          }
+          if (!mergedEmailVerified && dup.email_verified) mergedEmailVerified = 1;
+
+          try {
+            conn.prepare('UPDATE urp_users SET created_by_user_id = ? WHERE created_by_user_id = ?').run(
+              primary.user_id,
+              dup.user_id
+            );
+          } catch {
+            // ignore
+          }
+          try {
+            conn.prepare('UPDATE kb_activity_logs SET user_id = ? WHERE user_id = ?').run(
+              primary.user_id,
+              dup.user_id
+            );
+          } catch {
+            // ignore
+          }
+          if (dup.sync_uuid) {
+            try {
+              SyncEngineService.recordSyncMutation(
+                { tableName: 'urp_users', recordUuid: dup.sync_uuid, operation: 'DELETE' },
+                conn
+              );
+            } catch {
+              // ignore
+            }
+          }
+          conn.prepare('DELETE FROM urp_users WHERE user_id = ?').run(dup.user_id);
+        }
+
+        conn
+          .prepare(
+            `UPDATE urp_users
+             SET username = ?, email = ?, role = 'OWNER', is_active = 1,
+                 credential_type = ?, credential_plain_enc = ?,
+                 password_hash = ?, password_salt = ?,
+                 pin_hash = ?, pin_salt = ?,
+                 require_password = ?, two_factor_enabled = ?, two_factor_method = ?,
+                 totp_secret_enc = ?, email_verified = ?,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = ?`
+          )
+          .run(
+            mergedUsername || 'Owner',
+            mergedEmail,
+            mergedCredType,
+            mergedCredPlain,
+            mergedPwdHash,
+            mergedPwdSalt,
+            mergedPinHash,
+            mergedPinSalt,
+            mergedRequirePwd,
+            merged2faEnabled,
+            merged2faMethod,
+            mergedTotpEnc,
+            mergedEmailVerified,
+            primary.user_id
+          );
+      });
+    }
+
+    return conn.prepare('SELECT * FROM urp_users WHERE user_id = ?').get(primary.user_id);
+  }
+
   public listUsers(includeInactive = false): User[] {
     const conn = this.getConn();
-    const whereClause = includeInactive ? '' : 'WHERE is_active = 1';
+    this.ensureSingleMasterOwner(conn);
+    const secSnap = SecurityService.getActiveSecurityStatus(conn);
+    const whereClause = includeInactive
+      ? ''
+      : secSnap.multiUserStaffEnabled
+        ? 'WHERE is_active = 1'
+        : "WHERE is_active = 1 AND UPPER(role) IN ('OWNER', 'ADMIN')";
     const rows = conn
       .prepare(
         `SELECT *
@@ -760,6 +901,72 @@ export class UserRepository {
     return res.changes > 0;
   }
 
+  public purgeAllStaffProfiles(ownerSecret?: string): { purgedCount: number; owner: User } {
+    const conn = this.getConn();
+    const primaryOwner = this.ensureSingleMasterOwner(conn);
+    const secSnap = SecurityService.getActiveSecurityStatus(conn);
+    const cleanSecret = String(ownerSecret || '').trim();
+
+    if (secSnap.activeMode === 'APP_LOCK') {
+      if (!cleanSecret || (!SecureVaultService.verifyDeviceLockPin(cleanSecret) && !this.verifyOwnerSecret(cleanSecret).valid)) {
+        throw new Error('Incorrect App Lock / Master Owner PIN.');
+      }
+    } else {
+      const check = this.verifyOwnerSecret(cleanSecret);
+      if (!check.valid) {
+        throw new Error(check.error || 'Incorrect Master Owner Password or PIN.');
+      }
+    }
+
+    const staffRows = conn
+      .prepare(`SELECT user_id, username, role, sync_uuid FROM urp_users WHERE UPPER(role) NOT IN ('OWNER', 'ADMIN')`)
+      .all() as any[];
+
+    let purgedCount = 0;
+    conn.transaction(() => {
+      for (const s of staffRows) {
+        if (s.sync_uuid) {
+          try {
+            SyncEngineService.recordSyncMutation(
+              { tableName: 'urp_users', recordUuid: s.sync_uuid, operation: 'DELETE' },
+              conn
+            );
+          } catch {
+            // ignore
+          }
+        }
+      }
+      const res = conn
+        .prepare(`DELETE FROM urp_users WHERE UPPER(role) NOT IN ('OWNER', 'ADMIN')`)
+        .run();
+      purgedCount = res.changes || 0;
+    });
+
+    ActivityLoggerService.setCurrentActor({
+      userId: primaryOwner.user_id,
+      userName: primaryOwner.username,
+      userRole: 'OWNER',
+    });
+
+    if (purgedCount > 0) {
+      ActivityLoggerService.log(
+        {
+          actionType: 'DELETE',
+          moduleName: 'Sync & Accounts',
+          description: `Purged ${purgedCount} non-owner staff profile(s) from database`,
+          entityType: 'user',
+          entityId: primaryOwner.user_id,
+        },
+        conn
+      );
+    }
+
+    return {
+      purgedCount,
+      owner: this.getUser(primaryOwner.user_id)!,
+    };
+  }
+
   // =========================================================================
   // Live Authentication, Onboarding, Lockout & 2FA Flows
   // =========================================================================
@@ -776,29 +983,8 @@ export class UserRepository {
     const conn = this.getConn();
     this.ensureCredentialColumns(conn);
 
-    // Ensure at least one active OWNER row exists in this company database without requiring a password wall
-    let ownerRow = conn
-      .prepare(
-        `SELECT user_id FROM urp_users
-         WHERE is_active = 1 AND UPPER(role) IN ('OWNER', 'ADMIN')
-         ORDER BY user_id ASC
-         LIMIT 1`
-      )
-      .get() as any;
-
-    if (!ownerRow) {
-      const firm = conn.prepare('SELECT firm_name, firm_email FROM kb_firms WHERE firm_id = 1').get() as any;
-      const ins = conn
-        .prepare(
-          `INSERT INTO urp_users (username, email, role, credential_type, require_password, is_active, last_login_at)
-           VALUES (?, ?, 'OWNER', 'NONE', 0, 1, CURRENT_TIMESTAMP)`
-        )
-        .run(
-          String(firm?.firm_name || 'Owner').trim().slice(0, 48) || 'Owner',
-          String(firm?.firm_email || '').trim().toLowerCase() || null
-        );
-      ownerRow = { user_id: ins.lastInsertRowid };
-    }
+    // Ensure strictly ONE active Master OWNER row exists in this company database
+    const ownerRow = this.ensureSingleMasterOwner(conn);
 
     const secSnap = SecurityService.getActiveSecurityStatus(conn);
     const lockMode = secSnap.activeMode;
@@ -873,31 +1059,19 @@ export class UserRepository {
 
     const { hash, salt } = SecureVaultService.hashSecret(input.password);
     const encPlain = SecureVaultService.encryptSecret(input.password);
-    const existingAdmin = conn
-      .prepare(`SELECT user_id FROM urp_users WHERE user_id = 1`)
-      .get() as any;
+    const primaryOwner = this.ensureSingleMasterOwner(conn);
+    const adminId = primaryOwner.user_id;
 
-    let adminId = 1;
-    if (existingAdmin) {
-      this.ensureCredentialColumns(conn);
-      conn
-        .prepare(
-          `UPDATE urp_users
-           SET username = ?, email = ?, role = 'OWNER', password_hash = ?, password_salt = ?,
-               credential_type = 'PASSWORD', credential_plain_enc = ?,
-               failed_attempts = 0, locked_until = NULL, last_login_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-           WHERE user_id = 1`
-        )
-        .run(cleanName, cleanEmail, hash, salt, encPlain);
-    } else {
-      const ins = conn
-        .prepare(
-          `INSERT INTO urp_users (username, email, role, password_hash, password_salt, is_active, last_login_at)
-           VALUES (?, ?, 'OWNER', ?, ?, 1, CURRENT_TIMESTAMP)`
-        )
-        .run(cleanName, cleanEmail, hash, salt);
-      adminId = ins.lastInsertRowid;
-    }
+    conn
+      .prepare(
+        `UPDATE urp_users
+         SET username = ?, email = ?, role = 'OWNER', is_active = 1,
+             password_hash = ?, password_salt = ?,
+             credential_type = 'PASSWORD', credential_plain_enc = ?,
+             failed_attempts = 0, locked_until = NULL, last_login_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+         WHERE user_id = ?`
+      )
+      .run(cleanName, cleanEmail, hash, salt, encPlain, adminId);
 
     const user = this.getUser(adminId)!;
     if (input.rememberDevice !== false) {
@@ -1031,6 +1205,9 @@ export class UserRepository {
     actorRoleOverride?: UserRole
   ): { success: boolean; user?: User; error?: string } {
     const conn = this.getConn();
+    if (!SecurityService.getActiveSecurityStatus(conn).multiUserStaffEnabled) {
+      return { success: false, error: 'Multi-User Staff PIN is disabled' };
+    }
     const row = conn
       .prepare('SELECT * FROM urp_users WHERE user_id = ? AND is_active = 1 LIMIT 1')
       .get(userId) as any;
@@ -1393,18 +1570,19 @@ export class UserRepository {
     if (!row) {
       const bootstrap = this.getAuthBootstrapStatus();
       if (bootstrap.needsOnboarding) {
-        // First-run owner provisioning via verified Google account
+        // First-run owner provisioning via verified Google account (update existing primary OWNER in place)
+        const primaryOwner = this.ensureSingleMasterOwner(conn);
         const randomPwd = crypto.randomBytes(24).toString('hex');
         const { hash, salt } = SecureVaultService.hashSecret(randomPwd);
         conn
           .prepare(
             `UPDATE urp_users
-             SET username = ?, email = ?, role = 'OWNER', password_hash = ?, password_salt = ?, email_verified = 1,
+             SET username = ?, email = ?, role = 'OWNER', is_active = 1, password_hash = ?, password_salt = ?, email_verified = 1,
                  failed_attempts = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP
-             WHERE user_id = 1`
+             WHERE user_id = ?`
           )
-          .run(bundle.name || 'Owner', googleEmail, hash, salt);
-        row = conn.prepare('SELECT * FROM urp_users WHERE user_id = 1').get() as any;
+          .run(bundle.name || 'Owner', googleEmail, hash, salt, primaryOwner.user_id);
+        row = conn.prepare('SELECT * FROM urp_users WHERE user_id = ?').get(primaryOwner.user_id) as any;
       } else {
         return {
           success: false,

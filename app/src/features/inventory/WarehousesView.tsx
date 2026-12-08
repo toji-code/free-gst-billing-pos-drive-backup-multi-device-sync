@@ -24,6 +24,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { useInventoryStore } from '../../store/inventory.store';
+import { useUIStore } from '../../store/ui.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { buildGenericReportAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
@@ -1209,8 +1210,17 @@ export const WarehousesView: React.FC = () => {
                     setMovPreset('custom');
                     setMovEndDate(d);
                   }}
-                  onAnalyticsClick={() => setDetailTab('inventory')}
-                  analyticsTitle="View Godown Stock Breakdown"
+                  onAnalyticsClick={() =>
+                    useUIStore.getState().openPageAnalytics({
+                      module: 'WAREHOUSES',
+                      title: 'Godowns & Warehouses Analytics',
+                      sourceRoute: 'warehouses',
+                      sourceLabel: 'Warehouses',
+                      dateFrom: movStartDate,
+                      dateTo: movEndDate,
+                    })
+                  }
+                  analyticsTitle="Open Godowns & Stock Valuation Analytics"
                   onExportClick={handleExportActiveTab}
                   onPrintClick={handlePrintActiveTab}
                   extraLeftControls={

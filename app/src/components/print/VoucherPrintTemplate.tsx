@@ -3,6 +3,7 @@ import { PrintConfig, PrintableVoucherData } from '../../types/print';
 import { CompanyMeta } from '../../types/company';
 import { numberToWordsINR } from '../../utils/gst-calculator';
 import { formatINR } from '../../utils/print-calculations';
+import { formatVoucherDateTimePrint } from '../../utils/date';
 
 interface VoucherPrintTemplateProps {
   voucher: PrintableVoucherData;
@@ -34,6 +35,7 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
 
   const refNo = payment?.txn_ref_number_char || expense?.txn_ref_number_char || '—';
   const txnDate = payment?.txn_date || expense?.txn_date || '';
+  const txnCreatedAt = payment?.txn_date_created || expense?.txn_date_created || '';
   const partyOrPayee = payment?.party_name || expense?.vendor_name || expense?.category_name || 'Cash / General';
   const amount = payment?.total_amount ?? expense?.amount ?? 0;
   const mode = payment?.payment_mode || expense?.payment_mode || 'CASH';
@@ -70,7 +72,9 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
             {title}
           </div>
           <div className="font-mono font-bold text-slate-900 mt-1">No: {refNo}</div>
-          <div className="text-[10px] text-slate-600">Date: {txnDate}</div>
+          <div className="text-[10px] text-slate-600">
+            Date &amp; Time: {formatVoucherDateTimePrint(txnDate, txnCreatedAt)}
+          </div>
         </div>
       </div>
 

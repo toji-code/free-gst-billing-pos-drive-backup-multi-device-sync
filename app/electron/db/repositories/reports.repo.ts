@@ -7,7 +7,10 @@ import {
   ReportsSuiteBuilder,
   todayLocalYMD,
 } from './reports-suite.repo';
+import { buildContextAnalytics } from './context-analytics.repo';
 import {
+  AnalyticsModuleId,
+  ContextAnalyticsResult,
   ProfitAndLossReport,
   BalanceSheetReport,
   CashFlowStatement,
@@ -1011,6 +1014,26 @@ export class ReportsRepository {
       };
     });
 
+    let onlineOrdersCount = 0;
+    let onlineOrdersRevenue = 0;
+    let onlineOrdersPendingCount = 0;
+    try {
+      const onlineRow = conn
+        .prepare(
+          `SELECT
+             COUNT(CASE WHEN UPPER(status) != 'CANCELLED' THEN 1 END) as ord_cnt,
+             COALESCE(SUM(CASE WHEN UPPER(status) != 'CANCELLED' THEN total_amount ELSE 0 END), 0.0) as ord_rev,
+             COUNT(CASE WHEN UPPER(status) IN ('PLACED','NEW','ACCEPTED','CONFIRMED','PACKED_DISPATCHED','DISPATCHED') THEN 1 END) as ord_pending
+           FROM online_store_orders`
+        )
+        .get() as any;
+      onlineOrdersCount = Number(onlineRow?.ord_cnt || 0);
+      onlineOrdersRevenue = Math.round((onlineRow?.ord_rev || 0) * 100) / 100;
+      onlineOrdersPendingCount = Number(onlineRow?.ord_pending || 0);
+    } catch {
+      // ignore if online_store_orders not created yet
+    }
+
     return {
       totalSales,
       salesInvoicesCount,
@@ -1049,6 +1072,9 @@ export class ReportsRepository {
       pendingChequesValue,
       activeCustomersCount,
       activeSuppliersCount,
+      onlineOrdersCount,
+      onlineOrdersRevenue,
+      onlineOrdersPendingCount,
       salesGrowthPercentage,
       bankAccountsList,
       monthlyTrend,
@@ -1863,5 +1889,14 @@ export class ReportsRepository {
       inactiveCustomers,
       receivablesByCustomer,
     };
+  }
+
+  public getContextAnalytics(input: {
+    module: AnalyticsModuleId;
+    dateFrom?: string;
+    dateTo?: string;
+    statusFilter?: string;
+  }): ContextAnalyticsResult {
+    return buildContextAnalytics(this.getConn(), input);
   }
 }

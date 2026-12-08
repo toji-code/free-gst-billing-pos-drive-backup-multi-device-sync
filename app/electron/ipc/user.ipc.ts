@@ -89,6 +89,19 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
     }
   });
 
+  ipcMain.handle('user:purgeAllStaff', async (_, ownerPasswordOrPin?: string) => {
+    try {
+      const actor = ActivityLoggerService.getCurrentActor();
+      if (actor.userRole !== 'OWNER') {
+        return { success: false, error: 'Permission denied: Only Master Owner can purge staff profiles.' };
+      }
+      const res = repo.purgeAllStaffProfiles(ownerPasswordOrPin);
+      return { success: true, ...res };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('user:getEditableCredential', async (_, userId: number) => {
     try {
       const actor = ActivityLoggerService.getCurrentActor();
@@ -121,6 +134,9 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('auth:switchUser', async (_, input: { userId: number; secretOrPin?: string }) => {
     try {
+      if (!SecurityService.getActiveSecurityStatus().multiUserStaffEnabled) {
+        throw new Error('Multi-User Staff PIN is disabled');
+      }
       const actor = ActivityLoggerService.getCurrentActor();
       return repo.switchActiveUser(input.userId, input.secretOrPin, actor.userRole);
     } catch (err: any) {
@@ -234,6 +250,28 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
       if (!bundle) {
         bundle = await GoogleOAuthService.startGoogleOAuthFlow();
         emitCloudProgress('DISCOVERY', 28, 'Google sign-in verified — preparing workspace scan...');
+      }
+      if (hasActiveDatabaseConnection() && bundle?.email) {
+        try {
+          const primaryOwner = repo.ensureSingleMasterOwner();
+          const conn = (repo as any).getConn();
+          const displayName = String(bundle.name || '').trim();
+          const email = String(bundle.email || '').trim().toLowerCase();
+          conn
+            .prepare(
+              `UPDATE urp_users
+               SET username = COALESCE(NULLIF(?, ''), username),
+                   email = COALESCE(NULLIF(email, ''), ?),
+                   email_verified = 1,
+                   role = 'OWNER',
+                   is_active = 1,
+                   updated_at = CURRENT_TIMESTAMP
+               WHERE user_id = ?`
+            )
+            .run(displayName, email, primaryOwner.user_id);
+        } catch {
+          // ignore if no company DB open yet
+        }
       }
       const cloudCompanies = await DriveDeltaSyncService.discoverCloudCompanies(companyManager).catch(() => []);
       emitCloudProgress('DISCOVERY', 100, 'Cloud discovery complete');

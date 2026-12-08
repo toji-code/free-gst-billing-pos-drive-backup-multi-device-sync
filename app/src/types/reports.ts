@@ -776,6 +776,9 @@ export interface DashboardMetrics {
   pendingChequesValue?: number;
   activeCustomersCount?: number;
   activeSuppliersCount?: number;
+  onlineOrdersCount?: number;
+  onlineOrdersRevenue?: number;
+  onlineOrdersPendingCount?: number;
   salesGrowthPercentage?: number;
   bankAccountsList?: {
     account_id: number;
@@ -893,4 +896,81 @@ export interface DeepBusinessAnalytics {
     receivableBalance: number;
     pendingInvoicesCount: number;
   }[];
+}
+
+// -------------------------------------------------------------
+// 6. CONTEXT-AWARE PAGE ANALYTICS ENGINE
+// -------------------------------------------------------------
+
+export type AnalyticsModuleId =
+  | 'SALE_INVOICES'
+  | 'POS_BILLS'
+  | 'ESTIMATES'
+  | 'PROFORMA'
+  | 'SALE_ORDERS'
+  | 'DELIVERY_CHALLANS'
+  | 'CREDIT_NOTES'
+  | 'PURCHASES'
+  | 'PURCHASE_ORDERS'
+  | 'DEBIT_NOTES'
+  | 'PAYMENT_IN'
+  | 'PAYMENT_OUT'
+  | 'EXPENSES'
+  | 'ONLINE_ORDERS'
+  | 'ONLINE_CATALOG'
+  | 'PARTIES'
+  | 'RECEIVABLES'
+  | 'PAYABLES'
+  | 'ITEMS'
+  | 'LOW_STOCK'
+  | 'WAREHOUSES'
+  | 'BATCH_SERIAL'
+  | 'MANUFACTURING'
+  | 'BANKING'
+  | 'CASH_IN_HAND'
+  | 'CHEQUES'
+  | 'LOANS'
+  | 'FIXED_ASSETS'
+  | 'ACCOUNTING'
+  | 'BROADCASTING';
+
+export interface ContextAnalyticsKpi {
+  label: string;
+  value: string;
+  subLabel: string;
+  growthPercent?: number;
+  tone?: 'primary' | 'emerald' | 'rose' | 'amber' | 'violet' | 'slate';
+}
+
+export interface ContextAnalyticsResult {
+  module: AnalyticsModuleId;
+  title: string;
+  subtitle: string;
+  startDate: string;
+  endDate: string;
+  kpis: [ContextAnalyticsKpi, ContextAnalyticsKpi, ContextAnalyticsKpi, ContextAnalyticsKpi];
+  trendTitle: string;
+  trendSeries: Array<{
+    key: string;
+    label: string;
+    value: number;
+    secondaryValue?: number;
+    count?: number;
+  }>;
+  distributionTitle: string;
+  distribution: Array<{
+    name: string;
+    subLabel?: string;
+    value: number;
+    percentage?: number;
+  }>;
+  tableTitle: string;
+  columns: Array<{
+    key: string;
+    label: string;
+    align?: 'left' | 'right';
+    isCurrency?: boolean;
+    isMono?: boolean;
+  }>;
+  rows: Array<Record<string, string | number>>;
 }

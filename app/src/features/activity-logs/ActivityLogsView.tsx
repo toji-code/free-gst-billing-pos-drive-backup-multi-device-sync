@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
 import { useUIStore } from '../../store/ui.store';
@@ -21,12 +22,13 @@ import {
   normalizeRole,
   ROLE_METADATA_MAP,
 } from '../../utils/role-permissions';
-import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
+import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import { Button } from '../../components/ui/button';
 import { exportReportToExcel, exportToCsv } from '../../utils/export-utils';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { ModernFilterSelect } from '../../components/common/ModernFilterSelect';
 
 const ACTION_BADGE_MAP: Record<ActivityActionType, { label: string; cls: string }> = {
   DELETE: { label: 'DELETE / CANCEL', cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30' },
@@ -70,8 +72,7 @@ export const ActivityLogsView: React.FC = () => {
 
   // Filters
   const [search, setSearch] = useState('');
-  const [selectedUserId, setSelectedUserId] = useState<string>('ALL');
-  const [roleFilter, setRoleFilter] = useState<string>('ALL');
+  const [staffOrRoleFilter, setStaffOrRoleFilter] = useState<string>('ALL');
   const [actionFilter, setActionFilter] = useState<string>('ALL');
   const [datePreset, setDatePreset] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'ALL'>('ALL');
   const [startDate, setStartDate] = useState<string>('');
@@ -110,10 +111,12 @@ export const ActivityLogsView: React.FC = () => {
     if (!isOwner) return;
     setLoading(true);
     try {
+      const isRoleFilter = staffOrRoleFilter.startsWith('ROLE:');
+      const isUserFilter = staffOrRoleFilter.startsWith('USER:');
       const res = await window.api.listActivityLogs({
         search: search.trim() || undefined,
-        userId: selectedUserId === 'ALL' ? undefined : Number(selectedUserId),
-        role: roleFilter,
+        userId: isUserFilter ? Number(staffOrRoleFilter.slice(5)) : undefined,
+        role: isRoleFilter ? staffOrRoleFilter.slice(5) : 'ALL',
         actionType: actionFilter,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
@@ -127,7 +130,7 @@ export const ActivityLogsView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [isOwner, search, selectedUserId, roleFilter, actionFilter, startDate, endDate]);
+  }, [isOwner, search, staffOrRoleFilter, actionFilter, startDate, endDate]);
 
   useEffect(() => {
     if (isOwner) {
@@ -320,107 +323,105 @@ export const ActivityLogsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Rich Forensic Filter Bar */}
-      <div className="bg-card border border-border rounded-2xl p-4 shadow-xs space-y-3 text-xs">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          <div className="md:col-span-4 relative">
-            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search user, action description, reference ID..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+      {/* Compact Two-Row Forensic Filter Card matching Sale Invoices Standard */}
+      <div className="bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-xs space-y-2 text-xs">
+        <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search user, action description, reference ID..."
+                className="w-full h-8 bg-secondary/35 border border-border rounded-lg pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/40 transition-all"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded"
+                  title="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <ModernFilterSelect
+              value={staffOrRoleFilter}
+              defaultValue="ALL"
+              onChange={setStaffOrRoleFilter}
+              ariaLabel="Filter by Staff User or Role"
+              icon={<Users className="w-3.5 h-3.5" />}
+              searchPlaceholder="Filter staff or roles..."
+              options={[
+                { value: 'ALL', label: 'All Staff Users' },
+                { value: 'ROLE:OWNER', label: 'Role: Owner' },
+                { value: 'ROLE:MANAGER', label: 'Role: Manager' },
+                { value: 'ROLE:ACCOUNTANT', label: 'Role: Accountant' },
+                { value: 'ROLE:COUNTER_BILLER', label: 'Role: Counter Biller' },
+                ...users.map((u) => ({
+                  value: `USER:${u.user_id}`,
+                  label: `${u.username} [${u.role}]`,
+                })),
+              ]}
             />
           </div>
 
-          <div className="md:col-span-3">
-            <select
-              value={selectedUserId}
-              onChange={(e) => setSelectedUserId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-background border border-border"
-            >
-              <option value="ALL">All Staff Users</option>
-              {users.map((u) => (
-                <option key={u.user_id} value={u.user_id}>
-                  {u.username} [{u.role}]
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="md:col-span-5 flex flex-wrap items-center gap-2 justify-end">
-            {(['TODAY', 'WEEK', 'MONTH', 'ALL'] as const).map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => applyDatePreset(preset)}
-                className={`px-2.5 py-1.5 rounded-lg font-semibold border transition-colors ${
-                  datePreset === preset
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-background border-border text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {preset === 'TODAY'
-                  ? 'Today'
-                  : preset === 'WEEK'
-                    ? 'This Week'
-                    : preset === 'MONTH'
-                      ? 'This Month'
-                      : 'All Dates'}
-              </button>
-            ))}
-            <CalendarDatePicker
-              value={startDate}
-              onChange={(d) => {
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 ml-auto shrink-0 max-w-full">
+            <DateRangePickers
+              startDate={startDate}
+              endDate={endDate}
+              onStartChange={(d) => {
                 setDatePreset('ALL');
                 setStartDate(d);
               }}
-              placeholder="From"
-              variant="compact"
-              allowClear
-            />
-            <CalendarDatePicker
-              value={endDate}
-              onChange={(d) => {
+              onEndChange={(d) => {
                 setDatePreset('ALL');
                 setEndDate(d);
               }}
-              placeholder="To"
-              variant="compact"
               allowClear
+              variant="compact"
+              className="shrink-0 flex-nowrap"
             />
+
+            <div
+              className="inline-flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/80 p-0.5 rounded-lg border border-border/70 overflow-x-auto max-w-full"
+              role="group"
+              aria-label="Log date range presets"
+            >
+              {(['TODAY', 'WEEK', 'MONTH', 'ALL'] as const).map((preset) => {
+                const isActive = datePreset === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => applyDatePreset(preset)}
+                    className={`px-2.5 py-1 rounded-md text-[11.5px] leading-tight transition-all whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs ring-1 ring-border/60 font-semibold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-white/60 dark:hover:bg-slate-700/40 font-medium'
+                    }`}
+                  >
+                    {preset === 'TODAY'
+                      ? 'Today'
+                      : preset === 'WEEK'
+                        ? 'This Week'
+                        : preset === 'MONTH'
+                          ? 'This Month'
+                          : 'All Dates'}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Role & Action Type Pills */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/60">
+        {/* Action Type Pills (Role selector consolidated into Row 1 Modern Dropdown) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold text-muted-foreground mr-1">Role:</span>
-            {[
-              { id: 'ALL', label: 'All Roles' },
-              { id: 'OWNER', label: 'Owner' },
-              { id: 'MANAGER', label: 'Manager' },
-              { id: 'ACCOUNTANT', label: 'Accountant' },
-              { id: 'COUNTER_BILLER', label: 'Counter Biller' },
-            ].map((pill) => (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => setRoleFilter(pill.id)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                  roleFilter === pill.id
-                    ? 'bg-foreground text-background border-foreground'
-                    : 'bg-secondary/40 text-muted-foreground border-border hover:text-foreground'
-                }`}
-              >
-                {pill.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold text-muted-foreground mr-1">Action:</span>
+            <span className="text-[11px] font-semibold text-muted-foreground mr-0.5">Action:</span>
             {[
               { id: 'ALL', label: 'All Actions' },
               { id: 'DELETE', label: 'Deletions' },
@@ -433,10 +434,10 @@ export const ActivityLogsView: React.FC = () => {
                 key={pill.id}
                 type="button"
                 onClick={() => setActionFilter(pill.id)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                   actionFilter === pill.id
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-secondary/40 text-muted-foreground border-border hover:text-foreground'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'bg-secondary/40 text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
                 {pill.label}

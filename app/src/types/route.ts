@@ -1,6 +1,7 @@
 export type AppRoute =
   | 'dashboard'
   | 'sales-analytics'
+  | 'page-analytics'
   | 'parties'
   | 'items'
   | 'sales'

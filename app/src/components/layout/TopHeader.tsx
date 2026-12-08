@@ -379,24 +379,33 @@ export const TopHeader: React.FC = () => {
   };
 
   return (
-    <header className="h-14 border-b border-slate-800/80 bg-gradient-to-r from-[#0B132B] to-[#050816] px-4 flex items-center justify-between gap-4 select-none z-30 shadow-md">
+    <header className="h-14 border-b border-slate-800/80 bg-gradient-to-r from-[#0B132B] to-[#050816] px-4 flex items-center justify-between gap-2 select-none z-30 shadow-md">
       {/* Left: Company Switcher Dropdown (Owner interactive; locked display for Staff) */}
-      <div className="relative">
+      <div className="relative shrink-0">
         <button
           onClick={() => {
             if (canManageCompanies) setIsDropdownOpen(!isDropdownOpen);
           }}
-          title={canManageCompanies ? 'Switch or Manage Companies' : 'Active Company (Owner only can switch)'}
-          className={`flex items-center gap-2.5 px-3 py-1.5 rounded-lg border border-white/20 bg-white/10 transition-all text-left group shadow-xs ${
+          title={
+            activeCompany?.name
+              ? `${activeCompany.name}${canManageCompanies ? ' — Switch or Manage Companies' : ' (Owner only can switch)'}`
+              : canManageCompanies
+                ? 'Switch or Manage Companies'
+                : 'Active Company (Owner only can switch)'
+          }
+          className={`h-9 flex items-center gap-2 px-3 rounded-xl border border-white/20 bg-white/10 text-[12.5px] font-semibold transition-all text-left group shadow-xs shrink-0 ${
             canManageCompanies ? 'hover:bg-white/20 cursor-pointer' : 'cursor-default opacity-90'
           }`}
         >
-          <div className="w-8 h-8 rounded-md bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0 p-0.5">
+          <div className="w-6 h-6 rounded-md bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0 p-0.5">
             <img src="./icon.png" alt="BGS Logo" className="w-full h-full object-contain" />
           </div>
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-semibold text-white tracking-tight max-w-[180px] truncate">
+          <div className="flex flex-col min-w-0 justify-center">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="text-[12.5px] font-semibold text-white tracking-tight max-w-[155px] truncate leading-none"
+                title={activeCompany?.name || 'Select Company'}
+              >
                 {activeCompany?.name || 'Select Company'}
               </span>
               {(() => {
@@ -571,23 +580,23 @@ export const TopHeader: React.FC = () => {
       </div>
 
       {/* Center: Global Search Bar (Ctrl+K) */}
-      <div className="flex-1 max-w-lg">
+      <div className="flex-1 min-w-[170px] max-w-lg">
         <button
           onClick={() => setSearchOpen(true)}
-          className="w-full h-9 rounded-lg border border-white/20 bg-white/15 hover:bg-white/25 px-3 flex items-center justify-between text-white/90 placeholder-white/70 text-xs shadow-inner transition-colors group"
+          className="w-full h-9 rounded-xl border border-white/20 bg-white/15 hover:bg-white/25 px-3 flex items-center justify-between text-white/90 placeholder-white/70 text-[12.5px] font-semibold shadow-inner transition-colors group"
         >
-          <div className="flex items-center gap-2">
-            <Search className="w-4 h-4 text-white/80 group-hover:text-white" />
-            <span className="text-white/80 group-hover:text-white">Search parties, items, bills...</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <Search className="w-3.5 h-3.5 text-white/80 group-hover:text-white shrink-0" />
+            <span className="text-white/80 group-hover:text-white truncate">Search parties, items, bills...</span>
           </div>
-          <kbd className="pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border border-white/25 bg-white/20 px-1.5 font-mono text-[10px] font-medium text-white">
+          <kbd className="pointer-events-none inline-flex h-5 shrink-0 select-none items-center gap-1 rounded border border-white/25 bg-white/20 px-1.5 font-mono text-[10px] font-medium text-white ml-2">
             Ctrl+K
           </kbd>
         </button>
       </div>
 
       {/* Right: Live Sync Status Pill, User Switcher, Actions, Theme Toggle, Settings */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         {backupStatus && (
           <span className="text-xs text-emerald-400 font-medium px-2 py-0.5 bg-emerald-500/20 rounded-md">
             {backupStatus}
@@ -687,7 +696,7 @@ export const TopHeader: React.FC = () => {
                   setSyncFeedback(null);
                 }}
                 title="Click to switch Sync Mode or open Sync Page"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all hover:opacity-95 cursor-pointer ${pillCls}`}
+                className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-[12.5px] font-semibold whitespace-nowrap shrink-0 transition-all hover:opacity-95 cursor-pointer ${pillCls}`}
               >
                 <span className={`w-2 h-2 rounded-full ${dotCls}`} />
                 <span>{pillLabel}</span>
@@ -785,7 +794,7 @@ export const TopHeader: React.FC = () => {
                   ? `WhatsApp Connected: +${waStatus.phoneNumber} (Click for Quick Controls)`
                   : 'WhatsApp Disconnected — Click for Quick Controls'
               }
-              className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-xs font-bold transition-all hover:opacity-95 cursor-pointer ${
+              className={`inline-flex items-center gap-2 h-9 px-3 rounded-xl border text-[12.5px] font-semibold whitespace-nowrap shrink-0 transition-all hover:opacity-95 cursor-pointer ${
                 waStatus.status === 'CONNECTED'
                   ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100 shadow-xs'
                   : waStatus.status === 'QR_READY' || waStatus.status === 'CONNECTING'
@@ -987,34 +996,36 @@ export const TopHeader: React.FC = () => {
             size="sm"
             onClick={lockScreen}
             title="Lock App (Ctrl+L)"
-            className="h-8 px-2.5 gap-1.5 rounded-lg border border-white/25 bg-white/15 hover:bg-white/25 text-white hover:text-white text-xs font-semibold transition-all shadow-xs"
+            className="h-9 px-3 gap-1.5 rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 text-white hover:text-white text-[12.5px] font-semibold whitespace-nowrap shrink-0 transition-all shadow-xs"
           >
-            <Lock className="w-3.5 h-3.5" />
+            <Lock className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Lock App</span>
           </Button>
         )}
 
-        {/* User Role Switcher Dropdown */}
-        <div className="relative">
+        {/* User Role Switcher Dropdown (Strictly hidden unless Multi-User Staff PIN is ON) */}
+        {securityStatus?.multiUserStaffEnabled && (
+        <div className="relative shrink-0">
           <button
             onClick={() => setIsUserDropdownOpen(!isUserDropdownOpen)}
-            className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 transition-all text-left shadow-xs group"
+            title={`${currentUser?.username || 'User'} (${currentUser?.role || 'OWNER'})`}
+            className="h-9 flex items-center gap-2 px-3 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-[12.5px] font-semibold transition-all text-left shadow-xs group shrink-0"
           >
-            <div className="w-6 h-6 rounded-md bg-white/15 text-white flex items-center justify-center text-xs font-bold relative">
+            <div className="w-5 h-5 rounded-md bg-white/15 text-white flex items-center justify-center text-xs font-bold relative shrink-0">
               <Shield className="w-3.5 h-3.5" />
               <span
                 className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-1 ring-slate-900 ${getRoleDotClass(currentUser?.role)}`}
               />
             </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-semibold text-white leading-none">
+            <div className="flex flex-col min-w-0">
+              <span className="text-[12.5px] font-semibold text-white leading-none max-w-[115px] truncate">
                 {currentUser?.username || 'User'}
               </span>
-              <span className="text-[10px] text-white/70 font-mono leading-none mt-0.5">
-                {currentUser?.role || 'ADMIN'}
+              <span className="text-[9.5px] text-white/70 font-mono leading-none mt-0.5">
+                {currentUser?.role || 'OWNER'}
               </span>
             </div>
-            <ChevronDown className="w-3 h-3 text-white/80 group-hover:text-white" />
+            <ChevronDown className="w-3 h-3 text-white/80 group-hover:text-white shrink-0" />
           </button>
 
           {isUserDropdownOpen && (
@@ -1277,13 +1288,14 @@ export const TopHeader: React.FC = () => {
             </div>
           )}
         </div>
+        )}
 
         <Button
           variant="ghost"
           size="sm"
           onClick={() => setIsShortcutsOpen(true)}
           title="Keyboard Shortcuts Reference"
-          className="w-9 h-9 p-0 text-white hover:bg-white/20 hover:text-white transition-colors"
+          className="h-9 w-9 p-0 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
         >
           <Keyboard className="w-4 h-4" />
         </Button>
@@ -1293,13 +1305,13 @@ export const TopHeader: React.FC = () => {
           size="sm"
           onClick={toggleTheme}
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          className="w-9 h-9 p-0 text-white hover:bg-white/20 hover:text-white transition-colors"
+          className="h-9 w-9 p-0 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
         >
           {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-white" />}
         </Button>
 
         {/* Google Account Status Pill & Dropdown Popover (beside Settings gear icon) */}
-        <div className="relative" ref={googlePopoverRef}>
+        <div className="relative shrink-0" ref={googlePopoverRef}>
           <button
             type="button"
             onClick={() => {
@@ -1318,7 +1330,7 @@ export const TopHeader: React.FC = () => {
                 ? `Google Connected: ${googleUser.email || googleUser.name} (Click for Drive Backup & Gmail Controls)`
                 : 'Connect Google Account for Drive Backup & Gmail Invoices'
             }
-            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-[12.5px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               googleConnected
                 ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-50 hover:bg-emerald-500/25 shadow-xs'
                 : 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/20'
@@ -1346,7 +1358,10 @@ export const TopHeader: React.FC = () => {
                     {(googleUser.name || googleUser.email || 'G').trim().charAt(0).toUpperCase()}
                   </span>
                 )}
-                <span className="max-w-[118px] truncate tracking-tight">
+                <span
+                  className="max-w-[145px] truncate tracking-tight"
+                  title={googleUser.email || googleUser.name || 'Google Connected'}
+                >
                   {googleUser.name || googleUser.email}
                 </span>
                 <span className="w-2 h-2 rounded-full bg-[#10b981] shrink-0" />
@@ -1523,7 +1538,7 @@ export const TopHeader: React.FC = () => {
             size="sm"
             onClick={() => setCurrentRoute('settings')}
             title="Settings"
-            className="w-9 h-9 p-0 text-white hover:bg-white/20 hover:text-white transition-colors"
+            className="h-9 w-9 p-0 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
           >
             <Settings className="w-4 h-4" />
           </Button>
