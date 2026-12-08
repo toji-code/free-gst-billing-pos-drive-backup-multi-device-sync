@@ -20,6 +20,6 @@ CREATE INDEX IF NOT EXISTS idx_users_role ON urp_users(role);
 -- 3. Seed Default System Users
 INSERT OR IGNORE INTO urp_users (user_id, username, role, pin_hash, is_active)
 VALUES 
-    (1, 'Administrator', 'ADMIN', NULL, 1),
+    (1, 'Owner', 'OWNER', NULL, 1),
     (2, 'Counter Biller', 'BILLER', NULL, 1),
     (3, 'Senior Accountant', 'ACCOUNTANT', NULL, 1);

@@ -269,10 +269,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           if (masterOwner && get().currentUser?.user_id !== masterOwner.user_id) {
             set({ currentUser: masterOwner });
           }
-          const ui = useUIStore.getState();
-          if (ui.currentRoute === 'sync-manage-users') {
-            ui.setCurrentRoute('dashboard');
-          }
         }
         return res.status;
       }

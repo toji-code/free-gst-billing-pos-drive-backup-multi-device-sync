@@ -23,6 +23,8 @@ import { SyncMode, SyncStatusSnapshot } from '../../types/sync';
 import { useAuthStore } from '../../store/auth.store';
 import { useUIStore } from '../../store/ui.store';
 import { evaluateUserSwitchPermission, normalizeRole, ROLE_METADATA_MAP } from '../../utils/role-permissions';
+import { MultiUserLockedBanner } from '../../components/common/MultiUserLockedBanner';
+import { SecuritySetupWizardModal } from '../settings/SecuritySetupWizardModal';
 
 interface AccountSecurityTabProps {
   currentUser: User | null;
@@ -82,9 +84,13 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
   onNotify,
 }) => {
   const { setCurrentRoute, setSettingsTargetTab } = useUIStore();
-  const { securityStatus, lockMode } = useAuthStore();
+  const { securityStatus, lockMode, refreshSecurityStatus } = useAuthStore();
   const [summary, setSummary] = useState<CentralSecuritySummary | null>(null);
   const [googleAvatarFailed, setGoogleAvatarFailed] = useState(false);
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false);
+  const isMultiUserEnabled = Boolean(securityStatus?.multiUserStaffEnabled);
+  const isMultiUserLocked = !isMultiUserEnabled;
+  const lockedBtnClass = 'opacity-50 pointer-events-none select-none cursor-not-allowed';
 
   useEffect(() => {
     setGoogleAvatarFailed(false);
@@ -633,8 +639,14 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
               <Button
                 type="button"
                 size="sm"
-                onClick={onOpenAddStaff}
-                className="text-xs h-8 gap-1 bg-primary hover:bg-primary/90 text-white font-bold"
+                disabled={isMultiUserLocked}
+                onClick={() => {
+                  if (isMultiUserLocked) return;
+                  onOpenAddStaff();
+                }}
+                className={`text-xs h-8 gap-1 bg-primary hover:bg-primary/90 text-white font-bold ${
+                  isMultiUserLocked ? lockedBtnClass : ''
+                }`}
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Staff</span>
@@ -642,6 +654,10 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
             )}
           </div>
         </div>
+
+        {isMultiUserLocked && (
+          <MultiUserLockedBanner onOpenSetupWizard={() => setSetupWizardOpen(true)} />
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {users.map((u) => {
@@ -701,8 +717,14 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => onEditStaffUser(u)}
-                        className="h-7 text-[11px] px-2"
+                        disabled={isMultiUserLocked && u.role !== 'OWNER'}
+                        onClick={() => {
+                          if (isMultiUserLocked && u.role !== 'OWNER') return;
+                          onEditStaffUser(u);
+                        }}
+                        className={`h-7 text-[11px] px-2 ${
+                          isMultiUserLocked && u.role !== 'OWNER' ? lockedBtnClass : ''
+                        }`}
                       >
                         Edit Credentials
                       </Button>
@@ -711,16 +733,28 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
                       const actorRole = normalizeRole(currentUser?.role);
                       const targetHasSecret = Boolean(u.require_password || u.has_pin || u.has_password);
                       const perm = evaluateUserSwitchPermission(actorRole, u.role, targetHasSecret);
+                      const switchDisabled = isMultiUserLocked || !perm.allowed;
                       return (
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          disabled={!perm.allowed}
-                          title={!perm.allowed ? perm.reason : perm.needsTargetSecret ? 'Password/PIN required' : 'Direct 1-Click Switch'}
-                          onClick={() => void onSwitchOperator(u)}
+                          disabled={switchDisabled}
+                          title={
+                            isMultiUserLocked
+                              ? 'Enable Multi-User Staff PIN to switch operators'
+                              : !perm.allowed
+                                ? perm.reason
+                                : perm.needsTargetSecret
+                                  ? 'Password/PIN required'
+                                  : 'Direct 1-Click Switch'
+                          }
+                          onClick={() => {
+                            if (switchDisabled) return;
+                            void onSwitchOperator(u);
+                          }}
                           className={`h-7 text-[11px] px-2 gap-1 ${
-                            !perm.allowed ? 'opacity-50 cursor-not-allowed' : 'text-primary border-primary/30'
+                            switchDisabled ? lockedBtnClass : 'text-primary border-primary/30'
                           }`}
                         >
                           <UserCheck className="w-3 h-3" />
@@ -735,6 +769,18 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
           })}
         </div>
       </Card>
+
+      <SecuritySetupWizardModal
+        isOpen={setupWizardOpen}
+        mode="MULTI_USER_STAFF"
+        onClose={() => setSetupWizardOpen(false)}
+        onActivated={async () => {
+          setSetupWizardOpen(false);
+          onNotify('Multi-User Staff PIN enabled cleanly with 4-Layer Recovery!');
+          await refreshSecurityStatus();
+          await onRefreshState();
+        }}
+      />
     </div>
   );
 };

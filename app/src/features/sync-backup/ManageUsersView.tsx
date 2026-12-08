@@ -26,6 +26,8 @@ import {
 import { Button } from '../../components/ui/button';
 import { AddEditStaffUserModal } from './AddEditStaffUserModal';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { MultiUserLockedBanner } from '../../components/common/MultiUserLockedBanner';
+import { SecuritySetupWizardModal } from '../settings/SecuritySetupWizardModal';
 
 function getCredentialBadge(u: User): { label: string } {
   const mode: CredentialType =
@@ -52,14 +54,18 @@ const ROLE_DOT_COLOR: Record<string, string> = {
 };
 
 export const ManageUsersView: React.FC = () => {
-  const { currentUser, users, loadUsers, switchUser, logout } = useAuthStore();
+  const { currentUser, users, securityStatus, loadUsers, switchUser, logout, refreshSecurityStatus } = useAuthStore();
   const actorRole = normalizeRole(currentUser?.role);
   const isOwner = canRoleManageOAuthKeys(currentUser?.role);
   const canCreateStaff = canRoleCreateStaff(currentUser?.role);
+  const isMultiUserEnabled = Boolean(securityStatus?.multiUserStaffEnabled);
+  const isMultiUserLocked = !isMultiUserEnabled;
+  const lockedBtnClass = 'opacity-50 pointer-events-none select-none cursor-not-allowed';
 
   const [search, setSearch] = useState('');
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [staffModalOpen, setStaffModalOpen] = useState(false);
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false);
   const [editingStaffUser, setEditingStaffUser] = useState<User | null>(null);
   const [defaultModalRole, setDefaultModalRole] = useState<CanonicalUserRole>('COUNTER_BILLER');
   const [switchPromptUser, setSwitchPromptUser] = useState<User | null>(null);
@@ -190,8 +196,11 @@ export const ManageUsersView: React.FC = () => {
               type="button"
               variant="outline"
               size="sm"
+              disabled={isMultiUserLocked}
               onClick={() => logout()}
-              className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
+              className={`h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10 ${
+                isMultiUserLocked ? lockedBtnClass : ''
+              }`}
             >
               <LogOut className="w-3.5 h-3.5" />
               Switch User / Lock
@@ -219,8 +228,14 @@ export const ManageUsersView: React.FC = () => {
                 type="button"
                 variant="primary"
                 size="sm"
-                onClick={() => openAddStaffModal('COUNTER_BILLER')}
-                className="h-9 px-4 rounded-lg text-[13px] font-semibold"
+                disabled={isMultiUserLocked}
+                onClick={() => {
+                  if (isMultiUserLocked) return;
+                  openAddStaffModal('COUNTER_BILLER');
+                }}
+                className={`h-9 px-4 rounded-lg text-[13px] font-semibold ${
+                  isMultiUserLocked ? lockedBtnClass : ''
+                }`}
               >
                 <Plus className="w-4 h-4 mr-1.5" />
                 Add Staff User
@@ -229,6 +244,10 @@ export const ManageUsersView: React.FC = () => {
           </div>
         }
       />
+
+      {isMultiUserLocked && (
+        <MultiUserLockedBanner onOpenSetupWizard={() => setSetupWizardOpen(true)} />
+      )}
 
       {/* Feedback Banner */}
       {actionMessage && (
@@ -320,8 +339,12 @@ export const ManageUsersView: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => openAddStaffModal('MANAGER')}
-              className="w-full text-xs font-semibold h-8"
+              disabled={isMultiUserLocked}
+              onClick={() => {
+                if (isMultiUserLocked) return;
+                openAddStaffModal('MANAGER');
+              }}
+              className={`w-full text-xs font-semibold h-8 ${isMultiUserLocked ? lockedBtnClass : ''}`}
             >
               <Plus className="w-3.5 h-3.5 mr-1" /> Add Manager
             </Button>
@@ -353,8 +376,12 @@ export const ManageUsersView: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => openAddStaffModal('ACCOUNTANT')}
-              className="w-full text-xs font-semibold h-8"
+              disabled={isMultiUserLocked}
+              onClick={() => {
+                if (isMultiUserLocked) return;
+                openAddStaffModal('ACCOUNTANT');
+              }}
+              className={`w-full text-xs font-semibold h-8 ${isMultiUserLocked ? lockedBtnClass : ''}`}
             >
               <Plus className="w-3.5 h-3.5 mr-1" /> Add Accountant
             </Button>
@@ -382,8 +409,12 @@ export const ManageUsersView: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => openAddStaffModal('COUNTER_BILLER')}
-              className="w-full text-xs font-semibold h-8"
+              disabled={isMultiUserLocked}
+              onClick={() => {
+                if (isMultiUserLocked) return;
+                openAddStaffModal('COUNTER_BILLER');
+              }}
+              className={`w-full text-xs font-semibold h-8 ${isMultiUserLocked ? lockedBtnClass : ''}`}
             >
               <Plus className="w-3.5 h-3.5 mr-1" /> Add Counter Biller
             </Button>
@@ -522,14 +553,26 @@ export const ManageUsersView: React.FC = () => {
                         {!isSelf && u.is_active !== 0 && (() => {
                           const targetHasSecret = Boolean(u.require_password || u.has_pin || u.has_password);
                           const perm = evaluateUserSwitchPermission(actorRole, u.role, targetHasSecret);
+                          const switchDisabled = isMultiUserLocked || !perm.allowed;
                           return (
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={!perm.allowed}
-                              title={!perm.allowed ? perm.reason : perm.needsTargetSecret ? 'Target Password/PIN required' : 'Direct 1-Click Switch'}
-                              onClick={() => void handleQuickSwitchAttempt(u)}
-                              className={!perm.allowed ? 'opacity-50 cursor-not-allowed' : ''}
+                              disabled={switchDisabled}
+                              title={
+                                isMultiUserLocked
+                                  ? 'Enable Multi-User Staff PIN to switch operators'
+                                  : !perm.allowed
+                                    ? perm.reason
+                                    : perm.needsTargetSecret
+                                      ? 'Target Password/PIN required'
+                                      : 'Direct 1-Click Switch'
+                              }
+                              onClick={() => {
+                                if (switchDisabled) return;
+                                void handleQuickSwitchAttempt(u);
+                              }}
+                              className={switchDisabled ? lockedBtnClass : ''}
                             >
                               {!perm.allowed ? 'Restricted' : perm.needsTargetSecret ? 'Switch 🔒' : 'Switch Now'}
                             </Button>
@@ -539,8 +582,17 @@ export const ManageUsersView: React.FC = () => {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => openEditStaffModal(u)}
-                            title="Edit User & Reveal/Edit Credentials"
+                            disabled={isMultiUserLocked && u.role !== 'OWNER'}
+                            onClick={() => {
+                              if (isMultiUserLocked && u.role !== 'OWNER') return;
+                              openEditStaffModal(u);
+                            }}
+                            className={isMultiUserLocked && u.role !== 'OWNER' ? lockedBtnClass : ''}
+                            title={
+                              isMultiUserLocked && u.role !== 'OWNER'
+                                ? 'Enable Multi-User Staff PIN to edit staff credentials'
+                                : 'Edit User & Reveal/Edit Credentials'
+                            }
                           >
                             <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
                           </Button>
@@ -549,8 +601,14 @@ export const ManageUsersView: React.FC = () => {
                           <Button
                             size="sm"
                             variant="ghost"
-                            onClick={() => void handleDeleteStaff(u)}
-                            className="text-rose-600 hover:bg-rose-500/10"
+                            disabled={isMultiUserLocked}
+                            onClick={() => {
+                              if (isMultiUserLocked) return;
+                              void handleDeleteStaff(u);
+                            }}
+                            className={`text-rose-600 hover:bg-rose-500/10 ${
+                              isMultiUserLocked ? lockedBtnClass : ''
+                            }`}
                             title="Delete User"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -694,6 +752,21 @@ export const ManageUsersView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <SecuritySetupWizardModal
+        isOpen={setupWizardOpen}
+        mode="MULTI_USER_STAFF"
+        onClose={() => setSetupWizardOpen(false)}
+        onActivated={async () => {
+          setSetupWizardOpen(false);
+          setActionMessage({
+            type: 'success',
+            text: 'Multi-User Staff PIN enabled with 4-Layer Recovery! All staff accounts and switching controls are now unlocked.',
+          });
+          await refreshSecurityStatus();
+          await refreshUsers();
+        }}
+      />
     </div>
   );
 };

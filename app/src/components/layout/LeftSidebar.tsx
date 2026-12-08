@@ -80,8 +80,7 @@ export const LeftSidebar: React.FC = () => {
     setCompanyProfileModalOpen,
     setSearchOpen,
   } = useUIStore();
-  const { canAccessRoute, currentUser, securityStatus } = useAuthStore();
-  const isMultiUserEnabled = Boolean(securityStatus?.multiUserStaffEnabled);
+  const { canAccessRoute, currentUser } = useAuthStore();
   const normalizedRole = normalizeRole(currentUser?.role);
   const isOwner = canRoleViewActivityLogs(currentUser?.role);
   const { activeCompany, setCreateModalOpen } = useCompanyStore();
@@ -1128,7 +1127,7 @@ export const LeftSidebar: React.FC = () => {
       ) : null,
 
     sync:
-      canAccessRoute('sync-multi-pc') || canAccessRoute('sync-backup') || (isMultiUserEnabled && canAccessRoute('sync-manage-users')) ? (
+      canAccessRoute('sync-multi-pc') || canAccessRoute('sync-backup') || canAccessRoute('sync-manage-users') ? (
         <div>
           <button
             onClick={() => {
@@ -1166,7 +1165,7 @@ export const LeftSidebar: React.FC = () => {
                 [
                   { route: 'sync-multi-pc', label: 'Sync' },
                   { route: 'sync-backup', label: 'Backup' },
-                  ...(isMultiUserEnabled ? [{ route: 'sync-manage-users' as AppRoute, label: 'Manage Users' }] : []),
+                  { route: 'sync-manage-users', label: 'Manage Users' },
                 ] as { route: AppRoute; label: string }[]
               )
                 .filter((sub) => canAccessRoute(sub.route))

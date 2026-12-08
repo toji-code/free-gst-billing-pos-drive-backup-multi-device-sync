@@ -761,6 +761,83 @@ export class MigrationRunner {
         .run('026_online_store_lifecycle');
       console.log('[Migration] 026_online_store_lifecycle applied successfully.');
     }
+
+    // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
+    this.consolidateSingleMasterOwner();
+  }
+
+  private consolidateSingleMasterOwner(): void {
+    const hasUsers = this.db
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='urp_users'")
+      .get();
+    if (!hasUsers) return;
+
+    const candidates = this.db
+      .prepare(
+        `SELECT *
+         FROM urp_users
+         WHERE UPPER(COALESCE(role, '')) IN ('OWNER', 'ADMIN')
+            OR LOWER(TRIM(COALESCE(username, ''))) = 'administrator'
+         ORDER BY
+           CASE WHEN LOWER(TRIM(COALESCE(username, ''))) NOT IN ('', 'owner', 'admin', 'administrator') THEN 0 ELSE 1 END,
+           CASE WHEN COALESCE(email, '') <> '' THEN 0 ELSE 1 END,
+           CASE WHEN is_active = 1 THEN 0 ELSE 1 END,
+           user_id ASC`
+      )
+      .all() as any[];
+
+    if (candidates.length === 0) {
+      this.db
+        .prepare(
+          `INSERT INTO urp_users (username, role, is_active)
+           VALUES ('Owner', 'OWNER', 1)`
+        )
+        .run();
+      return;
+    }
+
+    const primary = candidates[0];
+    const generic = new Set(['', 'owner', 'admin', 'administrator']);
+    const rawName = String(primary.username || '').trim();
+    const nextUsername = generic.has(rawName.toLowerCase()) ? 'Owner' : rawName;
+
+    const needsCleanup =
+      candidates.length > 1 ||
+      String(primary.role || '').toUpperCase() !== 'OWNER' ||
+      Number(primary.is_active) !== 1 ||
+      rawName.toLowerCase() === 'administrator';
+
+    if (!needsCleanup) return;
+
+    this.db.transaction(() => {
+      for (const dup of candidates.slice(1)) {
+        try {
+          this.db.prepare('UPDATE urp_users SET created_by_user_id = ? WHERE created_by_user_id = ?').run(
+            primary.user_id,
+            dup.user_id
+          );
+        } catch {
+          // column may not exist on very old DBs
+        }
+        try {
+          this.db.prepare('UPDATE kb_activity_logs SET user_id = ? WHERE user_id = ?').run(
+            primary.user_id,
+            dup.user_id
+          );
+        } catch {
+          // activity logs table may not exist yet
+        }
+        this.db.prepare('DELETE FROM urp_users WHERE user_id = ?').run(dup.user_id);
+      }
+
+      this.db
+        .prepare(
+          `UPDATE urp_users
+           SET username = ?, role = 'OWNER', is_active = 1, updated_at = CURRENT_TIMESTAMP
+           WHERE user_id = ?`
+        )
+        .run(nextUsername, primary.user_id);
+    });
   }
 
   private ensureColumn(table: string, column: string, colDef: string): void {

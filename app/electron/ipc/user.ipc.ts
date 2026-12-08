@@ -62,6 +62,12 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
       if (!canRoleCreateStaff(actor.userRole)) {
         return { success: false, error: 'Permission denied: Only Owner or Manager can create staff users.' };
       }
+      if ((!input.role || input.role !== 'OWNER') && !SecurityService.getActiveSecurityStatus().multiUserStaffEnabled) {
+        return {
+          success: false,
+          error: 'Multi-User Staff PIN is disabled. Enable Multi-User Staff PIN in Security & Access first.',
+        };
+      }
       const user = repo.createUser({ ...input, created_by_user_id: actor.userId });
       return { success: true, user };
     } catch (err: any) {
@@ -72,6 +78,13 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
   ipcMain.handle('user:update', async (_, userId: number, input: Partial<CreateUserInput>) => {
     try {
       const actor = ActivityLoggerService.getCurrentActor();
+      const target = repo.getUser(userId);
+      if (target && target.role !== 'OWNER' && !SecurityService.getActiveSecurityStatus().multiUserStaffEnabled) {
+        return {
+          success: false,
+          error: 'Multi-User Staff PIN is disabled. Enable Multi-User Staff PIN in Security & Access first.',
+        };
+      }
       const user = repo.updateUser(userId, input, actor.userRole);
       return { success: true, user };
     } catch (err: any) {
@@ -81,6 +94,12 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('user:delete', async (_, userId: number) => {
     try {
+      if (!SecurityService.getActiveSecurityStatus().multiUserStaffEnabled) {
+        return {
+          success: false,
+          error: 'Multi-User Staff PIN is disabled. Enable Multi-User Staff PIN in Security & Access first.',
+        };
+      }
       const actor = ActivityLoggerService.getCurrentActor();
       const deleted = repo.deleteUser(userId, actor.userRole);
       return { success: deleted };
@@ -114,6 +133,12 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
       }
       if (target.role === 'OWNER' && actor.userRole !== 'OWNER') {
         return { success: false, error: 'Permission denied: Only Owner can view Master Owner credentials.' };
+      }
+      if (target.role !== 'OWNER' && !SecurityService.getActiveSecurityStatus().multiUserStaffEnabled) {
+        return {
+          success: false,
+          error: 'Multi-User Staff PIN is disabled. Enable Multi-User Staff PIN in Security & Access first.',
+        };
       }
       return { success: true, ...repo.getEditableCredential(userId) };
     } catch (err: any) {
@@ -253,9 +278,10 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
       }
       if (hasActiveDatabaseConnection() && bundle?.email) {
         try {
-          const primaryOwner = repo.ensureSingleMasterOwner();
+          const primaryOwner = repo.consolidateSingleMasterOwner();
           const conn = (repo as any).getConn();
-          const displayName = String(bundle.name || '').trim();
+          const rawDisplayName = String(bundle.name || '').trim();
+          const displayName = rawDisplayName.toLowerCase() === 'administrator' ? '' : rawDisplayName;
           const email = String(bundle.email || '').trim().toLowerCase();
           conn
             .prepare(

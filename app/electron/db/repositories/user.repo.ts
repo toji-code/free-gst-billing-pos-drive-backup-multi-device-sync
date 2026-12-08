@@ -307,6 +307,10 @@ export class UserRepository {
   }
 
   public ensureSingleMasterOwner(connOverride?: SQLiteConnection): any {
+    return this.consolidateSingleMasterOwner(connOverride);
+  }
+
+  public consolidateSingleMasterOwner(connOverride?: SQLiteConnection): any {
     const conn = connOverride || this.getConn();
     this.ensureCredentialColumns(conn);
 
@@ -315,29 +319,38 @@ export class UserRepository {
         `SELECT *
          FROM urp_users
          WHERE UPPER(role) IN ('OWNER', 'ADMIN')
-         ORDER BY CASE WHEN is_active = 1 THEN 0 ELSE 1 END, user_id ASC`
+            OR LOWER(TRIM(COALESCE(username, ''))) = 'administrator'
+         ORDER BY
+           CASE WHEN LOWER(TRIM(COALESCE(username, ''))) NOT IN ('', 'owner', 'admin', 'administrator') THEN 0 ELSE 1 END,
+           CASE WHEN COALESCE(email, '') <> '' THEN 0 ELSE 1 END,
+           CASE WHEN COALESCE(credential_plain_enc, password_hash, pin_hash, '') <> '' THEN 0 ELSE 1 END,
+           CASE WHEN is_active = 1 THEN 0 ELSE 1 END,
+           user_id ASC`
       )
       .all() as any[];
 
     if (owners.length === 0) {
-      const firm = conn.prepare('SELECT firm_name, firm_email FROM kb_firms WHERE firm_id = 1').get() as any;
       const ins = conn
         .prepare(
           `INSERT INTO urp_users (username, email, role, credential_type, require_password, is_active, last_login_at)
-           VALUES (?, ?, 'OWNER', 'NONE', 0, 1, CURRENT_TIMESTAMP)`
+           VALUES ('Owner', NULL, 'OWNER', 'NONE', 0, 1, CURRENT_TIMESTAMP)`
         )
-        .run(
-          String(firm?.firm_name || 'Owner').trim().slice(0, 48) || 'Owner',
-          String(firm?.firm_email || '').trim().toLowerCase() || null
-        );
+        .run();
       return conn.prepare('SELECT * FROM urp_users WHERE user_id = ?').get(ins.lastInsertRowid);
     }
 
     const primary = owners[0];
-    const genericNames = new Set(['owner', 'admin', 'administrator']);
+    const genericNames = new Set(['', 'owner', 'admin', 'administrator']);
+    const rawPrimaryName = String(primary.username || '').trim();
 
-    if (owners.length > 1 || String(primary.role || '').toUpperCase() !== 'OWNER' || Number(primary.is_active) !== 1) {
-      let mergedUsername = String(primary.username || 'Owner').trim();
+    if (
+      owners.length > 1 ||
+      String(primary.role || '').toUpperCase() !== 'OWNER' ||
+      Number(primary.is_active) !== 1 ||
+      rawPrimaryName.toLowerCase() === 'administrator' ||
+      rawPrimaryName.length === 0
+    ) {
+      let mergedUsername = genericNames.has(rawPrimaryName.toLowerCase()) ? 'Owner' : rawPrimaryName;
       let mergedEmail = primary.email || null;
       let mergedCredType = primary.credential_type || 'NONE';
       let mergedCredPlain = primary.credential_plain_enc || null;
@@ -612,21 +625,22 @@ export class UserRepository {
     const conn = this.getConn();
     this.ensureCredentialColumns(conn);
     const role = normalizeRole(input.role);
-    const username = (input.username || '').trim();
+    let username = (input.username || '').trim();
     if (username.length < 2) {
       throw new Error('Staff name / username must be at least 2 characters.');
     }
 
-    // Singleton OWNER invariant
+    // Singleton OWNER invariant: update existing single Master Owner in place instead of creating a second row
     if (role === 'OWNER') {
-      const existingOwner = conn
-        .prepare(`SELECT user_id FROM urp_users WHERE UPPER(role) IN ('OWNER', 'ADMIN') LIMIT 1`)
-        .get() as any;
-      if (existingOwner) {
-        throw new Error(
-          'Only one Master Owner account is allowed per company. Create a Manager, Accountant, or Counter Biller instead.'
-        );
+      if (username.toLowerCase() === 'administrator') {
+        username = 'Owner';
       }
+      const existingOwner = this.consolidateSingleMasterOwner(conn);
+      if (existingOwner) {
+        return this.updateUser(Number(existingOwner.user_id), { ...input, username, role: 'OWNER' }, 'OWNER');
+      }
+    } else if (username.toLowerCase() === 'administrator') {
+      throw new Error('The legacy username "Administrator" is reserved and cannot be used.');
     }
 
     const explicitMode = input.credential_type;
@@ -730,9 +744,17 @@ export class UserRepository {
     }
 
     if (input.username && input.username.trim().length >= 2) {
+      const cleaned =
+        input.username.trim().toLowerCase() === 'administrator'
+          ? existingRole === 'OWNER'
+            ? 'Owner'
+            : (() => {
+                throw new Error('The legacy username "Administrator" is reserved and cannot be used.');
+              })()
+          : input.username.trim();
       conn
         .prepare('UPDATE urp_users SET username = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?')
-        .run(input.username.trim(), userId);
+        .run(cleaned, userId);
     }
     if (input.email !== undefined) {
       const cleanEmail = input.email?.trim() ? input.email.trim().toLowerCase() : null;
