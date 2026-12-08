@@ -508,11 +508,11 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card border border-border rounded-xl p-4 shadow-xs">
         <div>
-          <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+          <h2 className="text-[15px] font-semibold text-foreground flex items-center gap-2">
             <Share2 className="w-4 h-4 text-blue-600" />
             <span>Social Channels, WhatsApp Business &amp; D2C Storefront Hub</span>
           </h2>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
+          <p className="text-[12px] text-muted-foreground mt-0.5">
             Live WhatsApp failover engine, scannable Online Storefront QR, saved social/review URLs &amp; omnichannel publishing.
           </p>
         </div>
@@ -522,7 +522,7 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
           size="sm"
           variant="outline"
           onClick={() => loadHubData()}
-          className="text-xs h-8 gap-1.5"
+          className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Channels</span>
@@ -532,17 +532,17 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
       {/* HERO ROW: WHATSAPP BUSINESS + LIVE ONLINE D2C STOREFRONT */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* WhatsApp Business Hero Card */}
-        <Card className="p-5 bg-card border-border shadow-xs flex flex-col justify-between gap-4">
+        <Card className="p-5 rounded-xl bg-card border-border shadow-xs flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-                  <svg viewBox="0 0 32 32" className="w-6 h-6 text-emerald-600 fill-current">
+                <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 32 32" className="w-5 h-5 text-emerald-600 fill-current">
                     <path d="M16.01 2.75A13.2 13.2 0 0 0 4.62 22.6L2.75 29.25l6.83-1.79A13.2 13.2 0 1 0 16.01 2.75zm0 24.16a10.9 10.9 0 0 1-5.56-1.52l-.4-.24-4.05 1.06 1.08-3.95-.26-.41a10.94 10.94 0 1 1 9.19 5.06zm6.01-8.2c-.33-.16-1.94-.96-2.24-1.07s-.52-.16-.74.17-.85 1.07-1.04 1.29-.38.25-.71.08a9 9 0 0 1-2.64-1.63 9.8 9.8 0 0 1-1.83-2.27c-.19-.33 0-.51.14-.67s.33-.38.49-.58.22-.33.33-.55a.6.6 0 0 0-.03-.58c-.08-.17-.74-1.78-1.01-2.44s-.54-.55-.74-.56h-.63a1.2 1.2 0 0 0-.88.41 3.7 3.7 0 0 0-1.15 2.74 6.4 6.4 0 0 0 1.34 3.41 14.7 14.7 0 0 0 5.62 4.97 18.8 18.8 0 0 0 1.88.69 4.5 4.5 0 0 0 2.08.13 3.4 3.4 0 0 0 2.23-1.57 2.8 2.8 0 0 0 .19-1.57c-.08-.14-.3-.22-.63-.38z" />
                   </svg>
                 </div>
                 <div>
-                  <div className="text-sm font-bold text-foreground">WhatsApp Business Engine</div>
+                  <div className="text-[15px] font-semibold text-foreground">WhatsApp Business Engine</div>
                   <div className="text-[11px] text-muted-foreground">
                     Multi-device failover queue • {waAccountsCount || (waStatus?.status === 'CONNECTED' ? 1 : 0)} Linked Session(s)
                   </div>
@@ -621,13 +621,13 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
         </Card>
 
         {/* Live Online D2C Storefront Card */}
-        <Card className="p-5 bg-card border-border shadow-xs flex flex-col justify-between gap-4">
+        <Card className="p-5 rounded-xl bg-card border-border shadow-xs flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-2.5 flex-1 min-w-0">
               <div className="flex items-center justify-between border-b border-border pb-2.5">
                 <div className="flex items-center gap-2">
                   <Store className="w-4 h-4 text-blue-600" />
-                  <span className="text-sm font-bold text-foreground">Live Online D2C Storefront</span>
+                  <span className="text-[15px] font-semibold text-foreground">Live Online D2C Storefront</span>
                 </div>
                 <Badge className="bg-blue-600 text-white text-[10px]">
                   {storeUrls.isPublished ? 'STORE LIVE' : 'READY'}
@@ -645,9 +645,9 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                   size="sm"
                   variant="outline"
                   onClick={() => handleCopyText('store', storeUrls.liveUrl)}
-                  className="h-7 text-[11px] gap-1"
+                  className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1.5"
                 >
-                  {copiedLinkKey === 'store' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                  {copiedLinkKey === 'store' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedLinkKey === 'store' ? 'Copied' : 'Copy Link'}</span>
                 </Button>
                 <Button
@@ -655,9 +655,9 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                   size="sm"
                   variant="outline"
                   onClick={() => window.open(storeUrls.liveUrl, '_blank', 'noopener,noreferrer')}
-                  className="h-7 text-[11px] gap-1"
+                  className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1.5"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="w-3.5 h-3.5" />
                   <span>Open Store</span>
                 </Button>
                 <Button
@@ -671,9 +671,9 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                       defaultMessage: `Shop online 24x7 with *${storeUrls.storeName}*!\n\nBrowse live stock & place instant orders:\n${storeUrls.liveUrl}`,
                     })
                   }
-                  className="h-7 text-[11px] gap-1 text-emerald-700 border-emerald-500/30"
+                  className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1.5 text-emerald-700 border-emerald-500/30"
                 >
-                  <Send className="w-3 h-3" />
+                  <Send className="w-3.5 h-3.5" />
                   <span>Share WhatsApp</span>
                 </Button>
                 <Button
@@ -681,7 +681,7 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                   size="sm"
                   variant="ghost"
                   onClick={() => setCurrentRoute('marketing-online-store')}
-                  className="h-7 text-[11px] text-primary"
+                  className="h-8 px-2.5 rounded-lg text-xs font-semibold text-primary"
                 >
                   Manage Store →
                 </Button>
@@ -712,10 +712,10 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
         <Card className="lg:col-span-2 p-5 bg-card border-border shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-2.5">
             <div>
-              <h3 className="text-sm font-bold text-foreground">
+              <h3 className="text-[15px] font-semibold text-foreground">
                 Saved Business Social Profiles &amp; Google Review Link
               </h3>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[12px] text-muted-foreground">
                 Generate scannable QR codes or share all profiles in 1 click on WhatsApp
               </p>
             </div>
@@ -740,9 +740,9 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                   defaultMessage: lines,
                 });
               }}
-              className="h-7 text-[11px] gap-1 text-emerald-700 border-emerald-500/30"
+              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 text-emerald-700 border-emerald-500/30"
             >
-              <Share2 className="w-3 h-3" />
+              <Share2 className="w-3.5 h-3.5" />
               <span>Share All on WhatsApp</span>
             </Button>
           </div>
@@ -775,10 +775,10 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                       variant="outline"
                       disabled={!val.trim()}
                       onClick={() => handleCopyText(field, val.trim())}
-                      className="h-7 px-2 text-[10px]"
+                      className="h-8 px-2.5 rounded-lg text-xs"
                       title="Copy URL"
                     >
-                      {copiedLinkKey === field ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      {copiedLinkKey === field ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                     </Button>
                     <Button
                       type="button"
@@ -786,10 +786,10 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                       variant="outline"
                       disabled={!val.trim()}
                       onClick={() => window.open(val.trim(), '_blank', 'noopener,noreferrer')}
-                      className="h-7 px-2 text-[10px]"
+                      className="h-8 px-2.5 rounded-lg text-xs"
                       title="Open URL"
                     >
-                      <ExternalLink className="w-3 h-3" />
+                      <ExternalLink className="w-3.5 h-3.5" />
                     </Button>
                     <Button
                       type="button"
@@ -806,10 +806,10 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                           fileName: `${field}-qr.png`,
                         })
                       }
-                      className="h-7 px-2 text-[10px] gap-1"
+                      className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1"
                       title="Generate Scannable QR Lightbox"
                     >
-                      <QrCode className="w-3 h-3 text-primary" />
+                      <QrCode className="w-3.5 h-3.5 text-primary" />
                       <span>QR</span>
                     </Button>
                   </div>
@@ -942,9 +942,9 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                   type="button"
                   size="sm"
                   onClick={() => handleOpenInAppLogin(meta)}
-                  className="flex-1 h-7 text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white gap-1"
+                  className="flex-1 h-8 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
                 >
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="w-3.5 h-3.5" />
                   <span>{isWhatsApp ? 'Open WhatsApp QR' : connected ? 'Open Studio' : 'Connect Account'}</span>
                 </Button>
                 <Button
@@ -952,9 +952,9 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                   size="sm"
                   variant="outline"
                   onClick={() => openEditChannelModal(meta)}
-                  className="h-7 text-[11px] px-2.5"
+                  className="h-8 rounded-lg text-xs px-2.5"
                 >
-                  <Link2 className="w-3 h-3" />
+                  <Link2 className="w-3.5 h-3.5" />
                 </Button>
                 {connected && !isWhatsApp && (
                   <Button
@@ -962,7 +962,7 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                     size="sm"
                     variant="ghost"
                     onClick={() => handleDisconnectChannel(meta.id, meta.name)}
-                    className="h-7 text-[11px] px-2 text-rose-600 hover:text-rose-700"
+                    className="h-8 rounded-lg text-xs px-2 text-rose-600 hover:text-rose-700"
                     title="Disconnect"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1100,7 +1100,7 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                       setMediaName('');
                       setMediaType('NONE');
                     }}
-                    className="text-rose-600 h-7 px-2"
+                    className="text-rose-600 h-8 px-2.5 rounded-lg text-xs font-semibold"
                   >
                     Remove
                   </Button>

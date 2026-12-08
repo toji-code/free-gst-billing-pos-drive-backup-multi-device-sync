@@ -398,7 +398,15 @@ export const TopHeader: React.FC = () => {
           }`}
         >
           <div className="w-6 h-6 rounded-md bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0 p-0.5">
-            <img src="./icon.png" alt="BGS Logo" className="w-full h-full object-contain" />
+            {activeCompany?.logoDataUrl ? (
+              <img
+                src={activeCompany.logoDataUrl}
+                alt={activeCompany.name || 'Company Logo'}
+                className="w-full h-full object-cover rounded-[3px]"
+              />
+            ) : (
+              <img src="./icon.png" alt="BGS Logo" className="w-full h-full object-contain" />
+            )}
           </div>
           <div className="flex flex-col min-w-0 justify-center">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -510,30 +518,41 @@ export const TopHeader: React.FC = () => {
                           : 'hover:bg-secondary text-foreground'
                       }`}
                     >
-                      <div className="flex flex-col overflow-hidden min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="truncate font-semibold">{c.name}</span>
-                          <span
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[9px] font-bold leading-none shrink-0 ${rowSyncCls}`}
-                          >
-                            <RowSyncIcon className="w-2.5 h-2.5" />
-                            <span>{getCompanySyncLabel(rowSyncKind)}</span>
-                          </span>
-                          {c.isDemo && (
-                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 shrink-0 font-bold">
-                              DEMO
-                            </span>
-                          )}
-                          {isActiveCompanyGroup && activeCompany?.isFiscalArchive && (
-                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">
-                              Archive Open
+                      <div className="flex items-center gap-2.5 overflow-hidden min-w-0 flex-1">
+                        <div className="w-7 h-7 rounded-lg border border-border bg-secondary/40 flex items-center justify-center overflow-hidden shrink-0">
+                          {c.logoDataUrl ? (
+                            <img src={c.logoDataUrl} alt={c.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="text-[11px] font-bold text-primary">
+                              {c.name.slice(0, 2).toUpperCase()}
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-muted-foreground font-mono truncate">
-                          {shownFy ? `${shownFy} • ` : ''}
-                          {c.gstin || c.state}
-                        </span>
+                        <div className="flex flex-col overflow-hidden min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="truncate font-semibold">{c.name}</span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[9px] font-bold leading-none shrink-0 ${rowSyncCls}`}
+                            >
+                              <RowSyncIcon className="w-2.5 h-2.5" />
+                              <span>{getCompanySyncLabel(rowSyncKind)}</span>
+                            </span>
+                            {c.isDemo && (
+                              <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 shrink-0 font-bold">
+                                DEMO
+                              </span>
+                            )}
+                            {isActiveCompanyGroup && activeCompany?.isFiscalArchive && (
+                              <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">
+                                Archive Open
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-muted-foreground font-mono truncate">
+                            {shownFy ? `${shownFy} • ` : ''}
+                            {c.gstin || c.state}
+                          </span>
+                        </div>
                       </div>
                       {isActiveCompanyGroup && <Check className="w-4 h-4 text-primary shrink-0 ml-2" />}
                     </button>

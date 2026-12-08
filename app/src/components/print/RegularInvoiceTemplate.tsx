@@ -29,8 +29,9 @@ import {
   PrintableLineItemLike,
   resolveEffectiveUpi,
 } from '../../utils/print-calculations';
-import { formatVoucherDateTimePrint } from '../../utils/date';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { formatDisplayDate, formatVoucherDateTimePrint } from '../../utils/date';
+import { formatQty, getActiveCurrencySymbol } from '../../utils/currency';
+import { useAppSettingsStore } from '../../store/settings.store';
 
 interface RegularInvoiceTemplateProps {
   kind: 'sale' | 'purchase';
@@ -128,6 +129,8 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
     (sum, item) => sum + (Number(item.lineitem_taxable_amount) || 0),
     0
   );
+  const appSettings = useAppSettingsStore((s) => s.settings);
+  const includeInvoiceTime = Boolean(config.showInvoiceTime) && appSettings.txn_header_add_time !== '0';
   const totalQty = lineItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
   const totalFreeQty = lineItems.reduce(
     (sum, item) => sum + (Number(item.lineitem_free_quantity) || 0),
@@ -284,12 +287,12 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
             <div className="rounded px-2.5 py-1.5 bg-slate-100 text-[10px] text-center">
               <span className="text-slate-500 font-semibold">Date &amp; Time: </span>
               <span className="font-bold text-slate-900">
-                {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}
+                {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created, includeInvoiceTime)}
               </span>
             </div>
             <div className="rounded px-2.5 py-1.5 bg-slate-100 text-[10px] text-right">
               <span className="text-slate-500 font-semibold">Due Date: </span>
-              <span className="font-bold text-slate-900">{transaction.txn_due_date || transaction.txn_date}</span>
+              <span className="font-bold text-slate-900">{formatDisplayDate(transaction.txn_due_date || transaction.txn_date, transaction.txn_due_date || transaction.txn_date)}</span>
             </div>
           </div>
         </div>
@@ -409,7 +412,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               <div className="p-2 border-b" style={{ borderColor: borderCol }}>
                 <div className="text-slate-500">Date &amp; Time:</div>
                 <div className="font-bold">
-                  {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}
+                  {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created, includeInvoiceTime)}
                 </div>
               </div>
               <div className="p-2 border-r" style={{ borderColor: borderCol }}>
@@ -418,7 +421,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               </div>
               <div className="p-2">
                 <div className="text-slate-500">Due Date:</div>
-                <div className="font-bold">{transaction.txn_due_date || transaction.txn_date}</div>
+                <div className="font-bold">{formatDisplayDate(transaction.txn_due_date || transaction.txn_date, transaction.txn_due_date || transaction.txn_date)}</div>
               </div>
             </div>
           </div>
@@ -490,7 +493,8 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               #{transaction.txn_ref_number_char}
             </div>
             <div className="text-[10px] opacity-90">
-              Date &amp; Time: {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}
+              {includeInvoiceTime ? 'Date & Time: ' : 'Date: '}
+              {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created, includeInvoiceTime)}
             </div>
           </div>
         </div>
@@ -544,9 +548,9 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 </span>
               </div>
               <div>
-                <span className="text-slate-500">Date &amp; Time:</span>{' '}
+                <span className="text-slate-500">{includeInvoiceTime ? 'Date & Time:' : 'Date:'}</span>{' '}
                 <span className="font-semibold text-slate-900">
-                  {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}
+                  {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created, includeInvoiceTime)}
                 </span>
               </div>
               {purchTxn?.supplier_invoice_number && (
@@ -560,7 +564,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               {transaction.txn_due_date && (
                 <div>
                   <span className="text-slate-500">Due Date:</span>{' '}
-                  <span className="font-semibold text-slate-900">{transaction.txn_due_date}</span>
+                  <span className="font-semibold text-slate-900">{formatDisplayDate(transaction.txn_due_date, transaction.txn_due_date)}</span>
                 </div>
               )}
             </div>
@@ -763,12 +767,12 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 )}
                 {config.colQty && (
                   <td className="py-1.5 px-1.5 text-right font-mono font-semibold border-r" style={{ borderColor: borderCol }}>
-                    {item.quantity}
+                    {formatQty(item.quantity, { settings: appSettings })}
                   </td>
                 )}
                 {config.colFreeQty && (
                   <td className="py-1.5 px-1.5 text-right font-mono border-r" style={{ borderColor: borderCol }}>
-                    {item.lineitem_free_quantity || 0}
+                    {formatQty(item.lineitem_free_quantity || 0, { settings: appSettings })}
                   </td>
                 )}
                 {config.colUnit && (
@@ -828,12 +832,12 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
             </td>
             {config.colQty && (
               <td className="py-1.5 px-1.5 text-right font-mono border-r" style={{ borderColor: borderCol }}>
-                {totalQty}
+                {formatQty(totalQty, { settings: appSettings })}
               </td>
             )}
             {config.colFreeQty && (
               <td className="py-1.5 px-1.5 text-right font-mono border-r" style={{ borderColor: borderCol }}>
-                {totalFreeQty}
+                {formatQty(totalFreeQty, { settings: appSettings })}
               </td>
             )}
             {config.colUnit && <td className="border-r" style={{ borderColor: borderCol }} />}

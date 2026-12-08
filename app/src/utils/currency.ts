@@ -127,6 +127,30 @@ export function formatCurrency(
   })}`;
 }
 
+/**
+ * Formats an inventory / line-item quantity using configured `app_qty_decimals` (0, 2, or 3).
+ * Keeps integer counts crisp while honoring configured decimal precision for fractional quantities.
+ */
+export function formatQty(
+  qty: number | undefined | null,
+  options?: { decimals?: number; settings?: SettingsMap }
+): string {
+  const num = Number(qty) || 0;
+  const settings = options?.settings ?? useAppSettingsStore.getState().settings;
+  const rawDec = options?.decimals ?? Number(settings.app_qty_decimals ?? 2);
+  const dec = Number.isFinite(rawDec) ? Math.min(3, Math.max(0, Math.round(rawDec))) : 2;
+  const numberSystem = settings.app_number_system === 'international' ? 'international' : 'indian';
+  const locale = numberSystem === 'international' ? 'en-US' : 'en-IN';
+  if (dec === 0) {
+    return Math.round(num).toLocaleString(locale, { maximumFractionDigits: 0 });
+  }
+  const isWhole = Math.abs(num - Math.round(num)) < 1e-9;
+  return num.toLocaleString(locale, {
+    minimumFractionDigits: isWhole ? 0 : Math.min(dec, 2),
+    maximumFractionDigits: dec,
+  });
+}
+
 export function useBaseCurrency() {
   const settings = useAppSettingsStore((s) => s.settings);
   const meta = getBaseCurrencyMeta(settings);

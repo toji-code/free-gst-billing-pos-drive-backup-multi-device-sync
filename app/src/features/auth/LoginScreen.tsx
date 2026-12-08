@@ -937,8 +937,12 @@ export const LoginScreen: React.FC = () => {
                   onClick={() => void handlePickStartupCompany(c.id, c.name)}
                   className="w-full p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-red-400 hover:bg-red-50/35 hover:shadow-md hover:shadow-red-500/5 text-left transition-all flex items-center gap-3.5 group cursor-pointer shadow-xs"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#DC2626] to-[#B91C1C] text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">
-                    {getMonogram(c.name)}
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#DC2626] to-[#B91C1C] text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm overflow-hidden border border-slate-200/70">
+                    {c.logoDataUrl ? (
+                      <img src={c.logoDataUrl} alt={c.name} className="w-full h-full object-cover" />
+                    ) : (
+                      getMonogram(c.name)
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">

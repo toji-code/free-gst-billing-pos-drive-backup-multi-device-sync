@@ -1300,8 +1300,16 @@ export const LeftSidebar: React.FC = () => {
             title="My Company (Click to View/Edit Profile & Security)"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-7 w-7 rounded bg-primary/25 text-primary flex items-center justify-center font-bold text-xs shrink-0">
-                {activeCompany?.name ? activeCompany.name.charAt(0).toUpperCase() : 'B'}
+              <div className="h-7 w-7 rounded-lg bg-primary/25 text-primary flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-white/10">
+                {activeCompany?.logoDataUrl ? (
+                  <img
+                    src={activeCompany.logoDataUrl}
+                    alt={activeCompany.name || 'Company Logo'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  activeCompany?.name ? activeCompany.name.charAt(0).toUpperCase() : 'B'
+                )}
               </div>
               {!sidebarCollapsed && (() => {
                 const syncKind = resolveCompanySyncKind(activeCompany);

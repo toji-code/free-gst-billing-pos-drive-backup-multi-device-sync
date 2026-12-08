@@ -36,7 +36,8 @@ import { useEmailShareStore } from '../../store/email-share.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { normalizeRole } from '../../utils/role-permissions';
 import { CurrencySelectorPill } from '../../components/common/CurrencySelectorPill';
-import { buildCurrencyNoteTag, extractCurrencyCodeFromNote, formatMultiCurrencyValue, getActiveCurrenciesList, getBaseCurrencyMeta, stripCurrencyTag, getActiveCurrencySymbol } from '../../utils/currency';
+import { buildCurrencyNoteTag, extractCurrencyCodeFromNote, formatMultiCurrencyValue, formatQty, getActiveCurrenciesList, getBaseCurrencyMeta, stripCurrencyTag, getActiveCurrencySymbol } from '../../utils/currency';
+import { getPreferredMsgChannel, renderTxnMessageTemplate, shouldAutoTriggerTxnMessage, type MessageTriggerKey } from '../../utils/messaging';
 import { buildInvoiceAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import {
   CreateLineItemInput,
@@ -177,8 +178,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const currentUserRole = useAuthStore((s) => s.currentUser?.role);
   const maskCounterCostProfit =
     normalizeRole(currentUserRole) === 'COUNTER_BILLER' &&
-    (appSettings.hide_cost_for_counter_staff === '1' ||
-      appSettings.users_mask_cost_margin_staff === '1');
+    appSettings.hide_cost_for_counter_staff !== '0';
 
   const showFreeQty = appSettings.txn_item_free_qty !== '0';
   const showDiscountCols = appSettings.txn_show_discount_column !== '0';
@@ -824,14 +824,30 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   };
 
   // Share builders and handlers
-  const buildShareSummary = () => {
+  const buildShareSummary = (overrideRefNum?: string) => {
     const compName = activeCompany?.name || 'Our Company';
+    const refNum = overrideRefNum || activeDraft.voucherNumber || 'Draft';
+    const tplKey = docType === TXN_TYPE_ESTIMATE ? 'msg_tpl_estimate' : 'msg_tpl_sale';
+    if (appSettings[tplKey] && appSettings[tplKey].trim()) {
+      return renderTxnMessageTemplate(
+        tplKey,
+        {
+          partyName: activeDraft.customerName || 'Customer',
+          invoiceNo: refNum,
+          date: activeDraft.txnDate,
+          amount: calculationResult.finalTotal,
+          balanceDue: calculationResult.balanceDue,
+          companyName: compName,
+        },
+        appSettings
+      );
+    }
     const lines = activeDraft.lineItems
       .filter((l) => l.item_name)
-      .map((l) => `• ${l.item_name} x ${l.quantity} = ${getActiveCurrencySymbol()}${((l.priceperunit || 0) * (l.quantity || 1)).toFixed(2)}`)
+      .map((l) => `• ${l.item_name} x ${formatQty(l.quantity, { settings: appSettings })} = ${getActiveCurrencySymbol()}${((l.priceperunit || 0) * (l.quantity || 1)).toFixed(2)}`)
       .join('\n');
 
-    return `*INVOICE: ${activeDraft.voucherNumber || 'Draft'}*
+    return `*INVOICE: ${refNum}*
 From: ${compName}
 Date: ${activeDraft.txnDate}
 Customer: ${activeDraft.customerName}
@@ -842,10 +858,10 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
 Thank you for your business!`;
   };
 
-  const handleShareWhatsApp = () => {
+  const handleShareWhatsApp = (overrideRefNum?: string) => {
     setShowShareMenu(false);
-    const msg = buildShareSummary();
-    const refNum = activeDraft.voucherNumber || 'Draft';
+    const refNum = overrideRefNum || activeDraft.voucherNumber || 'Draft';
+    const msg = buildShareSummary(refNum);
     const docTxnType = docType;
     const shareDocType =
       docTxnType === TXN_TYPE_ESTIMATE
@@ -909,10 +925,10 @@ Thank you for your business!`;
     });
   };
 
-  const handleShareEmail = () => {
+  const handleShareEmail = (overrideRefNum?: string) => {
     setShowShareMenu(false);
     const compName = activeCompany?.name || 'Our Company';
-    const refNum = activeDraft.voucherNumber || 'Draft-Invoice';
+    const refNum = overrideRefNum || activeDraft.voucherNumber || 'Draft-Invoice';
     const selectedParty = activeDraft.selectedPartyId
       ? parties.find((p) => p.name_id === activeDraft.selectedPartyId)
       : undefined;
@@ -1207,8 +1223,25 @@ Thank you for your business!`;
     setIsSubmitting(false);
 
     if (savedTxn) {
+      const savedRef = savedTxn.txn_ref_number_char || activeDraft.voucherNumber || 'Voucher';
       if (andPrint) {
         openPrintModal(savedTxn);
+      } else if (!editingTxn) {
+        const triggerKey: MessageTriggerKey | null =
+          docType === TXN_TYPE_SALE_INVOICE
+            ? 'msg_trigger_sale_invoice'
+            : docType === TXN_TYPE_SALE_ORDER || docType === TXN_TYPE_ESTIMATE
+              ? 'msg_trigger_sale_order'
+              : docType === TXN_TYPE_DELIVERY_CHALLAN
+                ? 'msg_trigger_challan'
+                : null;
+        if (triggerKey && shouldAutoTriggerTxnMessage(triggerKey, appSettings)) {
+          if (getPreferredMsgChannel(appSettings) === 'email') {
+            handleShareEmail(savedRef);
+          } else {
+            handleShareWhatsApp(savedRef);
+          }
+        }
       }
       if (onSuccess) onSuccess();
       onClose();
@@ -1944,9 +1977,9 @@ Thank you for your business!`;
             {/* TOTAL Row summary */}
             <div className="flex items-center gap-6 font-mono text-sm">
               <span className="font-bold text-slate-700 dark:text-slate-200 uppercase">TOTAL</span>
-              <span className="text-slate-800 dark:text-slate-200 font-bold">Qty: {totalQty}</span>
+              <span className="text-slate-800 dark:text-slate-200 font-bold">Qty: {formatQty(totalQty, { settings: appSettings })}</span>
               {totalFreeQty > 0 && (
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold">Free: {totalFreeQty}</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold">Free: {formatQty(totalFreeQty, { settings: appSettings })}</span>
               )}
               <span className="text-slate-600 dark:text-slate-400">Disc: {getActiveCurrencySymbol()}{totalDiscount.toFixed(2)}</span>
               <span className="text-slate-600 dark:text-slate-400">Tax: {getActiveCurrencySymbol()}{totalTax.toFixed(2)}</span>
@@ -2333,7 +2366,7 @@ Thank you for your business!`;
               <div className="p-1 space-y-0.5">
                 <button
                   type="button"
-                  onClick={handleShareWhatsApp}
+                  onClick={() => handleShareWhatsApp()}
                   className="w-full flex items-center gap-2.5 px-2.5 py-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 rounded-lg transition-colors font-medium text-left"
                 >
                   <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -2341,7 +2374,7 @@ Thank you for your business!`;
                 </button>
                 <button
                   type="button"
-                  onClick={handleShareEmail}
+                  onClick={() => handleShareEmail()}
                   className="w-full flex items-center gap-2.5 px-2.5 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-400 rounded-lg transition-colors font-medium text-left"
                 >
                   <Mail className="w-4 h-4 text-rose-500 shrink-0" />

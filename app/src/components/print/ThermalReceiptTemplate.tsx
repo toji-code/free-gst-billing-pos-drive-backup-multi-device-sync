@@ -12,7 +12,8 @@ import {
   resolveEffectiveUpi,
 } from '../../utils/print-calculations';
 import { formatVoucherDateTimePrint } from '../../utils/date';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { formatQty, getActiveCurrencySymbol } from '../../utils/currency';
+import { useAppSettingsStore } from '../../store/settings.store';
 
 interface ThermalReceiptTemplateProps {
   kind: 'sale' | 'purchase';
@@ -35,6 +36,8 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
   overrideWidth,
   overrideTheme,
 }) => {
+  const appSettings = useAppSettingsStore((s) => s.settings);
+  const includeInvoiceTime = Boolean(config.showInvoiceTime) && appSettings.txn_header_add_time !== '0';
   const theme = overrideTheme || config.thermalTheme;
   const widthMode = overrideWidth || config.thermalPageSize;
 
@@ -145,7 +148,10 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
       <div className="py-1.5 border-b border-dashed border-black space-y-0.5 text-[9.5px]">
         <div className="flex justify-between gap-2">
           <span className={headerBold}>No: {transaction.txn_ref_number_char}</span>
-          <span>Date &amp; Time: {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created)}</span>
+          <span>
+            {includeInvoiceTime ? 'Date & Time: ' : 'Date: '}
+            {formatVoucherDateTimePrint(transaction.txn_date, transaction.txn_date_created, includeInvoiceTime)}
+          </span>
         </div>
         <div>
           <span>{isSale ? 'Bill To:' : 'From:'} </span>
@@ -185,7 +191,7 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
                     {item.item_name}
                   </span>
                   <span className="w-10 text-right shrink-0">
-                    {item.quantity}
+                    {formatQty(item.quantity, { settings: appSettings })}
                     {item.unit_name ? ` ${item.unit_name.slice(0, 3)}` : ''}
                   </span>
                   {!isCompact && (
@@ -211,7 +217,7 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
       {/* Totals */}
       <div className="py-1.5 border-b border-dashed border-black space-y-0.5">
         <div className="flex justify-between text-[9.5px]">
-          <span>Items: {lineItems.length} (Qty: {totalQty})</span>
+          <span>Items: {lineItems.length} (Qty: {formatQty(totalQty, { settings: appSettings })})</span>
           <span>SubTotal: {formatINR(subTotalTaxable)}</span>
         </div>
         {config.thermalShowTax && (Number(transaction.txn_tax_amount) || 0) > 0 && (

@@ -41,7 +41,7 @@ import { PartyRatesModal } from './PartyRatesModal';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { formatQty, getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface ItemTxnRecord {
   lineitem_id: number;
@@ -100,8 +100,7 @@ export const ItemsView: React.FC = () => {
   const appSettings = useAppSettingsStore((s) => s.settings);
   const maskCounterCost =
     normalizeRole(currentUserRole) === 'COUNTER_BILLER' &&
-    (appSettings.hide_cost_for_counter_staff === '1' ||
-      appSettings.users_mask_cost_margin_staff === '1');
+    appSettings.hide_cost_for_counter_staff !== '0';
   const { taxCodes, loadTaxCodes } = useTaxStore();
   const {
     stores,
@@ -408,7 +407,7 @@ export const ItemsView: React.FC = () => {
                     mrp: Number(it.item_mrp || 0).toFixed(2),
                     sale: Number(it.item_sale_unit_price || 0).toFixed(2),
                     purchase: Number(it.item_purchase_unit_price || 0).toFixed(2),
-                    stock: `${it.item_stock_quantity || 0} ${it.base_unit_name || 'PCS'}`,
+                    stock: `${formatQty(it.item_stock_quantity || 0)} ${it.base_unit_name || 'PCS'}`,
                     value: `${getActiveCurrencySymbol()}${Number(it.item_stock_value || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                   })),
                   totalsRow: {
@@ -629,7 +628,7 @@ export const ItemsView: React.FC = () => {
                                   : 'text-rose-500'
                                 }`}
                             >
-                              {displayQty} {item.base_unit_short_name || item.base_unit_name || 'PCS'}
+                              {formatQty(displayQty)} {item.base_unit_short_name || item.base_unit_name || 'PCS'}
                             </span>
                             {item.item_code && (
                               <span className="text-[10px] font-mono text-muted-foreground/70 block">
@@ -823,7 +822,7 @@ export const ItemsView: React.FC = () => {
                           className={`text-sm font-bold font-mono block ${selectedItem.item_stock_quantity > 0 ? 'text-emerald-500' : 'text-rose-500'
                             }`}
                         >
-                          {selectedItem.item_stock_quantity} {selectedItem.base_unit_short_name || selectedItem.base_unit_name || 'PCS'}
+                          {formatQty(selectedItem.item_stock_quantity)} {selectedItem.base_unit_short_name || selectedItem.base_unit_name || 'PCS'}
                         </span>
                         <span className="text-[10px] text-muted-foreground font-mono">
                           Val {getActiveCurrencySymbol()}{Number(selectedItem.item_stock_value || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}

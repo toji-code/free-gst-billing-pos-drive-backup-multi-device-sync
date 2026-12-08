@@ -29,6 +29,14 @@ import { usePrintStore } from '../../store/print.store';
 import { Badge } from '../../components/ui/badge';
 import { useCompanyStore } from '../../store/company.store';
 import { useBankingStore } from '../../store/banking.store';
+import { useAppSettingsStore } from '../../store/settings.store';
+import {
+  SETTINGS_ACTION_BTN_CLASS,
+  SETTINGS_INPUT_CLASS,
+  SETTINGS_SELECT_CLASS,
+  SETTINGS_TEXTAREA_CLASS,
+  SettingToggleSwitch,
+} from './SettingsPrimitives';
 import { RegularInvoiceTemplate } from '../../components/print/RegularInvoiceTemplate';
 import { ThermalReceiptTemplate } from '../../components/print/ThermalReceiptTemplate';
 import { SalesTransaction, TXN_STATUS_PARTIAL, TXN_SUB_TYPE_STANDARD, TXN_TYPE_SALE_INVOICE } from '../../types/transaction';
@@ -170,18 +178,16 @@ export const PrintSettingsDesigner: React.FC = () => {
   };
 
   const toggle = (key: keyof PrintConfig, label: string, description?: string) => (
-    <label className="flex items-start gap-2.5 py-1.5 px-2 rounded-md hover:bg-secondary/50 cursor-pointer transition-colors">
-      <input
-        type="checkbox"
-        checked={Boolean(config[key])}
-        onChange={(e) => updateConfig({ [key]: e.target.checked } as Partial<PrintConfig>)}
-        className="mt-0.5 rounded border-border accent-primary"
-      />
-      <div className="leading-tight">
-        <span className="font-medium text-foreground block">{label}</span>
-        {description && <span className="text-[10.5px] text-muted-foreground">{description}</span>}
+    <div className="flex items-start justify-between gap-3 py-2 px-2 rounded-lg hover:bg-slate-50/80 dark:hover:bg-secondary/40 transition-colors">
+      <div className="leading-snug min-w-0">
+        <span className="text-[12.5px] font-medium text-slate-800 dark:text-foreground block">{label}</span>
+        {description && <span className="text-[11px] text-slate-500 dark:text-muted-foreground">{description}</span>}
       </div>
-    </label>
+      <SettingToggleSwitch
+        checked={Boolean(config[key])}
+        onChange={(checked) => updateConfig({ [key]: checked } as Partial<PrintConfig>)}
+      />
+    </div>
   );
 
   const handleImageUpload = async (
@@ -515,7 +521,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                             max={25}
                             value={config[k]}
                             onChange={(e) => updateConfig({ [k]: Number(e.target.value) || 0 })}
-                            className="w-full h-7 px-2 rounded border border-border bg-background font-mono"
+                            className={`${SETTINGS_INPUT_CLASS} w-full font-mono text-center`}
                           />
                         </div>
                       ))}
@@ -541,12 +547,6 @@ export const PrintSettingsDesigner: React.FC = () => {
                         {toggle('expandTableToPage', 'Expand table height')}
                       </div>
                     </div>
-
-                    {toggle(
-                      'directSilentPrint',
-                      'Silent Direct Print (Skip Preview Dialog)',
-                      'Print immediately on Print / Save & Print across POS & all Sales pages'
-                    )}
                   </div>
                 </>
               )}
@@ -778,7 +778,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                           value={config.upiId}
                           onChange={(e) => updateConfig({ upiId: e.target.value })}
                           placeholder="merchant@okicici"
-                          className="w-full h-7 px-2 rounded border border-border bg-background font-mono"
+                          className={`${SETTINGS_INPUT_CLASS} w-full font-mono`}
                         />
                       </div>
                       <div>
@@ -790,7 +790,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                           value={config.upiPayeeName}
                           onChange={(e) => updateConfig({ upiPayeeName: e.target.value })}
                           placeholder={activeCompany?.name || 'Business Name'}
-                          className="w-full h-7 px-2 rounded border border-border bg-background"
+                          className={`${SETTINGS_INPUT_CLASS} w-full`}
                         />
                       </div>
                     </div>
@@ -818,8 +818,12 @@ export const PrintSettingsDesigner: React.FC = () => {
                       <textarea
                         rows={2}
                         value={config.defaultTerms}
-                        onChange={(e) => updateConfig({ defaultTerms: e.target.value })}
-                        className="w-full p-2 rounded border border-border bg-background text-[11px]"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateConfig({ defaultTerms: val });
+                          void useAppSettingsStore.getState().setSetting('txn_default_sale_terms', val);
+                        }}
+                        className={`${SETTINGS_TEXTAREA_CLASS} text-[12px]`}
                       />
                     </div>
                   </div>
@@ -955,10 +959,9 @@ export const PrintSettingsDesigner: React.FC = () => {
               <span className="font-bold text-foreground block mb-1">
                 Thermal Hardware &amp; Receipt Content
               </span>
-              <div className="grid grid-cols-2 gap-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                 {toggle('thermalBoldHeaders', 'Use Text Styling (Bold)')}
                 {toggle('thermalAutoCut', 'Auto Cut Paper')}
-                {toggle('thermalOpenCashDrawer', 'Open Cash Drawer (RJ11)')}
                 {toggle('thermalShowUpiQr', 'Print Dynamic UPI QR')}
                 {toggle('thermalShowYouSaved', 'Show "You Saved" MRP')}
                 {toggle('thermalShowMrp', 'Print Item MRP')}
@@ -1033,48 +1036,7 @@ export const PrintSettingsDesigner: React.FC = () => {
             id="settings-live-print-preview"
             className={printerTab === 'regular' ? 'w-full max-w-[740px]' : 'w-fit'}
           >
-            {/* Print Click Behavior Bar (Universal Across Sales & POS) */}
-        <div className="p-3 bg-card border border-border rounded-xl shadow-xs space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="font-bold text-foreground">When Print or Save &amp; Print is Clicked (All Sales Pages)</div>
-              <div className="text-[10.5px] text-muted-foreground">
-                {config.directSilentPrint
-                  ? 'Prints directly to your selected printer without opening BGS Print Preview.'
-                  : 'Opens BGS Print Preview window so you can review before printing.'}
-              </div>
-            </div>
-            <Badge variant={config.directSilentPrint ? 'success' : 'outline'} className="text-[10px] shrink-0">
-              {config.directSilentPrint ? 'Direct Print' : 'Preview First'}
-            </Badge>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => updateConfig({ directSilentPrint: false })}
-              className={`py-1.5 px-2.5 rounded-lg border text-[11px] font-semibold transition-all ${
-                !config.directSilentPrint
-                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
-                  : 'border-border bg-background text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Open BGS Print Preview
-            </button>
-            <button
-              type="button"
-              onClick={() => updateConfig({ directSilentPrint: true })}
-              className={`py-1.5 px-2.5 rounded-lg border text-[11px] font-semibold transition-all ${
-                config.directSilentPrint
-                  ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
-                  : 'border-border bg-background text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Silent Direct Print
-            </button>
-          </div>
-        </div>
-
-        {printerTab === 'regular' ? (
+            {printerTab === 'regular' ? (
               <div className="shadow-lg bg-white">
                 <RegularInvoiceTemplate
                   kind="sale"

@@ -25,6 +25,11 @@ import { useUIStore } from '../../store/ui.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { normalizeRole, ROLE_SWITCH_RULES_SUMMARY } from '../../utils/role-permissions';
 import { SettingToggleRow } from './SettingsCoreTabs';
+import {
+  SETTINGS_ACTION_BTN_CLASS,
+  SETTINGS_SELECT_CLASS,
+  SettingsSectionCard,
+} from './SettingsPrimitives';
 import { SecuritySetupWizardModal } from './SecuritySetupWizardModal';
 import { PinRecoveryPanel } from '../auth/PinRecoveryPanel';
 import { ModernSelect } from '../../components/common/ModernSelect';
@@ -135,322 +140,288 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
     }
   };
 
-  const isCostMasked =
-    getBool('hide_cost_for_counter_staff', true) || getBool('users_mask_cost_margin_staff', false);
+  const isCostMasked = getBool('hide_cost_for_counter_staff', true);
 
   const handleCostMaskToggle = async (enabled: boolean) => {
-    await Promise.all([
-      setSetting('hide_cost_for_counter_staff', enabled),
-      setSetting('users_mask_cost_margin_staff', enabled),
-    ]);
+    await setSetting('hide_cost_for_counter_staff', enabled);
   };
 
   return (
     <div className="space-y-5">
       {/* 1. Primary Security Mode Card (Mode A / Mode B + 4-Layer Recovery) */}
-      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base font-extrabold flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-primary" />
-              Security &amp; Access Control (Zero-Friction by Default)
-            </CardTitle>
-            <Badge
-              variant={activeMode === 'OFF' ? 'secondary' : 'success'}
-              className="text-xs font-mono"
-            >
-              {activeMode === 'APP_LOCK'
-                ? 'MODE A: DEVICE APP LOCK ON'
-                : activeMode === 'MULTI_USER_STAFF'
-                  ? 'MODE B: MULTI-USER STAFF PIN ON'
-                  : 'OPEN WORKSPACE (LOCKS OFF)'}
-            </Badge>
+      <SettingsSectionCard
+        icon={<ShieldCheck className="w-4 h-4" />}
+        title="Security & Access Control (Zero-Friction by Default)"
+        description="Both locks are OFF by default so offline accounting launches immediately. Mode A (Device App Lock) and Mode B (Multi-User Staff PIN) are mutually exclusive—enabling either requires completing the 3-Step Offline Recovery Setup."
+        headerRight={
+          <Badge
+            variant={activeMode === 'OFF' ? 'secondary' : 'success'}
+            className="text-[11px] font-mono"
+          >
+            {activeMode === 'APP_LOCK'
+              ? 'MODE A: DEVICE APP LOCK ON'
+              : activeMode === 'MULTI_USER_STAFF'
+                ? 'MODE B: MULTI-USER STAFF PIN ON'
+                : 'OPEN WORKSPACE (LOCKS OFF)'}
+          </Badge>
+        }
+      >
+        {feedback && (
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {feedback}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Both locks are OFF by default so offline accounting launches immediately. Mode A (Device App Lock) and Mode B (Multi-User Staff PIN) are mutually exclusive—enabling either requires completing the 3-Step Offline Recovery Setup.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {feedback && (
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              {feedback}
-            </div>
-          )}
+        )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Mode A: App Lock */}
-            <div
-              className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
-                activeMode === 'APP_LOCK'
-                  ? 'border-primary bg-primary/5 shadow-sm'
-                  : 'border-border bg-secondary/25'
-              }`}
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-primary" />
-                    App Lock (Device-Only PIN)
-                  </h4>
-                  <Badge variant={activeMode === 'APP_LOCK' ? 'success' : 'outline'}>
-                    {activeMode === 'APP_LOCK' ? 'ON' : 'OFF'}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Locks BGS Billing on <strong>this PC only</strong> (encrypted in OS Credential Vault). Ideal for solo owners on shared computers. Never forces a lock onto other synced LAN/Drive terminals.
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Mode A: App Lock */}
+          <div
+            className={`p-4 rounded-xl border transition-all flex flex-col justify-between gap-4 ${
+              activeMode === 'APP_LOCK'
+                ? 'border-primary bg-primary/5 shadow-sm'
+                : 'border-border bg-secondary/25'
+            }`}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-[14px] font-semibold text-foreground flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-primary" />
+                  App Lock (Device-Only PIN)
+                </h4>
+                <Badge variant={activeMode === 'APP_LOCK' ? 'success' : 'outline'}>
+                  {activeMode === 'APP_LOCK' ? 'ON' : 'OFF'}
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Locks BGS Billing on <strong>this PC only</strong> (encrypted in OS Credential Vault). Ideal for solo owners on shared computers. Never forces a lock onto other synced LAN/Drive terminals.
+              </p>
+              {activeMode === 'APP_LOCK' && (
+                <p className="text-[11px] font-mono text-primary">
+                  Active Auto-Lock:{' '}
+                  {Number(getVal('app_inactivity_lock_mins', String(status?.appLockIdleMins || 0))) > 0
+                    ? `${getVal('app_inactivity_lock_mins', String(status?.appLockIdleMins || 0))} minutes`
+                    : 'Startup / Manual Lock'}
                 </p>
-                {activeMode === 'APP_LOCK' && (
-                  <p className="text-[11px] font-mono text-primary">
-                    Active Auto-Lock:{' '}
-                    {Number(getVal('app_inactivity_lock_mins', String(status?.appLockIdleMins || 0))) > 0
-                      ? `${getVal('app_inactivity_lock_mins', String(status?.appLockIdleMins || 0))} minutes`
-                      : 'Startup / Manual Lock'}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busy}
-                  variant={activeMode === 'APP_LOCK' ? 'danger' : 'primary'}
-                  onClick={() => void handleToggleMode('APP_LOCK')}
-                  className="text-xs"
-                >
-                  {activeMode === 'APP_LOCK' ? 'Disable App Lock' : 'Enable App Lock (3-Step Setup)'}
-                </Button>
-                {activeMode === 'APP_LOCK' && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setWizardMode('APP_LOCK')}
-                    className="text-xs"
-                  >
-                    Re-Enroll PIN / TOTP
-                  </Button>
-                )}
-              </div>
+              )}
             </div>
 
-            {/* Mode B: Multi-User Staff PIN */}
-            <div
-              className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
-                activeMode === 'MULTI_USER_STAFF'
-                  ? 'border-primary bg-primary/5 shadow-sm'
-                  : 'border-border bg-secondary/25'
-              }`}
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <Users className="w-4 h-4 text-blue-500" />
-                    Multi-User Staff PIN (Company-Wide)
-                  </h4>
-                  <Badge variant={activeMode === 'MULTI_USER_STAFF' ? 'success' : 'outline'}>
-                    {activeMode === 'MULTI_USER_STAFF' ? 'ON' : 'OFF'}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Enables PIN-protected role accounts (Owner / Manager / Accountant / Counter Biller) stored inside the company database and synced across LAN &amp; Drive terminals. Enables top-bar <strong>Lock App (Ctrl+L)</strong> &amp; Switch User.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busy}
-                  variant={activeMode === 'MULTI_USER_STAFF' ? 'danger' : 'primary'}
-                  onClick={() => void handleToggleMode('MULTI_USER_STAFF')}
-                  className="text-xs"
-                >
-                  {activeMode === 'MULTI_USER_STAFF'
-                    ? 'Disable Staff PIN Mode'
-                    : 'Enable Staff PIN Mode (3-Step Setup)'}
-                </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                variant={activeMode === 'APP_LOCK' ? 'danger' : 'primary'}
+                onClick={() => void handleToggleMode('APP_LOCK')}
+                className={SETTINGS_ACTION_BTN_CLASS}
+              >
+                {activeMode === 'APP_LOCK' ? 'Disable App Lock' : 'Enable App Lock (3-Step Setup)'}
+              </Button>
+              {activeMode === 'APP_LOCK' && (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setCurrentRoute('sync-manage-users')}
-                  className="text-xs flex items-center gap-1"
+                  onClick={() => setWizardMode('APP_LOCK')}
+                  className={SETTINGS_ACTION_BTN_CLASS}
                 >
-                  Manage Staff Profiles
-                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  Re-Enroll PIN / TOTP
                 </Button>
-              </div>
-            </div>
-          </div>
-
-          {/* Active 4-Layer Recovery Summary */}
-          <div className="p-4 rounded-2xl border border-border bg-secondary/20 space-y-2.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              4-Layer Zero-Lockout Recovery Enrollment Status
-            </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-              <div className="p-2.5 rounded-xl bg-background/70 border border-border flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-primary shrink-0" />
-                <div>
-                  <p className="font-semibold">1. TOTP App</p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {status?.hasTotpConfigured ? 'Paired & Ready' : 'Paired during wizard'}
-                  </p>
-                </div>
-              </div>
-              <div className="p-2.5 rounded-xl bg-background/70 border border-border flex items-center gap-2">
-                <Globe className="w-4 h-4 text-blue-500 shrink-0" />
-                <div>
-                  <p className="font-semibold">2. Google Sign-In</p>
-                  <p className="text-[10px] text-muted-foreground truncate max-w-[140px]">
-                    {status?.googleConnected ? status.googleEmail || 'Connected' : 'Available when online'}
-                  </p>
-                </div>
-              </div>
-              <div className="p-2.5 rounded-xl bg-background/70 border border-border flex items-center gap-2">
-                <div className="flex items-center text-emerald-500 shrink-0">
-                  <HelpCircle className="w-3.5 h-3.5" />
-                  <FileKey2 className="w-3.5 h-3.5 -ml-0.5" />
-                </div>
-                <div>
-                  <p className="font-semibold">3. Questions &amp; .bgskey</p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {status?.hasSecurityQuestions && status?.hasRecoveryKeyFile
-                      ? 'Enrolled & Saved'
-                      : 'Enrolled during wizard'}
-                  </p>
-                </div>
-              </div>
-              <div className="p-2.5 rounded-xl bg-background/70 border border-border flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
-                <div>
-                  <p className="font-semibold">4. OS Admin Rescue</p>
-                  <p className="text-[10px] text-muted-foreground">Always Ready Offline</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 2. Consolidated Terminal Inactivity Auto-Lock & Cost Margin Privacy */}
-      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-        <CardContent className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-border pb-3">
-            <div>
-              <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-2.5">
-                <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                  <Clock className="w-4 h-4" />
-                </span>
-                Terminal Inactivity Lock &amp; Counter Margin Privacy
-              </h3>
-              <p className="text-[12.5px] text-slate-500 dark:text-muted-foreground mt-0.5">
-                Configure idle screen locking (active whenever App Lock or Multi-User Staff PIN is ON) and Counter Staff cost visibility.
-              </p>
-            </div>
-            <Badge variant={anyLockEnabled ? 'success' : 'outline'} className="text-[11px] font-semibold">
-              {anyLockEnabled ? 'Idle Auto-Lock Armed' : 'Enable a Lock Mode Above to Arm Idle Lock'}
-            </Badge>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-            <div
-              className={`p-3.5 rounded-xl border ${
-                highlightKey === 'app_inactivity_lock_mins'
-                  ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/5'
-                  : 'border-slate-200/80 dark:border-border bg-slate-50/50 dark:bg-secondary/20'
-              } space-y-2`}
-            >
-              <label className="text-[13px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-primary" />
-                Auto-Lock Terminal on Inactivity
-              </label>
-              <ModernSelect
-                value={getVal('app_inactivity_lock_mins', '0')}
-                onChange={(e) => void setSetting('app_inactivity_lock_mins', e.target.value)}
-                disabled={!anyLockEnabled}
-                className="w-full h-9 px-3 text-[13px] font-medium border border-slate-200 dark:border-border rounded-lg bg-white dark:bg-background text-slate-800 dark:text-foreground focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:opacity-60"
-              >
-                <option value="0">Never Auto-Lock</option>
-                <option value="5">After 5 Minutes Idle</option>
-                <option value="15">After 15 Minutes Idle</option>
-                <option value="30">After 30 Minutes Idle</option>
-              </ModernSelect>
-              <p className="text-[11px] text-muted-foreground">
-                {anyLockEnabled
-                  ? 'Automatically opens the Lock App overlay without closing unsaved bills after idle timeout.'
-                  : 'Active whenever App Lock (Mode A) or Multi-User Staff PIN (Mode B) is enabled above.'}
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-xl border border-border bg-secondary/20">
-              <SettingToggleRow
-                checked={isCostMasked}
-                onChange={(v) => void handleCostMaskToggle(v)}
-                label="Mask Purchase Cost & Profit Margins for Counter Staff"
-                description="Hides buying cost & profit badges for Counter Billers on Sale & POS views (hide_cost_for_counter_staff)"
-                highlight={
-                  highlightKey === 'hide_cost_for_counter_staff' ||
-                  highlightKey === 'users_mask_cost_margin_staff'
-                }
-              />
-              <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                <EyeOff className="w-3 h-3 shrink-0" />
-                <span>Owners, Managers &amp; Accountants retain full profit visibility.</span>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 3. Staff Accounts & Role Permission Matrix (Shown strictly when Multi-User Staff PIN is enabled) */}
-      {showStaffMatrix && (
-      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-        <CardContent className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-2.5">
-                <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                  <Users className="w-4 h-4" />
-                </span>
-                Staff Accounts &amp; Role Permission Matrix
-              </h3>
-              <p className="text-[12.5px] text-slate-500 dark:text-muted-foreground mt-0.5">
-                Multi-User Staff PIN is active — review role distribution, startup operator policy, and credential rules.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {isOwner && (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setPurgePin('');
-                      setPurgeError(null);
-                      setPurgeModalOpen(true);
-                    }}
-                    className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5 border-rose-500/30 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700"
-                  >
-                    Purge All Staff Profiles
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setCurrentRoute('sync-manage-users')}
-                    className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
-                  >
-                    Manage Staff Profiles
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </Button>
-                </>
               )}
             </div>
           </div>
+
+          {/* Mode B: Multi-User Staff PIN */}
+          <div
+            className={`p-4 rounded-xl border transition-all flex flex-col justify-between gap-4 ${
+              activeMode === 'MULTI_USER_STAFF'
+                ? 'border-primary bg-primary/5 shadow-sm'
+                : 'border-border bg-secondary/25'
+            }`}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-[14px] font-semibold text-foreground flex items-center gap-2">
+                  <Users className="w-4 h-4 text-blue-500" />
+                  Multi-User Staff PIN (Company-Wide)
+                </h4>
+                <Badge variant={activeMode === 'MULTI_USER_STAFF' ? 'success' : 'outline'}>
+                  {activeMode === 'MULTI_USER_STAFF' ? 'ON' : 'OFF'}
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Enables PIN-protected role accounts (Owner / Manager / Accountant / Counter Biller) stored inside the company database and synced across LAN &amp; Drive terminals. Enables top-bar <strong>Lock App (Ctrl+L)</strong> &amp; Switch User.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                variant={activeMode === 'MULTI_USER_STAFF' ? 'danger' : 'primary'}
+                onClick={() => void handleToggleMode('MULTI_USER_STAFF')}
+                className={SETTINGS_ACTION_BTN_CLASS}
+              >
+                {activeMode === 'MULTI_USER_STAFF'
+                  ? 'Disable Staff PIN Mode'
+                  : 'Enable Staff PIN Mode (3-Step Setup)'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setCurrentRoute('sync-manage-users')}
+                className={`${SETTINGS_ACTION_BTN_CLASS} gap-1`}
+              >
+                Manage Staff Profiles
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* Active 4-Layer Recovery Summary */}
+        <div className="p-4 rounded-xl border border-border bg-secondary/20 space-y-2.5">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            4-Layer Zero-Lockout Recovery Enrollment Status
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div className="p-2.5 rounded-xl bg-background/70 border border-border flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-primary shrink-0" />
+              <div>
+                <p className="font-semibold">1. TOTP App</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {status?.hasTotpConfigured ? 'Paired & Ready' : 'Paired during wizard'}
+                </p>
+              </div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-background/70 border border-border flex items-center gap-2">
+              <Globe className="w-4 h-4 text-blue-500 shrink-0" />
+              <div>
+                <p className="font-semibold">2. Google Sign-In</p>
+                <p className="text-[10px] text-muted-foreground truncate max-w-[140px]">
+                  {status?.googleConnected ? status.googleEmail || 'Connected' : 'Available when online'}
+                </p>
+              </div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-background/70 border border-border flex items-center gap-2">
+              <div className="flex items-center text-emerald-500 shrink-0">
+                <HelpCircle className="w-3.5 h-3.5" />
+                <FileKey2 className="w-3.5 h-3.5 -ml-0.5" />
+              </div>
+              <div>
+                <p className="font-semibold">3. Questions &amp; .bgskey</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {status?.hasSecurityQuestions && status?.hasRecoveryKeyFile
+                    ? 'Enrolled & Saved'
+                    : 'Enrolled during wizard'}
+                </p>
+              </div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-background/70 border border-border flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
+              <div>
+                <p className="font-semibold">4. OS Admin Rescue</p>
+                <p className="text-[10px] text-muted-foreground">Always Ready Offline</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </SettingsSectionCard>
+
+      {/* 2. Consolidated Terminal Inactivity Auto-Lock & Cost Margin Privacy */}
+      <SettingsSectionCard
+        icon={<Clock className="w-4 h-4" />}
+        title="Terminal Inactivity Lock & Counter Margin Privacy"
+        description="Configure idle screen locking (active whenever App Lock or Multi-User Staff PIN is ON) and Counter Staff cost visibility."
+        headerRight={
+          <Badge variant={anyLockEnabled ? 'success' : 'outline'} className="text-[11px] font-semibold">
+            {anyLockEnabled ? 'Idle Auto-Lock Armed' : 'Enable a Lock Mode Above to Arm Idle Lock'}
+          </Badge>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+          <div
+            className={`p-3.5 rounded-xl border ${
+              highlightKey === 'app_inactivity_lock_mins'
+                ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/5'
+                : 'border-slate-200/80 dark:border-border bg-slate-50/50 dark:bg-secondary/20'
+            } space-y-2`}
+          >
+            <label className="text-[13px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-primary" />
+              Auto-Lock Terminal on Inactivity
+            </label>
+            <ModernSelect
+              value={getVal('app_inactivity_lock_mins', '0')}
+              onChange={(e) => void setSetting('app_inactivity_lock_mins', e.target.value)}
+              disabled={!anyLockEnabled}
+              className={`${SETTINGS_SELECT_CLASS} w-full disabled:opacity-60`}
+            >
+              <option value="0">Never Auto-Lock</option>
+              <option value="5">After 5 Minutes Idle</option>
+              <option value="15">After 15 Minutes Idle</option>
+              <option value="30">After 30 Minutes Idle</option>
+            </ModernSelect>
+            <p className="text-[11px] text-muted-foreground">
+              {anyLockEnabled
+                ? 'Automatically opens the Lock App overlay without closing unsaved bills after idle timeout.'
+                : 'Active whenever App Lock (Mode A) or Multi-User Staff PIN (Mode B) is enabled above.'}
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-xl border border-border bg-secondary/20">
+            <SettingToggleRow
+              checked={isCostMasked}
+              onChange={(v) => void handleCostMaskToggle(v)}
+              label="Mask Purchase Cost & Profit Margins for Counter Staff"
+              description="Hides buying cost & profit badges for Counter Billers on Sale & POS views"
+              highlight={highlightKey === 'hide_cost_for_counter_staff'}
+            />
+            <div className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+              <EyeOff className="w-3 h-3 shrink-0" />
+              <span>Owners, Managers &amp; Accountants retain full profit visibility.</span>
+            </div>
+          </div>
+        </div>
+      </SettingsSectionCard>
+
+      {/* 3. Staff Accounts & Role Permission Matrix (Shown strictly when Multi-User Staff PIN is enabled) */}
+      {showStaffMatrix && (
+      <SettingsSectionCard
+        icon={<Users className="w-4 h-4" />}
+        title="Staff Accounts & Role Permission Matrix"
+        description="Multi-User Staff PIN is active — review role distribution, startup operator policy, and credential rules."
+        headerRight={
+          isOwner ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setPurgePin('');
+                  setPurgeError(null);
+                  setPurgeModalOpen(true);
+                }}
+                className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5 border-rose-500/30 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700`}
+              >
+                Purge All Staff Profiles
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setCurrentRoute('sync-manage-users')}
+                className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
+              >
+                Manage Staff Profiles
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
 
             <div className="space-y-4 pt-2 border-t border-border/60">
               {/* 4 Role Summary Cards */}
@@ -560,8 +531,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                 </div>
               </div>
             </div>
-        </CardContent>
-      </Card>
+      </SettingsSectionCard>
       )}
 
       {/* Purge All Staff Profiles Confirmation Modal */}

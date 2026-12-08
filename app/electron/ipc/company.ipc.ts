@@ -20,6 +20,9 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
     try {
       const repo = new CompanyRepository();
       const profile = repo.getProfile();
+      if (profile?.extended?.logo_data_url !== undefined) {
+        companyManager.syncActiveCompanyLogo(profile.extended.logo_data_url, { onlyIfUnset: true });
+      }
       return { success: true, profile };
     } catch (err: any) {
       console.error('[IPC] company:getProfile error:', err);
@@ -34,6 +37,11 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
       companyManager.validateAndSyncProfileRename(profile);
       const repo = new CompanyRepository();
       const saved = repo.saveProfile(profile as any);
+      if ((profile as any)?.extended?.logo_data_url !== undefined) {
+        companyManager.syncActiveCompanyLogo((profile as any).extended.logo_data_url);
+      } else if (saved?.extended?.logo_data_url !== undefined) {
+        companyManager.syncActiveCompanyLogo(saved.extended.logo_data_url);
+      }
       if (prevActive?.companyUuid) {
         void DriveDeltaSyncService.syncRenamedCompanyMetadata({
           companyUuid: prevActive.companyUuid,

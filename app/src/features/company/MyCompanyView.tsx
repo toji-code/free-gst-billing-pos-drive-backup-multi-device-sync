@@ -48,6 +48,7 @@ import { SyncMode, SyncStatusSnapshot } from '../../types/sync';
 import { generateQrDataUrl, generateUpiUrl } from '../../utils/upi-qr';
 import { evaluateUserSwitchPermission, normalizeRole } from '../../utils/role-permissions';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 
 type CompanyTab = 'profile' | 'health' | 'security' | 'social';
 type LogoShape = 'square' | 'circle' | 'banner';
@@ -109,7 +110,12 @@ export const MyCompanyView: React.FC = () => {
     switchUser,
     setUserPin,
   } = useAuthStore();
-  const { config: printConfig, loadConfig: loadPrintConfig, setBusinessUpi } = usePrintStore();
+  const {
+    config: printConfig,
+    loadConfig: loadPrintConfig,
+    updateConfig: updatePrintConfig,
+    setBusinessUpi,
+  } = usePrintStore();
   const {
     accounts: bankAccounts,
     upiIds: businessUpiIds,
@@ -410,14 +416,23 @@ export const MyCompanyView: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const result = reader.result as string;
       setLogoPreview(result);
-      setFormData((prev) => ({
-        ...prev,
-        extended: { ...(prev.extended || {}), logo_data_url: result },
-      }));
+      const updatedForm: CompanyProfile = {
+        ...formData,
+        extended: { ...(formData.extended || {}), logo_data_url: result },
+      };
+      setFormData(updatedForm);
       localStorage.setItem(`company_logo_${activeCompany?.id || 'default'}`, result);
+      void updatePrintConfig({ logoDataUrl: result });
+      try {
+        await window.api?.updateCompanyProfile?.(updatedForm);
+        await fetchCompanies();
+        notify('Company logo updated across header, sidebar, and print templates!');
+      } catch {
+        notify('Logo preview updated locally — click Save Profile to finish.', true);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -442,16 +457,18 @@ export const MyCompanyView: React.FC = () => {
     e.preventDefault();
     setIsSaving(true);
     try {
+      const finalLogo = logoPreview || formData.extended?.logo_data_url || '';
       const payload: CompanyProfile = {
         ...formData,
         extended: {
           ...(formData.extended || {}),
-          logo_data_url: logoPreview || formData.extended?.logo_data_url || '',
+          logo_data_url: finalLogo,
           signature_data_url: signaturePreview || formData.extended?.signature_data_url || '',
         },
       };
       const res = await window.api?.updateCompanyProfile?.(payload);
       if (res?.success) {
+        await updatePrintConfig({ logoDataUrl: finalLogo || undefined });
         if (payload.firm_upi_bank_account_number !== undefined) {
           await setBusinessUpi(
             payload.firm_upi_bank_account_number || '',
@@ -584,18 +601,17 @@ export const MyCompanyView: React.FC = () => {
 
   const handleRemoveLogo = async () => {
     setLogoPreview(null);
-    setFormData((prev) => ({
-      ...prev,
-      extended: { ...(prev.extended || {}), logo_data_url: '' },
-    }));
+    const updatedForm: CompanyProfile = {
+      ...formData,
+      extended: { ...(formData.extended || {}), logo_data_url: '' },
+    };
+    setFormData(updatedForm);
     localStorage.removeItem(`company_logo_${activeCompany?.id || 'default'}`);
+    void updatePrintConfig({ logoDataUrl: undefined });
     try {
-      await window.api?.updateCompanyProfile?.({
-        ...formData,
-        extended: { ...(formData.extended || {}), logo_data_url: '' },
-      });
+      await window.api?.updateCompanyProfile?.(updatedForm);
       await fetchCompanies();
-      notify('Company logo removed.');
+      notify('Company logo removed across workspace and print templates.');
     } catch {
       notify('Could not persist logo removal.', true);
     }
@@ -724,107 +740,104 @@ export const MyCompanyView: React.FC = () => {
 
   return (
     <div className="space-y-4 text-foreground select-none">
-      {/* Executive Standard Header Card */}
-      <header className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[76px]">
-        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+      {/* Unified Standard Page Header */}
+      <StandardPageHeader
+        icon={
           <button
             type="button"
             onClick={() => setLogoLightboxOpen(true)}
             title="Click to preview, resize, replace or download Company Logo"
-            className={`${logoShapeClass} border border-slate-200/90 dark:border-border bg-slate-50/80 dark:bg-secondary/40 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs hover:ring-2 hover:ring-primary/40 transition-all cursor-pointer`}
+            className="w-full h-full flex items-center justify-center cursor-pointer"
           >
             {logoPreview ? (
               <img
                 src={logoPreview}
                 alt={companyDisplayName}
-                className="w-full h-full object-contain p-1"
+                className="w-full h-full object-cover"
               />
             ) : (
-              <span className="text-lg font-black text-primary">
+              <span className="text-sm font-black text-primary">
                 {companyInitials || 'BG'}
               </span>
             )}
           </button>
-
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug truncate">
-                {companyDisplayName}
-              </h1>
-              {formData.firm_gstin_number ? (
-                <button
-                  type="button"
-                  onClick={handleCopyGstin}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-mono font-semibold hover:bg-emerald-500/15 transition-colors"
-                  title="Copy GSTIN"
-                >
-                  <span>GSTIN: {formData.firm_gstin_number}</span>
-                  {copiedGstin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                </button>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25 px-2 py-0.5"
-                >
-                  Unregistered / Composition
-                </Badge>
-              )}
+        }
+        iconClassName="bg-slate-50/90 dark:bg-secondary/40 border border-slate-200/90 dark:border-border overflow-hidden hover:ring-2 hover:ring-primary/40 transition-all"
+        title={companyDisplayName}
+        badge={
+          <div className="flex flex-wrap items-center gap-2">
+            {formData.firm_gstin_number ? (
+              <button
+                type="button"
+                onClick={handleCopyGstin}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-mono font-semibold hover:bg-emerald-500/15 transition-colors"
+                title="Copy GSTIN"
+              >
+                <span>GSTIN: {formData.firm_gstin_number}</span>
+                {copiedGstin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              </button>
+            ) : (
               <Badge
                 variant="outline"
-                className="text-[11px] font-mono font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25 px-2 py-0.5"
+                className="text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25 px-2 py-0.5"
               >
-                {activeCompany?.fiscalYearLabel || 'FY 2026-27'}
+                Unregistered / Composition
               </Badge>
-            </div>
-            <p className="text-[12.5px] font-normal text-slate-500 dark:text-muted-foreground leading-normal truncate">
-              {[
-                BUSINESS_TYPES[formData.firm_business_type ?? 1] || 'Retail',
-                formData.firm_business_category || 'General Trade',
-                formData.firm_state,
-              ]
-                .filter(Boolean)
-                .join(' • ')}
-            </p>
+            )}
+            <Badge
+              variant="outline"
+              className="text-[11px] font-mono font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25 px-2 py-0.5"
+            >
+              {activeCompany?.fiscalYearLabel || 'FY 2026-27'}
+            </Badge>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setActiveTab('profile');
-              setIsEditMode(true);
-            }}
-            className="h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold gap-1.5 shadow-xs"
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            <span>Edit Business Profile</span>
-          </Button>
-          {isOwner && (
+        }
+        subtitle={[
+          BUSINESS_TYPES[formData.firm_business_type ?? 1] || 'Retail',
+          formData.firm_business_category || 'General Trade',
+          formData.firm_state,
+        ]
+          .filter(Boolean)
+          .join(' • ')}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setActiveTab('profile');
+                setIsEditMode(true);
+              }}
+              className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold gap-1.5 shadow-xs"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Edit Business Profile</span>
+            </Button>
+            {isOwner && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setSwitchCompanyModalOpen(true)}
+                className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>Switch Company</span>
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setSwitchCompanyModalOpen(true)}
+              onClick={handleExportBusinessCardPng}
               className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
             >
-              <ArrowRightLeft className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Switch Company</span>
+              <Download className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Export Card</span>
             </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleExportBusinessCardPng}
-            className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Export Card</span>
-          </Button>
-        </div>
-      </header>
+          </div>
+        }
+      />
 
       {/* Modern Segmented Navigation Bar */}
       <nav className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 w-full bg-slate-100/90 dark:bg-secondary/60 p-1 rounded-xl border border-slate-200/80 dark:border-border shadow-2xs">
@@ -911,10 +924,10 @@ export const MyCompanyView: React.FC = () => {
                       <Building2 className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-foreground truncate">
+                      <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground truncate">
                         Core Business Identity &amp; Statutory
                       </h3>
-                      <p className="text-[11px] text-muted-foreground truncate">
+                      <p className="text-[12px] text-muted-foreground truncate">
                         Entity registration, GSTIN, PAN &amp; trade classification
                       </p>
                     </div>
@@ -922,9 +935,9 @@ export const MyCompanyView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsEditMode(true)}
-                    className="h-7 px-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-[11px] font-semibold text-foreground inline-flex items-center gap-1 shrink-0 transition-colors"
+                    className="h-8 px-3 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-xs font-semibold text-foreground inline-flex items-center gap-1.5 shrink-0 transition-colors"
                   >
-                    <Edit3 className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                    <Edit3 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                     <span>Edit</span>
                   </button>
                 </div>
@@ -999,10 +1012,10 @@ export const MyCompanyView: React.FC = () => {
                       <MapPin className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-foreground truncate">
+                      <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground truncate">
                         Contact, Office &amp; Digital vCard QR
                       </h3>
-                      <p className="text-[11px] text-muted-foreground truncate">
+                      <p className="text-[12px] text-muted-foreground truncate">
                         Phone, email, registered address &amp; instant contact QR
                       </p>
                     </div>
@@ -1010,9 +1023,9 @@ export const MyCompanyView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsEditMode(true)}
-                    className="h-7 px-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-[11px] font-semibold text-foreground inline-flex items-center gap-1 shrink-0 transition-colors"
+                    className="h-8 px-3 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-xs font-semibold text-foreground inline-flex items-center gap-1.5 shrink-0 transition-colors"
                   >
-                    <Edit3 className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                    <Edit3 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     <span>Edit</span>
                   </button>
                 </div>
@@ -1088,14 +1101,14 @@ export const MyCompanyView: React.FC = () => {
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-foreground truncate">
+                        <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground truncate">
                           Bank &amp; UPI Settlement Desk
                         </h3>
                         <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0">
                           {linkedBankLedgers.length} Bank{linkedBankLedgers.length === 1 ? '' : 's'}
                         </Badge>
                       </div>
-                      <p className="text-[11px] text-muted-foreground truncate">
+                      <p className="text-[12px] text-muted-foreground truncate">
                         Primary invoice settlement account &amp; instant UPI QR collection
                       </p>
                     </div>
@@ -1103,7 +1116,7 @@ export const MyCompanyView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setCurrentRoute('banking-banks')}
-                    className="h-7 px-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-[11px] font-semibold text-blue-600 dark:text-blue-400 shrink-0 transition-colors"
+                    className="h-8 px-3 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-xs font-semibold text-blue-600 dark:text-blue-400 shrink-0 transition-colors"
                   >
                     Cash &amp; Bank →
                   </button>
@@ -1234,10 +1247,10 @@ export const MyCompanyView: React.FC = () => {
                       <FileText className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-foreground truncate">
+                      <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground truncate">
                         Invoice Branding, Signatory &amp; Custom Fields
                       </h3>
-                      <p className="text-[11px] text-muted-foreground truncate">
+                      <p className="text-[12px] text-muted-foreground truncate">
                         Document series prefixes, authorized stamp &amp; statutory badges
                       </p>
                     </div>
@@ -1245,7 +1258,7 @@ export const MyCompanyView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingCustomFields((v) => !v)}
-                    className="h-7 px-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-[11px] font-semibold text-foreground shrink-0 transition-colors"
+                    className="h-8 px-3 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-xs font-semibold text-foreground shrink-0 transition-colors"
                   >
                     {editingCustomFields ? 'Close Editor' : 'Customize Fields'}
                   </button>
@@ -1338,10 +1351,10 @@ export const MyCompanyView: React.FC = () => {
                       </div>
                     ))}
                     <div className="flex justify-end gap-2 pt-1">
-                      <Button size="sm" variant="outline" onClick={() => setEditingCustomFields(false)} className="h-7 text-[11px]">
+                      <Button size="sm" variant="outline" onClick={() => setEditingCustomFields(false)} className="h-8 px-3 rounded-lg text-xs font-semibold">
                         Cancel
                       </Button>
-                      <Button size="sm" onClick={() => void handleSaveCustomFields()} className="h-7 text-[11px] bg-blue-600 hover:bg-blue-700 text-white">
+                      <Button size="sm" onClick={() => void handleSaveCustomFields()} className="h-8 px-3 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white">
                         Save Metadata
                       </Button>
                     </div>
@@ -1380,7 +1393,7 @@ export const MyCompanyView: React.FC = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setIsEditMode(false)}
-                className="text-xs"
+                className="h-9 px-3.5 rounded-lg text-[13px] font-semibold"
               >
                 Cancel
               </Button>
@@ -1388,7 +1401,7 @@ export const MyCompanyView: React.FC = () => {
                 type="submit"
                 size="sm"
                 disabled={isSaving}
-                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold gap-1.5"
+                className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold gap-1.5"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{isSaving ? 'Saving...' : 'Save Profile & Branding'}</span>
@@ -1683,20 +1696,34 @@ export const MyCompanyView: React.FC = () => {
             </div>
 
             <div className="space-y-4">
-              <Card className="p-5 bg-card border-border shadow-xs space-y-4 text-center">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <Card className="p-5 rounded-xl bg-card border-border shadow-xs space-y-4 text-center">
+                <h3 className="text-[15px] font-semibold text-foreground">
                   Business Logo
                 </h3>
                 <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-border rounded-xl bg-secondary/20 min-h-[140px]">
                   {logoPreview ? (
-                    <img src={logoPreview} alt="Logo" className="max-h-24 max-w-full object-contain mb-2" />
+                    <img src={logoPreview} alt="Logo" className="max-h-24 max-w-full object-contain mb-3 rounded-lg" />
                   ) : (
                     <ImageIcon className="w-10 h-10 text-muted-foreground/60 mb-2" />
                   )}
-                  <label className="cursor-pointer text-xs font-semibold text-primary hover:underline">
-                    <span>{logoPreview ? 'Change Logo' : 'Upload Logo'}</span>
-                    <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
-                  </label>
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    <label className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold cursor-pointer transition-colors shadow-xs">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{logoPreview ? 'Change Logo' : 'Upload Logo'}</span>
+                      <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                    </label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!logoPreview}
+                      onClick={() => void handleRemoveLogo()}
+                      className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5 text-rose-600 dark:text-rose-400 border-rose-500/30 hover:bg-rose-500/10"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove Logo</span>
+                    </Button>
+                  </div>
                 </div>
               </Card>
 
@@ -1859,12 +1886,12 @@ export const MyCompanyView: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-card border border-border rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl text-foreground"
+            className="bg-card border border-border rounded-xl max-w-md w-full p-6 space-y-5 shadow-2xl text-foreground"
           >
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h3 className="text-base font-extrabold">{companyDisplayName} — Company Logo</h3>
-                <p className="text-[11px] text-muted-foreground">
+                <h3 className="text-[15px] font-semibold text-foreground">{companyDisplayName} — Company Logo</h3>
+                <p className="text-[12px] text-muted-foreground">
                   Synced across Invoices, Online Store, Posters &amp; Digital Cards
                 </p>
               </div>
@@ -1967,10 +1994,10 @@ export const MyCompanyView: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-card border border-border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl text-foreground"
+            className="bg-card border border-border rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl text-foreground"
           >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
-              <h3 className="text-sm font-bold flex items-center gap-2">
+              <h3 className="text-[15px] font-semibold flex items-center gap-2">
                 <ArrowRightLeft className="w-4 h-4 text-primary" />
                 <span>Registered Companies ({companies.length})</span>
               </h3>
@@ -2001,25 +2028,36 @@ export const MyCompanyView: React.FC = () => {
                 return (
                   <div
                     key={c.id}
-                    className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
                       isActive ? 'bg-blue-500/10 border-blue-500/40' : 'bg-secondary/30 border-border'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="font-bold text-foreground truncate">
-                        {c.name}{' '}
-                        {c.fiscalYearLabel && (
-                          <span className="text-[10px] font-mono text-muted-foreground">
-                            ({c.fiscalYearLabel})
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg border border-border bg-background flex items-center justify-center overflow-hidden shrink-0">
+                        {c.logoDataUrl ? (
+                          <img src={c.logoDataUrl} alt={c.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <span className="text-[11px] font-bold text-primary">
+                            {c.name.slice(0, 2).toUpperCase()}
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-muted-foreground truncate">
-                        {c.state} {c.gstin ? `• ${c.gstin}` : ''}
+                      <div className="min-w-0">
+                        <div className="font-bold text-foreground truncate">
+                          {c.name}{' '}
+                          {c.fiscalYearLabel && (
+                            <span className="text-[10px] font-mono text-muted-foreground">
+                              ({c.fiscalYearLabel})
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground truncate">
+                          {c.state} {c.gstin ? `• ${c.gstin}` : ''}
+                        </div>
                       </div>
                     </div>
                     {isActive ? (
-                      <Badge className="bg-blue-600 text-white text-[10px]">Active</Badge>
+                      <Badge className="bg-blue-600 text-white text-[10px] shrink-0">Active</Badge>
                     ) : (
                       <Button
                         type="button"
@@ -2029,7 +2067,7 @@ export const MyCompanyView: React.FC = () => {
                           setSwitchCompanyModalOpen(false);
                           void switchCompany(c.id);
                         }}
-                        className="h-7 text-[11px]"
+                        className="h-8 px-3 rounded-lg text-xs font-semibold shrink-0"
                       >
                         Switch
                       </Button>

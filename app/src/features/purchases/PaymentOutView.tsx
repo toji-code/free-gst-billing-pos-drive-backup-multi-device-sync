@@ -40,6 +40,8 @@ import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getPreferredMsgChannel, renderTxnMessageTemplate, shouldAutoTriggerTxnMessage } from '../../utils/messaging';
+import { useEmailShareStore } from '../../store/email-share.store';
 
 type PaymentOutSortCol = 'date' | 'voucher' | 'party' | 'mode' | 'settled' | 'amount';
 
@@ -302,10 +304,51 @@ export const PaymentOutView: React.FC = () => {
         : await recordPayment(payload);
 
       if (success) {
+        const wasNew = !editingPaymentId;
+        const pObj = parties.find((p) => p.name_id === paymentForm.party_id);
         setIsModalOpen(false);
         setEditingPaymentId(null);
         setManualAllocations({});
         loadPayments();
+        const appSettings = useAppSettingsStore.getState().settings;
+        if (wasNew && shouldAutoTriggerTxnMessage('msg_trigger_payment_out', appSettings)) {
+          const msg = renderTxnMessageTemplate(
+            'msg_tpl_payment_in',
+            {
+              partyName: pObj?.full_name || 'Supplier',
+              invoiceNo: payload.reference_number || 'Voucher',
+              date: payload.payment_date,
+              amount: payload.total_amount,
+              companyName: activeCompany?.name || 'Our Business',
+            },
+            appSettings
+          );
+          if (getPreferredMsgChannel(appSettings) === 'email') {
+            void useEmailShareStore.getState().sendOrPromptInvoiceEmail({
+              invoiceNumber: payload.reference_number || 'Payment-Out',
+              docLabel: 'Payment Voucher',
+              companyName: activeCompany?.name || 'Our Business',
+              invoiceDate: payload.payment_date,
+              totalAmount: payload.total_amount,
+              partyId: payload.party_id,
+              customerName: pObj?.full_name || 'Supplier',
+              defaultEmail: pObj?.email || '',
+              customMessage: msg,
+            });
+          } else {
+            openWhatsAppShare({
+              documentType: 'PAYMENT_OUT',
+              title: `Share Payment-Out Voucher`,
+              refNumber: payload.reference_number || 'Voucher',
+              date: payload.payment_date,
+              amount: payload.total_amount,
+              defaultPartyId: payload.party_id,
+              defaultPartyName: pObj?.full_name || 'Supplier',
+              defaultPhone: pObj?.phone_number || '',
+              defaultMessage: msg,
+            });
+          }
+        }
       }
     } catch (err) {
       console.error('Submit payment out error:', err);

@@ -35,6 +35,7 @@ import {
 import { useEmailShareStore } from '../../store/email-share.store';
 import { resolveEffectiveUpi } from '../../utils/print-calculations';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { shouldAutoAttachPdf } from '../../utils/messaging';
 
 interface ShareRecipientItem {
   key: string;
@@ -89,7 +90,7 @@ export const UniversalWhatsAppShareModal: React.FC = () => {
     void loadPrintConfig();
 
     setMessageText(payload.defaultMessage || '');
-    setAttachPdf(Boolean(payload.pdfHtml || payload.pdfHtmlBuilder));
+    setAttachPdf(Boolean(payload.pdfHtml || payload.pdfHtmlBuilder) && shouldAutoAttachPdf());
     setIncludeUpi(
       Boolean(
         payload.includeUpiQrOption &&

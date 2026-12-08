@@ -337,10 +337,10 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
   return (
     <div className="space-y-6">
       {/* Spacious Control & Date-Range Strip */}
-      <div className="bg-card border border-border rounded-xl p-4 shadow-xs space-y-3">
+      <div className="bg-card border border-border rounded-xl p-5 shadow-xs space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+            <h2 className="text-[15px] font-semibold text-foreground flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-blue-600" />
               <span>Deep Business Intelligence &amp; Internal App Workings</span>
               {analytics && (
@@ -349,7 +349,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                 </Badge>
               )}
             </h2>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
+            <p className="text-[12px] text-muted-foreground mt-0.5">
               Click any KPI card, bar, or analysis panel below to inspect live itemized SQLite records.
             </p>
           </div>
@@ -360,7 +360,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
               variant="outline"
               size="sm"
               onClick={() => loadAnalytics(period, customStart, customEnd)}
-              className="h-8 text-xs gap-1.5"
+              className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -370,7 +370,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
               variant="outline"
               size="sm"
               onClick={handleExportCsv}
-              className="h-8 text-xs gap-1.5"
+              className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
               <span>Export CSV</span>
@@ -380,7 +380,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
               variant="outline"
               size="sm"
               onClick={() => window.print()}
-              className="h-8 text-xs gap-1.5"
+              className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
             >
               <Printer className="w-3.5 h-3.5 text-indigo-600" />
               <span>Print PDF</span>
@@ -433,7 +433,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Gross Sales &amp; POS Revenue</span>
-              <span className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+              <span className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                 <IndianRupee className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -460,7 +460,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Estimated Net Profit</span>
-              <span className="h-7 w-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <span className="h-8 w-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                 <TrendingUp className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -487,7 +487,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Receivables vs Payables</span>
-              <span className="h-7 w-7 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <span className="h-8 w-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                 <Users className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -511,7 +511,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Cash &amp; Bank Liquidity</span>
-              <span className="h-7 w-7 rounded-lg bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+              <span className="h-8 w-8 rounded-lg bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
                 <Wallet className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -534,7 +534,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Inventory Valuation</span>
-              <span className="h-7 w-7 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+              <span className="h-8 w-8 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
                 <Package className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -559,7 +559,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Net GST Liability</span>
-              <span className="h-7 w-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+              <span className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                 <Layers className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -1075,7 +1075,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                             defaultMessage: `Hello ${c.partyName}, we miss you at ${companyName}! Enjoy a special welcome-back offer on your next order with us. Visit or reply on WhatsApp to order!`,
                           });
                         }}
-                        className="h-7 text-[10px] gap-1 shrink-0 text-emerald-700 border-emerald-500/30"
+                        className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1 shrink-0 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                       >
                         <MessageSquare className="w-3 h-3" />
                         <span>Win-Back Offer</span>
@@ -1147,7 +1147,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                             defaultMessage: `Hello ${r.partyName}, friendly reminder regarding your outstanding balance of ${formatINR(r.amount)} (${r.ageDays} days) with ${companyName}. Please pay using the attached UPI QR or reply once settled. Thank you!`,
                           });
                         }}
-                        className="h-7 text-[10px] gap-1 shrink-0 text-blue-700 border-blue-500/30"
+                        className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1 shrink-0 text-blue-700 dark:text-blue-300 border-blue-500/30"
                       >
                         <Send className="w-3 h-3" />
                         <span>UPI Reminder</span>

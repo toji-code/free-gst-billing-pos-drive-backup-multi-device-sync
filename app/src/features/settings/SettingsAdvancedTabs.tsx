@@ -30,8 +30,11 @@ import {
   SETTINGS_INPUT_CLASS,
   SETTINGS_SELECT_CLASS,
   SETTINGS_TEXTAREA_CLASS,
+  SettingRow,
   SettingToggleSwitch,
+  SettingsSectionCard,
 } from './SettingsPrimitives';
+import type { SettingsCategoryId } from './settings-registry';
 import { DEFAULT_FOREIGN_CURRENCIES, useAppSettingsStore } from '../../store/settings.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
@@ -53,6 +56,7 @@ import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface AdvProps {
   highlightKey?: string | null;
+  onNavigateCategory?: (cat: SettingsCategoryId) => void;
 }
 
 const TEMPLATE_VARIABLES = [
@@ -199,7 +203,7 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
           <button
             type="button"
             onClick={() => void setSetting('txn_msg_master_enabled', !masterMsgEnabled)}
-            className={`shrink-0 px-4 py-2 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+            className={`shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold border transition-all cursor-pointer ${
               masterMsgEnabled
                 ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
                 : 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700'
@@ -217,16 +221,12 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
       >
       <div className="lg:col-span-7 space-y-5">
         {/* Real Delivery Channel Selector */}
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-4 text-xs">
-            <div className="border-b border-border pb-2">
-              <h3 className="text-sm font-bold text-foreground">
-                Real Delivery Channels (WhatsApp Web &amp; Gmail / SMTP)
-              </h3>
-              <p className="text-[11px] text-muted-foreground">
-                Connected directly to your multi-device WhatsApp link and encrypted Google OAuth / SMTP credentials.
-              </p>
-            </div>
+        <SettingsSectionCard
+          icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
+          title="Real Delivery Channels (WhatsApp Web & Gmail / SMTP)"
+          description="Connected directly to your multi-device WhatsApp link and encrypted Google OAuth / SMTP credentials."
+          bodyClassName="space-y-4 text-xs"
+        >
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Connected WhatsApp Card */}
@@ -342,15 +342,15 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
                 description="Generate & attach formatted A4/Thermal PDF (Sale Invoice.pdf / Payment Receipt.pdf)"
               />
             </div>
-          </CardContent>
-        </Card>
+        </SettingsSectionCard>
 
         {/* Triggers & Per-Document Templates */}
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-4">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3">
-              Automated / Prompted Event Triggers
-            </h3>
+        <SettingsSectionCard
+          icon={<FileText className="w-4 h-4 text-blue-600" />}
+          title="Automated / Prompted Event Triggers"
+          description="Choose which saved vouchers prompt WhatsApp or Email delivery"
+          bodyClassName="space-y-4"
+        >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
               {[
                 { key: 'msg_trigger_sale_invoice', label: 'Sale Invoice Created', def: true },
@@ -424,20 +424,21 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
                 </div>
               </div>
             </div>
-          </CardContent>
-        </Card>
+        </SettingsSectionCard>
       </div>
 
       {/* Live Customer Preview */}
       <div className="lg:col-span-5">
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-4 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center justify-between">
-              <span>Live Customer Preview ({preferredChannel === 'email' ? 'Email' : 'WhatsApp'})</span>
-              <Badge variant="outline" className="text-[10px]">
-                {getBool('msg_auto_attach_pdf', true) ? 'PDF Attached' : 'Text Only'}
-              </Badge>
-            </h3>
+        <SettingsSectionCard
+          icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
+          title={`Live Customer Preview (${preferredChannel === 'email' ? 'Email' : 'WhatsApp'})`}
+          headerRight={
+            <Badge variant="outline" className="text-[11px] font-semibold">
+              {getBool('msg_auto_attach_pdf', true) ? 'PDF Attached' : 'Text Only'}
+            </Badge>
+          }
+          bodyClassName="space-y-4 text-xs"
+        >
 
             {preferredChannel === 'whatsapp' ? (
               <div className="p-4 rounded-xl bg-emerald-950/90 text-slate-100 border border-emerald-700/40 space-y-2.5">
@@ -474,8 +475,7 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
                 </pre>
               </div>
             )}
-          </CardContent>
-        </Card>
+        </SettingsSectionCard>
       </div>
       </div>
     </div>
@@ -492,133 +492,103 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
     <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         {/* Card 1: WhatsApp Top Bar, Startup & Failover */}
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-3">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-emerald-600 flex items-center justify-center shrink-0">
-                <MessageSquare className="w-4 h-4" />
-              </span>
-              WhatsApp Session &amp; Failover Controls
-            </h3>
+        <SettingsSectionCard
+          icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
+          title="WhatsApp Session & Failover Controls"
+          description="Header number masking, auto-reconnect, and multi-device failover"
+        >
+          <SettingToggleRow
+            checked={getBool('wa_privacy_mask_header', false)}
+            onChange={(v) => void setSetting('wa_privacy_mask_header', v)}
+            label="Mask Phone Number in Top Bar Header"
+            description="Displays +91 808••••416 instead of full number on counter displays"
+            highlight={isHi('wa_privacy_mask_header')}
+          />
+          <SettingToggleRow
+            checked={getBool('wa_auto_reconnect', true)}
+            onChange={(v) => void setSetting('wa_auto_reconnect', v)}
+            label="Auto-Reconnect Saved WhatsApp Session on Boot"
+            description="Automatically reconnect linked Chrome/LocalAuth session silently when app launches"
+            highlight={isHi('wa_auto_reconnect')}
+          />
+          <SettingToggleRow
+            checked={getBool('wa_multi_account_enabled', false)}
+            onChange={(v) => void setSetting('wa_multi_account_enabled', v)}
+            label="Enable Multi-WhatsApp Accounts & Automatic Failover"
+            description="Off = single-account mode (recommended). Turn ON to pair 2+ numbers and auto-failover if Primary drops."
+            highlight={isHi('wa_multi_account_enabled')}
+          />
 
-            <SettingToggleRow
-              checked={getBool('wa_privacy_mask_header', false)}
-              onChange={(v) => void setSetting('wa_privacy_mask_header', v)}
-              label="Mask Phone Number in Top Bar Header"
-              description="Displays +91 808••••416 instead of full number on counter displays"
-              highlight={isHi('wa_privacy_mask_header')}
-            />
-            <SettingToggleRow
-              checked={getBool('wa_auto_reconnect', true)}
-              onChange={(v) => void setSetting('wa_auto_reconnect', v)}
-              label="Auto-Reconnect Saved WhatsApp Session on Boot"
-              description="Automatically reconnect linked Chrome/LocalAuth session silently when app launches"
-              highlight={isHi('wa_auto_reconnect')}
-            />
-            <SettingToggleRow
-              checked={getBool('wa_multi_account_enabled', false)}
-              onChange={(v) => void setSetting('wa_multi_account_enabled', v)}
-              label="Enable Multi-WhatsApp Accounts & Automatic Failover"
-              description="Off = single-account mode (recommended). Turn ON to pair 2+ numbers and auto-failover if Primary drops."
-              highlight={isHi('wa_multi_account_enabled')}
-            />
-
-            <div className="pt-2 border-t border-border">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setCurrentRoute('marketing-whatsapp')}
-                className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
-              >
-                <QrCode className="w-3.5 h-3.5 text-emerald-600" />
-                Open WhatsApp Connect Studio →
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+          <div className="pt-2 border-t border-border">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setCurrentRoute('marketing-whatsapp')}
+              className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
+            >
+              <QrCode className="w-3.5 h-3.5 text-emerald-600" />
+              Open WhatsApp Connect Studio →
+            </Button>
+          </div>
+        </SettingsSectionCard>
 
         {/* Card 2: Online Store Phone Preview & Operations */}
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-3.5">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-indigo-600 flex items-center justify-center shrink-0">
-                <Store className="w-4 h-4" />
-              </span>
-              Online Store Display &amp; Auto-Sync Preferences
-            </h3>
-
-            <div className={isHi('store_live_phone_preview_width') ? 'ring-2 ring-amber-400/70 p-2 rounded-lg' : ''}>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Live Mobile Phone Preview Width ({previewWidth}px)
-              </label>
-              <input
-                type="range"
-                min={260}
-                max={420}
-                step={10}
-                value={previewWidth}
-                onChange={(e) => void setSetting('store_live_phone_preview_width', e.target.value)}
-                className="w-full accent-indigo-600 cursor-pointer"
-              />
-              <div className="flex justify-between text-[10px] text-muted-foreground">
-                <span>Compact (260px)</span>
-                <span className="font-semibold text-indigo-600">Default 310px</span>
-                <span>Wide (420px)</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Default Orders Date Filter</label>
-                <ModernSelect
-                  value={getVal('store_default_orders_date_filter', 'ALL')}
-                  onChange={(e) => void setSetting('store_default_orders_date_filter', e.target.value)}
-                  className={`${SETTINGS_SELECT_CLASS} w-full`}
-                >
-                  <option value="ALL">All Orders (Default)</option>
-                  <option value="TODAY">Today Only</option>
-                  <option value="THIS_WEEK">This Week</option>
-                  <option value="THIS_MONTH">This Month</option>
-                </ModernSelect>
-              </div>
-              <div>
-                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                  Order Relay Auto-Sync Interval
-                </label>
-                <ModernSelect
-                  value={getVal('store_auto_sync_interval_sec', '15')}
-                  onChange={(e) => void setSetting('store_auto_sync_interval_sec', e.target.value)}
-                  className={`${SETTINGS_SELECT_CLASS} w-full`}
-                >
-                  <option value="15">Every 15 Seconds (Fastest)</option>
-                  <option value="30">Every 30 Seconds</option>
-                  <option value="60">Every 60 Seconds</option>
-                </ModernSelect>
-              </div>
-            </div>
-
-            <SettingToggleRow
-              checked={getBool('store_show_stock_badges', true)}
-              onChange={(v) => void setSetting('store_show_stock_badges', v)}
-              label="Show Live Stock Availability Badges on Web Storefront"
-              description="Displays 'In Stock' / 'Low Stock' pills on public customer product cards"
+        <SettingsSectionCard
+          icon={<Store className="w-4 h-4 text-indigo-600" />}
+          title="Online Store Display Preferences"
+          description="Live storefront mobile frame width and order list defaults"
+        >
+          <div className={isHi('store_live_phone_preview_width') ? 'ring-2 ring-amber-400/70 p-2 rounded-lg' : ''}>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Live Mobile Phone Preview Width ({previewWidth}px)
+            </label>
+            <input
+              type="range"
+              min={260}
+              max={420}
+              step={10}
+              value={previewWidth}
+              onChange={(e) => void setSetting('store_live_phone_preview_width', e.target.value)}
+              className="w-full accent-indigo-600 cursor-pointer"
             />
-
-            <div className="pt-1">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setCurrentRoute('online-store-designer')}
-                className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
-              >
-                <Megaphone className="w-3.5 h-3.5 text-indigo-600" />
-                Open Online Store Setup →
-              </Button>
+            <div className="flex justify-between text-[11px] text-slate-500 dark:text-muted-foreground">
+              <span>Compact (260px)</span>
+              <span className="font-semibold text-indigo-600">Default 310px</span>
+              <span>Wide (420px)</span>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+
+          <SettingRow
+            label="Default Orders Date Filter"
+            description="Pre-selected period when opening Online Orders"
+            highlight={isHi('store_default_orders_date_filter')}
+          >
+            <ModernSelect
+              value={getVal('store_default_orders_date_filter', 'ALL')}
+              onChange={(e) => void setSetting('store_default_orders_date_filter', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} w-52`}
+            >
+              <option value="ALL">All Orders (Default)</option>
+              <option value="TODAY">Today Only</option>
+              <option value="THIS_WEEK">This Week</option>
+              <option value="THIS_MONTH">This Month</option>
+            </ModernSelect>
+          </SettingRow>
+
+          <div className="pt-2 border-t border-border">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setCurrentRoute('online-store-designer')}
+              className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
+            >
+              <Megaphone className="w-3.5 h-3.5 text-indigo-600" />
+              Open Online Store Setup →
+            </Button>
+          </div>
+        </SettingsSectionCard>
       </div>
     </div>
   );
@@ -630,175 +600,48 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-3">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                <Users className="w-4 h-4" />
-              </span>
-              Party Fields &amp; Validation
-            </h3>
+      <SettingsSectionCard
+        icon={<Users className="w-4 h-4" />}
+        title="Customer Loyalty & Rewards Engine"
+        description="Configure loyalty point earning & redemption in Counter POS"
+      >
+        <SettingToggleRow
+          checked={getBool('party_loyalty_points', false)}
+          onChange={(v) => void setSetting('party_loyalty_points', v)}
+          label="Enable Customer Loyalty Points"
+          description="Reward retail customers with redeemable points on invoices & POS"
+          highlight={isHi('party_loyalty_points')}
+        />
 
-            <SettingToggleRow
-              checked={getBool('party_grouping', true)}
-              onChange={(v) => void setSetting('party_grouping', v)}
-              label="Party Grouping / Categories"
-              description="Retailer, Wholesaler, Distributor & VIP groups"
-              highlight={isHi('party_grouping')}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-border">
+          <div>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Redemption Value per 1 Point ({getActiveCurrencySymbol()} Discount)
+            </label>
+            <Input
+              type="number"
+              step="0.25"
+              min={0.1}
+              value={getVal('party_loyalty_rupees_per_point', '1')}
+              onChange={(e) => void setSetting('party_loyalty_rupees_per_point', e.target.value)}
+              className={`${SETTINGS_INPUT_CLASS} font-mono`}
             />
-            <SettingToggleRow
-              checked={getBool('party_shipping_address', true)}
-              onChange={(v) => void setSetting('party_shipping_address', v)}
-              label="Separate Shipping / Delivery Address"
+          </div>
+
+          <div>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Minimum Points Required to Redeem
+            </label>
+            <Input
+              type="number"
+              min={0}
+              value={getVal('party_loyalty_min_redeem', '50')}
+              onChange={(e) => void setSetting('party_loyalty_min_redeem', e.target.value)}
+              className={`${SETTINGS_INPUT_CLASS} font-mono`}
             />
-            <SettingToggleRow
-              checked={getBool('party_unique_phone', false)}
-              onChange={(v) => void setSetting('party_unique_phone', v)}
-              label="Enforce Unique Party Phone Number"
-            />
-            <SettingToggleRow
-              checked={getBool('party_unique_gstin', true)}
-              onChange={(v) => void setSetting('party_unique_gstin', v)}
-              label="Enforce Unique Party GSTIN"
-            />
-            <SettingToggleRow
-              checked={getBool('party_validate_gstin_checksum', true)}
-              onChange={(v) => void setSetting('party_validate_gstin_checksum', v)}
-              label="Validate 15-Digit GSTIN Checksum"
-            />
-            <SettingToggleRow
-              checked={getBool('party_custom_fields_enabled', true)}
-              onChange={(v) => void setSetting('party_custom_fields_enabled', v)}
-              label="Custom Fields (Drug License / FSSAI / Birthday)"
-              description="Enable extra regulatory & greeting date fields on party profile"
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-4">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3">
-              Credit Control &amp; Receivables
-            </h3>
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Default Party Credit Limit ({getActiveCurrencySymbol()}) (0 = Unlimited)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={getVal('party_default_credit_limit', '0')}
-                onChange={(e) => void setSetting('party_default_credit_limit', e.target.value)}
-                className={`${SETTINGS_INPUT_CLASS} font-mono`}
-              />
-            </div>
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Default Credit Period (Days)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={getVal('party_default_credit_days', '15')}
-                onChange={(e) => void setSetting('party_default_credit_days', e.target.value)}
-                className={`${SETTINGS_INPUT_CLASS} font-mono`}
-              />
-            </div>
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Credit Limit Enforcement Action
-              </label>
-              <ModernSelect
-                value={getVal('party_credit_limit_action', 'warn')}
-                onChange={(e) => void setSetting('party_credit_limit_action', e.target.value)}
-                className={`${SETTINGS_SELECT_CLASS} w-full`}
-              >
-                <option value="warn">Warn Biller on Exceeding Credit Limit</option>
-                <option value="block">Strictly Block Credit Sale Until Cleared</option>
-              </ModernSelect>
-            </div>
-
-            <SettingToggleRow
-              checked={getBool('party_payment_reminder', true)}
-              onChange={(v) => void setSetting('party_payment_reminder', v)}
-              label="Enable Automatic Payment Reminder Alerts"
-            />
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Reminder Frequency (Days Overdue)
-              </label>
-              <Input
-                type="number"
-                min={1}
-                value={getVal('party_reminder_overdue_days', '7')}
-                onChange={(e) => void setSetting('party_reminder_overdue_days', e.target.value)}
-                className={`${SETTINGS_INPUT_CLASS} font-mono`}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-4">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3">
-              Customer Loyalty &amp; Rewards Engine
-            </h3>
-
-            <SettingToggleRow
-              checked={getBool('party_loyalty_points', false)}
-              onChange={(v) => void setSetting('party_loyalty_points', v)}
-              label="Enable Customer Loyalty Points"
-              description="Reward retail customers with redeemable points on invoices & POS"
-              highlight={isHi('party_loyalty_points')}
-            />
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Earn Rate — Spend Required per 1 Point ({getActiveCurrencySymbol()})
-              </label>
-              <Input
-                type="number"
-                min={1}
-                value={getVal('party_loyalty_spend_per_point', '100')}
-                onChange={(e) => void setSetting('party_loyalty_spend_per_point', e.target.value)}
-                className={`${SETTINGS_INPUT_CLASS} font-mono`}
-              />
-            </div>
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Redemption Value per 1 Point ({getActiveCurrencySymbol()} Discount)
-              </label>
-              <Input
-                type="number"
-                step="0.25"
-                min={0.1}
-                value={getVal('party_loyalty_rupees_per_point', '1')}
-                onChange={(e) => void setSetting('party_loyalty_rupees_per_point', e.target.value)}
-                className={`${SETTINGS_INPUT_CLASS} font-mono`}
-              />
-            </div>
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Minimum Points Required to Redeem
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={getVal('party_loyalty_min_redeem', '50')}
-                onChange={(e) => void setSetting('party_loyalty_min_redeem', e.target.value)}
-                className={`${SETTINGS_INPUT_CLASS} font-mono`}
-              />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </div>
+      </SettingsSectionCard>
     </div>
   );
 };
@@ -815,156 +658,78 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-2.5">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                <Package className="w-4 h-4" />
-              </span>
-              Catalog &amp; Pricing Controls
-            </h3>
+        <SettingsSectionCard
+          icon={<Package className="w-4 h-4" />}
+          title="Catalog Creation Rules"
+          description="Control how new items can be entered during invoicing"
+        >
+          <SettingToggleRow
+            checked={getBool('item_block_adhoc_creation', false)}
+            onChange={(v) => void setSetting('item_block_adhoc_creation', v)}
+            label="Block Ad-Hoc Item Creation Inside Invoice Form"
+            description="Require staff to add catalog SKUs from Items Master only"
+            highlight={isHi('item_block_adhoc_creation')}
+          />
+          <SettingToggleRow
+            checked={getBool('item_batch_tracking', true)}
+            onChange={(v) => void setSetting('item_batch_tracking', v)}
+            label="Batch & Expiry Tracking"
+            description="Show batch picker and expiry tracking across POS & item batches"
+            highlight={isHi('item_batch_tracking')}
+          />
+        </SettingsSectionCard>
 
-            <SettingToggleRow
-              checked={getBool('item_wholesale_price_enabled', true)}
-              onChange={(v) => void setSetting('item_wholesale_price_enabled', v)}
-              label="Enable Wholesale Price & Minimum Wholesale Qty"
-              highlight={isHi('item_wholesale_price_enabled')}
-            />
-            <SettingToggleRow
-              checked={getBool('item_mrp_enabled', true)}
-              onChange={(v) => void setSetting('item_mrp_enabled', v)}
-              label='Enable MRP & "You Saved" Calculation'
-            />
-            <SettingToggleRow
-              checked={getBool('item_secondary_units_enabled', true)}
-              onChange={(v) => void setSetting('item_secondary_units_enabled', v)}
-              label="Enable Secondary / Alternate Units (e.g. Box = 12 Pcs)"
-            />
-            <SettingToggleRow
-              checked={getBool('item_category_brand_enabled', true)}
-              onChange={(v) => void setSetting('item_category_brand_enabled', v)}
-              label="Enable Item Category & Brand / Manufacturer Fields"
-            />
-            <SettingToggleRow
-              checked={getBool('item_description_enabled', true)}
-              onChange={(v) => void setSetting('item_description_enabled', v)}
-              label="Enable Custom Item Description / Specifications"
-            />
-            <SettingToggleRow
-              checked={getBool('item_block_adhoc_creation', false)}
-              onChange={(v) => void setSetting('item_block_adhoc_creation', v)}
-              label="Block Ad-Hoc Item Creation Inside Invoice Form"
-              description="Require staff to add catalog SKUs from Items Master only"
-            />
-          </CardContent>
-        </Card>
+        <SettingsSectionCard
+          icon={<Warehouse className="w-4 h-4" />}
+          title="Stock, Warehouse & Godown Rules"
+          description="Multi-godown inventory tracking, default dispatch location, and negative stock policy"
+        >
+          <SettingToggleRow
+            checked={getBool('app_godowns_enabled', true)}
+            onChange={(val) => void setSetting('app_godowns_enabled', val)}
+            label="Multi-Warehouse & Godown Transfers"
+            description="Track inventory per warehouse and manage inter-godown stock transfers"
+            highlight={isHi('app_godowns_enabled')}
+          />
 
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-3">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                <Warehouse className="w-4 h-4" />
-              </span>
-              Stock, Warehouse &amp; Tracking Rules
-            </h3>
+          <SettingRow
+            label="Negative Stock Behavior"
+            description="Action taken when selling beyond available quantity"
+            highlight={isHi('item_negative_stock_behavior')}
+          >
+            <ModernSelect
+              value={getVal('item_negative_stock_behavior', 'warn')}
+              onChange={(e) => void setSetting('item_negative_stock_behavior', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} w-64`}
+            >
+              <option value="allow">Allow Negative Stock Silently</option>
+              <option value="warn">Show Warning Alert (Allow Confirm)</option>
+              <option value="block">Strictly Block Sale on Insufficient Stock</option>
+            </ModernSelect>
+          </SettingRow>
 
-            <SettingToggleRow
-              checked={getBool('app_godowns_enabled', true)}
-              onChange={(val) => void setSetting('app_godowns_enabled', val)}
-              label="Multi-Warehouse & Godown Transfers"
-              description="Track inventory per warehouse and manage inter-godown stock transfers"
-              highlight={isHi('app_godowns_enabled')}
-            />
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Negative Stock Behavior
-              </label>
-              <ModernSelect
-                value={getVal('item_negative_stock_behavior', 'warn')}
-                onChange={(e) => void setSetting('item_negative_stock_behavior', e.target.value)}
-                className={`${SETTINGS_SELECT_CLASS} w-full ${
-                  isHi('item_negative_stock_behavior') ? 'ring-2 ring-amber-400' : ''
-                }`}
-              >
-                <option value="allow">Allow Negative Stock Silently</option>
-                <option value="warn">Show Warning Alert (Allow Confirm)</option>
-                <option value="block">Strictly Block Sale on Insufficient Stock</option>
-              </ModernSelect>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                  Default Primary Warehouse
-                </label>
-                <ModernSelect
-                  value={getVal('app_default_warehouse_id', '1')}
-                  onChange={(e) => void setSetting('app_default_warehouse_id', e.target.value)}
-                  className={`${SETTINGS_SELECT_CLASS} w-full`}
-                >
-                  {stores.length === 0 ? (
-                    <option value="1">Main Warehouse / Store</option>
-                  ) : (
-                    stores.map((s) => (
-                      <option key={s.store_id} value={String(s.store_id)}>
-                        {s.store_name} ({s.store_code})
-                      </option>
-                    ))
-                  )}
-                </ModernSelect>
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Inventory Valuation Method</label>
-                <ModernSelect
-                  value={getVal('item_valuation_method', 'weighted_avg')}
-                  onChange={(e) => void setSetting('item_valuation_method', e.target.value)}
-                  className={`${SETTINGS_SELECT_CLASS} w-full`}
-                >
-                  <option value="weighted_avg">Weighted Average Cost</option>
-                  <option value="fifo">FIFO (First-In, First-Out)</option>
-                  <option value="last_purchase">Last Purchase Price</option>
-                </ModernSelect>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-              <SettingToggleRow
-                checked={getBool('item_batch_tracking', true)}
-                onChange={(v) => void setSetting('item_batch_tracking', v)}
-                label="Batch & Expiry Tracking"
-              />
-              <div>
-                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                  Expiry Alert Lead Time (Days)
-                </label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={getVal('item_expiry_lead_days', '30')}
-                  onChange={(e) => void setSetting('item_expiry_lead_days', e.target.value)}
-                  className={`${SETTINGS_INPUT_CLASS} font-mono`}
-                />
-              </div>
-            </div>
-
-            <SettingToggleRow
-              checked={getBool('item_serial_tracking', true)}
-              onChange={(v) => void setSetting('item_serial_tracking', v)}
-              label="Enable Serial / IMEI Number Tracking"
-            />
-            <SettingToggleRow
-              checked={getBool('item_low_stock_dialog', true)}
-              onChange={(v) => void setSetting('item_low_stock_dialog', v)}
-              label="Enable Low Stock Alert Dialog & Dashboard Badge"
-            />
-            <SettingToggleRow
-              checked={getBool('item_barcode_scanning', true)}
-              onChange={(v) => void setSetting('item_barcode_scanning', v)}
-              label="Barcode & SKU Scanner Auto-Focus"
-            />
-          </CardContent>
-        </Card>
+          <SettingRow
+            label="Default Primary Warehouse"
+            description="Pre-selected dispatch godown on new invoices & POS"
+            highlight={isHi('app_default_warehouse_id')}
+          >
+            <ModernSelect
+              value={getVal('app_default_warehouse_id', '1')}
+              onChange={(e) => void setSetting('app_default_warehouse_id', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} w-64`}
+            >
+              {stores.length === 0 ? (
+                <option value="1">Main Warehouse / Store</option>
+              ) : (
+                stores.map((s) => (
+                  <option key={s.store_id} value={String(s.store_id)}>
+                    {s.store_name} ({s.store_code})
+                  </option>
+                ))
+              )}
+            </ModernSelect>
+          </SettingRow>
+        </SettingsSectionCard>
       </div>
     </div>
   );
@@ -973,276 +738,200 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
 export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
   const { getBool, getVal, setSetting } = useAppSettingsStore();
   const { activeCompany } = useCompanyStore();
-  const { accounts: ledgers, loadAccounts: loadLedgers } = useLedgerStore();
-  const { accounts: bankAccounts, loadAccounts: loadBanks } = useBankingStore();
-
-  useEffect(() => {
-    if (ledgers.length === 0) void loadLedgers();
-    if (bankAccounts.length === 0) void loadBanks();
-  }, [ledgers.length, loadLedgers, bankAccounts.length, loadBanks]);
-
-  const cashLedgers = useMemo(
-    () => ledgers.filter((a) => /cash/i.test(a.account_name) || a.account_group === 'Cash & Bank'),
-    [ledgers]
-  );
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-4">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                <BookOpen className="w-4 h-4" />
-              </span>
-              Financial Year &amp; CA Book Locking
-            </h3>
+        <SettingsSectionCard
+          icon={<BookOpen className="w-4 h-4" />}
+          title="Financial Year & CA Book Locking"
+          description="Set your fiscal year boundary and cut-off date preventing backdated edits"
+        >
+          {(() => {
+            const fyM = Math.max(
+              1,
+              Math.min(12, Number(getVal('fy_start_month', '4')) || 4)
+            );
+            const fyD = Math.max(1, Math.min(31, Number(getVal('fy_start_day', '1')) || 1));
+            const now = new Date();
+            const maxDay = (y: number, m: number) => new Date(y, m, 0).getDate();
+            const refM = now.getMonth() + 1;
+            const refD = now.getDate();
+            const fyStartYr =
+              refM > fyM || (refM === fyM && refD >= Math.min(fyD, maxDay(now.getFullYear(), fyM)))
+                ? now.getFullYear()
+                : now.getFullYear() - 1;
+            const sObj = new Date(fyStartYr, fyM - 1, Math.min(fyD, maxDay(fyStartYr, fyM)));
+            const nextObj = new Date(fyStartYr + 1, fyM - 1, Math.min(fyD, maxDay(fyStartYr + 1, fyM)));
+            const eObj = new Date(nextObj.getFullYear(), nextObj.getMonth(), nextObj.getDate() - 1);
+            const derivedLabel =
+              sObj.getFullYear() === eObj.getFullYear()
+                ? `FY ${sObj.getFullYear()}`
+                : `FY ${sObj.getFullYear()}-${String(eObj.getFullYear()).slice(-2)}`;
+            const fmtPretty = (d: Date) =>
+              d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+            const applyFyPreset = (mVal: number, dVal: number) => {
+              void setSetting('fy_start_month', String(mVal));
+              void setSetting('fy_start_day', String(dVal));
+            };
+            const MONTHS = [
+              'January',
+              'February',
+              'March',
+              'April',
+              'May',
+              'June',
+              'July',
+              'August',
+              'September',
+              'October',
+              'November',
+              'December',
+            ];
 
-            {(() => {
-              const fyM = Math.max(
-                1,
-                Math.min(12, Number(getVal('fy_start_month', getVal('acc_fiscal_year_start_month', '4'))) || 4)
-              );
-              const fyD = Math.max(1, Math.min(31, Number(getVal('fy_start_day', '1')) || 1));
-              const now = new Date();
-              const maxDay = (y: number, m: number) => new Date(y, m, 0).getDate();
-              const refM = now.getMonth() + 1;
-              const refD = now.getDate();
-              const fyStartYr =
-                refM > fyM || (refM === fyM && refD >= Math.min(fyD, maxDay(now.getFullYear(), fyM)))
-                  ? now.getFullYear()
-                  : now.getFullYear() - 1;
-              const sObj = new Date(fyStartYr, fyM - 1, Math.min(fyD, maxDay(fyStartYr, fyM)));
-              const nextObj = new Date(fyStartYr + 1, fyM - 1, Math.min(fyD, maxDay(fyStartYr + 1, fyM)));
-              const eObj = new Date(nextObj.getFullYear(), nextObj.getMonth(), nextObj.getDate() - 1);
-              const derivedLabel =
-                sObj.getFullYear() === eObj.getFullYear()
-                  ? `FY ${sObj.getFullYear()}`
-                  : `FY ${sObj.getFullYear()}-${String(eObj.getFullYear()).slice(-2)}`;
-              const fmtPretty = (d: Date) =>
-                d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-              const applyFyPreset = (mVal: number, dVal: number) => {
-                void setSetting('fy_start_month', String(mVal));
-                void setSetting('fy_start_day', String(dVal));
-                void setSetting('acc_fiscal_year_start_month', String(mVal));
-              };
-              const MONTHS = [
-                'January',
-                'February',
-                'March',
-                'April',
-                'May',
-                'June',
-                'July',
-                'August',
-                'September',
-                'October',
-                'November',
-                'December',
-              ];
-
-              return (
-                <div className="space-y-3">
-                  <div className="p-3 rounded-lg bg-secondary/40 border border-border flex items-center justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-foreground">
-                        Active Financial Year: {derivedLabel}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground">
-                        Cycle: {fmtPretty(sObj)} – {fmtPretty(eObj)}
-                        {activeCompany?.fiscalYearLabel ? ` (Company Tag: ${activeCompany.fiscalYearLabel})` : ''}
-                      </div>
-                    </div>
-                    <Badge variant="outline" className="text-[10px] shrink-0 font-mono">
-                      {fyD} {MONTHS[fyM - 1].slice(0, 3)} Start
-                    </Badge>
-                  </div>
-
+            return (
+              <div className="space-y-3">
+                <div className="p-3 rounded-lg bg-secondary/40 border border-border flex items-center justify-between gap-2">
                   <div>
-                    <label className="text-[11px] font-semibold block mb-1.5">Quick FY Start Presets</label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                      {[
-                        { label: '1 Apr (India FY)', m: 4, d: 1 },
-                        { label: '1 Jan (Calendar)', m: 1, d: 1 },
-                        { label: '1 Jul (Mid-Year)', m: 7, d: 1 },
-                        { label: '1 Oct (Q3 Cycle)', m: 10, d: 1 },
-                      ].map((p) => {
-                        const isSel = fyM === p.m && fyD === p.d;
-                        return (
-                          <button
-                            key={p.label}
-                            type="button"
-                            onClick={() => applyFyPreset(p.m, p.d)}
-                            className={`px-2 py-1.5 rounded-md border text-[11px] font-semibold transition-colors ${
-                              isSel
-                                ? 'bg-primary text-primary-foreground border-primary'
-                                : 'border-border bg-background hover:bg-secondary text-foreground'
-                            }`}
-                          >
-                            {p.label}
-                          </button>
-                        );
-                      })}
+                    <div className="font-bold text-foreground text-[13px]">
+                      Active Financial Year: {derivedLabel}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Cycle: {fmtPretty(sObj)} – {fmtPretty(eObj)}
+                      {activeCompany?.fiscalYearLabel ? ` (Company Tag: ${activeCompany.fiscalYearLabel})` : ''}
                     </div>
                   </div>
+                  <Badge variant="outline" className="text-[10px] shrink-0 font-mono">
+                    {fyD} {MONTHS[fyM - 1].slice(0, 3)} Start
+                  </Badge>
+                </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="text-[11px] font-semibold block mb-1">Custom Start Month</label>
-                      <ModernSelect
-                        value={String(fyM)}
-                        onChange={(e) => {
-                          const nextM = Number(e.target.value) || 4;
-                          void setSetting('fy_start_month', String(nextM));
-                          void setSetting('acc_fiscal_year_start_month', String(nextM));
-                        }}
-                        className={`${SETTINGS_SELECT_CLASS} w-full`}
-                      >
-                        {MONTHS.map((name, idx) => (
-                          <option key={name} value={String(idx + 1)}>
-                            {name}
-                          </option>
-                        ))}
-                      </ModernSelect>
-                    </div>
-                    <div>
-                      <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                        Custom Start Day
-                      </label>
-                      <ModernSelect
-                        value={String(fyD)}
-                        onChange={(e) => void setSetting('fy_start_day', e.target.value)}
-                        className={`${SETTINGS_SELECT_CLASS} w-full font-mono`}
-                      >
-                        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                          <option key={d} value={String(d)}>
-                            Day {d}
-                          </option>
-                        ))}
-                      </ModernSelect>
-                    </div>
+                <div>
+                  <label className="text-[12px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                    Quick FY Start Presets
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {[
+                      { label: '1 Apr (India FY)', m: 4, d: 1 },
+                      { label: '1 Jan (Calendar)', m: 1, d: 1 },
+                      { label: '1 Jul (Mid-Year)', m: 7, d: 1 },
+                      { label: '1 Oct (Q3 Cycle)', m: 10, d: 1 },
+                    ].map((p) => {
+                      const isSel = fyM === p.m && fyD === p.d;
+                      return (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => applyFyPreset(p.m, p.d)}
+                          className={`h-8 px-2 rounded-lg border text-[11px] font-semibold transition-colors ${
+                            isSel
+                              ? 'bg-primary text-primary-foreground border-primary'
+                              : 'border-border bg-background hover:bg-secondary text-foreground'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              );
-            })()}
 
-            <div
-              className={`p-3 rounded-lg border ${
-                highlightKey === 'acc_lock_before_date'
-                  ? 'border-amber-400 bg-amber-500/10'
-                  : 'border-border bg-secondary/20'
-              } space-y-2`}
-            >
-              <div className="flex items-center justify-between">
-                <label className="font-bold text-foreground flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-rose-500" />
-                  Lock Backdated Entries On or Before
-                </label>
-                {getVal('acc_lock_before_date', '') && (
-                  <button
-                    type="button"
-                    onClick={() => void setSetting('acc_lock_before_date', '')}
-                    className="text-[11px] text-rose-600 hover:underline font-medium"
-                  >
-                    Unlock
-                  </button>
-                )}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                      Custom Start Month
+                    </label>
+                    <ModernSelect
+                      value={String(fyM)}
+                      onChange={(e) => {
+                        const nextM = Number(e.target.value) || 4;
+                        void setSetting('fy_start_month', String(nextM));
+                      }}
+                      className={`${SETTINGS_SELECT_CLASS} w-full`}
+                    >
+                      {MONTHS.map((name, idx) => (
+                        <option key={name} value={String(idx + 1)}>
+                          {name}
+                        </option>
+                      ))}
+                    </ModernSelect>
+                  </div>
+                  <div>
+                    <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                      Custom Start Day
+                    </label>
+                    <ModernSelect
+                      value={String(fyD)}
+                      onChange={(e) => void setSetting('fy_start_day', e.target.value)}
+                      className={`${SETTINGS_SELECT_CLASS} w-full font-mono`}
+                    >
+                      {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                        <option key={d} value={String(d)}>
+                          Day {d}
+                        </option>
+                      ))}
+                    </ModernSelect>
+                  </div>
+                </div>
               </div>
-              <CalendarDatePicker
-                value={getVal('acc_lock_before_date', '')}
-                onChange={(val) => void setSetting('acc_lock_before_date', val)}
-                allowClear
-                placeholder="No Period Lock Active"
-                className="w-full"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Prevents creating, editing, or cancelling transactions on or before this CA-audited cutoff date.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+            );
+          })()}
 
-        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-          <CardContent className="p-5 space-y-3">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3">
-              Double-Entry &amp; Voucher Controls
-            </h3>
-
-            <SettingToggleRow
-              checked={getBool('acc_enabled', true)}
-              onChange={(v) => void setSetting('acc_enabled', v)}
-              label="Enable Double-Entry Accounting Engine"
-            />
-            <SettingToggleRow
-              checked={getBool('acc_auto_post_journals', true)}
-              onChange={(v) => void setSetting('acc_auto_post_journals', v)}
-              label="Auto-Post Journals on Sales, Purchases & Payments"
-            />
-            <SettingToggleRow
-              checked={getBool('acc_cost_centers_enabled', false)}
-              onChange={(v) => void setSetting('acc_cost_centers_enabled', v)}
-              label="Enable Cost Centers / Department Tagging"
-            />
-            <SettingToggleRow
-              checked={getBool('acc_require_jv_narration', true)}
-              onChange={(v) => void setSetting('acc_require_jv_narration', v)}
-              label="Require Narration on Manual JV & Contra Vouchers"
-            />
-            <SettingToggleRow
-              checked={getBool('acc_show_gstr1_errors', true)}
-              onChange={(v) => void setSetting('acc_show_gstr1_errors', v)}
-              label="Show GSTR-1 Mismatch Badges"
-            />
-
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Default Cash Ledger</label>
-                <ModernSelect
-                  value={getVal('acc_default_cash_account_id', '1')}
-                  onChange={(e) => void setSetting('acc_default_cash_account_id', e.target.value)}
-                  className={`${SETTINGS_SELECT_CLASS} w-full`}
+          <div
+            className={`p-3 rounded-lg border ${
+              highlightKey === 'acc_lock_before_date'
+                ? 'border-amber-400 bg-amber-500/10'
+                : 'border-border bg-secondary/20'
+            } space-y-2`}
+          >
+            <div className="flex items-center justify-between">
+              <label className="text-[13px] font-semibold text-foreground flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-rose-500" />
+                Lock Backdated Entries On or Before
+              </label>
+              {getVal('acc_lock_before_date', '') && (
+                <button
+                  type="button"
+                  onClick={() => void setSetting('acc_lock_before_date', '')}
+                  className="text-[11px] text-rose-600 hover:underline font-medium"
                 >
-                  {cashLedgers.length === 0 ? (
-                    <option value="1">Cash in Hand</option>
-                  ) : (
-                    cashLedgers.map((a) => (
-                      <option key={a.account_id} value={String(a.account_id)}>
-                        {a.account_name}
-                      </option>
-                    ))
-                  )}
-                </ModernSelect>
-              </div>
-              <div>
-                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                  Default Bank Account
-                </label>
-                <ModernSelect
-                  value={getVal('acc_default_bank_account_id', '1')}
-                  onChange={(e) => void setSetting('acc_default_bank_account_id', e.target.value)}
-                  className={`${SETTINGS_SELECT_CLASS} w-full`}
-                >
-                  {bankAccounts.length === 0 ? (
-                    <option value="1">Primary Bank Account</option>
-                  ) : (
-                    bankAccounts.map((b) => (
-                      <option key={b.account_id} value={String(b.account_id)}>
-                        {b.account_display_name}
-                      </option>
-                    ))
-                  )}
-                </ModernSelect>
-              </div>
+                  Unlock
+                </button>
+              )}
             </div>
-          </CardContent>
-        </Card>
+            <CalendarDatePicker
+              value={getVal('acc_lock_before_date', '')}
+              onChange={(val) => void setSetting('acc_lock_before_date', val)}
+              allowClear
+              placeholder="No Period Lock Active"
+              className="w-full"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Prevents creating, editing, or cancelling transactions on or before this CA-audited cutoff date.
+            </p>
+          </div>
+        </SettingsSectionCard>
+
+        <SettingsSectionCard
+          icon={<ShieldCheck className="w-4 h-4" />}
+          title="Double-Entry & Books Module"
+          description="Enable general ledger, Day Book, Trial Balance, and Balance Sheet workflows"
+        >
+          <SettingToggleRow
+            checked={getBool('acc_enabled', true)}
+            onChange={(v) => void setSetting('acc_enabled', v)}
+            label="Enable Double-Entry Accounting Engine"
+            description="Controls visibility of the Accounting module & automated ledger posting"
+            highlight={highlightKey === 'acc_enabled'}
+          />
+        </SettingsSectionCard>
       </div>
     </div>
   );
 };
 
-export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
-  const { getBool, getVal, setSetting, setManySettings } = useAppSettingsStore();
+export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onNavigateCategory }) => {
+  const { getBool, getVal, setSetting } = useAppSettingsStore();
   const [newCode, setNewCode] = useState('');
   const [newName, setNewName] = useState('');
   const [newSymbol, setNewSymbol] = useState('');
@@ -1264,15 +953,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
   };
 
   const baseCode = String(getVal('currency_base_code', 'INR')).toUpperCase();
-
-  const handleBaseCurrencyChange = (nextCode: string) => {
-    const matched = BASE_CURRENCY_OPTIONS.find((b) => b.code === nextCode);
-    void setManySettings({
-      currency_base_code: nextCode,
-      app_currency_symbol: matched?.symbol || nextCode,
-      app_number_system: matched?.numberSystem || 'international',
-    });
-  };
+  const baseSymbol = getActiveCurrencySymbol();
 
   const handleFetchLiveRates = async () => {
     setFxSyncing(true);
@@ -1325,137 +1006,97 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
 
   return (
     <div className="space-y-5">
-      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-        <CardContent className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-border pb-3">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                <Globe className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground">
-                  Multi-Currency Billing &amp; Functional Currency Control
-                </h3>
-                <p className="text-[12.5px] text-slate-500 dark:text-muted-foreground">
-                  Choose your Base Functional Currency, toggle foreign currency conversion on bills/POS, and customize where currency switchers appear.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={fxSyncing}
-                onClick={() => void handleFetchLiveRates()}
-                className={SETTINGS_ACTION_BTN_CLASS}
-              >
-                {fxSyncing ? 'Updating Rates...' : 'Fetch Live Rates'}
-              </Button>
-              <Badge variant="outline" className="h-9 px-3 rounded-lg text-[12px] font-semibold">
-                Base: {baseCode} ({getVal('app_currency_symbol', getActiveCurrencySymbol())})
-              </Badge>
-            </div>
+      <SettingsSectionCard
+        icon={<Globe className="w-4 h-4" />}
+        title="Multi-Currency Billing & Functional Currency Control"
+        description="Toggle foreign currency billing and choose which transaction workflows expose currency switchers"
+        headerRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={fxSyncing}
+              onClick={() => void handleFetchLiveRates()}
+              className={SETTINGS_ACTION_BTN_CLASS}
+            >
+              {fxSyncing ? 'Updating Rates...' : 'Fetch Live Rates'}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onNavigateCategory?.('general')}
+              className={`${SETTINGS_ACTION_BTN_CLASS} font-mono`}
+              title="Base Functional Currency is managed under General → Regional & Number Formatting"
+            >
+              Base Functional Currency: {baseSymbol} {baseCode} — Change in General →
+            </Button>
           </div>
-
-          {fxSyncStatus && (
-            <div className="px-3 py-2 rounded-lg border border-border bg-secondary/40 text-[11px] font-medium text-foreground">
-              {fxSyncStatus}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Base Functional Currency (Accounting &amp; Default Symbol)
-              </label>
-              <ModernSelect
-                value={baseCode}
-                onChange={(e) => handleBaseCurrencyChange(e.target.value)}
-                className={`${SETTINGS_SELECT_CLASS} w-full`}
-              >
-                {BASE_CURRENCY_OPTIONS.map((opt) => (
-                  <option key={opt.code} value={opt.code}>
-                    {opt.symbol} — {opt.name}
-                  </option>
-                ))}
-              </ModernSelect>
-            </div>
-
-            <div>
-              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Foreign Currency Display Style
-              </label>
-              <ModernSelect
-                value={getVal('currency_display_mode', 'dual_currency')}
-                onChange={(e) => void setSetting('currency_display_mode', e.target.value)}
-                className={`${SETTINGS_SELECT_CLASS} w-full`}
-              >
-                <option value="dual_currency">Dual Currency — $100.00 ({getActiveCurrencySymbol()}8,450.00)</option>
-                <option value="foreign_primary">Foreign Currency Primary — $100.00</option>
-                <option value="base_only">Base Ledger Currency Only — {getActiveCurrencySymbol()}8,450.00</option>
-              </ModernSelect>
-            </div>
+        }
+      >
+        {fxSyncStatus && (
+          <div className="px-3 py-2 rounded-lg border border-border bg-secondary/40 text-[12px] font-medium text-foreground">
+            {fxSyncStatus}
           </div>
+        )}
 
+        <SettingToggleRow
+          checked={getBool('currency_multi_enabled', false)}
+          onChange={(v) => void setSetting('currency_multi_enabled', v)}
+          label="Enable Multi-Currency Billing"
+          description="Activates foreign currency switcher buttons & live conversion across vouchers"
+          highlight={highlightKey === 'currency_multi_enabled'}
+        />
+
+        <SettingRow
+          label="Foreign Currency Display Style"
+          description="Format shown alongside base ledger currency"
+          highlight={highlightKey === 'currency_display_mode'}
+        >
+          <ModernSelect
+            value={getVal('currency_display_mode', 'dual_currency')}
+            onChange={(e) => void setSetting('currency_display_mode', e.target.value)}
+            className={`${SETTINGS_SELECT_CLASS} w-80`}
+          >
+            <option value="dual_currency">Dual Currency — $100.00 ({baseSymbol}8,450.00)</option>
+            <option value="foreign_primary">Foreign Currency Primary — $100.00</option>
+            <option value="base_only">Base Ledger Currency Only — {baseSymbol}8,450.00</option>
+          </ModernSelect>
+        </SettingRow>
+
+        <div className="pt-2 border-t border-slate-100 dark:border-border space-y-2">
+          <div className="text-[12.5px] font-semibold text-slate-900 dark:text-foreground">
+            Where Currency Switcher Pills Appear
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <SettingToggleRow
-              checked={getBool('currency_multi_enabled', false)}
-              onChange={(v) => void setSetting('currency_multi_enabled', v)}
-              label="Enable Multi-Currency Billing"
-              description="Activates currency switcher buttons & live conversion"
+              checked={getBool('currency_enable_sales', true)}
+              onChange={(v) => void setSetting('currency_enable_sales', v)}
+              label="Sale Invoices & Quotes"
+              description="Show currency switcher in Sale forms"
             />
             <SettingToggleRow
-              checked={getBool('currency_auto_forex_gain_loss', true)}
-              onChange={(v) => void setSetting('currency_auto_forex_gain_loss', v)}
-              label="Auto-Calculate Forex Gain / Loss"
-              description="Convert bill totals cleanly to base ledger"
+              checked={getBool('currency_enable_purchase', true)}
+              onChange={(v) => void setSetting('currency_enable_purchase', v)}
+              label="Purchase Bills & POs"
+              description="Show currency switcher in Purchase forms"
             />
             <SettingToggleRow
-              checked={getBool('currency_live_exchange', false)}
-              onChange={(v) => void setSetting('currency_live_exchange', v)}
-              label="Allow Per-Bill Exchange Rate Edit"
-              description="Customize exchange rate directly while creating invoices"
+              checked={getBool('currency_enable_pos', false)}
+              onChange={(v) => void setSetting('currency_enable_pos', v)}
+              label="Counter POS Terminal"
+              description="Allow FX payable view in POS"
             />
           </div>
+        </div>
+      </SettingsSectionCard>
 
-          <div className="pt-3 border-t border-border space-y-2">
-            <div className="text-xs font-bold text-foreground">
-              Where &amp; When to Show Different Currency Switcher
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              <SettingToggleRow
-                checked={getBool('currency_enable_sales', true)}
-                onChange={(v) => void setSetting('currency_enable_sales', v)}
-                label="Sale Invoices & Quotes"
-                description="Show Currency switcher in Sale forms"
-              />
-              <SettingToggleRow
-                checked={getBool('currency_enable_purchase', true)}
-                onChange={(v) => void setSetting('currency_enable_purchase', v)}
-                label="Purchase Bills & POs"
-                description="Show Currency switcher in Purchase forms"
-              />
-              <SettingToggleRow
-                checked={getBool('currency_enable_pos', false)}
-                onChange={(v) => void setSetting('currency_enable_pos', v)}
-                label="Counter POS Terminal"
-                description="Allow FX payable view in POS"
-              />
-              <SettingToggleRow
-                checked={getBool('currency_enable_reports', true)}
-                onChange={(v) => void setSetting('currency_enable_reports', v)}
-                label="Reports & Export Views"
-                description="Include FX currency conversion hints"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="border-border shadow-sm bg-card">
-        <CardContent className="p-5 space-y-4">
-          <h3 className="text-sm font-bold text-foreground">Configured Foreign Currencies</h3>
+      <SettingsSectionCard
+        icon={<Globe className="w-4 h-4" />}
+        title="Configured Foreign Currencies"
+        description={`Rates defined per 1 foreign unit relative to your base currency (${baseSymbol} ${baseCode})`}
+      >
 
           <div className="border border-border rounded-lg overflow-hidden">
             <table className="w-full text-xs">
@@ -1556,8 +1197,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
               Add Currency
             </Button>
           </div>
-        </CardContent>
-      </Card>
+      </SettingsSectionCard>
     </div>
   );
 };
@@ -1638,67 +1278,49 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
 
   return (
     <div className="space-y-5">
-      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
-        <CardContent className="p-5 space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-border pb-3">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
-                <Keyboard className="w-4 h-4" />
-              </span>
-              Hotkey &amp; Exit Navigation Preferences
-            </h3>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <SettingToggleRow
-              checked={getBool('shortcuts_double_esc_exit', true)}
-              onChange={(v) => void setSetting('shortcuts_double_esc_exit', v)}
-              label="Press Esc Twice (Esc × 2) to Exit Full-Screen Bill & POS Pages"
-              description="Enabled by default. Double-tapping Esc exits Sale Bill, Purchase Bill & POS screens cleanly"
-              highlight={highlightKey === 'shortcuts_double_esc_exit'}
-            />
-            <SettingToggleRow
-              checked={getBool('shortcuts_show_button_hints', true)}
-              onChange={(v) => void setSetting('shortcuts_show_button_hints', v)}
-              label="Show Keyboard Shortcut Badges on Header Buttons"
-              description="Displays Alt+S / Alt+P / Ctrl+K key hints inside toolbar buttons"
-            />
-            <SettingToggleRow
-              checked={getBool('shortcuts_enable_function_keys', true)}
-              onChange={(v) => void setSetting('shortcuts_enable_function_keys', v)}
-              label="Enable High-Speed POS Function Keys (F1–F9)"
-              description="Allow rapid cashier checkout without mouse navigation"
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsSectionCard
+        icon={<Keyboard className="w-4 h-4" />}
+        title="Hotkey & Exit Navigation Preferences"
+        description="Customize Esc exit behavior and shortcut badges across toolbar buttons"
+        headerRight={<CheckCircle2 className="w-4 h-4 text-emerald-500" />}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <SettingToggleRow
+            checked={getBool('shortcuts_double_esc_exit', true)}
+            onChange={(v) => void setSetting('shortcuts_double_esc_exit', v)}
+            label="Press Esc Twice (Esc × 2) to Exit Full-Screen Bill & POS Pages"
+            description="Enabled by default. Double-tapping Esc exits Sale Bill, Purchase Bill & POS screens cleanly"
+            highlight={highlightKey === 'shortcuts_double_esc_exit'}
+          />
+          <SettingToggleRow
+            checked={getBool('shortcuts_show_button_hints', true)}
+            onChange={(v) => void setSetting('shortcuts_show_button_hints', v)}
+            label="Show Keyboard Shortcut Badges on Header Buttons"
+            description="Displays Alt+S / Alt+P / Ctrl+K key hints inside toolbar buttons"
+            highlight={highlightKey === 'shortcuts_show_button_hints'}
+          />
+        </div>
+      </SettingsSectionCard>
 
       {/* Customizable Keyboard Shortcuts Builder */}
-      <Card className="border-border shadow-sm bg-card">
-        <CardContent className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-            <div>
-              <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Plus className="w-4 h-4 text-primary" />
-                Add Your Own Custom Keyboard Shortcuts
-              </h4>
-              <p className="text-[11px] text-muted-foreground">
-                Add custom hotkeys alongside built-in defaults (modifier + key like <kbd className="font-mono">Alt+Q</kbd>, <kbd className="font-mono">Ctrl+Shift+B</kbd>, or <kbd className="font-mono">F4</kbd>).
-              </p>
-            </div>
-            {customBindings.length > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => persistBindings([])}
-                className="h-7 text-[11px] text-rose-600 hover:bg-rose-500/10"
-              >
-                Clear All Custom
-              </Button>
-            )}
-          </div>
+      <SettingsSectionCard
+        icon={<Plus className="w-4 h-4" />}
+        title="Add Your Own Custom Keyboard Shortcuts"
+        description="Add custom hotkeys alongside built-in defaults (e.g. Alt+Q, Ctrl+Shift+B, or F4)"
+        headerRight={
+          customBindings.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => persistBindings([])}
+              className={`${SETTINGS_ACTION_BTN_CLASS} text-rose-600 hover:bg-rose-500/10`}
+            >
+              Clear All Custom
+            </Button>
+          ) : undefined
+        }
+      >
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
             <div className="md:col-span-4">
@@ -1829,31 +1451,29 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
               })}
             </div>
           )}
-        </CardContent>
-      </Card>
+      </SettingsSectionCard>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {SHORTCUT_GROUPS.map((grp) => (
-          <Card key={grp.group} className="border-border shadow-sm bg-card">
-            <CardContent className="p-5 space-y-3">
-              <h4 className="text-sm font-bold text-foreground border-b border-border pb-2">
-                {grp.group}
-              </h4>
-              <div className="divide-y divide-border">
-                {grp.items.map((item) => (
-                  <div key={item.keys} className="py-2 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="font-semibold text-foreground">{item.action}</div>
-                      <div className="text-[10px] text-muted-foreground">{item.scope}</div>
-                    </div>
-                    <kbd className="px-2 py-1 rounded bg-secondary border border-border font-mono text-[11px] font-bold text-foreground shrink-0">
-                      {item.keys}
-                    </kbd>
+          <SettingsSectionCard
+            key={grp.group}
+            icon={<Keyboard className="w-4 h-4" />}
+            title={grp.group}
+          >
+            <div className="divide-y divide-border">
+              {grp.items.map((item) => (
+                <div key={item.keys} className="py-2 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[13px] font-medium text-foreground">{item.action}</div>
+                    <div className="text-[11px] text-muted-foreground">{item.scope}</div>
                   </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+                  <kbd className="px-2 py-1 rounded bg-secondary border border-border font-mono text-[11px] font-bold text-foreground shrink-0">
+                    {item.keys}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </SettingsSectionCard>
         ))}
       </div>
     </div>

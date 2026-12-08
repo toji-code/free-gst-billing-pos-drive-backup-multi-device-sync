@@ -41,6 +41,9 @@ import {
   WhatsAppMediaPayload,
 } from '../../types/marketing';
 import { renderTemplateVariables } from './poster-presets';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { useAppSettingsStore } from '../../store/settings.store';
+import { renderTxnMessageTemplate } from '../../utils/messaging';
 import {
   buildInvoiceAttachmentHtml,
   buildPaymentReceiptAttachmentHtml,
@@ -52,7 +55,6 @@ import {
   useMarketingToast,
   useWhatsAppLiveStatus,
 } from './marketing-shared';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type BroadcastTab = 'bulk' | 'reminders' | 'documents' | 'logs';
 type RecipientFilterMode = 'all' | 'customers' | 'suppliers' | 'with_phone' | 'receivables';
@@ -562,9 +564,16 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
           partyName: p.full_name,
           phoneNumber: p.phone_number || '',
           balance: due,
-          renderedMessage: `Dear *${p.full_name}*,\n\nFriendly payment reminder from *${branding.businessName}*.\nPending Receivable: *${getActiveCurrencySymbol()}${due.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}*\n${
-            upiId ? `Pay via UPI: *${upiId}*\n` : ''
-          }Thank you for your business!`,
+          renderedMessage: useAppSettingsStore.getState().settings.msg_tpl_reminder?.trim()
+            ? renderTxnMessageTemplate('msg_tpl_reminder', {
+                partyName: p.full_name,
+                balanceDue: due,
+                upiId,
+                companyName: branding.businessName,
+              })
+            : `Dear *${p.full_name}*,\n\nFriendly payment reminder from *${branding.businessName}*.\nPending Receivable: *${getActiveCurrencySymbol()}${due.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}*\n${
+                upiId ? `Pay via UPI: *${upiId}*\n` : ''
+              }Thank you for your business!`,
           refNumber: `DUE-${due.toFixed(0)}`,
         };
       }),
@@ -602,11 +611,22 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
           ? 'POS Bill'
           : 'Tax Invoice';
 
-    const caption = `Hello *${row.party_name}*,\n\nPlease find attached *${docLabel} ${row.txn_ref_number_char}* dated ${row.txn_date} from *${branding.businessName}*.\nTotal Amount: *${getActiveCurrencySymbol()}${row.txn_total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}*${
-      row.txn_balance_amount > 0.01
-        ? `\nBalance Due: ${getActiveCurrencySymbol()}${row.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
-        : '\nStatus: Paid ✓'
-    }\n\nThank you for your business!`;
+    const tplKey = Number(row.txn_type) === 27 ? 'msg_tpl_estimate' : 'msg_tpl_sale';
+    const customTpl = useAppSettingsStore.getState().settings[tplKey]?.trim();
+    const caption = customTpl
+      ? renderTxnMessageTemplate(tplKey, {
+          partyName: row.party_name,
+          invoiceNo: row.txn_ref_number_char,
+          date: row.txn_date,
+          amount: row.txn_total_amount,
+          balanceDue: row.txn_balance_amount,
+          companyName: branding.businessName,
+        })
+      : `Hello *${row.party_name}*,\n\nPlease find attached *${docLabel} ${row.txn_ref_number_char}* dated ${row.txn_date} from *${branding.businessName}*.\nTotal Amount: *${getActiveCurrencySymbol()}${row.txn_total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}*${
+          row.txn_balance_amount > 0.01
+            ? `\nBalance Due: ${getActiveCurrencySymbol()}${row.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
+            : '\nStatus: Paid ✓'
+        }\n\nThank you for your business!`;
 
     setRowBusyId(`inv-${row.txn_id}`);
     try {

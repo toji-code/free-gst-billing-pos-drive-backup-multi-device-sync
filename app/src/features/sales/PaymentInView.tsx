@@ -40,6 +40,8 @@ import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getPreferredMsgChannel, renderTxnMessageTemplate, shouldAutoTriggerTxnMessage } from '../../utils/messaging';
+import { useEmailShareStore } from '../../store/email-share.store';
 
 type PaymentInSortCol = 'date' | 'voucher' | 'party' | 'mode' | 'settled' | 'amount';
 
@@ -302,10 +304,51 @@ export const PaymentInView: React.FC = () => {
         : await recordPayment(payload);
 
       if (success) {
+        const wasNew = !editingPaymentId;
+        const pObj = parties.find((p) => p.name_id === paymentForm.party_id);
         setIsModalOpen(false);
         setEditingPaymentId(null);
         setManualAllocations({});
         loadPayments();
+        const appSettings = useAppSettingsStore.getState().settings;
+        if (wasNew && shouldAutoTriggerTxnMessage('msg_trigger_payment_in', appSettings)) {
+          const msg = renderTxnMessageTemplate(
+            'msg_tpl_payment_in',
+            {
+              partyName: pObj?.full_name || 'Customer',
+              invoiceNo: payload.reference_number || 'Receipt',
+              date: payload.payment_date,
+              amount: payload.total_amount,
+              companyName: activeCompany?.name || 'Our Business',
+            },
+            appSettings
+          );
+          if (getPreferredMsgChannel(appSettings) === 'email') {
+            void useEmailShareStore.getState().sendOrPromptInvoiceEmail({
+              invoiceNumber: payload.reference_number || 'Payment-Receipt',
+              docLabel: 'Payment Receipt',
+              companyName: activeCompany?.name || 'Our Business',
+              invoiceDate: payload.payment_date,
+              totalAmount: payload.total_amount,
+              partyId: payload.party_id,
+              customerName: pObj?.full_name || 'Customer',
+              defaultEmail: pObj?.email || '',
+              customMessage: msg,
+            });
+          } else {
+            openWhatsAppShare({
+              documentType: 'PAYMENT_IN',
+              title: `Share Payment Receipt`,
+              refNumber: payload.reference_number || 'Receipt',
+              date: payload.payment_date,
+              amount: payload.total_amount,
+              defaultPartyId: payload.party_id,
+              defaultPartyName: pObj?.full_name || 'Customer',
+              defaultPhone: pObj?.phone_number || '',
+              defaultMessage: msg,
+            });
+          }
+        }
       }
     } catch (err) {
       console.error('Submit payment error:', err);
@@ -656,7 +699,15 @@ export const PaymentInView: React.FC = () => {
                                 defaultPartyId: r.party_id,
                                 defaultPartyName: r.party_name,
                                 defaultPhone: r.party_phone || '',
-                                defaultMessage: `Hello ${r.party_name},\n\nPayment received! Here is your receipt from ${activeCompany?.name || 'Our Business'}:\n• Receipt #: ${r.txn_ref_number_char}\n• Date: ${r.txn_date}\n• Amount Received: ${getActiveCurrencySymbol()}${Number(r.total_amount || 0).toFixed(2)}\n• Payment Mode: ${r.payment_mode}\n\nThank you for your payment!`,
+                                defaultMessage: useAppSettingsStore.getState().settings.msg_tpl_payment_in?.trim()
+                                  ? renderTxnMessageTemplate('msg_tpl_payment_in', {
+                                      partyName: r.party_name,
+                                      invoiceNo: r.txn_ref_number_char,
+                                      date: r.txn_date,
+                                      amount: r.total_amount,
+                                      companyName: activeCompany?.name || 'Our Business',
+                                    })
+                                  : `Hello ${r.party_name},\n\nPayment received! Here is your receipt from ${activeCompany?.name || 'Our Business'}:\n• Receipt #: ${r.txn_ref_number_char}\n• Date: ${r.txn_date}\n• Amount Received: ${getActiveCurrencySymbol()}${Number(r.total_amount || 0).toFixed(2)}\n• Payment Mode: ${r.payment_mode}\n\nThank you for your payment!`,
                                 pdfHtmlBuilder: () =>
                                   buildPaymentReceiptAttachmentHtml({
                                     payment: {

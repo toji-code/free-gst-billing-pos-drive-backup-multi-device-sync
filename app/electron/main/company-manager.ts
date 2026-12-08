@@ -876,16 +876,53 @@ export class CompanyManager {
     }
 
     const rootMeta = this.registry.companies.find((c) => c.id === activeRootId);
+    const hasLogoInProfile = Boolean((profile as any)?.extended && (profile as any).extended.logo_data_url !== undefined);
+    const normalizedLogo = hasLogoInProfile
+      ? (String((profile as any).extended.logo_data_url || '').trim() || null)
+      : undefined;
     if (rootMeta) {
       rootMeta.name = cleanName;
       rootMeta.gstin = profile.firm_gstin_number || undefined;
       rootMeta.state = profile.firm_state;
+      if (normalizedLogo !== undefined) {
+        rootMeta.logoDataUrl = normalizedLogo;
+      }
     }
     if (active.id !== activeRootId) {
       active.gstin = profile.firm_gstin_number || undefined;
       active.state = profile.firm_state;
+      if (normalizedLogo !== undefined) {
+        active.logoDataUrl = normalizedLogo;
+      }
     }
     this.saveRegistry();
+  }
+
+  public syncActiveCompanyLogo(
+    logoDataUrl: string | null | undefined,
+    opts?: { onlyIfUnset?: boolean }
+  ): void {
+    const active = this.getActiveCompany();
+    if (!active) return;
+    if (opts?.onlyIfUnset && active.logoDataUrl !== undefined) return;
+    const normalized = String(logoDataUrl || '').trim() || null;
+    if (active.logoDataUrl === normalized) return;
+    const activeRootId = active.parentCompanyId || active.id;
+    const rootMeta = this.registry.companies.find((c) => c.id === activeRootId);
+    let changed = false;
+    if (rootMeta && (!opts?.onlyIfUnset || rootMeta.logoDataUrl === undefined)) {
+      if (rootMeta.logoDataUrl !== normalized) {
+        rootMeta.logoDataUrl = normalized;
+        changed = true;
+      }
+    }
+    if (active.id !== activeRootId && (!opts?.onlyIfUnset || active.logoDataUrl === undefined)) {
+      if (active.logoDataUrl !== normalized) {
+        active.logoDataUrl = normalized;
+        changed = true;
+      }
+    }
+    if (changed) this.saveRegistry();
   }
 
   public async getCompaniesDeletionStats(): Promise<Record<string, CompanyDeletionStats>> {
@@ -1145,6 +1182,20 @@ export class CompanyManager {
     const conn = await openDatabase(meta.dbPath);
     const runner = new MigrationRunner(conn);
     runner.runMigrations();
+    // Lazily hydrate legacy kb_settings logo into companies.json metadata if unset
+    if (meta.logoDataUrl === undefined) {
+      try {
+        const row = conn
+          .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_logo_data_url' LIMIT 1")
+          .get() as { setting_value?: string } | undefined;
+        const val = String(row?.setting_value || '').trim();
+        if (val) {
+          this.syncActiveCompanyLogo(val, { onlyIfUnset: true });
+        }
+      } catch {
+        // Ignore if kb_settings not populated yet
+      }
+    }
   }
 
   public async backupActiveCompany(customDestDir?: string): Promise<string> {

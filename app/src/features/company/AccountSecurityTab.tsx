@@ -227,17 +227,17 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
       {/* TOP 2-COLUMN GRID: CENTRAL GOOGLE WORKSPACE + UNIFIED SECURITY & ACCESS SUMMARY */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* 1. UNIFIED GOOGLE WORKSPACE & SMTP EMAIL TRANSPORT */}
-        <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+        <Card className="p-5 rounded-xl bg-card border-border shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
+              <div className="h-8 w-8 rounded-lg bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
                 <Cloud className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-foreground">
+                <h3 className="text-[15px] font-semibold text-foreground">
                   Central Google Account &amp; Cloud Services
                 </h3>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[12px] text-muted-foreground">
                   Independent workspace OAuth for Gmail, Drive Backup &amp; Cloud Sync
                 </p>
               </div>
@@ -437,18 +437,18 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
         </Card>
 
         {/* 2. UNIFIED SECURITY & ACCESS SUMMARY (SOURCE OF TRUTH: Settings -> SECURITY & ACCESS) */}
-        <Card className="p-5 bg-card border-border shadow-xs flex flex-col justify-between gap-4">
+        <Card className="p-5 rounded-xl bg-card border-border shadow-xs flex flex-col justify-between gap-4">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+                <div className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-foreground">
+                  <h3 className="text-[15px] font-semibold text-foreground">
                     App Lock, Staff PIN &amp; Recovery Status
                   </h3>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[12px] text-muted-foreground">
                     Unified lock modes, TOTP Authenticator &amp; 4-Layer recovery live in Security &amp; Access
                   </p>
                 </div>
@@ -536,27 +536,27 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
       </div>
 
       {/* MIDDLE CARD: MULTI-PC LIVE SYNC */}
-      <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+      <Card className="p-5 rounded-xl bg-card border-border shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center shrink-0">
+            <div className="h-8 w-8 rounded-lg bg-purple-500/10 text-purple-600 flex items-center justify-center shrink-0">
               <Wifi className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-foreground">Multi-PC Live Sync</h3>
-              <p className="text-[11px] text-muted-foreground">
+              <h3 className="text-[15px] font-semibold text-foreground">Multi-PC Live Sync</h3>
+              <p className="text-[12px] text-muted-foreground">
                 Pending Sync Queue: {(syncStatus?.pendingLanCount || 0) + (syncStatus?.pendingDriveCount || 0)} ops • Mode:{' '}
                 {syncStatus?.config?.syncMode || 'OFFLINE'}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <Button
               type="button"
               size="sm"
               variant="outline"
               onClick={() => setCurrentRoute('sync-multi-pc')}
-              className="h-7 text-[11px]"
+              className="h-8 px-3 rounded-lg text-xs font-semibold"
             >
               Sync Center →
             </Button>
@@ -570,9 +570,9 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
                 if (res?.success) onNotify('Live Multi-PC Sync triggered cleanly!');
                 await onRefreshState();
               }}
-              className="h-7 text-[11px] gap-1"
+              className="h-8 px-3 rounded-lg text-xs font-semibold gap-1.5"
             >
-              <RefreshCw className={`w-3 h-3 ${syncBusy ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
               <span>Sync Now</span>
             </Button>
           </div>
@@ -609,17 +609,17 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
       </Card>
 
       {/* BOTTOM CARD: UNIFORM CLEAN STAFF USERS & RBAC DIRECTORY */}
-      <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+      <Card className="p-5 rounded-xl bg-card border-border shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-slate-500/10 text-foreground flex items-center justify-center shrink-0">
+            <div className="h-8 w-8 rounded-lg bg-slate-500/10 text-foreground flex items-center justify-center shrink-0">
               <Users className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-foreground">
+              <h3 className="text-[15px] font-semibold text-foreground">
                 Authorized Staff &amp; Role Access ({users.length})
               </h3>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[12px] text-muted-foreground">
                 Uniform directory for 1-click counter operator switching and credential edits
               </p>
             </div>
@@ -722,7 +722,7 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
                           if (isMultiUserLocked && u.role !== 'OWNER') return;
                           onEditStaffUser(u);
                         }}
-                        className={`h-7 text-[11px] px-2 ${
+                        className={`h-8 px-3 rounded-lg text-xs font-semibold ${
                           isMultiUserLocked && u.role !== 'OWNER' ? lockedBtnClass : ''
                         }`}
                       >
@@ -753,7 +753,7 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
                             if (switchDisabled) return;
                             void onSwitchOperator(u);
                           }}
-                          className={`h-7 text-[11px] px-2 gap-1 ${
+                          className={`h-8 px-3 rounded-lg text-xs font-semibold gap-1 ${
                             switchDisabled ? lockedBtnClass : 'text-primary border-primary/30'
                           }`}
                         >

@@ -359,14 +359,15 @@ export function applySettingsToDocument(settings: SettingsMap): void {
     );
   }
 
-  // Text size & sidebar size sync cleanly
-  const txtSize = settings.app_text_size as TextSizeOption | undefined;
+  // Text size & sidebar size sync cleanly (derive from resolvedPct so app_font_scale_pct is single source of truth)
+  const derivedTxtSize: TextSizeOption =
+    resolvedPct < 104 ? 'compact' : resolvedPct >= 118 ? 'large' : 'comfortable';
+  const txtSize = (settings.app_text_size as TextSizeOption | undefined) || derivedTxtSize;
   if (
-    txtSize &&
-    ['compact', 'comfortable', 'large', 'extra-large'].includes(txtSize) &&
-    useUIStore.getState().textSize !== txtSize
+    ['compact', 'comfortable', 'large', 'extra-large'].includes(derivedTxtSize) &&
+    useUIStore.getState().textSize !== (settings.app_font_scale_pct ? derivedTxtSize : txtSize)
   ) {
-    useUIStore.getState().setTextSize(txtSize);
+    useUIStore.getState().setTextSize(settings.app_font_scale_pct ? derivedTxtSize : txtSize);
   }
   const sbSize = settings.app_sidebar_size as SidebarSizeOption | undefined;
   if (
@@ -538,11 +539,23 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => ({
         AED: 'د.إ',
         SGD: 'S$',
       };
-      const matchedSym = codeToSym[strVal.trim().toUpperCase()];
+      const upper = strVal.trim().toUpperCase();
+      const matchedSym = codeToSym[upper];
       if (matchedSym) {
         nextSettings.app_currency_symbol = matchedSym;
         extraUpdates.app_currency_symbol = matchedSym;
       }
+      if (prevSettings.currency_base_code !== strVal) {
+        const matchedNumSys = upper === 'INR' ? 'indian' : 'international';
+        nextSettings.app_number_system = matchedNumSys;
+        extraUpdates.app_number_system = matchedNumSys;
+      }
+    } else if (key === 'txn_default_sale_terms') {
+      void import('./print.store').then(({ usePrintStore }) => {
+        if (usePrintStore.getState().config.defaultTerms !== strVal) {
+          usePrintStore.getState().updateConfig({ defaultTerms: strVal });
+        }
+      });
     }
 
     if (typeof localStorage !== 'undefined') {

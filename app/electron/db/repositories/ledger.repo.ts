@@ -958,7 +958,9 @@ export class LedgerRepository {
     const now = new Date();
     const today = todayLocalYMD(now);
     const fyStartMonthSetting = conn
-      .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'acc_fiscal_year_start_month'")
+      .prepare(
+        "SELECT setting_value FROM kb_settings WHERE setting_key IN ('fy_start_month', 'acc_fiscal_year_start_month') ORDER BY CASE setting_key WHEN 'fy_start_month' THEN 0 ELSE 1 END LIMIT 1"
+      )
       .get() as { setting_value?: string } | undefined;
     const fyMonth = Math.min(12, Math.max(1, Number(fyStartMonthSetting?.setting_value || 4) || 4));
     const fyYear = now.getMonth() + 1 >= fyMonth ? now.getFullYear() : now.getFullYear() - 1;

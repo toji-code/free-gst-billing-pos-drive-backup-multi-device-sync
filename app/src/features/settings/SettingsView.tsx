@@ -216,7 +216,7 @@ export const SettingsView: React.FC = () => {
       case 'transaction':
         return <TransactionSettingsTab highlightKey={highlightKey} />;
       case 'pos':
-        return <PosHardwareSettingsTab highlightKey={highlightKey} />;
+        return <PosHardwareSettingsTab highlightKey={highlightKey} onNavigateCategory={setActiveCategory} />;
       case 'print':
         return <PrintSettingsDesigner />;
       case 'taxes':
@@ -232,7 +232,7 @@ export const SettingsView: React.FC = () => {
       case 'accounting':
         return <AccountingSettingsTab highlightKey={highlightKey} />;
       case 'multi-currency':
-        return <MultiCurrencySettingsTab highlightKey={highlightKey} />;
+        return <MultiCurrencySettingsTab highlightKey={highlightKey} onNavigateCategory={setActiveCategory} />;
       case 'security-access':
         return <SecurityAccessSettingsTab highlightKey={highlightKey} />;
       case 'shortcuts':
