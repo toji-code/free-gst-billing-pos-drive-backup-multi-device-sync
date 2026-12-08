@@ -125,6 +125,21 @@ const getOrderPresetBounds = (preset: string): { start: string; end: string } =>
   }
 };
 
+function isStorePickupOrder(order: any): boolean {
+  const mode = String(
+    order?.fulfillmentType ||
+      order?.fulfillment_type ||
+      order?.fulfillmentMode ||
+      order?.fulfillment_mode ||
+      order?.deliveryMode ||
+      order?.delivery_mode ||
+      ''
+  )
+    .trim()
+    .toUpperCase();
+  return ['PICKUP', 'STORE_PICKUP', 'SELF_PICKUP', 'TAKEAWAY'].includes(mode);
+}
+
 export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTab }) => {
   const [activeTab, setActiveTab] = useState<StoreTab>(initialTab || 'designer');
   const [ordersSubView, setOrdersSubView] = useState<OrdersSubView>('queue');
@@ -136,6 +151,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   const openWhatsAppShare = useWhatsAppShareStore((s) => s.openWhatsAppShare);
   const { getVal, getNum, setSetting } = useAppSettingsStore();
   const setCurrentRoute = useUIStore((s) => s.setCurrentRoute);
+  const highlightedOnlineOrderNumber = useUIStore((s) => s.highlightedOnlineOrderNumber);
+  const setHighlightedOnlineOrderNumber = useUIStore((s) => s.setHighlightedOnlineOrderNumber);
+  const [activeHighlightedCode, setActiveHighlightedCode] = useState<string | null>(null);
 
   const previewWidthPx = Math.min(420, Math.max(260, getNum('store_live_phone_preview_width', 310)));
 
@@ -284,6 +302,39 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
     }
   }, [initialTab]);
 
+  useEffect(() => {
+    if (!highlightedOnlineOrderNumber) return;
+    setActiveTab('orders');
+    setOrdersSubView('queue');
+    setOrderStatusFilter('ALL');
+    setOrderDatePreset('ALL');
+    setOrderSearch('');
+    setActiveHighlightedCode(highlightedOnlineOrderNumber);
+
+    let cancelled = false;
+    void window.api.listOnlineStoreOrders().then((rows) => {
+      if (!cancelled && Array.isArray(rows)) setOrders(rows);
+    });
+
+    const scrollTimer = window.setTimeout(() => {
+      const targetEl = document.getElementById(`online-order-${highlightedOnlineOrderNumber}`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 180);
+
+    const clearTimer = window.setTimeout(() => {
+      setActiveHighlightedCode((cur) => (cur === highlightedOnlineOrderNumber ? null : cur));
+      setHighlightedOnlineOrderNumber(null);
+    }, 6500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [highlightedOnlineOrderNumber, setHighlightedOnlineOrderNumber]);
+
   const handleSyncWebsiteOrdersNow = async () => {
     setBusyAction('syncOrders');
     try {
@@ -361,7 +412,22 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
         : getOrderPresetBounds(orderDatePreset);
 
     return orders.filter((o) => {
-      if (orderStatusFilter !== 'ALL' && o.status !== orderStatusFilter) return false;
+      if (orderStatusFilter !== 'ALL') {
+        const st = String(o.status || 'PLACED').toUpperCase();
+        if (orderStatusFilter === 'PLACED' && st !== 'PLACED' && st !== 'NEW') return false;
+        if (orderStatusFilter === 'ACCEPTED' && st !== 'ACCEPTED' && st !== 'CONFIRMED') return false;
+        if (
+          orderStatusFilter === 'PACKED_DISPATCHED' &&
+          st !== 'PACKED_DISPATCHED' &&
+          st !== 'DISPATCHED'
+        )
+          return false;
+        if (
+          !['PLACED', 'ACCEPTED', 'PACKED_DISPATCHED'].includes(orderStatusFilter) &&
+          st !== orderStatusFilter
+        )
+          return false;
+      }
       const ordDate = String(o.created_at || '').slice(0, 10);
       if (start && ordDate && ordDate < start) return false;
       if (end && ordDate && ordDate > end) return false;
@@ -915,13 +981,18 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
         if (detailOrder?.order_id === order.order_id) {
           setDetailOrder(res.order);
         }
+        const isPickup = isStorePickupOrder(order);
         const friendlyStatus =
           status === 'ACCEPTED'
             ? 'Accepted'
             : status === 'PACKED_DISPATCHED'
-              ? 'Packed & Dispatched'
+              ? isPickup
+                ? 'Packed & Ready for Pickup'
+                : 'Packed & Dispatched'
               : status === 'DELIVERED'
-                ? 'Delivery Completed (Payment Received & GST Bill Sent)'
+                ? isPickup
+                  ? 'Picked Up & Paid'
+                  : 'Delivery Completed (Payment Received & GST Bill Sent)'
                 : status;
         showToast(
           'success',
@@ -2758,8 +2829,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                         ['ALL', 'All Statuses'],
                         ['PLACED', 'Placed'],
                         ['ACCEPTED', 'Accepted'],
-                        ['PACKED_DISPATCHED', 'Packed & Dispatched'],
-                        ['DELIVERED', 'Delivered'],
+                        ['PACKED_DISPATCHED', 'Packed / Ready'],
+                        ['DELIVERED', 'Delivered / Paid'],
                         ['CONVERTED', 'GST Billed'],
                         ['CANCELLED', 'Cancelled'],
                       ] as const
@@ -2825,6 +2896,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 <div className="grid grid-cols-1 gap-4">
                   {filteredOrders.map((order) => {
                     const st = order.status;
+                    const isPickup = isStorePickupOrder(order);
+                    const isHighlighted =
+                      Boolean(activeHighlightedCode) && activeHighlightedCode === order.order_code;
                     const stepIndex =
                       st === 'CANCELLED'
                         ? -1
@@ -2841,15 +2915,20 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     const lifecycleStages = [
                       'Placed',
                       'Accepted',
-                      'Packed & Dispatched',
-                      'Delivered & Paid',
+                      isPickup ? 'Packed & Ready for Pickup' : 'Packed & Dispatched',
+                      isPickup ? 'Paid' : 'Delivered & Paid',
                       'GST Bill Sale',
                     ];
 
                     return (
                       <div
                         key={order.order_id}
-                        className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-3"
+                        id={`online-order-${order.order_code}`}
+                        className={`bg-card rounded-xl p-5 shadow-sm space-y-3 border transition-all ${
+                          isHighlighted
+                            ? 'border-blue-500 ring-2 ring-blue-500/40 bg-blue-50/35 dark:bg-blue-950/25'
+                            : 'border-border'
+                        }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
                           <div className="space-y-1">
@@ -2868,22 +2947,28 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                                         : 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30'
                                 }`}
                               >
-                                {st === 'PACKED_DISPATCHED'
-                                  ? 'PACKED & DISPATCHED'
+                                {st === 'PACKED_DISPATCHED' || st === 'DISPATCHED'
+                                  ? isPickup
+                                    ? 'PACKED & READY FOR PICKUP'
+                                    : 'PACKED & DISPATCHED'
                                   : st === 'DELIVERED'
-                                    ? 'DELIVERED • PAID & GST BILL SENT'
+                                    ? isPickup
+                                      ? 'PAID • READY FOR BILL'
+                                      : 'DELIVERED • PAID & GST BILL SENT'
                                     : st === 'CONVERTED'
-                                      ? 'GST BILLED'
+                                      ? isPickup
+                                        ? 'PAID & GST BILLED'
+                                        : 'GST BILLED'
                                       : st}
                               </span>
                               <span
                                 className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                  order.fulfillment_mode === 'PICKUP'
+                                  isPickup
                                     ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
                                     : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
                                 }`}
                               >
-                                {order.fulfillment_mode === 'PICKUP' ? '🏪 Store Pickup' : '🚚 Home Delivery'} •{' '}
+                                {isPickup ? '🏪 Store Pickup' : '🚚 Home Delivery'} •{' '}
                                 {order.payment_mode}
                               </span>
                               {order.converted_ref_number && (
@@ -3033,8 +3118,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                                   void handleOrderStatusChange(order, 'PACKED_DISPATCHED', true)
                                 }
                               >
-                                <Truck className="w-3.5 h-3.5 mr-1.5" />
-                                2. Pack &amp; Dispatch
+                                {isPickup ? (
+                                  <Package className="w-3.5 h-3.5 mr-1.5" />
+                                ) : (
+                                  <Truck className="w-3.5 h-3.5 mr-1.5" />
+                                )}
+                                {isPickup ? '2. Mark Packed & Ready for Pickup' : '2. Pack & Dispatch'}
                               </Button>
                             )}
 
@@ -3051,7 +3140,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                                 }
                               >
                                 <Check className="w-3.5 h-3.5 mr-1.5" />
-                                3. Delivery Completed (Mark Paid &amp; GST Bill Sent)
+                                {isPickup
+                                  ? '3. Mark Paid (Picked Up)'
+                                  : '3. Delivery Completed (Mark Paid & GST Bill Sent)'}
                               </Button>
                             )}
 
@@ -3176,7 +3267,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   {detailOrder.customer_name} • {detailOrder.customer_phone || 'No Phone'} •{' '}
-                  {detailOrder.fulfillment_mode === 'PICKUP' ? '🏪 Store Pickup' : '🚚 Home Delivery'}
+                  {isStorePickupOrder(detailOrder) ? '🏪 Store Pickup' : '🚚 Home Delivery'}
                 </p>
               </div>
               <button
@@ -3198,11 +3289,15 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 <div className="font-mono text-[11px] mt-0.5">{detailOrder.accepted_at ? new Date(detailOrder.accepted_at).toLocaleString(getBaseCurrencyMeta().locale) : 'Pending'}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
-                <div className="text-[10px] font-bold uppercase text-muted-foreground">Dispatched</div>
+                <div className="text-[10px] font-bold uppercase text-muted-foreground">
+                  {isStorePickupOrder(detailOrder) ? 'Ready for Pickup' : 'Dispatched'}
+                </div>
                 <div className="font-mono text-[11px] mt-0.5">{detailOrder.packed_dispatched_at ? new Date(detailOrder.packed_dispatched_at).toLocaleString(getBaseCurrencyMeta().locale) : 'Pending'}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
-                <div className="text-[10px] font-bold uppercase text-muted-foreground">Delivered</div>
+                <div className="text-[10px] font-bold uppercase text-muted-foreground">
+                  {isStorePickupOrder(detailOrder) ? 'Paid' : 'Delivered'}
+                </div>
                 <div className="font-mono text-[11px] mt-0.5">{detailOrder.delivered_at ? new Date(detailOrder.delivered_at).toLocaleString(getBaseCurrencyMeta().locale) : 'Pending'}</div>
               </div>
             </div>

@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Bell, X } from 'lucide-react';
 import { TopHeader } from './TopHeader';
 import { LeftSidebar } from './LeftSidebar';
 import { TopQuickActions } from './TopQuickActions';
@@ -60,6 +61,17 @@ const dispatchShortcutAction = (action: string) => {
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const { companies, activeCompany, fetchCompanies, switchCompany, setCreateModalOpen, setFiscalYearModalOpen } = useCompanyStore();
   const { fetchDbHealth, setSearchOpen, setCurrentRoute } = useUIStore();
+  const [newOrderToast, setNewOrderToast] = useState<{
+    orderNumber: string;
+    title: string;
+    subtitle: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!newOrderToast) return;
+    const t = window.setTimeout(() => setNewOrderToast(null), 10000);
+    return () => window.clearTimeout(t);
+  }, [newOrderToast]);
   const currentRootId = activeCompany?.parentCompanyId || activeCompany?.id;
   const primaryActiveBook = companies.find(
     (c) => !c.isFiscalArchive && (c.parentCompanyId || c.id) === currentRootId
@@ -441,12 +453,36 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     const unsubRemoteSync = window.api?.onSyncRemoteApplied?.(() => {
       window.dispatchEvent(new CustomEvent('bgs:data-changed'));
     });
-    const unsubStoreOrders = window.api?.onStoreNewOrders?.(() => {
+    const unsubStoreOrders = window.api?.onStoreNewOrders?.((payload) => {
       window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+      const incoming = payload?.orders || [];
+      const first = incoming[0];
+      if (incoming.length > 0) {
+        setNewOrderToast({
+          orderNumber: first?.order_code || '',
+          title: `${incoming.length} New Online Store Order${incoming.length > 1 ? 's' : ''}!`,
+          subtitle: first
+            ? `${first.order_code} from ${first.customer_name} • Click to view Online Orders`
+            : 'Click to open Online Orders',
+        });
+      }
     });
-    const unsubWaStoreOrders = window.api?.onWhatsAppStoreOrderReceived?.(() => {
+    const unsubWaStoreOrders = window.api?.onWhatsAppStoreOrderReceived?.((newOrder) => {
       window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+      if (newOrder) {
+        setNewOrderToast({
+          orderNumber: newOrder.order_code || '',
+          title: `New WhatsApp Order ${newOrder.order_code}`,
+          subtitle: `From ${newOrder.customer_name} • Click to view Online Orders`,
+        });
+      }
     });
+    const handleOpenOnlineOrdersNav = (payload: { orderNumber?: string }) => {
+      setNewOrderToast(null);
+      useUIStore.getState().navigateToOnlineOrders(payload?.orderNumber || null);
+    };
+    const unsubOpenOrders = window.api?.onOpenOnlineOrders?.(handleOpenOnlineOrdersNav);
+    const unsubOpenOrdersCompat = window.electronAPI?.onOpenOnlineOrders?.(handleOpenOnlineOrdersNav);
     const unsubWaStatus = useWhatsAppShareStore.getState().initWaStatusTracking();
 
     return () => {
@@ -455,6 +491,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       unsubRemoteSync?.();
       unsubStoreOrders?.();
       unsubWaStoreOrders?.();
+      unsubOpenOrders?.();
+      unsubOpenOrdersCompat?.();
       unsubWaStatus?.();
     };
   }, [fetchCompanies, fetchDbHealth, setSearchOpen, setCreateModalOpen, setCurrentRoute]);
@@ -560,6 +598,52 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
       {/* 3. Bottom Status Bar */}
       <BottomStatusBar />
+
+      {/* Clickable New Online Order Floating Toast */}
+      {newOrderToast && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            const ordNo = newOrderToast.orderNumber;
+            setNewOrderToast(null);
+            useUIStore.getState().navigateToOnlineOrders(ordNo || null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              const ordNo = newOrderToast.orderNumber;
+              setNewOrderToast(null);
+              useUIStore.getState().navigateToOnlineOrders(ordNo || null);
+            }
+          }}
+          className="fixed bottom-12 right-5 z-[90] max-w-sm w-full bg-white dark:bg-slate-900 border border-blue-500/40 rounded-xl shadow-2xl px-4 py-3 flex items-start gap-3 cursor-pointer hover:border-blue-500 hover:bg-blue-50/40 dark:hover:bg-slate-800/90 transition-all"
+          title="Click to open Online Orders"
+        >
+          <div className="h-9 w-9 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+            <Bell className="w-4 h-4" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[13px] font-bold text-slate-900 dark:text-foreground truncate">
+              {newOrderToast.title}
+            </div>
+            <div className="text-[11.5px] text-slate-600 dark:text-muted-foreground mt-0.5 truncate">
+              {newOrderToast.subtitle}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setNewOrderToast(null);
+            }}
+            className="text-muted-foreground hover:text-foreground p-1 rounded-md shrink-0"
+            aria-label="Dismiss notification"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Modals & Overlays */}
       <CreateCompanyModal />

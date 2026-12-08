@@ -1248,8 +1248,19 @@ export class OnlineStoreRepository {
       ).trim();
       const customerNotes = String(orderObj.notes || orderObj.customerNotes || orderObj.customer_notes || '').trim();
 
+      const rawFulfill = String(
+        orderObj.fulfillmentType ||
+          orderObj.fulfillment_type ||
+          orderObj.fulfillmentMode ||
+          orderObj.fulfillment_mode ||
+          orderObj.deliveryMode ||
+          orderObj.delivery_mode ||
+          ''
+      )
+        .trim()
+        .toUpperCase();
       const fulfillmentMode =
-        String(orderObj.fulfillmentMode || orderObj.fulfillment_mode || '').toUpperCase() === 'PICKUP' ||
+        ['PICKUP', 'STORE_PICKUP', 'SELF_PICKUP', 'TAKEAWAY'].includes(rawFulfill) ||
         /^store pickup$/i.test(customerAddress)
           ? 'PICKUP'
           : 'DELIVERY';
@@ -1386,7 +1397,9 @@ export class OnlineStoreRepository {
       address_details: addressDetails,
       customer_notes: String(r.customer_notes || ''),
       payment_mode: (r.payment_mode || 'COD') as OnlineStoreOrder['payment_mode'],
-      fulfillment_mode: (String(r.fulfillment_mode || 'DELIVERY').toUpperCase() === 'PICKUP'
+      fulfillment_mode: (['PICKUP', 'STORE_PICKUP', 'SELF_PICKUP', 'TAKEAWAY'].includes(
+        String(r.fulfillment_mode || 'DELIVERY').trim().toUpperCase()
+      )
         ? 'PICKUP'
         : 'DELIVERY') as 'DELIVERY' | 'PICKUP',
       items,
@@ -1465,12 +1478,18 @@ export class OnlineStoreRepository {
     status: string;
     invoice_number: string;
     payment_received: number;
+    fulfillment_mode: string;
     attempts: number;
   }> {
     const conn = this.getConn();
     try {
       return conn
-        .prepare('SELECT * FROM online_store_status_outbox ORDER BY outbox_id ASC LIMIT 50')
+        .prepare(
+          `SELECT ob.*, COALESCE(o.fulfillment_mode, 'DELIVERY') AS fulfillment_mode
+           FROM online_store_status_outbox ob
+           LEFT JOIN online_store_orders o ON o.order_id = ob.order_id
+           ORDER BY ob.outbox_id ASC LIMIT 50`
+        )
         .all() as any[];
     } catch {
       return [];

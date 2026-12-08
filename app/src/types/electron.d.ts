@@ -1014,6 +1014,7 @@ export interface ElectronAPI {
   onStoreNewOrders: (
     callback: (payload: { importedCount: number; orders: OnlineStoreOrder[] }) => void
   ) => () => void;
+  onOpenOnlineOrders: (callback: (payload: { orderNumber?: string }) => void) => () => void;
 
   // Phase 25: Multi-PC Live Sync APIs
   getSyncStatus: () => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
@@ -1181,5 +1182,8 @@ export interface ElectronAPI {
 declare global {
   interface Window {
     api: ElectronAPI;
+    electronAPI?: {
+      onOpenOnlineOrders: (callback: (payload: { orderNumber?: string }) => void) => () => void;
+    };
   }
 }

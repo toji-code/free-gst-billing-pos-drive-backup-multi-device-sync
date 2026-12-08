@@ -202,6 +202,28 @@ export const LeftSidebar: React.FC = () => {
     };
   }, [normalizedRole]);
 
+  React.useEffect(() => {
+    const handleExpandGroup = (e: Event) => {
+      const detail = (e as CustomEvent<{ group?: string }>).detail;
+      if (detail?.group === 'online-store') {
+        setOnlineStoreExpanded(true);
+      }
+    };
+    window.addEventListener('bgs:expand-sidebar-group', handleExpandGroup);
+    return () => window.removeEventListener('bgs:expand-sidebar-group', handleExpandGroup);
+  }, []);
+
+  React.useEffect(() => {
+    if (
+      currentRoute === 'online-store-orders' ||
+      currentRoute === 'online-store-designer' ||
+      currentRoute === 'online-store-inventory' ||
+      currentRoute === 'marketing-online-store'
+    ) {
+      setOnlineStoreExpanded(true);
+    }
+  }, [currentRoute]);
+
   const navigate = (route: AppRoute) => {
     if (canAccessRoute(route)) {
       setCurrentRoute(route);

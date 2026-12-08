@@ -551,6 +551,11 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('store:new-orders', handler);
     return () => ipcRenderer.removeListener('store:new-orders', handler);
   },
+  onOpenOnlineOrders: (callback: (payload: { orderNumber?: string }) => void) => {
+    const handler = (_: any, payload: any) => callback(payload || {});
+    ipcRenderer.on('store:open-online-orders', handler);
+    return () => ipcRenderer.removeListener('store:open-online-orders', handler);
+  },
 
   // Phase 25: Multi-PC Live Sync APIs
   getSyncStatus: () => ipcRenderer.invoke('sync:getStatus'),
@@ -669,5 +674,13 @@ contextBridge.exposeInMainWorld('api', {
     const handler = (_: any, progress: any) => callback(progress);
     ipcRenderer.on('app:updateProgress', handler);
     return () => ipcRenderer.removeListener('app:updateProgress', handler);
+  },
+});
+
+contextBridge.exposeInMainWorld('electronAPI', {
+  onOpenOnlineOrders: (callback: (payload: { orderNumber?: string }) => void) => {
+    const handler = (_: any, payload: any) => callback(payload || {});
+    ipcRenderer.on('store:open-online-orders', handler);
+    return () => ipcRenderer.removeListener('store:open-online-orders', handler);
   },
 });

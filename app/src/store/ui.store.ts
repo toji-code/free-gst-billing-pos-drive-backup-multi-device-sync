@@ -34,6 +34,7 @@ interface UIState {
   upiBankFilterId: number | null;
   companyHubTargetTab: 'profile' | 'health' | 'security' | 'social' | null;
   settingsTargetTab: string | null;
+  highlightedOnlineOrderNumber: string | null;
   isSearchOpen: boolean;
   isCompanyProfileModalOpen: boolean;
   dbHealth: DatabaseHealth | null;
@@ -47,6 +48,8 @@ interface UIState {
   setSidebarCollapsed: (collapsed: boolean) => void;
   setCompanyHubTargetTab: (tab: 'profile' | 'health' | 'security' | 'social' | null) => void;
   setSettingsTargetTab: (tab: string | null) => void;
+  setHighlightedOnlineOrderNumber: (orderNumber: string | null) => void;
+  navigateToOnlineOrders: (orderNumber?: string | null) => void;
   setCurrentRoute: (route: AppRoute) => void;
   goBack: (fallback?: AppRoute) => void;
   setAnalyticsMode: (mode: 'sales' | 'purchase') => void;
@@ -113,6 +116,7 @@ export const useUIStore = create<UIState>((set) => ({
   upiBankFilterId: null,
   companyHubTargetTab: null,
   settingsTargetTab: null,
+  highlightedOnlineOrderNumber: null,
   isSearchOpen: false,
   isCompanyProfileModalOpen: false,
   dbHealth: null,
@@ -171,6 +175,14 @@ export const useUIStore = create<UIState>((set) => ({
   setSidebarCollapsed: (collapsed: boolean) => set({ sidebarCollapsed: collapsed }),
   setCompanyHubTargetTab: (tab) => set({ companyHubTargetTab: tab }),
   setSettingsTargetTab: (tab) => set({ settingsTargetTab: tab }),
+  setHighlightedOnlineOrderNumber: (orderNumber) => set({ highlightedOnlineOrderNumber: orderNumber }),
+  navigateToOnlineOrders: (orderNumber) => {
+    set({ highlightedOnlineOrderNumber: orderNumber || null });
+    useUIStore.getState().setCurrentRoute('online-store-orders');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bgs:expand-sidebar-group', { detail: { group: 'online-store' } }));
+    }
+  },
   setCurrentRoute: (route: AppRoute) => {
     set((state) => {
       if (state.currentRoute !== route && typeof window !== 'undefined' && window.api?.recordActivityLog) {

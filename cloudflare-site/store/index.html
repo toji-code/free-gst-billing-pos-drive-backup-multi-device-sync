@@ -1310,9 +1310,17 @@
         <div class="totals-box" id="totalsBox"></div>
 
         <form id="checkoutForm" class="form-stack" novalidate>
-          <div class="cod-badge-box">
-            <span>💵 Payment Method: <strong>Cash on Delivery (COD)</strong></span>
-            <span style="font-size:11px;opacity:0.85;">Pay at delivery / pickup</span>
+          <!-- Top Fulfillment Selector: Home Delivery vs Store Pickup -->
+          <div id="fulfillmentSelectorBlock" style="padding-bottom:8px;border-bottom:1px dashed var(--border);">
+            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;color:var(--muted);margin-bottom:6px;">
+              Fulfillment Method *
+            </div>
+            <div class="fulfill-grid" id="fulfillGrid">
+              <button type="button" class="seg-btn active" data-fulfill="DELIVERY">🚚 Home Delivery</button>
+              <button type="button" class="seg-btn" data-fulfill="PICKUP">🏪 Store Pickup</button>
+            </div>
+            <div class="fulfill-locked-badge" id="fulfillLockedBadge"></div>
+            <div id="pickupHintBox" class="info-banner ok" style="display:none;margin-top:8px;margin-bottom:0;"></div>
           </div>
 
           <div class="field-grid-2">
@@ -1435,16 +1443,9 @@
             <input type="text" id="custNotes" placeholder="Landmark, delivery slot, or packing instructions" />
           </div>
 
-          <!-- Delivery vs Store Pickup at bottom directly above Place Order -->
-          <div style="padding-top:4px;border-top:1px dashed var(--border);">
-            <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;color:var(--muted);margin-bottom:6px;">
-              Delivery Mode
-            </div>
-            <div class="fulfill-grid" id="fulfillGrid">
-              <button type="button" class="seg-btn active" data-fulfill="DELIVERY">🚚 Home Delivery</button>
-              <button type="button" class="seg-btn" data-fulfill="PICKUP">🏪 Store Pickup</button>
-            </div>
-            <div class="fulfill-locked-badge" id="fulfillLockedBadge"></div>
+          <div class="cod-badge-box">
+            <span>💵 Payment Method: <strong>Cash on Delivery (COD)</strong></span>
+            <span style="font-size:11px;opacity:0.85;">Pay at delivery / pickup</span>
           </div>
 
           <div class="err-banner" id="checkoutError" role="alert"></div>
@@ -1712,6 +1713,21 @@
       updateOrdersBadge();
     }
 
+    function isStorePickupOrder(order) {
+      const mode = String(
+        order?.fulfillmentType ||
+          order?.fulfillment_type ||
+          order?.fulfillmentMode ||
+          order?.fulfillment_mode ||
+          order?.deliveryMode ||
+          order?.delivery_mode ||
+          ''
+      )
+        .trim()
+        .toUpperCase();
+      return ['PICKUP', 'STORE_PICKUP', 'SELF_PICKUP', 'TAKEAWAY'].includes(mode);
+    }
+
     function normalizeOrderStatusClient(raw) {
       const s = String(raw || 'PLACED').trim().toUpperCase();
       if (s === 'NEW') return 'PLACED';
@@ -1722,15 +1738,33 @@
 
     function formatOrderStatusMeta(ord) {
       const st = normalizeOrderStatusClient(ord?.status);
+      const isPickup = isStorePickupOrder(ord);
       if (st === 'CANCELLED') return { status: 'CANCELLED', cls: 'cancelled', label: 'CANCELLED', canCancel: false };
       if (st === 'CONVERTED') {
         const inv = ord?.invoiceNumber ? ` • ${ord.invoiceNumber}` : '';
-        return { status: st, cls: 'converted', label: `DELIVERED & PAID${inv}`, canCancel: false };
+        return {
+          status: st,
+          cls: 'converted',
+          label: `${isPickup ? 'PAID' : 'DELIVERED & PAID'}${inv}`,
+          canCancel: false,
+        };
       }
       if (st === 'DELIVERED') {
-        return { status: st, cls: 'delivered', label: 'DELIVERED & PAID', canCancel: false };
+        return {
+          status: st,
+          cls: 'delivered',
+          label: isPickup ? 'PAID' : 'DELIVERED & PAID',
+          canCancel: false,
+        };
       }
-      if (st === 'PACKED_DISPATCHED') return { status: st, cls: 'dispatched', label: 'PACKED & DISPATCHED', canCancel: false };
+      if (st === 'PACKED_DISPATCHED') {
+        return {
+          status: st,
+          cls: 'dispatched',
+          label: isPickup ? 'READY FOR PICKUP' : 'PACKED & DISPATCHED',
+          canCancel: false,
+        };
+      }
       if (st === 'ACCEPTED') return { status: st, cls: 'accepted', label: 'ORDER ACCEPTED', canCancel: true };
       return { status: 'PLACED', cls: 'placed', label: 'ORDER PLACED', canCancel: true };
     }
@@ -1757,7 +1791,9 @@
         cancelledAt: o?.cancelledAt || o?.cancelled_at || '',
         placedAt: o?.placedAt || o?.created_at || new Date().toISOString(),
         date: o?.date || new Date(o?.placedAt || Date.now()).toLocaleString('en-IN'),
-        fulfillmentMode: o?.fulfillmentMode || o?.fulfillment_mode || 'DELIVERY',
+        fulfillmentMode: isStorePickupOrder(o) ? 'PICKUP' : 'DELIVERY',
+        fulfillmentType: isStorePickupOrder(o) ? 'PICKUP' : 'DELIVERY',
+        deliveryMode: isStorePickupOrder(o) ? 'PICKUP' : 'DELIVERY',
         paymentPreference: 'Cash on Delivery (COD)',
         customerName: o?.customerName || '',
         customerPhone: o?.customerPhone || '',
@@ -2322,6 +2358,9 @@
         const updated = {
           ...prev,
           status: nextStatus,
+          fulfillmentMode: isStorePickupOrder(raw) ? 'PICKUP' : (prev.fulfillmentMode || norm.fulfillmentMode || 'DELIVERY'),
+          fulfillmentType: isStorePickupOrder(raw) ? 'PICKUP' : (prev.fulfillmentType || norm.fulfillmentType || 'DELIVERY'),
+          deliveryMode: isStorePickupOrder(raw) ? 'PICKUP' : (prev.deliveryMode || norm.deliveryMode || 'DELIVERY'),
           invoiceNumber: norm.invoiceNumber || prev.invoiceNumber,
           paymentReceived: Boolean(prev.paymentReceived || norm.paymentReceived || nextStatus === 'DELIVERED' || nextStatus === 'CONVERTED'),
           gstBillSent: Boolean(prev.gstBillSent || norm.gstBillSent || nextStatus === 'CONVERTED'),
@@ -2337,6 +2376,7 @@
 
         if (
           updated.status !== prev.status ||
+          updated.fulfillmentMode !== prev.fulfillmentMode ||
           updated.invoiceNumber !== prev.invoiceNumber ||
           updated.paymentReceived !== prev.paymentReceived
         ) {
@@ -2383,7 +2423,7 @@
               <span class="order-pill ${meta.cls}">${escapeHtml(meta.label)}</span>
             </div>
             <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">
-              ${escapeHtml(ord.date)} • ${ord.itemsCount} item${ord.itemsCount === 1 ? '' : 's'} • ${ord.fulfillmentMode === 'PICKUP' ? 'Store Pickup' : 'Home Delivery'}
+              ${escapeHtml(ord.date)} • ${ord.itemsCount} item${ord.itemsCount === 1 ? '' : 's'} • ${isStorePickupOrder(ord) ? '🏪 Store Pickup' : '🚚 Home Delivery'}
             </div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
@@ -2419,6 +2459,7 @@
           `).join('')
         : '<tr><td colspan="4" style="color:var(--muted);">Item breakdown unavailable</td></tr>';
 
+      const isPickup = isStorePickupOrder(ord);
       const isFullyCompleted = meta.status === 'DELIVERED' || meta.status === 'CONVERTED';
       const trackerStepIdx = isFullyCompleted
         ? 3
@@ -2437,8 +2478,8 @@
             ${[
               { label: '1. Order Placed', ts: fmtStepTime(ord.placedAt) },
               { label: '2. Order Accepted', ts: fmtStepTime(ord.acceptedAt) },
-              { label: '3. Packed & Dispatched', ts: fmtStepTime(ord.packedDispatchedAt) },
-              { label: '4. Delivered & Paid', ts: fmtStepTime(ord.deliveredAt) },
+              { label: isPickup ? '3. Packed & Ready for Pickup' : '3. Packed & Dispatched', ts: fmtStepTime(ord.packedDispatchedAt) },
+              { label: isPickup ? '4. Paid' : '4. Delivered & Paid', ts: fmtStepTime(ord.deliveredAt) },
             ].map((stepObj, idx) => {
               const cls = isFullyCompleted || idx < trackerStepIdx ? 'done' : idx === trackerStepIdx ? 'current' : '';
               return `<div class="tracker-step ${cls}">
@@ -2455,10 +2496,14 @@
           ? '<button type="button" class="btn-danger" id="cancelThisOrderBtn">Cancel Order</button>'
           : `<div class="free-bar" style="display:block;text-align:center;margin:0;">${
               meta.status === 'PACKED_DISPATCHED'
-                ? '📦 Order cannot be cancelled after dispatch/delivery. Contact the seller for assistance.'
+                ? (isPickup
+                  ? '🏪 Order is packed and ready for pickup at the store. Contact the seller for changes.'
+                  : '📦 Order cannot be cancelled after dispatch/delivery. Contact the seller for assistance.')
                 : meta.status === 'CONVERTED'
-                  ? '🧾 Order cannot be cancelled after dispatch/delivery • GST Invoice generated' + (ord.invoiceNumber ? ` (${escapeHtml(ord.invoiceNumber)})` : '') + '.'
-                  : '✅ Order cannot be cancelled after dispatch/delivery.'
+                  ? (isPickup
+                    ? '🧾 Order picked up & paid • GST Invoice generated' + (ord.invoiceNumber ? ` (${escapeHtml(ord.invoiceNumber)})` : '') + '.'
+                    : '🧾 Order cannot be cancelled after dispatch/delivery • GST Invoice generated' + (ord.invoiceNumber ? ` (${escapeHtml(ord.invoiceNumber)})` : '') + '.')
+                  : (isPickup ? '✅ Order picked up & Paid.' : '✅ Order cannot be cancelled after dispatch/delivery.')
             }</div>`;
 
       detailSec.innerHTML = `
@@ -2468,10 +2513,10 @@
           <div class="total-line"><span>Status</span><span class="order-pill ${meta.cls}">${escapeHtml(meta.label)}</span></div>
           ${ord.invoiceNumber ? `<div class="total-line"><span>GST Invoice No.</span><strong style="font-family:ui-monospace,monospace;">${escapeHtml(ord.invoiceNumber)}</strong></div>` : ''}
           <div class="total-line"><span>Date &amp; Time</span><strong>${escapeHtml(ord.date)}</strong></div>
-          <div class="total-line"><span>Delivery Mode</span><strong>${ord.fulfillmentMode === 'PICKUP' ? '🏪 Store Pickup' : '🚚 Home Delivery'}</strong></div>
+          <div class="total-line"><span>Fulfillment Mode</span><strong>${isPickup ? '🏪 Store Pickup' : '🚚 Home Delivery'}</strong></div>
           <div class="total-line"><span>Payment</span><strong>${ord.paymentReceived ? '✅ Paid (Cash on Delivery)' : '💵 Cash on Delivery (COD)'}</strong></div>
           ${ord.customerName ? `<div class="total-line"><span>Customer</span><strong>${escapeHtml(ord.customerName)}${ord.customerPhone ? ' (' + escapeHtml(ord.customerPhone) + ')' : ''}</strong></div>` : ''}
-          ${ord.deliveryAddress ? `<div class="total-line" style="align-items:flex-start;gap:12px;"><span>Address</span><strong style="text-align:right;max-width:65%;">${escapeHtml(ord.deliveryAddress)}</strong></div>` : ''}
+          ${!isPickup && ord.deliveryAddress ? `<div class="total-line" style="align-items:flex-start;gap:12px;"><span>Address</span><strong style="text-align:right;max-width:65%;">${escapeHtml(ord.deliveryAddress)}</strong></div>` : ''}
         </div>
 
         <div class="cart-list" style="padding:4px 8px;">
@@ -2947,6 +2992,21 @@
         }
       }
       if (addrBlock) addrBlock.style.display = state.fulfillment === 'PICKUP' ? 'none' : 'block';
+      const pickupHint = document.getElementById('pickupHintBox');
+      if (pickupHint) {
+        if (state.fulfillment === 'PICKUP') {
+          const pickupAddr = s.pickupAddress || s.storeAddress || s.address || '';
+          const storeContact = s.phone || s.whatsappNumber || '';
+          pickupHint.innerHTML = `🏪 <strong>Store Pickup Selected</strong> — ${
+            pickupAddr ? `Pickup at: ${escapeHtml(pickupAddr)} • ` : ''
+          }Delivery Fee: <strong>${fmtStoreMoney(0)} (Free Store Pickup)</strong>${
+            storeContact ? ` • Store Phone: ${escapeHtml(storeContact)}` : ''
+          }`;
+          pickupHint.style.display = 'block';
+        } else {
+          pickupHint.style.display = 'none';
+        }
+      }
     }
 
     function applyStoreHeader() {
@@ -3539,7 +3599,7 @@
         <div class="total-line"><span>Items Subtotal</span><strong>${fmtStoreMoney(subtotal)}</strong></div>
         ${includedGst > 0 ? `<div class="total-line" style="color:var(--muted);font-size:11.5px;"><span>Tax / GST Component (Incl.)</span><span>${fmtStoreMoney(includedGst)}</span></div>` : ''}
         ${totalSavings > 0 ? `<div class="total-line" style="color:var(--emerald);"><span>Total Savings on MRP</span><strong>− ${fmtStoreMoney(totalSavings)}</strong></div>` : ''}
-        <div class="total-line"><span>${state.fulfillment === 'PICKUP' ? 'Store Pickup' : 'Delivery Charge'}</span><strong>${deliveryFee === 0 ? 'FREE' : fmtStoreMoney(deliveryFee)}</strong></div>
+        <div class="total-line"><span>${state.fulfillment === 'PICKUP' ? 'Store Pickup' : 'Delivery Charge'}</span><strong>${state.fulfillment === 'PICKUP' ? `${fmtStoreMoney(0)} (Free Store Pickup)` : (deliveryFee === 0 ? 'FREE' : fmtStoreMoney(deliveryFee))}</strong></div>
         <div class="total-line total-grand"><span>Grand Total (COD)</span><strong>${fmtStoreMoney(total)}</strong></div>
       `;
     }
@@ -3778,7 +3838,9 @@
       const orderPayload = {
         orderCode,
         customerKey,
+        fulfillmentType: state.fulfillment,
         fulfillmentMode: state.fulfillment,
+        deliveryMode: state.fulfillment,
         customerName: valid.name,
         customerPhone: valid.phone,
         deliveryAddress: addrObj.full || 'Store Pickup',

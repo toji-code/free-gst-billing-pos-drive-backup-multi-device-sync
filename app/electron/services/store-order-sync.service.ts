@@ -62,6 +62,11 @@ export class StoreOrderSyncService {
         const ctrl = new AbortController();
         const timeout = setTimeout(() => ctrl.abort(), 8000);
         try {
+          const fType = ['PICKUP', 'STORE_PICKUP', 'SELF_PICKUP', 'TAKEAWAY'].includes(
+            String(row.fulfillment_mode || 'DELIVERY').trim().toUpperCase()
+          )
+            ? 'PICKUP'
+            : 'DELIVERY';
           const res = await fetch(`${relayUrl}/order/status`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -72,6 +77,8 @@ export class StoreOrderSyncService {
               orderId: row.order_code,
               orderNumber: row.order_code,
               status: row.status,
+              fulfillmentType: fType,
+              fulfillmentMode: fType,
               updatedAt: new Date().toISOString(),
               invoiceNumber: row.invoice_number || undefined,
               paymentReceived: row.payment_received === 1,
@@ -302,12 +309,28 @@ export class StoreOrderSyncService {
             } catch {
               // fallback symbol
             }
-            new Notification({
+            const notif = new Notification({
               title: `${importedCount} New Online Store Order${importedCount > 1 ? 's' : ''}!`,
               body: latest
                 ? `${latest.order_code} from ${latest.customer_name} • ${sym}${Number(latest.total_amount || 0).toFixed(2)}`
                 : 'Click Customer Orders to review and convert to a GST invoice.',
-            }).show();
+            });
+            notif.on('click', () => {
+              try {
+                const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
+                if (win) {
+                  if (win.isMinimized()) win.restore();
+                  if (!win.isVisible()) win.show();
+                  win.focus();
+                  win.webContents.send('store:open-online-orders', {
+                    orderNumber: latest?.order_code || '',
+                  });
+                }
+              } catch {
+                // ignore focus errors
+              }
+            });
+            notif.show();
           }
         } catch {
           // ignore notification errors on unsupported shells
