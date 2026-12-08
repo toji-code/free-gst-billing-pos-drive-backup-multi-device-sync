@@ -221,6 +221,11 @@ export class SettingsRepository {
   }
 
   public assertDateNotLocked(txnDate: string): void {
+    if (this.get('fiscal_year_archive_readonly', '') === '1') {
+      throw new Error(
+        'This archived fiscal year is read-only. Switch to your active live fiscal year to create or edit vouchers.'
+      );
+    }
     const lockBefore = this.getLockBeforeDate();
     if (!lockBefore || !txnDate) return;
     const normalized = String(txnDate).slice(0, 10);

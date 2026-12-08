@@ -34,6 +34,7 @@ import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { SyncEngineService } from '../../services/sync-engine.service';
 import { SettingsRepository } from './settings.repo';
 import { BankingRepository } from './banking.repo';
+import { isInterStateGstSupply } from '../../../src/utils/gst-calculator';
 import {
   cleanYMD,
   recalculateCoaCurrentBalance,
@@ -1215,7 +1216,6 @@ export class LedgerRepository {
     // GST & TDS Tax summary up to eDate
     const companyState =
       (conn.prepare('SELECT firm_state FROM kb_firms WHERE firm_id = 1').get() as any)?.firm_state || '29-Karnataka';
-    const compCode = companyState.substring(0, 2).toUpperCase();
 
     const gstTxns = conn
       .prepare(`
@@ -1244,7 +1244,7 @@ export class LedgerRepository {
       let ig = Number(gt.txn_igst_amount || 0);
       if (totTax > 0 && c === 0 && s === 0 && ig === 0) {
         const pos = String(gt.txn_place_of_supply || '').trim();
-        const isInter = pos && pos.substring(0, 2).toUpperCase() !== compCode;
+        const isInter = isInterStateGstSupply(companyState, pos);
         if (isInter) {
           ig = totTax;
         } else {

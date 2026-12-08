@@ -1,6 +1,12 @@
 import { ipcMain } from 'electron';
 import { SettingsRepository } from '../db/repositories/settings.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
+import { SecurityService } from '../services/security.service';
+
+const OWNER_RESTRICTED_MULTIUSER_KEYS = new Set<string>([
+  'company_signature_data_url',
+  'multi_user_pin_enabled',
+]);
 
 export function registerSettingsIPC(): void {
   const repo = new SettingsRepository();
@@ -31,6 +37,12 @@ export function registerSettingsIPC(): void {
           throw new Error('Access denied: Only OWNER can change accounting period lock dates.');
         }
       }
+      if (OWNER_RESTRICTED_MULTIUSER_KEYS.has(key) && SecurityService.getActiveSecurityStatus().multiUserStaffEnabled) {
+        const actor = ActivityLoggerService.getCurrentActor();
+        if (actor.userRole !== 'OWNER') {
+          throw new Error(`Access denied: Only OWNER can modify "${key}" while Multi-User mode is active.`);
+        }
+      }
       repo.set(key, value);
       return true;
     } catch (err: any) {
@@ -45,6 +57,20 @@ export function registerSettingsIPC(): void {
         const actor = ActivityLoggerService.getCurrentActor();
         if (actor.userRole !== 'OWNER') {
           return { success: false, count: 0, error: 'Access denied: Only OWNER can change accounting period lock dates.' };
+        }
+      }
+      if (
+        entries &&
+        Object.keys(entries).some((k) => OWNER_RESTRICTED_MULTIUSER_KEYS.has(k)) &&
+        SecurityService.getActiveSecurityStatus().multiUserStaffEnabled
+      ) {
+        const actor = ActivityLoggerService.getCurrentActor();
+        if (actor.userRole !== 'OWNER') {
+          return {
+            success: false,
+            count: 0,
+            error: 'Access denied: Only OWNER can modify signature or multi-user lock settings.',
+          };
         }
       }
       const updated = repo.setMany(entries || {});

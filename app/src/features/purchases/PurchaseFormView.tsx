@@ -59,6 +59,7 @@ import { CreateLineItemInput } from '../../types/transaction';
 import { GST_STATE_MAP, Party } from '../../types/party';
 import {
   calculateInvoice,
+  isInterStateGstSupply,
   LineItemInput,
   round2,
 } from '../../utils/gst-calculator';
@@ -1151,8 +1152,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
   };
 
   const companyState = activeCompany?.state || '29-Karnataka';
-  const isInterState =
-    companyState.substring(0, 2).toUpperCase() !== activeDraft.placeOfSupply.substring(0, 2).toUpperCase();
+  const isInterState = isInterStateGstSupply(companyState, activeDraft.placeOfSupply);
 
   // Dynamic GST calculations
   const calculationResult = useMemo(() => {

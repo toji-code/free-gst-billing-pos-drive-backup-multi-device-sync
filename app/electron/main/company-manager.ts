@@ -760,6 +760,7 @@ export class CompanyManager {
       (c) => !c.isFiscalArchive && !c.parentCompanyId && c.companyUuid === cleanUuid
     );
     if (existingByUuid) {
+      closeActiveDatabase();
       fs.writeFileSync(existingByUuid.dbPath, input.dbBuffer);
       const switched = await this.switchCompany(existingByUuid.id);
       if (input.fromCloud) {
@@ -1273,7 +1274,27 @@ export class CompanyManager {
     const archiveFileName = `${sanitizedName}_${sanitizedFy}_${archiveId}.sqlite`;
     const archiveDbPath = path.join(this.companiesDir, archiveFileName);
 
-    conn.backup(archiveDbPath);
+    const prevArchiveFlagRow = conn
+      .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'fiscal_year_archive_readonly'")
+      .get() as { setting_value?: string } | undefined;
+    try {
+      conn
+        .prepare(
+          `INSERT INTO kb_settings (setting_key, setting_value)
+           VALUES ('fiscal_year_archive_readonly', '1')
+           ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+        )
+        .run();
+      conn.backup(archiveDbPath);
+    } finally {
+      if (prevArchiveFlagRow?.setting_value !== undefined) {
+        conn
+          .prepare("UPDATE kb_settings SET setting_value = ? WHERE setting_key = 'fiscal_year_archive_readonly'")
+          .run(prevArchiveFlagRow.setting_value);
+      } else {
+        conn.prepare("DELETE FROM kb_settings WHERE setting_key = 'fiscal_year_archive_readonly'").run();
+      }
+    }
 
     const archivedMeta: CompanyMeta = {
       id: archiveId,

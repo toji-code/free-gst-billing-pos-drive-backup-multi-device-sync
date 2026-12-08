@@ -15,7 +15,7 @@ import {
   TXN_TYPE_PURCHASE_ORDER,
   TXN_TYPE_PURCHASE_RETURN,
 } from '../../../src/types/purchase';
-import { calculateInvoice, round2 } from '../../../src/utils/gst-calculator';
+import { calculateInvoice, isInterStateGstSupply, round2 } from '../../../src/utils/gst-calculator';
 import { SERIAL_STATUS_IN_STOCK, SERIAL_STATUS_RETURNED } from '../../../src/types/inventory';
 import { applyBatchStockDelta, applyWarehouseStockDelta, getPrimaryStoreId } from './stock-sync';
 import { SettingsRepository } from './settings.repo';
@@ -140,8 +140,7 @@ export class PurchaseRepository {
 
       const companyState = this.getCompanyState();
       const placeOfSupply = input.txn_place_of_supply || input.supplier_state || companyState;
-      const isInterState =
-        companyState.substring(0, 2).toUpperCase() !== placeOfSupply.substring(0, 2).toUpperCase();
+      const isInterState = isInterStateGstSupply(companyState, placeOfSupply, input.supplier_gstin);
 
       // 1. Calculate line items and bill totals
       const calcLines = input.line_items.map((li) => ({
@@ -743,8 +742,7 @@ export class PurchaseRepository {
 
       const companyState = this.getCompanyState();
       const placeOfSupply = input.txn_place_of_supply || input.supplier_state || companyState;
-      const isInterState =
-        companyState.substring(0, 2).toUpperCase() !== placeOfSupply.substring(0, 2).toUpperCase();
+      const isInterState = isInterStateGstSupply(companyState, placeOfSupply, input.supplier_gstin);
 
       const calcLines = input.line_items.map((li) => ({
         quantity: li.quantity,

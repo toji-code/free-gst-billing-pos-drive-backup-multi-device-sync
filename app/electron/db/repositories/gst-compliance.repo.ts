@@ -1,5 +1,6 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { cleanYMD, round2 } from './ledger-posting';
+import { isInterStateGstSupply, resolveIndianStateCode } from '../../../src/utils/gst-calculator';
 import {
   GSTR1Report,
   Gstr1B2bItem,
@@ -29,45 +30,26 @@ export class GstComplianceRepository {
   private getFirmDetails(): { gstin: string; name: string; state: string; stateCode: number; address: string; pincode: number } {
     const firm = this.getConn().prepare(`SELECT * FROM kb_firms WHERE firm_id = 1`).get() as any;
     const gstin = firm?.firm_gstin_number || firm?.firm_gstin || '29AAAAA0000A1Z5';
-    const stateCode = parseInt(String(gstin).substring(0, 2), 10) || 29;
+    const state = firm?.firm_state || '29-Karnataka';
+    const resolvedCode = resolveIndianStateCode(state, gstin);
+    const stateCode = parseInt(resolvedCode, 10) || parseInt(String(gstin).substring(0, 2), 10) || 29;
     return {
       gstin,
       name: firm?.firm_name || 'My Business',
-      state: firm?.firm_state || '29-Karnataka',
+      state,
       stateCode,
       address: firm?.firm_address || 'Main Road',
       pincode: parseInt(firm?.firm_pincode, 10) || 560001,
     };
   }
 
-  private normalizeStateName(raw: string | null | undefined): string {
-    return String(raw || '')
-      .trim()
-      .replace(/^\d{1,2}\s*-\s*/, '')
-      .toLowerCase();
-  }
-
-  private extractStateCode(pos: string | null | undefined, gstin: string | null | undefined): number | null {
-    const g = String(gstin || '').trim();
-    if (/^\d{2}/.test(g)) return parseInt(g.substring(0, 2), 10);
-    const p = String(pos || '').trim();
-    const m = p.match(/^(\d{2})/);
-    return m ? parseInt(m[1], 10) : null;
-  }
-
   private isInterStateSupply(
     placeOfSupply: string | null | undefined,
     partyGstin: string | null | undefined,
     firmState: string,
-    firmStateCode: number
+    _firmStateCode: number
   ): boolean {
-    const posClean = String(placeOfSupply || '').trim();
-    const code = this.extractStateCode(posClean, partyGstin);
-    if (code !== null && firmStateCode > 0) {
-      return code !== firmStateCode;
-    }
-    if (!posClean) return false;
-    return this.normalizeStateName(posClean) !== this.normalizeStateName(firmState);
+    return isInterStateGstSupply(firmState, placeOfSupply, partyGstin);
   }
 
   private splitTaxBreakdown(
@@ -117,6 +99,7 @@ export class GstComplianceRepository {
           COALESCE(t.txn_sgst_amount, 0.0) as txn_sgst_amount,
           COALESCE(t.txn_igst_amount, 0.0) as txn_igst_amount,
           COALESCE(t.txn_cess_amount, 0.0) as txn_cess_amount,
+          COALESCE(t.txn_round_off_amount, 0.0) as txn_round_off_amount,
           COALESCE(n.full_name, 'Cash Customer') as party_name,
           COALESCE(n.name_gstin_number, '') as gstin
         FROM kb_transactions t
@@ -162,7 +145,15 @@ export class GstComplianceRepository {
       const isInterState = this.isInterStateSupply(inv.place_of_supply, gstinClean, firm.state, firm.stateCode);
       const lines = lineitemsStmt.all(inv.txn_id) as any[];
 
-      const fallbackTaxable = round2(Number(inv.invoice_value || 0) - Number(inv.txn_tax_amount || 0));
+      const fallbackTaxable = round2(
+        Math.max(
+          0,
+          Number(inv.invoice_value || 0) -
+            Number(inv.txn_tax_amount || 0) -
+            Number(inv.txn_cess_amount || 0) -
+            Number(inv.txn_round_off_amount || 0)
+        )
+      );
       const inferredRate =
         Number(inv.txn_tax_amount || 0) > 0 && fallbackTaxable > 0
           ? Math.round((Number(inv.txn_tax_amount) / fallbackTaxable) * 1000) / 10
@@ -283,6 +274,8 @@ export class GstComplianceRepository {
           COALESCE(t.txn_sgst_amount, 0.0) as txn_sgst_amount,
           COALESCE(t.txn_igst_amount, 0.0) as txn_igst_amount,
           COALESCE(t.txn_cess_amount, 0.0) as txn_cess_amount,
+          COALESCE(t.txn_round_off_amount, 0.0) as txn_round_off_amount,
+          (SELECT COALESCE(SUM(l.lineitem_taxable_amount), 0.0) FROM kb_lineitems l WHERE l.lineitem_txn_id = t.txn_id AND COALESCE(l.is_deleted, 0) = 0) as lines_taxable_sum,
           COALESCE(NULLIF(TRIM(t.txn_place_of_supply), ''), NULLIF(TRIM(n.name_state), ''), ?) as place_of_supply,
           COALESCE(n.full_name, 'Customer') as party_name,
           COALESCE(n.name_gstin_number, '') as gstin
@@ -299,7 +292,19 @@ export class GstComplianceRepository {
     const cdnr: Gstr1CdnrItem[] = [];
     for (const r of returns) {
       const noteVal = round2(r.note_value);
-      const taxableVal = round2(noteVal - Number(r.txn_tax_amount || 0));
+      const linesTaxable = round2(r.lines_taxable_sum);
+      const taxableVal =
+        linesTaxable > 0
+          ? linesTaxable
+          : round2(
+              Math.max(
+                0,
+                noteVal -
+                  Number(r.txn_tax_amount || 0) -
+                  Number(r.txn_cess_amount || 0) -
+                  Number(r.txn_round_off_amount || 0)
+              )
+            );
       const gstinClean = String(r.gstin || '').trim().toUpperCase();
       const isInter = this.isInterStateSupply(r.place_of_supply, gstinClean, firm.state, firm.stateCode);
       const { igst, cgst, sgst } = this.splitTaxBreakdown(
@@ -457,6 +462,8 @@ export class GstComplianceRepository {
           COALESCE(t.txn_sgst_amount, 0.0) as txn_sgst_amount,
           COALESCE(t.txn_igst_amount, 0.0) as txn_igst_amount,
           COALESCE(t.txn_cess_amount, 0.0) as txn_cess_amount,
+          COALESCE(t.txn_round_off_amount, 0.0) as txn_round_off_amount,
+          (SELECT COALESCE(SUM(l.lineitem_taxable_amount), 0.0) FROM kb_lineitems l WHERE l.lineitem_txn_id = t.txn_id AND COALESCE(l.is_deleted, 0) = 0) as lines_taxable_sum,
           COALESCE(t.txn_itc_applicable, 1) as txn_itc_applicable,
           COALESCE(t.txn_reverse_charge, 0) as txn_reverse_charge,
           COALESCE(NULLIF(TRIM(t.txn_place_of_supply), ''), NULLIF(TRIM(n.name_state), ''), ?) as place_of_supply,
@@ -486,7 +493,12 @@ export class GstComplianceRepository {
       const isInter = this.isInterStateSupply(b.place_of_supply, b.supplier_gstin, firm.state, firm.stateCode);
       const billVal = round2(b.bill_value);
       const tax = round2(b.txn_tax_amount);
-      const taxableVal = round2(billVal - tax);
+      const cess = round2(b.txn_cess_amount);
+      const linesTaxable = round2(b.lines_taxable_sum);
+      const taxableVal =
+        linesTaxable > 0
+          ? linesTaxable
+          : round2(Math.max(0, billVal - tax - cess - Number(b.txn_round_off_amount || 0)));
       const { igst, cgst, sgst } = this.splitTaxBreakdown(
         tax,
         Number(b.txn_igst_amount || 0),
@@ -494,7 +506,6 @@ export class GstComplianceRepository {
         Number(b.txn_sgst_amount || 0),
         isInter
       );
-      const cess = round2(b.txn_cess_amount);
       const isEligible = Number(b.txn_itc_applicable) === 1;
 
       totalBillValue += sign * billVal;
@@ -584,6 +595,8 @@ export class GstComplianceRepository {
           COALESCE(t.txn_sgst_amount, 0.0) as txn_sgst_amount,
           COALESCE(t.txn_igst_amount, 0.0) as txn_igst_amount,
           COALESCE(t.txn_cess_amount, 0.0) as txn_cess_amount,
+          COALESCE(t.txn_round_off_amount, 0.0) as txn_round_off_amount,
+          (SELECT COALESCE(SUM(l.lineitem_taxable_amount), 0.0) FROM kb_lineitems l WHERE l.lineitem_txn_id = t.txn_id AND COALESCE(l.is_deleted, 0) = 0) as lines_taxable_sum,
           COALESCE(t.txn_itc_applicable, 1) as txn_itc_applicable,
           COALESCE(t.txn_reverse_charge, 0) as txn_reverse_charge,
           COALESCE(NULLIF(TRIM(t.txn_place_of_supply), ''), NULLIF(TRIM(n.name_state), ''), ?) as place_of_supply,
@@ -618,7 +631,12 @@ export class GstComplianceRepository {
       const isInter = this.isInterStateSupply(r.place_of_supply, r.supplier_gstin, firm.state, firm.stateCode);
       const totVal = round2(r.total_val);
       const taxAmt = round2(r.txn_tax_amount);
-      const taxableVal = round2(totVal - taxAmt);
+      const cess = round2(r.txn_cess_amount);
+      const linesTaxable = round2(r.lines_taxable_sum);
+      const taxableVal =
+        linesTaxable > 0
+          ? linesTaxable
+          : round2(Math.max(0, totVal - taxAmt - cess - Number(r.txn_round_off_amount || 0)));
       const { igst, cgst, sgst } = this.splitTaxBreakdown(
         taxAmt,
         Number(r.txn_igst_amount || 0),
@@ -626,7 +644,6 @@ export class GstComplianceRepository {
         Number(r.txn_sgst_amount || 0),
         isInter
       );
-      const cess = round2(r.txn_cess_amount);
       const isRcm = Number(r.txn_reverse_charge || 0) === 1;
       const isEligible = Number(r.txn_itc_applicable) === 1;
 

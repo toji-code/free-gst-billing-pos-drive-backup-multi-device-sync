@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { CompanyManager } from '../main/company-manager';
-import { getDatabaseConnection } from '../db/connection';
+import { closeActiveDatabase, getDatabaseConnection } from '../db/connection';
 import { ActivityLoggerService } from './activity-logger.service';
 import {
   BackupVersionMeta,
@@ -447,6 +447,8 @@ export class BackupVaultService {
           ).catch(() => undefined);
         }
 
+        // Close active sql.js DB handle before overwriting target.dbPath so switchCompany does not flush stale memory over the restored file.
+        closeActiveDatabase();
         fs.writeFileSync(target.dbPath, decryptedBuffer);
         await companyManager.switchCompany(target.id);
 

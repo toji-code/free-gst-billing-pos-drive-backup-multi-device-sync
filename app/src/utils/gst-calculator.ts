@@ -88,6 +88,97 @@ export function round2(val: number): number {
   return Math.round((val + Number.EPSILON) * 100) / 100;
 }
 
+const INDIAN_STATE_NAME_TO_CODE: Record<string, string> = {
+  'jammu and kashmir': '01',
+  'himachal pradesh': '02',
+  'punjab': '03',
+  'chandigarh': '04',
+  'uttarakhand': '05',
+  'uttaranchal': '05',
+  'haryana': '06',
+  'delhi': '07',
+  'new delhi': '07',
+  'rajasthan': '08',
+  'uttar pradesh': '09',
+  'bihar': '10',
+  'sikkim': '11',
+  'arunachal pradesh': '12',
+  'nagaland': '13',
+  'manipur': '14',
+  'mizoram': '15',
+  'tripura': '16',
+  'meghalaya': '17',
+  'assam': '18',
+  'west bengal': '19',
+  'jharkhand': '20',
+  'odisha': '21',
+  'orissa': '21',
+  'chhattisgarh': '22',
+  'madhya pradesh': '23',
+  'gujarat': '24',
+  'daman and diu': '25',
+  'dadra and nagar haveli': '26',
+  'dadra and nagar haveli and daman and diu': '26',
+  'maharashtra': '27',
+  'andhra pradesh': '37',
+  'karnataka': '29',
+  'goa': '30',
+  'lakshadweep': '31',
+  'kerala': '32',
+  'tamil nadu': '33',
+  'puducherry': '34',
+  'pondicherry': '34',
+  'andaman and nicobar islands': '35',
+  'telangana': '36',
+  'ladakh': '38',
+  'other territory': '97',
+};
+
+/**
+ * Extracts a canonical 2-digit Indian GST state code (e.g. "29-Karnataka" or "Karnataka" -> "29"),
+ * falling back to GSTIN prefix when present. Returns "" if no code can be inferred.
+ */
+export function resolveIndianStateCode(stateStr?: string | null, gstin?: string | null): string {
+  const s = String(stateStr || '').trim();
+  const codeMatch = s.match(/^(\d{2})\b/);
+  if (codeMatch) return codeMatch[1];
+
+  const cleanName = s.replace(/^\d{1,2}\s*[-–—]\s*/, '').trim().toLowerCase();
+  if (cleanName && INDIAN_STATE_NAME_TO_CODE[cleanName]) {
+    return INDIAN_STATE_NAME_TO_CODE[cleanName];
+  }
+
+  const g = String(gstin || '').trim();
+  if (/^\d{2}/.test(g)) return g.slice(0, 2);
+  return '';
+}
+
+/**
+ * Determines whether a supply is Inter-State (IGST) vs Intra-State (CGST + SGST),
+ * normalizing "29-Karnataka" vs "Karnataka" so state format mismatches never misclassify GST.
+ */
+export function isInterStateGstSupply(
+  companyState?: string | null,
+  placeOfSupply?: string | null,
+  partyGstin?: string | null
+): boolean {
+  const compRaw = String(companyState || '').trim();
+  const posRaw = String(placeOfSupply || '').trim();
+  if (!posRaw && !partyGstin) return false;
+
+  const compCode = resolveIndianStateCode(compRaw);
+  const posCode = resolveIndianStateCode(posRaw, partyGstin);
+  if (compCode && posCode) {
+    return compCode !== posCode;
+  }
+
+  const norm = (v: string) => v.replace(/^\d{1,2}\s*[-–—]\s*/, '').trim().toLowerCase();
+  const normComp = norm(compRaw);
+  const normPos = norm(posRaw);
+  if (!normComp || !normPos) return false;
+  return normComp !== normPos;
+}
+
 /**
  * Calculates a single line item based on Exclusive or Inclusive tax model.
  */
