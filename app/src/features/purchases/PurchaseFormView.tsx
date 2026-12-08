@@ -1138,7 +1138,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
   const closeModalTitle = `Close ${formHeading.split(' /')[0]}`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-50 dark:bg-slate-950 flex flex-col overflow-y-auto select-none">
+    <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 dark:bg-background overflow-y-auto select-none !m-0">
       {/* Top Draft Tab Bar */}
       <div className="h-12 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-5 shrink-0 sticky top-0 z-40 shadow-xs">
         <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -1828,7 +1828,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   onChange={(e) =>
                     updateActiveDraft((prev) => ({ ...prev, paymentTypeId: Number(e.target.value) }))
                   }
-                  className="h-10 min-w-[160px] border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 rounded-lg px-3 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+                  className="h-9 min-w-[140px] rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-card px-3 text-[13px] font-medium text-slate-900 dark:text-foreground shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
                 >
                   {paymentTypes.map((pt) => (
                     <option key={pt.payment_type_id} value={pt.payment_type_id}>

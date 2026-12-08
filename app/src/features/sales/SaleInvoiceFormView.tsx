@@ -2023,7 +2023,7 @@ Thank you for your business!`;
                   onChange={(e) =>
                     updateActiveDraft((prev) => ({ ...prev, paymentTypeId: Number(e.target.value) }))
                   }
-                  className="h-10 min-w-[160px] border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 rounded-lg px-3 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+                  className="h-9 min-w-[140px] rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-card px-3 text-[13px] font-medium text-slate-900 dark:text-foreground shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
                 >
                   {paymentTypes.map((pt) => (
                     <option key={pt.payment_type_id} value={pt.payment_type_id}>

@@ -441,8 +441,9 @@ export const PurchasesListView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <StandardPageHeader
+    <>
+      <div className="space-y-5">
+        <StandardPageHeader
         icon={<ShoppingBag className="w-5 h-5" />}
         title={getDocTypeTitle()}
         subtitle="Manage vendor bills, purchase orders, debit notes, warehouse stocks & ITC eligibility"
@@ -867,6 +868,7 @@ export const PurchasesListView: React.FC = () => {
           </table>
         </div>
       </div>
+      </div>
 
       {/* Editor Modal */}
       {isEditorOpen && (
@@ -890,6 +892,6 @@ export const PurchasesListView: React.FC = () => {
         isOpen={Boolean(registerPrintTarget)}
         onClose={() => setRegisterPrintTarget(null)}
       />
-    </div>
+    </>
   );
 };

@@ -300,12 +300,13 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
   };
 
   // Preserve layout sizing classes while ensuring modern chrome & clean trigger appearance
-  const isTransparentInline = /\bbg-transparent\b/.test(className);
+  const classTokens = className.trim().split(/\s+/).filter(Boolean);
+  const hasUnprefixedToken = (pattern: RegExp) => classTokens.some((token) => pattern.test(token));
+  const isTransparentInline = hasUnprefixedToken(/^!?bg-transparent$/);
   const isDarkToolbar =
-    /\bbg-slate-800\b/.test(className) ||
-    /\bbg-slate-900\b/.test(className) ||
-    (/\btext-slate-100\b/.test(className) && !isTransparentInline);
-  const isDarkTransparent = isTransparentInline && /\btext-slate-100\b/.test(className);
+    hasUnprefixedToken(/^!?bg-slate-(800|900)(\/\d+)?$/) ||
+    (hasUnprefixedToken(/^!?text-slate-100$/) && !isTransparentInline);
+  const isDarkTransparent = isTransparentInline && hasUnprefixedToken(/^!?text-slate-100$/);
 
   const baseChrome = isTransparentInline
     ? `inline-flex items-center justify-between gap-1.5 rounded-md cursor-pointer transition-colors ${className}`
