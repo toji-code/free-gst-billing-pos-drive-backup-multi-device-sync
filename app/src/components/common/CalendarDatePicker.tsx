@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
@@ -65,6 +65,41 @@ interface DayCell {
   isCurrentMonth: boolean;
 }
 
+interface CalendarCoords {
+  top: number;
+  left: number;
+  openAbove: boolean;
+}
+
+function computeCalendarCoords(
+  triggerEl: HTMLElement,
+  align: 'left' | 'right',
+  measuredWidth?: number,
+  measuredHeight?: number
+): CalendarCoords {
+  const rect = triggerEl.getBoundingClientRect();
+  const popupWidth = measuredWidth && measuredWidth > 0 ? measuredWidth : 288;
+  const popupHeight = measuredHeight && measuredHeight > 0 ? measuredHeight : 328;
+  const margin = 8;
+  const gap = 6;
+
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openAbove = spaceBelow < popupHeight + margin && rect.top > popupHeight + margin;
+
+  const rawTop = openAbove ? rect.top - popupHeight - gap : rect.bottom + gap;
+  const top = Math.max(margin, Math.min(window.innerHeight - popupHeight - margin, rawTop));
+
+  let left = align === 'right' ? rect.right - popupWidth : rect.left;
+  if (left + popupWidth > window.innerWidth - margin) {
+    left = window.innerWidth - popupWidth - margin;
+  }
+  if (left < margin) {
+    left = margin;
+  }
+
+  return { top, left, openAbove };
+}
+
 export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
   value,
   onChange,
@@ -100,51 +135,54 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
   const popupRef = useRef<HTMLDivElement>(null);
   const wheelLockRef = useRef<number>(0);
 
-  const [coords, setCoords] = useState<{ top: number; left: number; openAbove: boolean }>({
-    top: 0,
-    left: 0,
-    openAbove: false,
-  });
+  const [coords, setCoords] = useState<CalendarCoords | null>(null);
 
-  // Sync calendar view month/year whenever popover opens
-  useEffect(() => {
-    if (isOpen) {
+  const openCalendar = useCallback(
+    (triggerEl: HTMLElement | null) => {
+      if (!triggerEl) return;
       const target = parsedValue || parseYMD(todayYmd)!;
       setViewYear(target.year);
       setViewMonth(target.month);
       setSlideDir(null);
       setShowMonthYearGrid(false);
-    }
-  }, [isOpen, parsedValue, todayYmd]);
+      setCoords(computeCalendarCoords(triggerEl, align));
+      setIsOpen(true);
+    },
+    [align, parsedValue, todayYmd]
+  );
 
-  const updatePosition = useCallback(() => {
-    if (!triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const popupWidth = 288;
-    const popupHeight = 328;
-    const margin = 8;
+  const closeCalendar = useCallback(() => {
+    setIsOpen(false);
+    setCoords(null);
+  }, []);
 
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const openAbove = spaceBelow < popupHeight + margin && rect.top > popupHeight + margin;
-
-    const top = openAbove
-      ? Math.max(margin, rect.top - popupHeight - 6)
-      : Math.min(window.innerHeight - popupHeight - margin, rect.bottom + 6);
-
-    let left = align === 'right' ? rect.right - popupWidth : rect.left;
-    if (left + popupWidth > window.innerWidth - margin) {
-      left = window.innerWidth - popupWidth - margin;
-    }
-    if (left < margin) {
-      left = margin;
-    }
-
-    setCoords({ top, left, openAbove });
-  }, [align]);
+  // Refine viewport clamping & upward flip synchronously before browser paints frame 1
+  useLayoutEffect(() => {
+    if (!isOpen || !triggerRef.current) return;
+    setCoords(
+      computeCalendarCoords(
+        triggerRef.current,
+        align,
+        popupRef.current?.offsetWidth,
+        popupRef.current?.offsetHeight
+      )
+    );
+  }, [align, isOpen, showMonthYearGrid]);
 
   useEffect(() => {
     if (!isOpen) return;
-    updatePosition();
+
+    const handleReposition = () => {
+      if (!triggerRef.current) return;
+      setCoords(
+        computeCalendarCoords(
+          triggerRef.current,
+          align,
+          popupRef.current?.offsetWidth,
+          popupRef.current?.offsetHeight
+        )
+      );
+    };
 
     const handleOutside = (e: PointerEvent) => {
       const target = e.target as Node;
@@ -154,27 +192,27 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
       ) {
         return;
       }
-      setIsOpen(false);
+      closeCalendar();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setIsOpen(false);
+        closeCalendar();
       }
     };
 
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
     document.addEventListener('pointerdown', handleOutside);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
       document.removeEventListener('pointerdown', handleOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, updatePosition]);
+  }, [align, closeCalendar, isOpen]);
 
   const navigateMonth = useCallback((delta: -1 | 1) => {
     setSlideDir(delta > 0 ? 'next' : 'prev');
@@ -269,7 +307,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
   const handleSelectDay = (cell: DayCell) => {
     if (isDateDisabled(cell.ymd)) return;
     onChange(cell.ymd);
-    setIsOpen(false);
+    closeCalendar();
   };
 
   const handleSelectToday = () => {
@@ -278,7 +316,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
     setViewYear(t.year);
     setViewMonth(t.month);
     onChange(todayYmd);
-    setIsOpen(false);
+    closeCalendar();
   };
 
   const triggerStyles = {
@@ -305,14 +343,23 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
         aria-expanded={isOpen}
         aria-label={title || label || 'Choose date'}
         title={title || 'Click to open calendar'}
-        onClick={() => {
-          if (!disabled) setIsOpen((prev) => !prev);
+        onClick={(e) => {
+          if (disabled) return;
+          if (isOpen) {
+            closeCalendar();
+          } else {
+            openCalendar(e.currentTarget);
+          }
         }}
         onKeyDown={(e) => {
           if (disabled) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            setIsOpen((prev) => !prev);
+            if (isOpen) {
+              closeCalendar();
+            } else {
+              openCalendar(triggerRef.current);
+            }
           }
         }}
         className={`${triggerStyles} ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${
@@ -360,6 +407,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
       </div>
 
       {isOpen &&
+        coords !== null &&
         createPortal(
           <div
             ref={popupRef}
@@ -370,7 +418,9 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
               left: `${coords.left}px`,
               zIndex: 9999,
             }}
-            className="w-[288px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 text-slate-900 dark:text-slate-100 select-none animate-in fade-in zoom-in-95 duration-100"
+            className={`w-[288px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 text-slate-900 dark:text-slate-100 select-none transition-[opacity,transform] duration-100 ${
+              coords.openAbove ? 'origin-bottom' : 'origin-top'
+            } animate-in fade-in zoom-in-95`}
           >
             {/* Horizontal Month Browsing Header (Left <-> Right) */}
             <div className="flex items-center justify-between gap-1 pb-2.5 mb-2 border-b border-slate-100 dark:border-slate-800">
@@ -474,7 +524,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
                         type="button"
                         disabled={isDisabled}
                         onClick={() => handleSelectDay(cell)}
-                        className={`h-8 w-full rounded-lg text-xs font-mono flex items-center justify-center transition-all ${
+                        className={`h-8 w-full rounded-lg text-xs font-mono flex items-center justify-center transition-colors ${
                           isSelected
                             ? 'bg-blue-600 text-white font-bold shadow-sm'
                             : isToday
@@ -509,7 +559,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
                     type="button"
                     onClick={() => {
                       onChange('');
-                      setIsOpen(false);
+                      closeCalendar();
                     }}
                     className="px-2 py-1 rounded-md font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                   >
@@ -518,7 +568,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={closeCalendar}
                   className="px-2 py-1 rounded-md font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   Close

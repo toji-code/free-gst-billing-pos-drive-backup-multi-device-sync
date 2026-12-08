@@ -40,6 +40,35 @@ const VARIANT_CLASSES: Record<RowActionVariant, string> = {
  * Renders into document.body at z-[9999] with automatic bottom/top collision
  * flipping so menus are never clipped by table overflow containers.
  */
+interface RowMenuCoords {
+  top: number;
+  left: number;
+  openUpward: boolean;
+}
+
+function computeRowMenuCoords(
+  triggerEl: HTMLElement,
+  align: 'right' | 'left',
+  estimatedItemCount: number,
+  menuEl?: HTMLElement | null
+): RowMenuCoords {
+  const rect = triggerEl.getBoundingClientRect();
+  const menuWidth = menuEl?.offsetWidth || 204;
+  const menuHeight = menuEl?.offsetHeight || Math.max(80, estimatedItemCount * 36 + 16);
+
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUpward = spaceBelow < menuHeight + 12 && rect.top > menuHeight + 12;
+
+  const top = openUpward
+    ? Math.max(8, rect.top - menuHeight - 6)
+    : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6);
+
+  const rawLeft = align === 'left' ? rect.left : rect.right - menuWidth;
+  const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rawLeft));
+
+  return { top, left, openUpward };
+}
+
 export const RowActionMenu: React.FC<RowActionMenuProps> = ({
   items,
   title = 'Row Actions',
@@ -51,47 +80,22 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
   children,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number; ready: boolean }>({
-    top: -9999,
-    left: -9999,
-    ready: false,
-  });
+  const [coords, setCoords] = useState<RowMenuCoords | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const visibleItems = (items || []).filter((item) => !item.hidden);
 
-  const updatePosition = useCallback(() => {
-    const btn = triggerRef.current;
-    if (!btn) return;
-    const rect = btn.getBoundingClientRect();
-    const menuEl = menuRef.current;
-    const menuWidth = menuEl?.offsetWidth || 204;
-    const menuHeight = menuEl?.offsetHeight || Math.max(80, visibleItems.length * 36 + 16);
-
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const openUpward = spaceBelow < menuHeight + 12 && rect.top > menuHeight + 12;
-
-    const top = openUpward
-      ? Math.max(8, rect.top - menuHeight - 6)
-      : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6);
-
-    const rawLeft = align === 'left' ? rect.left : rect.right - menuWidth;
-    const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rawLeft));
-
-    setCoords({ top, left, ready: true });
-  }, [align, visibleItems.length]);
+  const close = useCallback(() => {
+    setIsOpen(false);
+    setCoords(null);
+  }, []);
 
   useLayoutEffect(() => {
-    if (!isOpen) {
-      setCoords((prev) => (prev.ready ? { top: -9999, left: -9999, ready: false } : prev));
-      return;
-    }
-    updatePosition();
-    const raf = requestAnimationFrame(updatePosition);
-    return () => cancelAnimationFrame(raf);
-  }, [isOpen, updatePosition]);
+    if (!isOpen || !triggerRef.current) return;
+    setCoords(computeRowMenuCoords(triggerRef.current, align, visibleItems.length, menuRef.current));
+  }, [align, isOpen, visibleItems.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -100,12 +104,12 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
       const target = e.target as Node;
       if (triggerRef.current?.contains(target)) return;
       if (menuRef.current?.contains(target)) return;
-      setIsOpen(false);
+      close();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsOpen(false);
+        close();
         triggerRef.current?.focus();
         return;
       }
@@ -128,7 +132,7 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
     const handleScrollOrResize = (e: Event) => {
       const target = e.target as Node | null;
       if (target && menuRef.current?.contains(target)) return;
-      setIsOpen(false);
+      close();
     };
 
     document.addEventListener('mousedown', handleMouseDown);
@@ -142,9 +146,7 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
       window.removeEventListener('resize', handleScrollOrResize);
       window.removeEventListener('scroll', handleScrollOrResize, true);
     };
-  }, [isOpen]);
-
-  const close = () => setIsOpen(false);
+  }, [close, isOpen]);
 
   return (
     <>
@@ -155,11 +157,16 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
         aria-expanded={isOpen}
         onClick={(e) => {
           e.stopPropagation();
-          setIsOpen((prev) => !prev);
+          if (isOpen) {
+            close();
+          } else {
+            setCoords(computeRowMenuCoords(e.currentTarget, align, visibleItems.length));
+            setIsOpen(true);
+          }
         }}
         className={
           buttonClassName ||
-          `inline-flex items-center justify-center ${triggerLabel ? 'h-8 px-2.5 gap-1.5' : 'w-8 h-8'} rounded-lg border transition-all ${
+          `inline-flex items-center justify-center ${triggerLabel ? 'h-8 px-2.5 gap-1.5' : 'w-8 h-8'} rounded-lg border transition-colors ${
             isOpen
               ? 'border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 ring-2 ring-indigo-500/15'
               : 'border-border/80 bg-card/80 text-muted-foreground hover:text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
@@ -172,6 +179,7 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
       </button>
 
       {isOpen &&
+        coords !== null &&
         createPortal(
           <div
             ref={menuRef}
@@ -181,11 +189,12 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
               top: coords.top,
               left: coords.left,
               zIndex: 9999,
-              visibility: coords.ready ? 'visible' : 'hidden',
             }}
             className={
               menuClassName ||
-              'min-w-[196px] max-w-[260px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 shadow-xl py-1.5 backdrop-blur-sm text-xs text-left animate-in fade-in zoom-in-95 duration-100'
+              `min-w-[196px] max-w-[260px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 shadow-xl py-1.5 backdrop-blur-sm text-xs text-left transition-[opacity,transform] duration-100 ${
+                coords.openUpward ? 'origin-bottom' : 'origin-top'
+              } animate-in fade-in zoom-in-95`
             }
             onClick={(e) => e.stopPropagation()}
           >

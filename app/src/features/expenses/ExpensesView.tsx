@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus,
@@ -52,6 +52,29 @@ interface ExpenseCategoryDropdownProps {
   onSelect: (categoryName: string) => void;
 }
 
+interface ExpenseDropdownCoords {
+  top: number;
+  left: number;
+  width: number;
+  flipUp: boolean;
+}
+
+function computeExpenseDropdownCoords(
+  triggerEl: HTMLElement,
+  menuHeight?: number
+): ExpenseDropdownCoords {
+  const rect = triggerEl.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const threshold = menuHeight && menuHeight > 0 ? menuHeight + 12 : 260;
+  const flipUp = spaceBelow < threshold && rect.top > 240;
+  return {
+    top: flipUp ? rect.top - 6 : rect.bottom + 6,
+    left: Math.min(rect.left, window.innerWidth - 260),
+    width: Math.max(rect.width, 236),
+    flipUp,
+  };
+}
+
 const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
   categories,
   selectedCategory,
@@ -59,34 +82,31 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; flipUp: boolean }>({
-    top: 0,
-    left: 0,
-    width: 240,
-    flipUp: false,
-  });
+  const [pos, setPos] = useState<ExpenseDropdownCoords | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const updatePosition = () => {
-    if (!triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const flipUp = spaceBelow < 260 && rect.top > 240;
-    setPos({
-      top: flipUp ? rect.top - 6 : rect.bottom + 6,
-      left: Math.min(rect.left, window.innerWidth - 260),
-      width: Math.max(rect.width, 236),
-      flipUp,
-    });
-  };
+  const filteredCategories = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => c.category_name.toLowerCase().includes(q));
+  }, [categories, query]);
+
+  const closeMenu = useCallback(() => {
+    setOpen(false);
+    setPos(null);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current) return;
+    setPos(computeExpenseDropdownCoords(triggerRef.current, menuRef.current?.offsetHeight));
+  }, [open, filteredCategories.length]);
 
   useEffect(() => {
     if (!open) {
       setQuery('');
       return;
     }
-    updatePosition();
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -95,13 +115,16 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
         menuRef.current &&
         !menuRef.current.contains(target)
       ) {
-        setOpen(false);
+        closeMenu();
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') closeMenu();
     };
-    const handleReposition = () => updatePosition();
+    const handleReposition = () => {
+      if (!triggerRef.current) return;
+      setPos(computeExpenseDropdownCoords(triggerRef.current, menuRef.current?.offsetHeight));
+    };
 
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKey);
@@ -113,13 +136,7 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
     };
-  }, [open]);
-
-  const filteredCategories = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return categories;
-    return categories.filter((c) => c.category_name.toLowerCase().includes(q));
-  }, [categories, query]);
+  }, [closeMenu, open]);
 
   const isFiltered = selectedCategory !== 'ALL';
 
@@ -128,10 +145,17 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={(e) => {
+          if (open) {
+            closeMenu();
+          } else {
+            setPos(computeExpenseDropdownCoords(e.currentTarget));
+            setOpen(true);
+          }
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-2 border transition-all cursor-pointer ${
+        className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-2 border transition-colors cursor-pointer ${
           isFiltered
             ? 'bg-primary text-primary-foreground border-primary shadow-xs'
             : 'bg-secondary/45 text-foreground border-border hover:bg-secondary/80 hover:border-border/90'
@@ -170,6 +194,7 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
       )}
 
       {open &&
+        pos !== null &&
         createPortal(
           <div
             ref={menuRef}
@@ -181,7 +206,9 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
               left: pos.left,
               minWidth: pos.width,
             }}
-            className="z-[9999] max-w-[280px] rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
+            className={`z-[9999] max-w-[280px] rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-1.5 space-y-1 transition-[opacity,transform] duration-100 ${
+              pos.flipUp ? 'origin-bottom' : 'origin-top'
+            } animate-in fade-in zoom-in-95`}
           >
             {categories.length > 5 && (
               <div className="relative pb-0.5">
@@ -213,7 +240,7 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
                 aria-selected={selectedCategory === 'ALL'}
                 onClick={() => {
                   onSelect('ALL');
-                  setOpen(false);
+                  closeMenu();
                 }}
                 className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors ${
                   selectedCategory === 'ALL'
@@ -240,7 +267,7 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
                       aria-selected={active}
                       onClick={() => {
                         onSelect(c.category_name);
-                        setOpen(false);
+                        closeMenu();
                       }}
                       className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors ${
                         active

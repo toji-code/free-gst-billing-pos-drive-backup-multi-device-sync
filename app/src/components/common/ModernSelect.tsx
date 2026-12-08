@@ -1,6 +1,39 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
+
+interface PopoverCoords {
+  top: number;
+  left: number;
+  width: number;
+  openUpward: boolean;
+  maxMenuHeight: number;
+}
+
+function computePopoverCoords(triggerEl: HTMLElement, menuHeight?: number): PopoverCoords {
+  const rect = triggerEl.getBoundingClientRect();
+  const margin = 8;
+  const gap = 6;
+  const spaceBelow = Math.max(120, window.innerHeight - rect.bottom - 12);
+  const spaceAbove = Math.max(120, rect.top - 12);
+  const thresholdHeight = menuHeight && menuHeight > 0 ? Math.min(320, menuHeight + 12) : 240;
+  const openUpward = spaceBelow < thresholdHeight && spaceAbove > spaceBelow;
+  const availHeight = openUpward ? spaceAbove : spaceBelow;
+  const menuWidth = Math.min(Math.max(rect.width, 200), Math.max(200, window.innerWidth - 16));
+  const maxLeft = Math.max(margin, window.innerWidth - menuWidth - margin);
+
+  const clampedTop = openUpward
+    ? Math.max(margin, rect.top - gap)
+    : Math.max(margin, Math.min(window.innerHeight - margin - 48, rect.bottom + gap));
+
+  return {
+    top: clampedTop,
+    left: Math.min(Math.max(margin, rect.left), maxLeft),
+    width: menuWidth,
+    openUpward,
+    maxMenuHeight: Math.min(272, Math.max(140, availHeight - 48)),
+  };
+}
 
 export interface ModernSelectOption {
   value: string;
@@ -160,19 +193,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightedIdx, setHighlightedIdx] = useState(0);
-  const [pos, setPos] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    flipUp: boolean;
-    maxMenuHeight: number;
-  }>({
-    top: 0,
-    left: 0,
-    width: 200,
-    flipUp: false,
-    maxMenuHeight: 260,
-  });
+  const [coords, setCoords] = useState<PopoverCoords | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -186,30 +207,27 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
     );
   }, [parsedOptions, query]);
 
-  const updatePosition = useCallback(() => {
-    if (!triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = Math.max(120, window.innerHeight - rect.bottom - 12);
-    const spaceAbove = Math.max(120, rect.top - 12);
-    const flipUp = spaceBelow < 240 && spaceAbove > spaceBelow;
-    const availHeight = flipUp ? spaceAbove : spaceBelow;
-    const menuWidth = Math.min(Math.max(rect.width, 200), Math.max(200, window.innerWidth - 16));
-    const maxLeft = Math.max(8, window.innerWidth - menuWidth - 8);
-    setPos({
-      top: flipUp ? rect.top - 6 : rect.bottom + 6,
-      left: Math.min(Math.max(8, rect.left), maxLeft),
-      width: menuWidth,
-      flipUp,
-      maxMenuHeight: Math.min(272, Math.max(140, availHeight - 48)),
-    });
+  const openMenu = useCallback((triggerEl: HTMLElement | null) => {
+    if (!triggerEl) return;
+    setCoords(computePopoverCoords(triggerEl));
+    setOpen(true);
   }, []);
+
+  const closeMenu = useCallback(() => {
+    setOpen(false);
+    setCoords(null);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current) return;
+    setCoords(computePopoverCoords(triggerRef.current, menuRef.current?.offsetHeight));
+  }, [open, visibleOptions.length]);
 
   useEffect(() => {
     if (!open) {
       setQuery('');
       return;
     }
-    updatePosition();
     const activeIdx = Math.max(
       0,
       parsedOptions.findIndex((o) => o.value === currentValue)
@@ -224,18 +242,21 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
         menuRef.current &&
         !menuRef.current.contains(target)
       ) {
-        setOpen(false);
+        closeMenu();
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        setOpen(false);
+        closeMenu();
         triggerRef.current?.focus();
       }
     };
-    const onReposition = () => updatePosition();
+    const onReposition = () => {
+      if (!triggerRef.current) return;
+      setCoords(computePopoverCoords(triggerRef.current, menuRef.current?.offsetHeight));
+    };
 
     document.addEventListener('mousedown', onMouseDown);
     document.addEventListener('keydown', onKeyDown, true);
@@ -247,7 +268,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
       window.removeEventListener('resize', onReposition);
       window.removeEventListener('scroll', onReposition, true);
     };
-  }, [currentValue, open, parsedOptions, updatePosition]);
+  }, [closeMenu, currentValue, open, parsedOptions]);
 
   const commitSelect = useCallback(
     (opt: ModernSelectOption) => {
@@ -255,7 +276,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
       if (!isControlled) {
         setInternalValue(opt.value);
       }
-      setOpen(false);
+      closeMenu();
       if (onChange) {
         onChange(buildSyntheticChangeEvent(opt.value, { id, name }));
       }
@@ -269,7 +290,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
         } as unknown as React.FocusEvent<HTMLSelectElement>);
       }
     },
-    [id, isControlled, name, onBlur, onChange, onValueChange]
+    [closeMenu, id, isControlled, name, onBlur, onChange, onValueChange]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -277,7 +298,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
     if (!open) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        setOpen(true);
+        openMenu(triggerRef.current);
       }
       return;
     }
@@ -311,8 +332,8 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
   const baseChrome = isTransparentInline
     ? `inline-flex items-center justify-between gap-1.5 rounded-md cursor-pointer transition-colors ${className}`
     : isDarkToolbar
-      ? `inline-flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700/85 text-slate-100 px-2.5 shadow-2xs transition-all cursor-pointer ${className}`
-      : `inline-flex items-center justify-between gap-2 rounded-lg border border-slate-200/90 dark:border-border bg-white dark:bg-secondary/45 hover:border-slate-300 dark:hover:border-slate-600 text-foreground shadow-2xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${className}`;
+      ? `inline-flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700/85 text-slate-100 px-2.5 shadow-2xs transition-colors cursor-pointer ${className}`
+      : `inline-flex items-center justify-between gap-2 rounded-lg border border-slate-200/90 dark:border-border bg-white dark:bg-secondary/45 hover:border-slate-300 dark:hover:border-slate-600 text-foreground shadow-2xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${className}`;
 
   const showSearch = searchable ?? parsedOptions.length > 7;
 
@@ -332,8 +353,13 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
         autoFocus={autoFocus}
         style={style}
         onFocus={onFocus as unknown as React.FocusEventHandler<HTMLButtonElement>}
-        onClick={() => {
-          if (!disabled) setOpen((prev) => !prev);
+        onClick={(e) => {
+          if (disabled) return;
+          if (open) {
+            closeMenu();
+          } else {
+            openMenu(e.currentTarget);
+          }
         }}
         onKeyDown={handleKeyDown}
         className={`${baseChrome} overflow-hidden ${
@@ -376,19 +402,22 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
       )}
 
       {open &&
+        coords !== null &&
         createPortal(
           <div
             ref={menuRef}
             role="listbox"
             style={{
               position: 'fixed',
-              top: pos.flipUp ? undefined : pos.top,
-              bottom: pos.flipUp ? window.innerHeight - pos.top : undefined,
-              left: pos.left,
-              minWidth: pos.width,
+              top: coords.openUpward ? undefined : coords.top,
+              bottom: coords.openUpward ? window.innerHeight - coords.top : undefined,
+              left: coords.left,
+              minWidth: coords.width,
             }}
             onKeyDown={handleKeyDown}
-            className="z-[10050] max-w-[min(360px,calc(100vw-16px))] rounded-xl border border-slate-200/90 dark:border-border bg-white/95 dark:bg-card/95 backdrop-blur-md shadow-xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
+            className={`z-[10050] max-w-[min(360px,calc(100vw-16px))] rounded-xl border border-slate-200/90 dark:border-border bg-white/95 dark:bg-card/95 backdrop-blur-md shadow-xl p-1.5 space-y-1 transition-[opacity,transform] duration-100 ${
+              coords.openUpward ? 'origin-bottom' : 'origin-top'
+            } animate-in fade-in zoom-in-95`}
           >
             {showSearch && (
               <div className="relative pb-0.5">
@@ -421,7 +450,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
             )}
 
             <div
-              style={{ maxHeight: pos.maxMenuHeight }}
+              style={{ maxHeight: coords.maxMenuHeight }}
               className="overflow-y-auto space-y-0.5 pr-0.5"
             >
               {visibleOptions.length > 0 ? (

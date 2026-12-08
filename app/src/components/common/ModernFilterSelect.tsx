@@ -1,6 +1,29 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
+
+interface FilterPopoverCoords {
+  top: number;
+  left: number;
+  width: number;
+  flipUp: boolean;
+}
+
+function computeFilterPopoverCoords(
+  triggerEl: HTMLElement,
+  menuHeight?: number
+): FilterPopoverCoords {
+  const rect = triggerEl.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const threshold = menuHeight && menuHeight > 0 ? menuHeight + 12 : 250;
+  const flipUp = spaceBelow < threshold && rect.top > 230;
+  return {
+    top: flipUp ? rect.top - 6 : rect.bottom + 6,
+    left: Math.min(rect.left, Math.max(8, window.innerWidth - 256)),
+    width: Math.max(rect.width, 210),
+    flipUp,
+  };
+}
 
 export interface ModernFilterOption {
   value: string;
@@ -34,35 +57,35 @@ export const ModernFilterSelect: React.FC<ModernFilterSelectProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; flipUp: boolean }>({
-    top: 0,
-    left: 0,
-    width: 210,
-    flipUp: false,
-  });
+  const [pos, setPos] = useState<FilterPopoverCoords | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const updatePosition = () => {
-    if (!triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const flipUp = spaceBelow < 250 && rect.top > 230;
-    setPos({
-      top: flipUp ? rect.top - 6 : rect.bottom + 6,
-      left: Math.min(rect.left, Math.max(8, window.innerWidth - 256)),
-      width: Math.max(rect.width, 210),
-      flipUp,
-    });
-  };
+  const activeOption = options.find((o) => o.value === value) || options[0];
+  const isFiltered = value !== defaultValue;
+
+  const visibleOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) => o.label.toLowerCase().includes(q));
+  }, [options, query]);
+
+  const closeMenu = useCallback(() => {
+    setOpen(false);
+    setPos(null);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current) return;
+    setPos(computeFilterPopoverCoords(triggerRef.current, menuRef.current?.offsetHeight));
+  }, [open, visibleOptions.length]);
 
   useEffect(() => {
     if (!open) {
       setQuery('');
       return;
     }
-    updatePosition();
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -71,13 +94,16 @@ export const ModernFilterSelect: React.FC<ModernFilterSelectProps> = ({
         menuRef.current &&
         !menuRef.current.contains(target)
       ) {
-        setOpen(false);
+        closeMenu();
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') closeMenu();
     };
-    const onReposition = () => updatePosition();
+    const onReposition = () => {
+      if (!triggerRef.current) return;
+      setPos(computeFilterPopoverCoords(triggerRef.current, menuRef.current?.offsetHeight));
+    };
 
     document.addEventListener('mousedown', onMouseDown);
     document.addEventListener('keydown', onKeyDown);
@@ -89,27 +115,25 @@ export const ModernFilterSelect: React.FC<ModernFilterSelectProps> = ({
       window.removeEventListener('resize', onReposition);
       window.removeEventListener('scroll', onReposition, true);
     };
-  }, [open]);
-
-  const activeOption = options.find((o) => o.value === value) || options[0];
-  const isFiltered = value !== defaultValue;
-
-  const visibleOptions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((o) => o.label.toLowerCase().includes(q));
-  }, [options, query]);
+  }, [closeMenu, open]);
 
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={(e) => {
+          if (open) {
+            closeMenu();
+          } else {
+            setPos(computeFilterPopoverCoords(e.currentTarget));
+            setOpen(true);
+          }
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
-        className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-2 border transition-all cursor-pointer whitespace-nowrap ${
+        className={`h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-2 border transition-colors cursor-pointer whitespace-nowrap ${
           isFiltered
             ? 'bg-primary text-primary-foreground border-primary shadow-xs'
             : 'bg-secondary/45 text-foreground border-border hover:bg-secondary/80 hover:border-border/90'
@@ -140,6 +164,7 @@ export const ModernFilterSelect: React.FC<ModernFilterSelectProps> = ({
       </button>
 
       {open &&
+        pos !== null &&
         createPortal(
           <div
             ref={menuRef}
@@ -151,7 +176,9 @@ export const ModernFilterSelect: React.FC<ModernFilterSelectProps> = ({
               left: pos.left,
               minWidth: pos.width,
             }}
-            className="z-[9999] max-w-[260px] rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
+            className={`z-[9999] max-w-[260px] rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-xl p-1.5 space-y-1 transition-[opacity,transform] duration-100 ${
+              pos.flipUp ? 'origin-bottom' : 'origin-top'
+            } animate-in fade-in zoom-in-95`}
           >
             {options.length > 6 && (
               <div className="relative pb-0.5">
@@ -188,7 +215,7 @@ export const ModernFilterSelect: React.FC<ModernFilterSelectProps> = ({
                       aria-selected={selected}
                       onClick={() => {
                         onChange(opt.value);
-                        setOpen(false);
+                        closeMenu();
                       }}
                       className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors ${
                         selected
