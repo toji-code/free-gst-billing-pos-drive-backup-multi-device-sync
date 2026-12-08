@@ -40,13 +40,14 @@ import { Item } from '../../types/item';
 import { Party } from '../../types/party';
 import { useUIStore } from '../../store/ui.store';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
-const formatINR = (amount: number): string =>
-  new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
+const formatINR = (amount: number): string => {
+  const meta = getBaseCurrencyMeta();
+  return `${meta.symbol}${(Number(amount) || 0).toLocaleString(meta.locale, {
     maximumFractionDigits: 2,
-  }).format(Number(amount) || 0);
+  })}`;
+};
 
 const YoutubeIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -157,6 +158,7 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
   companyName,
   onNotify,
 }) => {
+  useActiveCurrencySymbol();
   const { setCurrentRoute } = useUIStore();
   const openQrLightbox = useQrLightboxStore((s) => s.openQrLightbox);
   const openWhatsAppShare = useWhatsAppShareStore((s) => s.openWhatsAppShare);

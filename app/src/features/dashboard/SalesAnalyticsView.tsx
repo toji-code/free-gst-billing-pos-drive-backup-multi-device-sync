@@ -21,7 +21,6 @@ import {
   PieChart as PieChartIcon,
   BarChart2,
   LineChart,
-  DollarSign,
   AlertTriangle,
 } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
@@ -37,12 +36,13 @@ import {
   InteractivePieChart,
 } from '../../components/charts/AnalyticsCharts';
 import { toLocalYMD } from '../../utils/date';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 type ChartMode = 'spline' | 'bar' | 'pie';
 type ItemTab = 'top' | 'profit' | 'slow';
 
 export const SalesAnalyticsView: React.FC = () => {
+  useActiveCurrencySymbol();
   const { setCurrentRoute, goBack, previousRoute, analyticsMode, setAnalyticsMode, openPageAnalytics } = useUIStore();
   const { activeCompany } = useCompanyStore();
   const isPurchaseMode = analyticsMode === 'purchase';

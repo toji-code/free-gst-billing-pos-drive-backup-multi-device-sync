@@ -6,9 +6,10 @@ import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { usePOSStore } from '../../store/pos.store';
 import { useAuthStore } from '../../store/auth.store';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export const POSShiftModal: React.FC = () => {
+  useActiveCurrencySymbol();
   const { isShiftModalOpen, toggleShiftModal, shift, openShift, recordShiftMovement, closeShift } =
     usePOSStore();
   const { currentUser } = useAuthStore();

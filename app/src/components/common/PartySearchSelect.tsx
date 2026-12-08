@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Search, User, Plus, X, ChevronDown, Check } from 'lucide-react';
 import { Party } from '../../types/party';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface PartySearchSelectProps {
   parties: Party[];
@@ -25,6 +25,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   onAddNewParty,
   className = '',
 }) => {
+  useActiveCurrencySymbol();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const wrapperRef = useRef<HTMLDivElement>(null);

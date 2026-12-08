@@ -55,26 +55,28 @@ import {
   useWhatsAppLiveStatus,
 } from './marketing-shared';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 type StudioTab = 'studio' | 'history';
 type QuickSendMode = 'single' | 'groups' | 'custom';
 type PartyGroupFilter = 'ALL' | 'CUSTOMERS' | 'SUPPLIERS' | 'WITH_DUES';
 
-const FORMULA_OPTIONS: { value: OfferFormulaType; label: string }[] = [
+const getFormulaOptions = (sym: string): { value: OfferFormulaType; label: string }[] => [
   { value: 'NONE', label: 'Standard Announcement (No Formula)' },
   { value: 'B1G1', label: 'Buy 1 Get 1 Free (B1G1)' },
   { value: 'B2G1', label: 'Buy 2 Get 1 Free (B2G1)' },
   { value: 'BUY_A_GET_B', label: 'Buy Item A & Get Item B FREE' },
-  { value: 'FLAT_OFF', label: `Flat ${getActiveCurrencySymbol()} OFF Selected Items` },
+  { value: 'FLAT_OFF', label: `Flat ${sym} OFF Selected Items` },
   { value: 'PERCENT_OFF', label: 'Up to % OFF (MRP vs Offer Price)' },
   { value: 'COMBO_DEAL', label: 'Multi-Item Combo Deal' },
-  { value: 'CASHBACK_SLAB', label: `Spend ${getActiveCurrencySymbol()}X & Get ${getActiveCurrencySymbol()}Y Cashback` },
-  { value: 'FREE_DELIVERY', label: `Free Home Delivery Above ${getActiveCurrencySymbol()}X` },
+  { value: 'CASHBACK_SLAB', label: `Spend ${sym}X & Get ${sym}Y Cashback` },
+  { value: 'FREE_DELIVERY', label: `Free Home Delivery Above ${sym}X` },
   { value: 'WHOLESALE_PACK', label: 'Wholesale Bulk Carton Offer' },
 ];
 
 export const PosterStudioView: React.FC = () => {
+  const activeCurrencySymbol = useActiveCurrencySymbol();
+  const formulaOptions = React.useMemo(() => getFormulaOptions(activeCurrencySymbol), [activeCurrencySymbol]);
   const [activeTab, setActiveTab] = useState<StudioTab>('studio');
   const waState = useWhatsAppLiveStatus();
   const { toast, showToast } = useMarketingToast();
@@ -865,7 +867,7 @@ export const PosterStudioView: React.FC = () => {
                     }
                     className="w-full px-2.5 py-1.5 text-xs bg-background border border-input rounded-lg"
                   >
-                    {FORMULA_OPTIONS.map((opt) => (
+                    {formulaOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>

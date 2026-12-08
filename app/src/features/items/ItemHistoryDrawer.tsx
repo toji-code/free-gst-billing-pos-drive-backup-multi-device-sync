@@ -11,7 +11,6 @@ import {
   Clock,
   User,
   Hash,
-  DollarSign,
   TrendingUp,
   TrendingDown,
   Layers,
@@ -21,7 +20,7 @@ import {
 import { Item } from '../../types/item';
 import { useItemStore } from '../../store/item.store';
 import { useUIStore } from '../../store/ui.store';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface ItemHistoryDrawerProps {
   item: Item | null;
@@ -51,6 +50,7 @@ interface ItemTxnRecord {
 }
 
 export const ItemHistoryDrawer: React.FC<ItemHistoryDrawerProps> = ({ item, isOpen, onClose }) => {
+  useActiveCurrencySymbol();
   const { getItemHistory } = useItemStore();
   const { openEditableTransaction } = useUIStore();
   const [history, setHistory] = useState<ItemTxnRecord[]>([]);

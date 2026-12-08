@@ -10,13 +10,13 @@ import {
   ArrowUpRight,
   Truck,
   FileText,
-  DollarSign,
   ArrowLeftRight,
   ClipboardList,
   RotateCcw,
   Zap,
 } from 'lucide-react';
 import { Button } from '../ui/button';
+import { CurrencyIcon } from '../common/CurrencyIcon';
 import { useUIStore } from '../../store/ui.store';
 import { useAuthStore } from '../../store/auth.store';
 import { useAppSettingsStore } from '../../store/settings.store';
@@ -257,7 +257,7 @@ export const TopQuickActions: React.FC = () => {
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-50 text-slate-700 hover:text-slate-900 transition-colors text-left"
                 >
-                  <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
+                  <CurrencyIcon className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Business Expenses</span>
                 </button>
                 )}

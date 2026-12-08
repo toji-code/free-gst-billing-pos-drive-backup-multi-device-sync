@@ -20,7 +20,7 @@ import {
 import { Button } from '../../components/ui/button';
 import { useCompanyStore } from '../../store/company.store';
 import { DeepDataVerificationReport, YearEndPreviewSummary } from '../../types/utilities';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 // ===========================================================================
 // 9. VERIFY & HEAL MY DATA (8 CHECKS + 1-CLICK AUTO-HEALER)
@@ -28,6 +28,7 @@ import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/curren
 export const VerifyHealDataWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const [report, setReport] = useState<DeepDataVerificationReport | null>(null);
   const [scanning, setScanning] = useState(false);
   const [healing, setHealing] = useState(false);
@@ -215,6 +216,7 @@ export const VerifyHealDataWorkspace: React.FC<{
 export const RecycleBinWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const [data, setData] = useState<{ transactions: any[]; items: any[]; parties: any[] }>({
     transactions: [],
     items: [],
@@ -409,6 +411,7 @@ export const RecycleBinWorkspace: React.FC<{
 export const CloseFinancialYearWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const { activeCompany, closeFiscalYearAndRollover } = useCompanyStore();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [closingDate, setClosingDate] = useState('2026-03-31');

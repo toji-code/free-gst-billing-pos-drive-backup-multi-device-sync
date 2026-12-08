@@ -30,7 +30,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CreditCard,
-  DollarSign,
   Cloud,
   Wifi,
   Database,

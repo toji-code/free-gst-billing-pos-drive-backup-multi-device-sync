@@ -30,7 +30,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 function maskLast4(accNo?: string | null): string {
   const clean = (accNo || '').trim();
@@ -113,6 +113,7 @@ function buildQrStandHtml(opts: {
 }
 
 export const BusinessUpiView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     accounts,
     upiIds,

@@ -6,7 +6,6 @@ import {
   Search,
   Building2,
   Boxes,
-  IndianRupee,
   AlertTriangle,
   Edit2,
   Printer,
@@ -42,11 +41,13 @@ import { AdjustStockModal } from '../items/AdjustStockModal';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 type DetailTab = 'inventory' | 'transfers' | 'movements';
 
 export const WarehousesView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     stores,
     selectedStore,
@@ -749,7 +750,7 @@ export const WarehousesView: React.FC = () => {
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-            <IndianRupee className="w-5 h-5" />
+            <CurrencyIcon className="w-5 h-5" />
           </div>
         </div>
 

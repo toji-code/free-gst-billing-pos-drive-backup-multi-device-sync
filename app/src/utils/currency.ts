@@ -86,6 +86,15 @@ export function getActiveCurrencySymbol(settingsInput?: SettingsMap): string {
   return getBaseCurrencyMeta(settingsInput).symbol;
 }
 
+export function useActiveCurrencyMeta() {
+  const settings = useAppSettingsStore((s) => s.settings);
+  return getBaseCurrencyMeta(settings);
+}
+
+export function useActiveCurrencySymbol(): string {
+  return useActiveCurrencyMeta().symbol;
+}
+
 export function formatCurrency(
   amount: number | undefined | null,
   options?: {

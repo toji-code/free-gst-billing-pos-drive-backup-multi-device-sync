@@ -19,7 +19,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface StatementsTabProps {
   onDrillAccount: (accountId: number) => void;
@@ -34,6 +34,7 @@ const fmtINR = (val: number) =>
   })}${val < 0 ? ' (Dr/Loss)' : ''}`;
 
 export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount }) => {
+  useActiveCurrencySymbol();
   const { financialStatements, accounts } = useLedgerStore();
   const [layout, setLayout] = useState<'horizontal' | 'vertical'>('horizontal');
 
@@ -314,6 +315,7 @@ export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount 
 };
 
 export const BalanceSheetTab: React.FC<StatementsTabProps> = ({ onDrillAccount }) => {
+  useActiveCurrencySymbol();
   const { financialStatements } = useLedgerStore();
   const [layout, setLayout] = useState<'horizontal' | 'vertical'>('horizontal');
 
@@ -516,6 +518,7 @@ export const BalanceSheetTab: React.FC<StatementsTabProps> = ({ onDrillAccount }
 };
 
 export const BankReconciliationTab: React.FC<{ accounts: ChartOfAccount[] }> = ({ accounts }) => {
+  useActiveCurrencySymbol();
   const { bankReconciliation, loadBankReconciliation, reconcileBankLines, loading } = useLedgerStore();
 
   const bankLedgers = useMemo(
@@ -719,6 +722,7 @@ export const BankReconciliationTab: React.FC<{ accounts: ChartOfAccount[] }> = (
 };
 
 export const AuditAndTaxTab: React.FC = () => {
+  useActiveCurrencySymbol();
   const { auditLogs, financialStatements, loadAuditLogs } = useLedgerStore();
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');

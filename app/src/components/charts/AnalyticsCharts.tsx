@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { getBaseCurrencyMeta, getActiveCurrencySymbol } from '../../utils/currency';
+import { getBaseCurrencyMeta, getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export interface ChartBucketPoint {
   key: string;
@@ -133,6 +133,7 @@ export const InteractiveSplineChart: React.FC<CartesianChartProps> = ({
   accentColor = '#2563EB',
   height = 290,
 }) => {
+  useActiveCurrencySymbol();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const chartWidth = 860;
@@ -361,6 +362,7 @@ export const InteractiveBarChart: React.FC<CartesianChartProps> = ({
   accentColor = '#2563EB',
   height = 290,
 }) => {
+  useActiveCurrencySymbol();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const chartWidth = 860;
@@ -562,6 +564,7 @@ export const InteractivePieChart: React.FC<InteractivePieChartProps> = ({
   items,
   emptyMessage = 'No data available for selected period.',
 }) => {
+  useActiveCurrencySymbol();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const validItems = useMemo(() => items.filter((i) => i.value > 0), [items]);

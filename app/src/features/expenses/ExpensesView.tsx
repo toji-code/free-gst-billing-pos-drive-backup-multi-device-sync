@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus,
-  DollarSign,
   TrendingDown,
   Tag,
   Receipt,
@@ -41,7 +40,8 @@ import { SortableTh, useTableSort } from '../../components/common/SortableTableH
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 type ExpenseSortCol = 'date' | 'ref' | 'category' | 'vendor' | 'account' | 'notes' | 'amount';
 
@@ -266,6 +266,7 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
 };
 
 export const ExpensesView: React.FC = () => {
+  useActiveCurrencySymbol();
   const defaultPurchasePeriod = useAppSettingsStore((s) => s.settings.default_period_purchase);
   const [expenses, setExpenses] = useState<ExpenseTransaction[]>([]);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
@@ -610,7 +611,7 @@ export const ExpensesView: React.FC = () => {
             <span className="text-[11px] text-muted-foreground">Freight, wages &amp; packing</span>
           </div>
           <div className="p-3 bg-blue-500/10 text-blue-500 rounded-xl">
-            <DollarSign className="w-5 h-5" />
+            <CurrencyIcon className="w-5 h-5" />
           </div>
         </div>
 

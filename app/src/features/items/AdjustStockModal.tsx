@@ -6,7 +6,6 @@ import {
   Calendar,
   AlertCircle,
   FileText,
-  DollarSign,
   Package,
 } from 'lucide-react';
 import { Item, StockAdjustmentInput } from '../../types/item';
@@ -14,7 +13,8 @@ import { useItemStore } from '../../store/item.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 interface AdjustStockModalProps {
   item?: Item | null;
@@ -39,6 +39,7 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
   onClose: propOnClose,
   onSuccess,
 }) => {
+  useActiveCurrencySymbol();
   const {
     isAdjustStockModalOpen: storeIsOpen,
     closeAdjustStockModal,
@@ -286,7 +287,7 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
                   placeholder="0.00"
                   className="w-full bg-secondary/30 border border-border rounded-xl px-3 py-2 text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
-                <DollarSign className="w-4 h-4 text-muted-foreground absolute right-3 top-2.5 pointer-events-none" />
+                <CurrencyIcon className="w-4 h-4 text-muted-foreground absolute right-3 top-2.5 pointer-events-none" />
               </div>
               <p className="text-[10px] text-muted-foreground mt-0.5">
                 Default purchase unit price

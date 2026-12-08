@@ -28,7 +28,7 @@ import {
 } from '../../types/utilities';
 import { exportJsonFile, exportReportToExcel, exportToCsv } from '../../utils/export-utils';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 // ===========================================================================
 // 1. IMPORT ITEMS — 3-MODE INTERACTIVE WIZARD
@@ -36,6 +36,7 @@ import { getActiveCurrencySymbol } from '../../utils/currency';
 export const ImportItemsWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const { items: existingItems, loadItems } = useItemStore();
   const { stores, loadStores } = useInventoryStore();
 
@@ -815,6 +816,7 @@ export const ImportItemsWorkspace: React.FC<{
 export const ImportPartiesWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const { loadParties } = usePartyStore();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [duplicateMode, setDuplicateMode] = useState<DuplicateImportPolicy>('skip');
@@ -1067,6 +1069,7 @@ export const TallyXmlWorkspace: React.FC<{
   mode: 'import' | 'export';
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ mode, onFeedback }) => {
+  useActiveCurrencySymbol();
   const { loadItems } = useItemStore();
   const { loadParties } = usePartyStore();
 
@@ -1284,6 +1287,7 @@ export const ExportMastersAndDataWorkspace: React.FC<{
   mode: 'masters' | 'full_data';
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ mode, onFeedback }) => {
+  useActiveCurrencySymbol();
   const { items } = useItemStore();
   const { parties } = usePartyStore();
   const [busy, setBusy] = useState(false);

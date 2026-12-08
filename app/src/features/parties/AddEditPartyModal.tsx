@@ -6,9 +6,10 @@ import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Building2, Check, UserPlus } from 'lucide-react';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export const AddEditPartyModal: React.FC = () => {
+  useActiveCurrencySymbol();
   const { isAddEditModalOpen, editingParty, closeModal, saveParty, groups, loadGroups, isLoading, error } =
     usePartyStore();
 

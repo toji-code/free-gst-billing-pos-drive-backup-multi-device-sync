@@ -16,12 +16,13 @@ import { CalendarDatePicker } from './CalendarDatePicker';
 import { Button } from '../ui/button';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from './ModernSelect';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 const SALE_TYPES = new Set([1, 21, 24, 27, 30, 83, 101]);
 const PURCHASE_TYPES = new Set([2, 23, 28]);
 
 export const GlobalTransactionEditorModal: React.FC = () => {
+  useActiveCurrencySymbol();
   const { globalEditorTarget, closeEditableTransaction } = useUIStore();
   const { loadMetrics } = useDashboardStore();
   const { parties, loadParties } = usePartyStore();

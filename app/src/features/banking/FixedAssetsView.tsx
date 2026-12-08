@@ -31,7 +31,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 const ASSET_CATEGORIES = [
   'Machinery & Equipment',
@@ -44,6 +44,7 @@ const ASSET_CATEGORIES = [
 type AssetSortCol = 'name' | 'category' | 'date' | 'cost' | 'rate' | 'accum' | 'book' | 'status';
 
 export const FixedAssetsView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     accounts,
     fixedAssets,

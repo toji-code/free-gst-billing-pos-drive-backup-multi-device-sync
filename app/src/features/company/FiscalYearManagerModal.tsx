@@ -21,7 +21,7 @@ import { toLocalYMD } from '../../utils/date';
 import { CloseFiscalYearResult, CompanyDeletionStats } from '../../types/company';
 import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
 import { DeleteCompanySafeguardModal } from './DeleteCompanySafeguardModal';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 function suggestFyPair(closingDateStr: string): { current: string; next: string } {
   const m = closingDateStr.match(/^(\d{4})-(\d{2})-/);
@@ -35,6 +35,7 @@ function suggestFyPair(closingDateStr: string): { current: string; next: string 
 }
 
 export const FiscalYearManagerModal: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     companies,
     activeCompany,

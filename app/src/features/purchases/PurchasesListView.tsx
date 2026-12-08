@@ -7,7 +7,6 @@ import {
   ArrowRightLeft,
   XCircle,
   FileText,
-  DollarSign,
   AlertCircle,
   RefreshCw,
   FileCheck,
@@ -58,11 +57,13 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 type PurchaseSortCol = 'ref' | 'date' | 'supplier' | 'supplierInv' | 'warehouse' | 'total' | 'balance' | 'status';
 
 export const PurchasesListView: React.FC = () => {
+  useActiveCurrencySymbol();
   const { currentRoute, setCurrentRoute, setAnalyticsMode } = useUIStore();
   const { activeCompany } = useCompanyStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
@@ -421,7 +422,7 @@ export const PurchasesListView: React.FC = () => {
             <span className="text-[10px] text-muted-foreground">Filtered timeframe bills</span>
           </div>
           <div className="p-3 bg-primary/10 text-primary rounded-xl">
-            <DollarSign className="w-5 h-5" />
+            <CurrencyIcon className="w-5 h-5" />
           </div>
         </div>
 

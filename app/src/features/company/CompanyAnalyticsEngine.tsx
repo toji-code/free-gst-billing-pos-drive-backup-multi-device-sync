@@ -11,7 +11,6 @@ import {
   Download,
   FileSpreadsheet,
   HardDrive,
-  IndianRupee,
   Layers,
   MessageSquare,
   Package,
@@ -39,14 +38,15 @@ import { AnalyticsModuleId } from '../../types/reports';
 import { useUIStore } from '../../store/ui.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { toLocalYMD } from '../../utils/date';
-import { getBaseCurrencyMeta } from '../../utils/currency';
+import { getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
-const formatINR = (amount: number): string =>
-  new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
+const formatINR = (amount: number): string => {
+  const meta = getBaseCurrencyMeta();
+  return `${meta.symbol}${(Number(amount) || 0).toLocaleString(meta.locale, {
     maximumFractionDigits: 2,
-  }).format(Number(amount) || 0);
+  })}`;
+};
 
 interface CompanyAnalyticsEngineProps {
   companyName: string;
@@ -66,6 +66,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
   companyName,
   onNotify,
 }) => {
+  useActiveCurrencySymbol();
   const { setCurrentRoute, openPageAnalytics, setCompanyHubTargetTab } = useUIStore();
   const openWhatsAppShare = useWhatsAppShareStore((s) => s.openWhatsAppShare);
   const [period, setPeriod] = useState<CompanyHubAnalyticsPeriod>('this_fy');
@@ -434,7 +435,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Gross Sales &amp; POS Revenue</span>
               <span className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                <IndianRupee className="w-3.5 h-3.5" />
+                <CurrencyIcon className="w-3.5 h-3.5" />
               </span>
             </div>
             <div className="text-2xl font-black text-foreground tabular-nums">
@@ -1094,7 +1095,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <IndianRupee className="w-4 h-4 text-amber-600" />
+                <CurrencyIcon className="w-4 h-4 text-amber-600" />
                 <span>Receivables &amp; Payables Ageing</span>
               </h3>
               <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1 group-hover:underline">

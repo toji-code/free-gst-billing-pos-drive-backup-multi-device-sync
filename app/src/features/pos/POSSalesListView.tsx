@@ -4,7 +4,6 @@ import {
   Plus,
   Printer,
   FileText,
-  DollarSign,
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -47,11 +46,13 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 type POSSortCol = 'ref' | 'date' | 'customer' | 'total' | 'received' | 'balance' | 'status';
 
 export const POSSalesListView: React.FC = () => {
+  useActiveCurrencySymbol();
   const { setCurrentRoute, setAnalyticsMode } = useUIStore();
   const { activeCompany } = useCompanyStore();
   const { cancelTransaction } = useSalesStore();
@@ -359,7 +360,7 @@ export const POSSalesListView: React.FC = () => {
             <span className="text-[11px] text-muted-foreground">Filtered timeframe POS sales</span>
           </div>
           <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-xl">
-            <DollarSign className="w-5 h-5" />
+            <CurrencyIcon className="w-5 h-5" />
           </div>
         </div>
 

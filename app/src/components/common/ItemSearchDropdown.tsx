@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Package, Plus } from 'lucide-react';
 import { Item } from '../../types/item';
 import { cn } from '../ui/button';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export function filterItemsForDropdown(items: Item[], query: string): Item[] {
   const q = (query || '').trim().toLowerCase();
@@ -41,6 +41,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   highlightedIndex = -1,
   onHoverIndex,
 }) => {
+  useActiveCurrencySymbol();
   const filtered = useMemo(() => filterItemsForDropdown(items, query), [items, query]);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { generateUpiUrl, generateQrDataUrl } from '../../utils/upi-qr';
 import { QrCode, Check, Copy, Maximize2 } from 'lucide-react';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface UpiQrCodeProps {
   upiId: string;
@@ -21,6 +21,7 @@ export const UpiQrCode: React.FC<UpiQrCodeProps> = ({
   size = 180,
   showDetails = true,
 }) => {
+  useActiveCurrencySymbol();
   const [dataUrl, setDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
 

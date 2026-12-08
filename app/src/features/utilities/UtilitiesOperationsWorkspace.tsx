@@ -42,12 +42,13 @@ import {
 } from '../../types/utilities';
 import { exportReportToExcel, exportToCsv } from '../../utils/export-utils';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 // ===========================================================================
 // 2. SET UP MY BUSINESS — GUIDED INTERACTIVE CHECKLIST
 // ===========================================================================
 export const SetupBusinessWorkspace: React.FC = () => {
+  useActiveCurrencySymbol();
   const { setCurrentRoute } = useUIStore();
   const [checklist, setChecklist] = useState<BusinessSetupChecklist | null>(null);
   const [loading, setLoading] = useState(true);
@@ -161,6 +162,7 @@ export const SetupBusinessWorkspace: React.FC = () => {
 export const AccountantAccessWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const [caUsers, setCaUsers] = useState<any[]>([]);
   const [username, setUsername] = useState('ca_auditor');
   const [email, setEmail] = useState('');
@@ -465,6 +467,7 @@ const LABEL_PRESETS: LabelPreset[] = [
 export const BarcodeLabelStudioWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const { items } = useItemStore();
   const { activeCompany } = useCompanyStore();
 
@@ -946,6 +949,7 @@ export const BarcodeLabelStudioWorkspace: React.FC<{
 export const BulkUpdateItemsWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const { items, categories, loadItems, loadCategories } = useItemStore();
   const { taxCodes, loadTaxCodes } = useTaxStore();
   const { stores, loadStores } = useInventoryStore();
@@ -1490,6 +1494,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
 export const SalesmenTrackerWorkspace: React.FC<{
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const [rows, setRows] = useState<SalesmanPerformanceRow[]>([]);
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();

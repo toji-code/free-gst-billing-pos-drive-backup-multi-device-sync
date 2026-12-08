@@ -5,7 +5,6 @@ import {
   Trash2,
   CheckCircle2,
   RefreshCw,
-  DollarSign,
   Clock,
   Link2,
   Printer,
@@ -39,13 +38,15 @@ import { SortableTh, useTableSort } from '../../components/common/SortableTableH
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { getPreferredMsgChannel, renderTxnMessageTemplate, shouldAutoTriggerTxnMessage } from '../../utils/messaging';
 import { useEmailShareStore } from '../../store/email-share.store';
 
 type PaymentOutSortCol = 'date' | 'voucher' | 'party' | 'mode' | 'settled' | 'amount';
 
 export const PaymentOutView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     payments,
     loading,
@@ -424,7 +425,7 @@ export const PaymentOutView: React.FC = () => {
             <span className="text-[11px] text-muted-foreground">Filtered timeframe payouts</span>
           </div>
           <div className="p-3 bg-rose-500/10 text-rose-500 rounded-xl">
-            <DollarSign className="w-5 h-5" />
+            <CurrencyIcon className="w-5 h-5" />
           </div>
         </div>
 

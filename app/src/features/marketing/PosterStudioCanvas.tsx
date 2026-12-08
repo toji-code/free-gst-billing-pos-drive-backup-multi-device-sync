@@ -9,7 +9,7 @@ import {
   buildOfferFormulaSummary,
   DESIGNER_PALETTES,
 } from './poster-presets';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 function getFontFamily(style: PosterFontStyle): string {
   switch (style) {
@@ -712,6 +712,7 @@ export const PosterStudioCanvas: React.FC<PosterStudioCanvasProps> = ({
   design,
   canvasRef,
 }) => {
+  const activeCurrencySymbol = useActiveCurrencySymbol();
   const localRef = useRef<HTMLCanvasElement | null>(null);
   const activeRef = canvasRef || localRef;
 
@@ -725,7 +726,7 @@ export const PosterStudioCanvas: React.FC<PosterStudioCanvasProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [design, activeRef]);
+  }, [design, activeRef, activeCurrencySymbol]);
 
   return (
     <div className="w-full flex items-center justify-center bg-slate-950/5 rounded-xl p-3 border border-border">

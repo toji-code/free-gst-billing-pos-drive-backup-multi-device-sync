@@ -34,11 +34,12 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 type CashSortCol = 'type' | 'ref' | 'party' | 'date' | 'inflow' | 'outflow' | 'balance';
 
 export const CashInHandView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     accounts,
     cashSummary,

@@ -13,7 +13,7 @@ import {
 import { CompanyDeletionStats } from '../../types/company';
 import { useCompanyStore } from '../../store/company.store';
 import { Button } from '../../components/ui/button';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface DeleteCompanySafeguardModalProps {
   isOpen: boolean;
@@ -28,6 +28,7 @@ export const DeleteCompanySafeguardModal: React.FC<DeleteCompanySafeguardModalPr
   onClose,
   onDeleted,
 }) => {
+  useActiveCurrencySymbol();
   const { activeCompany, switchCompany, backupCompany, deleteCompanySafely, isLoading } =
     useCompanyStore();
   const [stage, setStage] = useState<1 | 2 | 3>(1);

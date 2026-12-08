@@ -5,7 +5,7 @@ import { Party } from '../../types/party';
 import { Button } from '../../components/ui/button';
 import { usePartyStore } from '../../store/party.store';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface PartyRatesModalProps {
   isOpen: boolean;
@@ -14,6 +14,7 @@ interface PartyRatesModalProps {
 }
 
 export const PartyRatesModal: React.FC<PartyRatesModalProps> = ({ isOpen, onClose, items }) => {
+  useActiveCurrencySymbol();
   const { parties, loadParties } = usePartyStore();
   const [selectedPartyId, setSelectedPartyId] = useState<number | null>(null);
   const [partyRates, setPartyRates] = useState<any[]>([]);

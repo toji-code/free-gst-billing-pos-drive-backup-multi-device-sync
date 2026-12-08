@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, X, Package, Check, AlertCircle, Plus } from 'lucide-react';
 import { Item } from '../../types/item';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface ItemCatalogModalProps {
   isOpen: boolean;
@@ -21,6 +21,7 @@ export const ItemCatalogModal: React.FC<ItemCatalogModalProps> = ({
   title = 'Select Item from Inventory',
   isPurchaseContext = false,
 }) => {
+  useActiveCurrencySymbol();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 

@@ -39,7 +39,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 type BankStmtSortCol = 'type' | 'ref' | 'party' | 'date' | 'deposit' | 'withdrawal' | 'balance';
 
@@ -51,6 +51,7 @@ function maskAccountNumber(accNo?: string): string {
 }
 
 export const BankAccountsView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     accounts,
     upiIds,

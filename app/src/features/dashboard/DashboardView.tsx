@@ -18,7 +18,6 @@ import {
   Calendar,
   Receipt,
   Users,
-  IndianRupee,
   ArrowLeftRight,
   ClipboardList,
   Scale,
@@ -31,7 +30,8 @@ import { AnalyticsModuleId } from '../../types/reports';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { SalesGraphWidget } from './SalesGraphWidget';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 interface ActiveWidgets {
   stockValue: boolean;
@@ -207,7 +207,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     borderClass: 'border-blue-400 dark:border-blue-600',
     iconBgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400',
     titleColorClass: 'text-blue-700 dark:text-blue-300',
-    icon: IndianRupee,
+    icon: CurrencyIcon,
     getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalSales || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.salesInvoicesCount || 0} invoices issued`,
   },
@@ -379,6 +379,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
 ];
 
 export const DashboardView: React.FC = () => {
+  useActiveCurrencySymbol();
   const { activeCompany } = useCompanyStore();
   const { setCurrentRoute, goBack, previousRoute, openEditableTransaction, openPageAnalytics } = useUIStore();
   const { metrics, loadMetrics } = useDashboardStore();

@@ -24,9 +24,10 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export const AddEditItemModal: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     isAddEditModalOpen,
     editingItem,

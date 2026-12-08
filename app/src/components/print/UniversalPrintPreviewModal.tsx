@@ -36,7 +36,7 @@ import { VoucherPrintTemplate } from './VoucherPrintTemplate';
 import { ReportAndRegisterPrintTemplate } from './ReportAndRegisterPrintTemplate';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
 import { ModernSelect } from '../common/ModernSelect';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface UniversalPrintPreviewModalProps {
   target: PrintPreviewTarget | null;
@@ -49,6 +49,7 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
   isOpen,
   onClose,
 }) => {
+  useActiveCurrencySymbol();
   const { config, loadConfig, printers, loadPrinters } = usePrintStore();
   const { activeCompany } = useCompanyStore();
   const { accounts, loadAccounts } = useBankingStore();

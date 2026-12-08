@@ -34,7 +34,7 @@ import {
 } from '../../store/whatsapp-share.store';
 import { useEmailShareStore } from '../../store/email-share.store';
 import { resolveEffectiveUpi } from '../../utils/print-calculations';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { shouldAutoAttachPdf } from '../../utils/messaging';
 
 interface ShareRecipientItem {
@@ -47,6 +47,7 @@ interface ShareRecipientItem {
 }
 
 export const UniversalWhatsAppShareModal: React.FC = () => {
+  useActiveCurrencySymbol();
   const { isOpen, payload, waStatus, closeWhatsAppShare, refreshWaStatus } = useWhatsAppShareStore();
   const { parties, loadParties } = usePartyStore();
   const { activeCompany } = useCompanyStore();

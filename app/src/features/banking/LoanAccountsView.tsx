@@ -3,7 +3,6 @@ import {
   Building,
   Plus,
   Search,
-  DollarSign,
   Edit2,
   Trash2,
   XCircle,
@@ -29,11 +28,13 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 type LoanTxnSortCol = 'date' | 'kind' | 'principal' | 'interest' | 'total' | 'mode';
 
 export const LoanAccountsView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     accounts,
     loans,
@@ -429,7 +430,7 @@ export const LoanAccountsView: React.FC = () => {
                           {
                             id: 'record-emi',
                             label: 'Record EMI Payment',
-                            icon: <DollarSign className="w-3.5 h-3.5 text-emerald-500" />,
+                            icon: <CurrencyIcon className="w-3.5 h-3.5 text-emerald-500" />,
                             onClick: () => openEmiModalForLoan(l),
                           },
                           {
@@ -523,7 +524,7 @@ export const LoanAccountsView: React.FC = () => {
                       }}
                       className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
                     >
-                      <DollarSign className="w-3.5 h-3.5" />
+                      <CurrencyIcon className="w-3.5 h-3.5" />
                       <span>Make Payment / Record EMI</span>
                     </button>
 
@@ -717,7 +718,7 @@ export const LoanAccountsView: React.FC = () => {
                                     {
                                       id: 'record-next-emi',
                                       label: 'Record EMI Payment',
-                                      icon: <DollarSign className="w-3.5 h-3.5 text-emerald-500" />,
+                                      icon: <CurrencyIcon className="w-3.5 h-3.5 text-emerald-500" />,
                                       onClick: () => openEmiModalForLoan(activeLoan),
                                     },
                                     {

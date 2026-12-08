@@ -4,7 +4,7 @@ import { CompanyMeta } from '../../types/company';
 import { numberToWordsINR } from '../../utils/gst-calculator';
 import { formatINR } from '../../utils/print-calculations';
 import { formatVoucherDateTimePrint } from '../../utils/date';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface VoucherPrintTemplateProps {
   voucher: PrintableVoucherData;
@@ -19,6 +19,7 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
   company,
   previousPartyBalance,
 }) => {
+  useActiveCurrencySymbol();
   const isMono = config.blackAndWhiteMode;
   const accent = isMono ? '#000000' : config.accentColor || '#1d4ed8';
 

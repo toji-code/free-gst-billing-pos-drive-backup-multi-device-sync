@@ -58,7 +58,7 @@ import {
   ProfitAndLossView,
 } from './ReportsCustomViews';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 const inr = (n: number): string =>
   `${getActiveCurrencySymbol()}${(Number(n) || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -131,6 +131,7 @@ function kpiToneClass(tone?: ReportKpiItem['tone']): string {
 }
 
 export const ReportsView: React.FC = () => {
+  useActiveCurrencySymbol();
   const { activeCompany } = useCompanyStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
   const {

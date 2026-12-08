@@ -26,6 +26,7 @@ import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
 import { YearEndPreviewSummary } from '../../types/utilities';
 import { formatINR } from '../../utils/print-calculations';
+import { useActiveCurrencySymbol } from '../../utils/currency';
 import { UtilitiesPageShell, cx, useUtilitiesFeedback } from './UtilitiesPageShell';
 
 function getDefaultClosingDate(): string {
@@ -38,6 +39,7 @@ function getDefaultClosingDate(): string {
 }
 
 export const CloseFinancialYearView: React.FC = () => {
+  useActiveCurrencySymbol();
   const currentUser = useAuthStore((s) => s.currentUser);
   const isOwner = String(currentUser?.role || '').toUpperCase() === 'OWNER';
   const { activeCompany, closeFiscalYearAndRollover, fetchCompanies } = useCompanyStore();

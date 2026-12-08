@@ -16,7 +16,7 @@ import {
 import { useDashboardStore } from '../../store/dashboard.store';
 import { useUIStore } from '../../store/ui.store';
 import { SalesGraphPeriod } from '../../types/reports';
-import { getBaseCurrencyMeta, getActiveCurrencySymbol } from '../../utils/currency';
+import { getBaseCurrencyMeta, getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 // ---------------------------------------------------------------------------
 // 1. Monotone Cubic Spline (Fritsch-Carlson) Algorithm
@@ -159,6 +159,7 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
   enableDrillDown = true,
   className = '',
 }) => {
+  useActiveCurrencySymbol();
   const { setCurrentRoute, setAnalyticsMode } = useUIStore();
   const {
     salesGraphData,

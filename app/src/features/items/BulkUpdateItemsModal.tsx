@@ -5,7 +5,7 @@ import { TaxCode } from '../../types/tax';
 import { Button } from '../../components/ui/button';
 import { useItemStore } from '../../store/item.store';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface BulkUpdateItemsModalProps {
   isOpen: boolean;
@@ -24,6 +24,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
   taxes,
   onUpdated,
 }) => {
+  useActiveCurrencySymbol();
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | undefined>(undefined);
   const [selectedTaxId, setSelectedTaxId] = useState<number | undefined>(undefined);

@@ -23,12 +23,13 @@ import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { exportJsonFile } from '../../utils/export-utils';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 const inr = (n: number): string =>
   `${getActiveCurrencySymbol()} ${(Number(n) || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const ProfitAndLossView: React.FC<{ pnl: ProfitAndLossReport; query?: string }> = ({ pnl, query = '' }) => {
+  useActiveCurrencySymbol();
   const q = query.trim().toLowerCase();
   const expenses = q
     ? pnl.pnlAccount.indirectExpenses.filter((e) => e.category_name.toLowerCase().includes(q))
@@ -407,6 +408,7 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
   query = '',
   companyGstin = '',
 }) => {
+  useActiveCurrencySymbol();
   const [tab, setTab] = useState<'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'hsn' | 'docs'>('b2b');
   const q = query.trim().toLowerCase();
   const match = (...vals: any[]) => !q || vals.some((v) => String(v ?? '').toLowerCase().includes(q));
@@ -785,6 +787,7 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
 };
 
 export const Gstr2View: React.FC<{ gstr2: GSTR2Report; query?: string }> = ({ gstr2, query = '' }) => {
+  useActiveCurrencySymbol();
   const q = query.trim().toLowerCase();
   const bills = q
     ? gstr2.b2bPurchases.filter((b) =>
@@ -870,6 +873,7 @@ export const Gstr2View: React.FC<{ gstr2: GSTR2Report; query?: string }> = ({ gs
 };
 
 export const Gstr3BView: React.FC<{ gstr3b: GSTR3BSummary }> = ({ gstr3b }) => {
+  useActiveCurrencySymbol();
   const cashPayableTotal =
     gstr3b.table61_paymentOfTax.taxPayableInCash.igst +
     gstr3b.table61_paymentOfTax.taxPayableInCash.cgst +
@@ -983,6 +987,7 @@ export const NicPayloadInspector: React.FC<{
   einvoicePayload: EInvoicePayload | null;
   selectedTxnId?: number;
 }> = ({ ewayPayload, einvoicePayload, selectedTxnId }) => {
+  useActiveCurrencySymbol();
   const [mode, setMode] = useState<'eway' | 'einvoice'>('eway');
   const [copied, setCopied] = useState(false);
 

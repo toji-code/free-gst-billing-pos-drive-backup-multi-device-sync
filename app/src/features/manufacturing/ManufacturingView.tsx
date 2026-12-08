@@ -8,7 +8,6 @@ import {
   Layers,
   AlertTriangle,
   CheckCircle2,
-  IndianRupee,
   RefreshCw,
   PackageCheck,
   Printer,
@@ -31,9 +30,11 @@ import { PrintPreviewTarget } from '../../types/print';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 export const ManufacturingView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     boms,
     orders,
@@ -452,7 +453,7 @@ export const ManufacturingView: React.FC = () => {
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
-            <IndianRupee className="w-5 h-5" />
+            <CurrencyIcon className="w-5 h-5" />
           </div>
         </div>
       </div>

@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { useAuthStore } from '../../store/auth.store';
 import { formatINR } from '../../utils/print-calculations';
+import { useActiveCurrencySymbol } from '../../utils/currency';
 import { UtilitiesPageShell, cx, useUtilitiesFeedback } from './UtilitiesPageShell';
 
 type BinFilter = 'all' | 'transactions' | 'items' | 'parties';
@@ -62,6 +63,7 @@ function getVoucherLabel(txnType: number): string {
 }
 
 export const RecycleBinView: React.FC = () => {
+  useActiveCurrencySymbol();
   const currentUser = useAuthStore((s) => s.currentUser);
   const isOwner = String(currentUser?.role || '').toUpperCase() === 'OWNER';
   const { feedback, pushFeedback, clearFeedback } = useUtilitiesFeedback();

@@ -28,9 +28,10 @@ import { PrintPreviewTarget } from '../../types/print';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { Button } from '../../components/ui/button';
 import { ModernFilterSelect } from '../../components/common/ModernFilterSelect';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export const BatchSerialTrackerView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     batches,
     serials,

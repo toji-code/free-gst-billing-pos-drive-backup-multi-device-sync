@@ -26,9 +26,10 @@ import { useUIStore } from '../../store/ui.store';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button, cn } from '../../components/ui/button';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
-import { getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export const DataPortabilityView: React.FC = () => {
+  useActiveCurrencySymbol();
   const {
     activeTab,
     setActiveTab,

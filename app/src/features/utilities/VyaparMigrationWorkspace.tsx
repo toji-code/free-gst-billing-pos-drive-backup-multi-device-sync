@@ -28,13 +28,14 @@ import {
 import { useCompanyStore } from '../../store/company.store';
 import { useItemStore } from '../../store/item.store';
 import { usePartyStore } from '../../store/party.store';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface Props {
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
 }
 
 export const VyaparMigrationWorkspace: React.FC<Props> = ({ onFeedback }) => {
+  useActiveCurrencySymbol();
   const { activeCompany, fetchCompanies } = useCompanyStore();
   const { loadItems, loadCategories, loadUnits } = useItemStore();
   const { loadParties } = usePartyStore();

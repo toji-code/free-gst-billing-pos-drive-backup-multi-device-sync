@@ -25,7 +25,6 @@ import {
   User,
   Users,
   MessageSquare,
-  DollarSign,
   Trash2,
 } from 'lucide-react';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
@@ -34,9 +33,11 @@ import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { buildGenericReportAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 
 export const PartiesView: React.FC = () => {
+  useActiveCurrencySymbol();
   const { openEditableTransaction, setCurrentRoute } = useUIStore();
   const { activeCompany } = useCompanyStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
@@ -514,7 +515,7 @@ export const PartiesView: React.FC = () => {
                           {
                             id: 'rec-pay',
                             label: party.name_type === 2 || isPayable ? 'Record Payment-Out' : 'Record Payment-In',
-                            icon: <DollarSign className="w-3.5 h-3.5 text-primary" />,
+                            icon: <CurrencyIcon className="w-3.5 h-3.5 text-primary" />,
                             onClick: () => {
                               selectParty(party);
                               setCurrentRoute(
