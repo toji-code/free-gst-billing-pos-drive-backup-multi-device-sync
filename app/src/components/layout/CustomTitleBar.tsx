@@ -17,11 +17,22 @@ interface CustomTitleBarProps {
   lockOrLoginMode?: boolean;
 }
 
+const isDarwinPlatform = (): boolean => {
+  if (typeof process !== 'undefined' && typeof process.platform === 'string') {
+    return process.platform === 'darwin';
+  }
+  if (typeof navigator !== 'undefined') {
+    return /mac/i.test(navigator.platform || navigator.userAgent || '');
+  }
+  return false;
+};
+
 export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
   forceVisible = false,
   lockOrLoginMode = false,
 }) => {
-  const [visible, setVisible] = useState(!lockOrLoginMode);
+  const isDarwin = isDarwinPlatform();
+  const [revealed, setRevealed] = useState(!lockOrLoginMode);
   const [isFullScreen, setIsFullScreen] = useState(true);
   const [currentVersion, setCurrentVersion] = useState('1.0.10');
   const [updateState, setUpdateState] = useState<UpdateState>('idle');
@@ -31,26 +42,31 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
 
   const barHoveredRef = useRef(false);
   const busyRef = useRef(false);
-  const visibleRef = useRef(!lockOrLoginMode);
+  const revealedRef = useRef(!lockOrLoginMode);
   const isFullScreenRef = useRef(true);
   const lockOrLoginModeRef = useRef(lockOrLoginMode);
   const lastTaskbarRevealMsRef = useRef(0);
   const hideTimerRef = useRef<number | null>(null);
+  const dwellTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     lockOrLoginModeRef.current = lockOrLoginMode;
     if (lockOrLoginMode && !barHoveredRef.current && !busyRef.current) {
+      if (dwellTimerRef.current !== null) {
+        window.clearTimeout(dwellTimerRef.current);
+        dwellTimerRef.current = null;
+      }
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
       }
-      setVisible(false);
+      setRevealed(false);
     }
   }, [lockOrLoginMode]);
 
   useEffect(() => {
-    visibleRef.current = visible;
-  }, [visible]);
+    revealedRef.current = revealed;
+  }, [revealed]);
 
   useEffect(() => {
     isFullScreenRef.current = isFullScreen;
@@ -63,13 +79,29 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
     }
   }, []);
 
+  const clearDwellTimer = useCallback(() => {
+    if (dwellTimerRef.current !== null) {
+      window.clearTimeout(dwellTimerRef.current);
+      dwellTimerRef.current = null;
+    }
+  }, []);
+
+  const startDwellReveal = useCallback(() => {
+    if (revealedRef.current || dwellTimerRef.current !== null) return;
+    dwellTimerRef.current = window.setTimeout(() => {
+      dwellTimerRef.current = null;
+      clearHideTimer();
+      setRevealed(true);
+    }, 250);
+  }, [clearHideTimer]);
+
   const scheduleHide = useCallback(
     (delayMs: number) => {
       clearHideTimer();
       if (barHoveredRef.current || busyRef.current) return;
       hideTimerRef.current = window.setTimeout(() => {
         if (!barHoveredRef.current && !busyRef.current) {
-          setVisible(false);
+          setRevealed(false);
         }
       }, delayMs);
     },
@@ -79,12 +111,13 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
   useEffect(() => {
     busyRef.current = updateState === 'checking' || updateState === 'downloading';
     if (busyRef.current) {
+      clearDwellTimer();
       clearHideTimer();
-      setVisible(true);
+      setRevealed(true);
     } else if (!barHoveredRef.current) {
-      scheduleHide(lockOrLoginModeRef.current ? 600 : 1800);
+      scheduleHide(450);
     }
-  }, [updateState, clearHideTimer, scheduleHide]);
+  }, [updateState, clearDwellTimer, clearHideTimer, scheduleHide]);
 
   useEffect(() => {
     let mounted = true;
@@ -120,11 +153,17 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
       scheduleHide(3000);
     }
 
+    const isInCornerHotZone = (clientX: number, clientY: number) => {
+      if (clientY > 3) return false;
+      return isDarwin ? clientX <= 140 : clientX >= window.innerWidth - 180;
+    };
+
     const handleMouseMove = (e: MouseEvent) => {
-      if (e.clientY <= 14) {
+      if (isInCornerHotZone(e.clientX, e.clientY)) {
         clearHideTimer();
-        setVisible(true);
+        startDwellReveal();
       } else {
+        clearDwellTimer();
         if (window.innerHeight - e.clientY <= 10 && isFullScreenRef.current) {
           const now = Date.now();
           if (now - lastTaskbarRevealMsRef.current > 600) {
@@ -132,34 +171,46 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
             void window.api?.window?.revealTaskbar?.();
           }
         }
-        if (visibleRef.current && e.clientY > 40 && !barHoveredRef.current && !busyRef.current) {
+        if (revealedRef.current && e.clientY > 34 && !barHoveredRef.current && !busyRef.current) {
           if (hideTimerRef.current === null) {
-            scheduleHide(lockOrLoginModeRef.current ? 600 : 1800);
+            scheduleHide(450);
           }
         }
       }
     };
 
+    const handleDocumentMouseLeave = () => {
+      clearDwellTimer();
+      if (revealedRef.current && !barHoveredRef.current && !busyRef.current) {
+        scheduleHide(450);
+      }
+    };
+
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    document.addEventListener('mouseleave', handleDocumentMouseLeave);
 
     return () => {
       mounted = false;
+      clearDwellTimer();
       clearHideTimer();
       window.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseleave', handleDocumentMouseLeave);
       unsubWinState?.();
       unsubProgress?.();
     };
-  }, [clearHideTimer, scheduleHide]);
+  }, [clearDwellTimer, clearHideTimer, isDarwin, scheduleHide, startDwellReveal]);
 
   const handleBarMouseEnter = () => {
     barHoveredRef.current = true;
+    clearDwellTimer();
     clearHideTimer();
-    setVisible(true);
+    setRevealed(true);
   };
 
   const handleBarMouseLeave = () => {
     barHoveredRef.current = false;
-    scheduleHide(lockOrLoginModeRef.current ? 600 : 1800);
+    clearDwellTimer();
+    scheduleHide(450);
   };
 
   const handleCheckOrInstallUpdate = async () => {
@@ -223,22 +274,22 @@ export const CustomTitleBar: React.FC<CustomTitleBarProps> = ({
     | React.CSSProperties
     | undefined;
 
-  const isBarVisible = lockOrLoginMode ? visible : forceVisible || visible;
+  const isBarVisible = lockOrLoginMode ? revealed : forceVisible || revealed;
 
   return (
     <>
-      {/* Dedicated top 14px hover zone for reliable hover-reveal even above full-screen overlays */}
+      {/* Strict 3px corner edge hot-zone (250ms dwell) so top header controls never trigger accidental reveal */}
       <div
-        onMouseEnter={() => {
-          clearHideTimer();
-          setVisible(true);
-        }}
-        className="fixed top-0 left-0 right-0 h-[14px] z-[9998] bg-transparent pointer-events-auto"
+        onMouseEnter={startDwellReveal}
+        onMouseLeave={clearDwellTimer}
+        className={`fixed top-0 h-[3px] z-[9998] bg-transparent ${
+          isDarwin ? 'left-0 w-[140px]' : 'right-0 w-[180px]'
+        } ${isBarVisible ? 'pointer-events-none' : 'pointer-events-auto'}`}
       />
       <div
         onMouseEnter={handleBarMouseEnter}
         onMouseLeave={handleBarMouseLeave}
-        className={`fixed top-0 left-0 right-0 z-[9999] h-[34px] bg-slate-900/95 backdrop-blur-md text-slate-100 border-b border-slate-700/70 shadow-lg flex items-center justify-between pl-3 pr-0 select-none transition-all duration-300 ease-out ${
+        className={`fixed top-0 left-0 right-0 z-[9999] h-[32px] bg-slate-900/95 backdrop-blur-md text-slate-100 border-b border-slate-700/70 shadow-lg flex items-center justify-between pl-3 pr-0 select-none transition-all duration-200 ease-out ${
           isBarVisible ? 'translate-y-0 opacity-100 pointer-events-auto' : '-translate-y-full opacity-0 pointer-events-none'
         }`}
       >
