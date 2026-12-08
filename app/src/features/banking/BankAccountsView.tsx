@@ -38,6 +38,7 @@ import { SortableTh, useTableSort } from '../../components/common/SortableTableH
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type BankStmtSortCol = 'type' | 'ref' | 'party' | 'date' | 'deposit' | 'withdrawal' | 'balance';
 
@@ -1089,7 +1090,7 @@ export const BankAccountsView: React.FC = () => {
             <form onSubmit={handleSaveTransfer} className="p-6 space-y-3.5 text-xs">
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">From Account *</label>
-                <select
+                <ModernSelect
                   value={transferForm.from_account_id}
                   onChange={(e) =>
                     setTransferForm({ ...transferForm, from_account_id: Number(e.target.value) })
@@ -1101,11 +1102,11 @@ export const BankAccountsView: React.FC = () => {
                       {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">To Account *</label>
-                <select
+                <ModernSelect
                   value={transferForm.to_account_id}
                   onChange={(e) =>
                     setTransferForm({ ...transferForm, to_account_id: Number(e.target.value) })
@@ -1117,7 +1118,7 @@ export const BankAccountsView: React.FC = () => {
                       {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1214,7 +1215,7 @@ export const BankAccountsView: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-muted-foreground mb-1">Reason</label>
-                  <select
+                  <ModernSelect
                     value={adjustForm.reason}
                     onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value as any })}
                     className="w-full px-3 py-2 rounded-lg bg-background border border-border"
@@ -1223,7 +1224,7 @@ export const BankAccountsView: React.FC = () => {
                     <option value="CHARGES">Bank Charges / Fee</option>
                     <option value="OPENING_ADJ">Opening Balance Adj.</option>
                     <option value="OTHER">Other Adjustment</option>
-                  </select>
+                  </ModernSelect>
                 </div>
                 <div>
                   <label className="block font-semibold text-muted-foreground mb-1">Amount (₹) *</label>
@@ -1350,7 +1351,7 @@ export const BankAccountsView: React.FC = () => {
                     <label className="block font-semibold text-foreground mb-1">
                       What should happen to these UPI IDs?
                     </label>
-                    <select
+                    <ModernSelect
                       value={reassignBankId}
                       onChange={(e) => setReassignBankId(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg bg-background border border-border"
@@ -1363,7 +1364,7 @@ export const BankAccountsView: React.FC = () => {
                             Reassign to {b.account_name} ({maskAccountNumber(b.account_number)})
                           </option>
                         ))}
-                    </select>
+                    </ModernSelect>
                   </div>
                 </div>
               )}

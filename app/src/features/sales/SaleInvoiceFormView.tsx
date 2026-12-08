@@ -68,6 +68,7 @@ import {
   CloseVoucherConfirmModal,
   shouldConfirmVoucherClose,
 } from '../../components/common/CloseVoucherConfirmModal';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface SaleInvoiceFormViewProps {
   onClose: () => void;
@@ -1605,7 +1606,7 @@ Thank you for your business!`;
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500 text-xs font-semibold shrink-0">Payment Terms</span>
-                <select
+                <ModernSelect
                   value={activeDraft.paymentTerms}
                   onChange={(e) => updateActiveDraft((prev) => ({ ...prev, paymentTerms: e.target.value }))}
                   className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
@@ -1614,7 +1615,7 @@ Thank you for your business!`;
                   <option value="Net 7">Net 7</option>
                   <option value="Net 15">Net 15</option>
                   <option value="Net 30">Net 30</option>
-                </select>
+                </ModernSelect>
               </div>
 
               <div className="flex items-center justify-between gap-2">
@@ -1630,7 +1631,7 @@ Thank you for your business!`;
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500 text-xs font-semibold shrink-0">State of Supply</span>
-                <select
+                <ModernSelect
                   value={activeDraft.placeOfSupply}
                   onChange={(e) => updateActiveDraft((prev) => ({ ...prev, placeOfSupply: e.target.value }))}
                   className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
@@ -1640,12 +1641,12 @@ Thank you for your business!`;
                       {name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500 text-xs font-semibold shrink-0">Godown / Store</span>
-                <select
+                <ModernSelect
                   value={activeDraft.storeId || 1}
                   onChange={(e) => updateActiveDraft((prev) => ({ ...prev, storeId: Number(e.target.value) || 1 }))}
                   className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
@@ -1659,13 +1660,13 @@ Thank you for your business!`;
                       </option>
                     ))
                   )}
-                </select>
+                </ModernSelect>
               </div>
 
               {showSalesmanSelector && salesmen.length > 0 && (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500 text-xs font-semibold shrink-0">Salesman / Billed By</span>
-                  <select
+                  <ModernSelect
                     value={activeDraft.salesmanId || ''}
                     onChange={(e) =>
                       updateActiveDraft((prev) => ({
@@ -1681,7 +1682,7 @@ Thank you for your business!`;
                         {sm.name}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
               )}
             </div>
@@ -1704,7 +1705,7 @@ Thank you for your business!`;
                   <th className="py-3 px-2.5 w-40 text-right border-r border-slate-200 dark:border-slate-700">
                     <div className="flex items-center justify-between gap-1">
                       <span>PRICE/UNIT</span>
-                      <select
+                      <ModernSelect
                         value={activeDraft.priceIncludesTax ? 'with' : 'without'}
                         onChange={(e) =>
                           updateActiveDraft((prev) => ({
@@ -1716,7 +1717,7 @@ Thank you for your business!`;
                       >
                         <option value="without">Without Tax</option>
                         <option value="with">With Tax</option>
-                      </select>
+                      </ModernSelect>
                     </div>
                   </th>
                   {showDiscountCols && (
@@ -1834,7 +1835,7 @@ Thank you for your business!`;
 
                       {/* UNIT */}
                       <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800">
-                        <select
+                        <ModernSelect
                           value={li.unit_name || 'NONE'}
                           onChange={(e) => handleUpdateLine(idx, 'unit_name', e.target.value)}
                           className="w-full bg-transparent px-1 py-1 text-sm text-slate-800 dark:text-slate-200 outline-none"
@@ -1845,7 +1846,7 @@ Thank you for your business!`;
                           <option value="KGS">KGS</option>
                           <option value="LTR">LTR</option>
                           <option value="MTR">MTR</option>
-                        </select>
+                        </ModernSelect>
                       </td>
 
                       {/* PRICE/UNIT */}
@@ -1890,7 +1891,7 @@ Thank you for your business!`;
 
                       {/* TAX % (Dropdown) */}
                       <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800 w-28">
-                        <select
+                        <ModernSelect
                           value={li.tax_rate || 0}
                           onChange={(e) =>
                             handleUpdateLine(idx, 'tax_rate', parseFloat(e.target.value) || 0)
@@ -1906,7 +1907,7 @@ Thank you for your business!`;
                           <option value={12}>GST@12%</option>
                           <option value={18}>GST@18%</option>
                           <option value={28}>GST@28%</option>
-                        </select>
+                        </ModernSelect>
                       </td>
 
                       {/* TAX AMOUNT */}
@@ -1991,7 +1992,7 @@ Thank you for your business!`;
                 <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
                   Payment Mode
                 </span>
-                <select
+                <ModernSelect
                   value={activeDraft.paymentTypeId}
                   onChange={(e) =>
                     updateActiveDraft((prev) => ({ ...prev, paymentTypeId: Number(e.target.value) }))
@@ -2003,7 +2004,7 @@ Thank you for your business!`;
                       {pt.payment_type_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

@@ -27,6 +27,7 @@ import {
   PartyBatchImportRow,
 } from '../../types/utilities';
 import { exportJsonFile, exportReportToExcel, exportToCsv } from '../../utils/export-utils';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 // ===========================================================================
 // 1. IMPORT ITEMS — 3-MODE INTERACTIVE WIZARD
@@ -657,7 +658,7 @@ export const ImportItemsWorkspace: React.FC<{
                           />
                         </td>
                         <td className="p-2">
-                          <select
+                          <ModernSelect
                             value={row.store_id || 1}
                             onChange={(e) =>
                               setScannedRows((prev) =>
@@ -681,7 +682,7 @@ export const ImportItemsWorkspace: React.FC<{
                                 {s.store_name}
                               </option>
                             ))}
-                          </select>
+                          </ModernSelect>
                         </td>
                         <td className="p-2">
                           {matched ? (
@@ -946,7 +947,7 @@ export const ImportPartiesWorkspace: React.FC<{
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <ModernSelect
             value={duplicateMode}
             onChange={(e) => setDuplicateMode(e.target.value as DuplicateImportPolicy)}
             className="h-9 px-2.5 text-xs rounded-lg border border-border bg-background"
@@ -954,7 +955,7 @@ export const ImportPartiesWorkspace: React.FC<{
             <option value="skip">Duplicates: Skip</option>
             <option value="update">Duplicates: Update Contact</option>
             <option value="create">Duplicates: Create New</option>
-          </select>
+          </ModernSelect>
           <Button variant="outline" size="sm" onClick={handleDownloadSample}>
             <Download className="w-3.5 h-3.5 mr-1.5" />
             Sample Template

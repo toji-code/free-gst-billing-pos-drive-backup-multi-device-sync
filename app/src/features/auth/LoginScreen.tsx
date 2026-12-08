@@ -25,6 +25,7 @@ import { DiscoveredCloudCompany } from '../../types/sync';
 import { User } from '../../types/user';
 import { PinRecoveryPanel } from './PinRecoveryPanel';
 import { LockLoginBottomStrip } from '../../components/layout/LockLoginBottomStrip';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 const INDIAN_STATES = [
   '01-Jammu & Kashmir',
@@ -763,7 +764,7 @@ export const LoginScreen: React.FC = () => {
                 <label className="text-xs font-bold text-slate-700 block mb-1">
                   State / Place of Supply *
                 </label>
-                <select
+                <ModernSelect
                   value={firmState}
                   onChange={(e) => setFirmState(e.target.value)}
                   className="w-full h-11 px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
@@ -773,7 +774,7 @@ export const LoginScreen: React.FC = () => {
                       {st}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
 
               <div>

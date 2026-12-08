@@ -54,6 +54,7 @@ import {
   useMarketingToast,
   useWhatsAppLiveStatus,
 } from './marketing-shared';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type StudioTab = 'studio' | 'history';
 type QuickSendMode = 'single' | 'groups' | 'custom';
@@ -518,7 +519,7 @@ export const PosterStudioView: React.FC = () => {
                       </button>
                     ))}
                   </div>
-                  <select
+                  <ModernSelect
                     value={posterDesign.aspectRatio}
                     onChange={(e) =>
                       setPosterDesign((p) => ({
@@ -531,7 +532,7 @@ export const PosterStudioView: React.FC = () => {
                     <option value="1080x1080">1080×1080 Square</option>
                     <option value="1080x1350">1080×1350 Portrait</option>
                     <option value="1080x1920">1080×1920 Status / Story</option>
-                  </select>
+                  </ModernSelect>
                 </div>
               </div>
 
@@ -656,7 +657,7 @@ export const PosterStudioView: React.FC = () => {
                   <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                     Dimensions
                   </label>
-                  <select
+                  <ModernSelect
                     value={posterDesign.aspectRatio}
                     onChange={(e) =>
                       setPosterDesign((p) => ({
@@ -669,13 +670,13 @@ export const PosterStudioView: React.FC = () => {
                     <option value="1080x1080">1080×1080 Square</option>
                     <option value="1080x1350">1080×1350 Portrait</option>
                     <option value="1080x1920">1080×1920 Story/Status</option>
-                  </select>
+                  </ModernSelect>
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                     Font Style
                   </label>
-                  <select
+                  <ModernSelect
                     value={posterDesign.fontStyle}
                     onChange={(e) =>
                       setPosterDesign((p) => ({
@@ -690,13 +691,13 @@ export const PosterStudioView: React.FC = () => {
                     <option value="bold-display">Bold Display</option>
                     <option value="impact-promo">Impact Promo</option>
                     <option value="script-festive">Festive Script</option>
-                  </select>
+                  </ModernSelect>
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                     Badge Shape
                   </label>
-                  <select
+                  <ModernSelect
                     value={posterDesign.badgeShape}
                     onChange={(e) =>
                       setPosterDesign((p) => ({
@@ -711,13 +712,13 @@ export const PosterStudioView: React.FC = () => {
                     <option value="ribbon">Festive Ribbon</option>
                     <option value="stamp">Dashed Stamp</option>
                     <option value="shield">Crest Shield</option>
-                  </select>
+                  </ModernSelect>
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                     Vector Overlay
                   </label>
-                  <select
+                  <ModernSelect
                     value={posterDesign.graphicOverlay || 'corners'}
                     onChange={(e) =>
                       setPosterDesign((p) => ({
@@ -733,7 +734,7 @@ export const PosterStudioView: React.FC = () => {
                     <option value="confetti">Celebration Confetti</option>
                     <option value="sunburst">Sunburst Rays</option>
                     <option value="geometric-grid">Geometric Grid</option>
-                  </select>
+                  </ModernSelect>
                 </div>
               </div>
 
@@ -853,7 +854,7 @@ export const PosterStudioView: React.FC = () => {
                   <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                     Offer Formula Type
                   </label>
-                  <select
+                  <ModernSelect
                     value={posterDesign.formulaType}
                     onChange={(e) =>
                       setPosterDesign((p) => ({
@@ -868,7 +869,7 @@ export const PosterStudioView: React.FC = () => {
                         {opt.label}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -1094,7 +1095,7 @@ export const PosterStudioView: React.FC = () => {
                     placeholder="UPI ID (e.g. name@ybl)"
                     className="px-2.5 py-1.5 text-xs bg-background border border-input rounded-lg"
                   />
-                  <select
+                  <ModernSelect
                     value={posterDesign.logoPosition || 'footer-left'}
                     onChange={(e) =>
                       setPosterDesign((p) => ({
@@ -1107,7 +1108,7 @@ export const PosterStudioView: React.FC = () => {
                     <option value="footer-left">Logo: Footer Left</option>
                     <option value="top-left">Logo: Header Left</option>
                     <option value="top-center">Logo: Header Center</option>
-                  </select>
+                  </ModernSelect>
                 </div>
               </div>
             </div>

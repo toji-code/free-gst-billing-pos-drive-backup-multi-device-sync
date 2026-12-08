@@ -64,6 +64,7 @@ import {
   CloseVoucherConfirmModal,
   shouldConfirmVoucherClose,
 } from '../../components/common/CloseVoucherConfirmModal';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface PurchaseFormViewProps {
   onClose: () => void;
@@ -1434,7 +1435,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500 text-xs font-semibold shrink-0">Payment Terms</span>
-                <select
+                <ModernSelect
                   value={activeDraft.paymentTerms}
                   onChange={(e) => updateActiveDraft((prev) => ({ ...prev, paymentTerms: e.target.value }))}
                   className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
@@ -1443,7 +1444,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                   <option value="Net 7">Net 7</option>
                   <option value="Net 15">Net 15</option>
                   <option value="Net 30">Net 30</option>
-                </select>
+                </ModernSelect>
               </div>
 
               <div className="flex items-center justify-between gap-2">
@@ -1459,7 +1460,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500 text-xs font-semibold shrink-0">Default Warehouse</span>
-                <select
+                <ModernSelect
                   value={activeDraft.storeId}
                   onChange={(e) => {
                     const nextStoreId = Number(e.target.value) || defaultStoreId;
@@ -1486,12 +1487,12 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                   ) : (
                     <option value={1}>Main Warehouse / Store</option>
                   )}
-                </select>
+                </ModernSelect>
               </div>
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500 text-xs font-semibold shrink-0">State of Supply</span>
-                <select
+                <ModernSelect
                   value={activeDraft.placeOfSupply}
                   onChange={(e) => updateActiveDraft((prev) => ({ ...prev, placeOfSupply: e.target.value }))}
                   className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
@@ -1501,7 +1502,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                       {name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
             </div>
           </div>
@@ -1523,7 +1524,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                   <th className="py-3 px-2.5 w-40 text-right border-r border-slate-200 dark:border-slate-700">
                     <div className="flex items-center justify-between gap-1">
                       <span>PRICE/UNIT</span>
-                      <select
+                      <ModernSelect
                         value={activeDraft.priceIncludesTax ? 'with' : 'without'}
                         onChange={(e) =>
                           updateActiveDraft((prev) => ({
@@ -1535,7 +1536,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                       >
                         <option value="without">Without Tax</option>
                         <option value="with">With Tax</option>
-                      </select>
+                      </ModernSelect>
                     </div>
                   </th>
                   <th className="py-2.5 px-2 w-36 text-center border-r border-slate-200 dark:border-slate-700" colSpan={2}>
@@ -1602,7 +1603,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
 
                       {/* WAREHOUSE (Per-Item Godown Dropdown) */}
                       <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800">
-                        <select
+                        <ModernSelect
                           value={li.lineitem_store_id || activeDraft.storeId || defaultStoreId}
                           onChange={(e) =>
                             handleUpdateLine(idx, 'lineitem_store_id', Number(e.target.value) || defaultStoreId)
@@ -1619,7 +1620,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                               </option>
                             ))
                           )}
-                        </select>
+                        </ModernSelect>
                       </td>
 
                       {/* BATCH / EXPIRY (Optional Quick Trigger) */}
@@ -1674,7 +1675,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
 
                       {/* UNIT */}
                       <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800">
-                        <select
+                        <ModernSelect
                           value={li.unit_name || 'NONE'}
                           onChange={(e) => handleUpdateLine(idx, 'unit_name', e.target.value)}
                           className="w-full bg-transparent px-1 py-1 text-sm text-slate-800 dark:text-slate-200 outline-none"
@@ -1685,7 +1686,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                           <option value="KGS">KGS</option>
                           <option value="LTR">LTR</option>
                           <option value="MTR">MTR</option>
-                        </select>
+                        </ModernSelect>
                       </td>
 
                       {/* PRICE/UNIT */}
@@ -1728,7 +1729,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
 
                       {/* TAX % (Dropdown) */}
                       <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800 w-28">
-                        <select
+                        <ModernSelect
                           value={li.tax_rate || 0}
                           onChange={(e) =>
                             handleUpdateLine(idx, 'tax_rate', parseFloat(e.target.value) || 0)
@@ -1744,7 +1745,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                           <option value={12}>GST@12%</option>
                           <option value={18}>GST@18%</option>
                           <option value={28}>GST@28%</option>
-                        </select>
+                        </ModernSelect>
                       </td>
 
                       {/* TAX AMOUNT */}
@@ -1829,7 +1830,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                 <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
                   Payment Mode
                 </span>
-                <select
+                <ModernSelect
                   value={activeDraft.paymentTypeId}
                   onChange={(e) =>
                     updateActiveDraft((prev) => ({ ...prev, paymentTypeId: Number(e.target.value) }))
@@ -1841,7 +1842,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                       {pt.payment_type_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -2377,7 +2378,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                 <label className="block font-semibold text-slate-500 mb-1 flex items-center gap-1">
                   <Warehouse className="w-3.5 h-3.5" /> Receiving Warehouse
                 </label>
-                <select
+                <ModernSelect
                   value={
                     activeDraft.lineItems[batchModalRowIdx].lineitem_store_id ||
                     activeDraft.storeId ||
@@ -2397,7 +2398,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                       {s.store_name} {s.is_default ? '(Primary)' : ''}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

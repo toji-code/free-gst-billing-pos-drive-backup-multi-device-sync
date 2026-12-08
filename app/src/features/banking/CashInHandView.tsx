@@ -33,6 +33,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type CashSortCol = 'type' | 'ref' | 'party' | 'date' | 'inflow' | 'outflow' | 'balance';
 
@@ -882,7 +883,7 @@ export const CashInHandView: React.FC = () => {
             <form onSubmit={handleSaveContra} className="p-6 space-y-3.5 text-xs">
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">Destination Bank *</label>
-                <select
+                <ModernSelect
                   value={contraForm.to_account_id}
                   onChange={(e) =>
                     setContraForm({ ...contraForm, to_account_id: Number(e.target.value) })
@@ -896,7 +897,7 @@ export const CashInHandView: React.FC = () => {
                         {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
                       </option>
                     ))}
-                </select>
+                </ModernSelect>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>

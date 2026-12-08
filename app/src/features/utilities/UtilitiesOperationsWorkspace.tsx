@@ -41,6 +41,7 @@ import {
   SalesmanPerformanceRow,
 } from '../../types/utilities';
 import { exportReportToExcel, exportToCsv } from '../../utils/export-utils';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 // ===========================================================================
 // 2. SET UP MY BUSINESS — GUIDED INTERACTIVE CHECKLIST
@@ -1167,7 +1168,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                 </Button>
               </div>
 
-              <select
+              <ModernSelect
                 value={bulkTaxId}
                 onChange={(e) => {
                   const val = Number(e.target.value);
@@ -1185,9 +1186,9 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                     {tc.tax_code_name} ({tc.tax_rate}%)
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
 
-              <select
+              <ModernSelect
                 value={bulkCategoryId}
                 onChange={(e) => {
                   const val = Number(e.target.value);
@@ -1205,7 +1206,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                     {c.category_name}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
             </div>
           )}
         </div>
@@ -1306,7 +1307,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                         />
                       </td>
                       <td className="p-2">
-                        <select
+                        <ModernSelect
                           value={Number(getEffVal(it, 'item_tax_type', it.item_tax_type || 1))}
                           onChange={(e) =>
                             patchItem(id, 'pricing', { item_tax_type: Number(e.target.value) })
@@ -1315,7 +1316,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                         >
                           <option value={1}>Excluded</option>
                           <option value={2}>Included</option>
-                        </select>
+                        </ModernSelect>
                       </td>
                       <td className="p-2">
                         <input
@@ -1346,7 +1347,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                         />
                       </td>
                       <td className="p-2">
-                        <select
+                        <ModernSelect
                           value={Number(getEffVal(it, 'item_tax_id', it.item_tax_id || 1))}
                           onChange={(e) => patchItem(id, 'pricing', { item_tax_id: Number(e.target.value) })}
                           className="px-2 py-1 rounded border border-border bg-background"
@@ -1356,7 +1357,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                               {tc.tax_code_name} ({tc.tax_rate}%)
                             </option>
                           ))}
-                        </select>
+                        </ModernSelect>
                       </td>
                     </>
                   )}
@@ -1386,7 +1387,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                         />
                       </td>
                       <td className="p-2">
-                        <select
+                        <ModernSelect
                           value={Number(getEffVal(it, 'target_store_id', stores[0]?.store_id || 1))}
                           onChange={(e) => patchItem(id, 'stock', { target_store_id: Number(e.target.value) })}
                           className="px-2 py-1 rounded border border-border bg-background"
@@ -1396,7 +1397,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                               {s.store_name}
                             </option>
                           ))}
-                        </select>
+                        </ModernSelect>
                       </td>
                       <td className="p-2">
                         <input
@@ -1415,7 +1416,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                   {tab === 'info' && (
                     <>
                       <td className="p-2">
-                        <select
+                        <ModernSelect
                           value={Number(getEffVal(it, 'category_id', it.category_id || 1))}
                           onChange={(e) => patchItem(id, 'info', { category_id: Number(e.target.value) })}
                           className="px-2 py-1 rounded border border-border bg-background"
@@ -1425,7 +1426,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                               {c.category_name}
                             </option>
                           ))}
-                        </select>
+                        </ModernSelect>
                       </td>
                       <td className="p-2">
                         <input

@@ -40,6 +40,7 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type ExpenseSortCol = 'date' | 'ref' | 'category' | 'vendor' | 'account' | 'notes' | 'amount';
 
@@ -912,7 +913,7 @@ export const ExpensesView: React.FC = () => {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Expense Category *
                   </label>
-                  <select
+                  <ModernSelect
                     value={formCategoryId}
                     onChange={(e) => setFormCategoryId(Number(e.target.value))}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
@@ -923,7 +924,7 @@ export const ExpensesView: React.FC = () => {
                         {c.category_name}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div>
@@ -960,14 +961,14 @@ export const ExpensesView: React.FC = () => {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Paid Via *
                   </label>
-                  <select
+                  <ModernSelect
                     value={formPaymentMode}
                     onChange={(e) => setFormPaymentMode(e.target.value as 'CASH' | 'BANK')}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
                   >
                     <option value="CASH">Cash in Hand</option>
                     <option value="BANK">Bank Account / Online</option>
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 {formPaymentMode === 'BANK' ? (
@@ -975,7 +976,7 @@ export const ExpensesView: React.FC = () => {
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Bank Account
                     </label>
-                    <select
+                    <ModernSelect
                       value={formBankAccountId}
                       onChange={(e) => setFormBankAccountId(Number(e.target.value))}
                       className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
@@ -985,14 +986,14 @@ export const ExpensesView: React.FC = () => {
                           {b.account_name} ({b.bank_name})
                         </option>
                       ))}
-                    </select>
+                    </ModernSelect>
                   </div>
                 ) : (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       GST Tax Slab
                     </label>
-                    <select
+                    <ModernSelect
                       value={formTaxRate}
                       onChange={(e) => setFormTaxRate(Number(e.target.value))}
                       className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
@@ -1002,7 +1003,7 @@ export const ExpensesView: React.FC = () => {
                       <option value={12}>GST @ 12%</option>
                       <option value={18}>GST @ 18%</option>
                       <option value={28}>GST @ 28%</option>
-                    </select>
+                    </ModernSelect>
                   </div>
                 )}
               </div>

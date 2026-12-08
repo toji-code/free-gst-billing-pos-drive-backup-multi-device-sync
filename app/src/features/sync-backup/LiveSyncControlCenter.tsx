@@ -27,6 +27,7 @@ import {
   SyncStatusSnapshot,
   SyncTransferProgressEvent,
 } from '../../types/sync';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface LiveSyncControlCenterProps {
   isOwner: boolean;
@@ -594,7 +595,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
 
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold">Cloud Polling Interval</span>
-                    <select
+                    <ModernSelect
                       disabled={!isOwner}
                       value={cfg.drivePollIntervalSec}
                       onChange={(e) =>
@@ -609,7 +610,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                       <option value={10}>Every 10 seconds</option>
                       <option value={30}>Every 30 seconds</option>
                       <option value={60}>Every 60 seconds</option>
-                    </select>
+                    </ModernSelect>
                   </div>
 
                   <Button

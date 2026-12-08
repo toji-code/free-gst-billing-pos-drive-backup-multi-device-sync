@@ -23,6 +23,7 @@ import {
   Trash2,
   Warehouse,
 } from 'lucide-react';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 export const AddEditItemModal: React.FC = () => {
   const {
@@ -395,7 +396,7 @@ export const AddEditItemModal: React.FC = () => {
                 <label className="block text-xs font-medium text-muted-foreground mb-1">
                   Category
                 </label>
-                <select
+                <ModernSelect
                   value={formData.category_id}
                   onChange={(e) => setFormData({ ...formData, category_id: Number(e.target.value) })}
                   className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
@@ -405,7 +406,7 @@ export const AddEditItemModal: React.FC = () => {
                       {c.category_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
             </div>
 
@@ -448,7 +449,7 @@ export const AddEditItemModal: React.FC = () => {
                   <label className="block text-xs font-medium text-muted-foreground mb-1">
                     Primary / Base Unit *
                   </label>
-                  <select
+                  <ModernSelect
                     value={formData.base_unit_id}
                     onChange={(e) => setFormData({ ...formData, base_unit_id: Number(e.target.value) })}
                     className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
@@ -458,14 +459,14 @@ export const AddEditItemModal: React.FC = () => {
                         {u.unit_name} ({u.unit_short_name})
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-muted-foreground mb-1">
                     Secondary Unit (Optional)
                   </label>
-                  <select
+                  <ModernSelect
                     value={formData.secondary_unit_id || ''}
                     onChange={(e) =>
                       setFormData({
@@ -483,7 +484,7 @@ export const AddEditItemModal: React.FC = () => {
                           {u.unit_name} ({u.unit_short_name})
                         </option>
                       ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 {formData.secondary_unit_id && (
@@ -564,7 +565,7 @@ export const AddEditItemModal: React.FC = () => {
                 <label className="block text-xs font-medium text-muted-foreground mb-1">
                   GST Tax Slab
                 </label>
-                <select
+                <ModernSelect
                   value={formData.item_tax_id}
                   onChange={(e) => setFormData({ ...formData, item_tax_id: Number(e.target.value) })}
                   className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
@@ -574,7 +575,7 @@ export const AddEditItemModal: React.FC = () => {
                       {t.tax_code_name} ({t.tax_rate}%)
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
             </div>
 
@@ -644,7 +645,7 @@ export const AddEditItemModal: React.FC = () => {
                   <label className="block text-xs font-medium text-muted-foreground mb-1">
                     Select Company Warehouse *
                   </label>
-                  <select
+                  <ModernSelect
                     value={formData.opening_store_id || defaultStoreId}
                     onChange={(e) => {
                       const sid = Number(e.target.value) || defaultStoreId;
@@ -674,7 +675,7 @@ export const AddEditItemModal: React.FC = () => {
                         );
                       })
                     )}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div>
@@ -814,7 +815,7 @@ export const AddEditItemModal: React.FC = () => {
                     {openingSplits.map((sp, sIdx) => (
                       <div key={sIdx} className="grid grid-cols-12 gap-2 items-center">
                         <div className="col-span-3">
-                          <select
+                          <ModernSelect
                             value={sp.store_id}
                             onChange={(e) => {
                               const next = [...openingSplits];
@@ -828,7 +829,7 @@ export const AddEditItemModal: React.FC = () => {
                                 {s.store_name}
                               </option>
                             ))}
-                          </select>
+                          </ModernSelect>
                         </div>
                         <div className="col-span-2">
                           <input
@@ -1016,7 +1017,7 @@ export const AddEditItemModal: React.FC = () => {
                           <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
                             Warehouse *
                           </label>
-                          <select
+                          <ModernSelect
                             value={batchForm.store_id}
                             onChange={(e) => setBatchForm({ ...batchForm, store_id: Number(e.target.value) || 1 })}
                             className="w-full h-8 px-2 text-xs rounded-md bg-background border border-input"
@@ -1026,7 +1027,7 @@ export const AddEditItemModal: React.FC = () => {
                                 {s.store_name}
                               </option>
                             ))}
-                          </select>
+                          </ModernSelect>
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">

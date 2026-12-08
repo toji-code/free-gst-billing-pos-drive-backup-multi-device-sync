@@ -30,6 +30,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { PrintPreviewTarget } from '../../types/print';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { Button } from '../../components/ui/button';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 export const ManufacturingView: React.FC = () => {
   const {
@@ -755,7 +756,7 @@ export const ManufacturingView: React.FC = () => {
                   <label className="text-xs font-medium text-muted-foreground">
                     Finished Good / Product <span className="text-rose-500">*</span>
                   </label>
-                  <select
+                  <ModernSelect
                     value={finishedItemId}
                     onChange={(e) => {
                       const id = Number(e.target.value);
@@ -773,7 +774,7 @@ export const ManufacturingView: React.FC = () => {
                         {it.item_name}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div className="col-span-2 md:col-span-1">
@@ -836,7 +837,7 @@ export const ManufacturingView: React.FC = () => {
 
                 {components.map((comp, idx) => (
                   <div key={idx} className="flex items-center gap-3">
-                    <select
+                    <ModernSelect
                       value={comp.raw_item_id}
                       onChange={(e) => {
                         const updated = [...components];
@@ -853,7 +854,7 @@ export const ManufacturingView: React.FC = () => {
                             {it.item_name} (Cost: ₹{it.item_purchase_unit_price || 0})
                           </option>
                         ))}
-                    </select>
+                    </ModernSelect>
 
                     <input
                       type="number"
@@ -949,7 +950,7 @@ export const ManufacturingView: React.FC = () => {
                   <label className="text-muted-foreground block mb-1">
                     Source Godown (Raw Materials)
                   </label>
-                  <select
+                  <ModernSelect
                     value={productionStoreId}
                     onChange={(e) => setProductionStoreId(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs bg-background border border-border rounded-xl"
@@ -959,14 +960,14 @@ export const ManufacturingView: React.FC = () => {
                         {s.store_name} ({s.store_code})
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div>
                   <label className="text-muted-foreground block mb-1">
                     Destination Godown (Finished Good)
                   </label>
-                  <select
+                  <ModernSelect
                     value={finishedStoreId}
                     onChange={(e) => setFinishedStoreId(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs bg-background border border-border rounded-xl"
@@ -976,7 +977,7 @@ export const ManufacturingView: React.FC = () => {
                         {s.store_name} ({s.store_code})
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div>

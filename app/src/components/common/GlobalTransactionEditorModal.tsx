@@ -15,6 +15,7 @@ import { PurchaseFormView } from '../../features/purchases/PurchaseFormView';
 import { CalendarDatePicker } from './CalendarDatePicker';
 import { Button } from '../ui/button';
 import { toLocalYMD } from '../../utils/date';
+import { ModernSelect } from './ModernSelect';
 
 const SALE_TYPES = new Set([1, 21, 24, 27, 30, 83, 101]);
 const PURCHASE_TYPES = new Set([2, 23, 28]);
@@ -261,7 +262,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
 
             <div>
               <label className="block font-semibold mb-1">Party (All Parties) *</label>
-              <select
+              <ModernSelect
                 value={payForm.party_id}
                 onChange={(e) => {
                   const id = Number(e.target.value);
@@ -278,7 +279,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
                     {p.full_name}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -292,7 +293,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
               </div>
               <div>
                 <label className="block font-semibold mb-1">Payment Mode *</label>
-                <select
+                <ModernSelect
                   value={payForm.payment_mode}
                   onChange={(e) => setPayForm((p) => ({ ...p, payment_mode: e.target.value as any }))}
                   className="w-full bg-secondary/40 border border-border rounded-lg p-2 text-foreground"
@@ -301,14 +302,14 @@ export const GlobalTransactionEditorModal: React.FC = () => {
                   <option value="BANK">Bank Transfer / IMPS / NEFT</option>
                   <option value="UPI">UPI QR / Virtual Payment</option>
                   <option value="CHEQUE">Cheque</option>
-                </select>
+                </ModernSelect>
               </div>
             </div>
 
             {payForm.payment_mode !== 'CASH' && (
               <div>
                 <label className="block font-semibold mb-1">Bank Account *</label>
-                <select
+                <ModernSelect
                   value={payForm.bank_account_id}
                   onChange={(e) => setPayForm((p) => ({ ...p, bank_account_id: Number(e.target.value) }))}
                   className="w-full bg-secondary/40 border border-border rounded-lg p-2 text-foreground"
@@ -318,7 +319,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
                       {a.account_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
             )}
 
@@ -498,7 +499,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
               </div>
               <div>
                 <label className="block font-semibold mb-1">Category *</label>
-                <select
+                <ModernSelect
                   value={expForm.category_id}
                   onChange={(e) => setExpForm((p) => ({ ...p, category_id: Number(e.target.value) }))}
                   className="w-full bg-secondary/40 border border-border rounded-lg p-2"
@@ -508,7 +509,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
                       {c.category_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -525,14 +526,14 @@ export const GlobalTransactionEditorModal: React.FC = () => {
               </div>
               <div>
                 <label className="block font-semibold mb-1">Payment Mode</label>
-                <select
+                <ModernSelect
                   value={expForm.payment_mode}
                   onChange={(e) => setExpForm((p) => ({ ...p, payment_mode: e.target.value as 'CASH' | 'BANK' }))}
                   className="w-full bg-secondary/40 border border-border rounded-lg p-2"
                 >
                   <option value="CASH">Cash in Hand</option>
                   <option value="BANK">Bank Account</option>
-                </select>
+                </ModernSelect>
               </div>
             </div>
             <div>

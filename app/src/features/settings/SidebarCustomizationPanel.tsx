@@ -28,6 +28,7 @@ import {
   SettingToggleRow,
   SettingsSectionCard,
 } from './SettingsPrimitives';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface SidebarCustomizationPanelProps {
   highlightKey?: string | null;
@@ -79,7 +80,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
               description={`Active label size: ${getVal('app_sidebar_font_px', '15.5')}px`}
               highlight={isHi('app_sidebar_font_px')}
             >
-              <select
+              <ModernSelect
                 value={getVal('app_sidebar_font_px', '15.5')}
                 onChange={(e) => {
                   const px = e.target.value;
@@ -95,7 +96,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
                 <option value="14">Standard (14px)</option>
                 <option value="15.5">Large Default (15.5px)</option>
                 <option value="17">Extra Large (17px)</option>
-              </select>
+              </ModernSelect>
             </SettingRow>
 
             <SettingRow
@@ -103,7 +104,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
               description="Balance sidebar icon and text room against workspace width"
               highlight={isHi('app_sidebar_size')}
             >
-              <select
+              <ModernSelect
                 value={sidebarSize}
                 onChange={(e) => {
                   const next = e.target.value as SidebarSizeOption;
@@ -115,7 +116,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
                 <option value="standard">Compact (Standard)</option>
                 <option value="large">Comfortable (Default)</option>
                 <option value="extra-large">Large Wide Menu</option>
-              </select>
+              </ModernSelect>
             </SettingRow>
 
             <SettingRow
@@ -123,7 +124,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
               description="Choose how multi-word section titles behave inside narrow sidebars"
               highlight={isHi('sidebar_long_menu_mode')}
             >
-              <select
+              <ModernSelect
                 value={getVal('sidebar_long_menu_mode', 'multiline')}
                 onChange={(e) => void setSetting('sidebar_long_menu_mode', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-52`}
@@ -131,7 +132,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
                 <option value="multiline">Multi-Line Wrap (Default)</option>
                 <option value="marquee">Single-Line Hover Marquee</option>
                 <option value="compact">Single-Line Truncate</option>
-              </select>
+              </ModernSelect>
             </SettingRow>
 
             <SettingToggleRow
@@ -235,7 +236,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
               label="Quick Position for Online Store Menu"
               description="Jump Online Store menu directly to a preset slot in the sidebar"
             >
-              <select
+              <ModernSelect
                 value={isBelowReports ? 'below-reports' : 'custom'}
                 onChange={(e) => {
                   const v = e.target.value;
@@ -248,7 +249,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
                 <option value="below-reports">Below Reports (Default)</option>
                 <option value="between-sales-purchase">Between Sale &amp; Purchase</option>
                 {!isBelowReports && <option value="custom">Custom Position (Manual)</option>}
-              </select>
+              </ModernSelect>
             </SettingRow>
           </SettingsSectionCard>
         </div>
@@ -362,7 +363,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
                     </span>
                   )}
                 </div>
-                <select
+                <ModernSelect
                   value={current}
                   disabled={singleOption}
                   onChange={(e) => void setSetting(menuCfg.settingKey, e.target.value)}
@@ -373,7 +374,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
                       {opt.label}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
             );
           })}

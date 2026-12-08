@@ -33,6 +33,7 @@ import { RegularInvoiceTemplate } from '../../components/print/RegularInvoiceTem
 import { ThermalReceiptTemplate } from '../../components/print/ThermalReceiptTemplate';
 import { SalesTransaction, TXN_STATUS_PARTIAL, TXN_SUB_TYPE_STANDARD, TXN_TYPE_SALE_INVOICE } from '../../types/transaction';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 const SAMPLE_PREVIEW_TXN: SalesTransaction = {
   txn_id: 999999,
@@ -418,7 +419,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                           <RefreshCw className="w-3 h-3" /> Refresh
                         </button>
                       </div>
-                      <select
+                      <ModernSelect
                         value={config.defaultRegularPrinter}
                         onChange={(e) => updateConfig({ defaultRegularPrinter: e.target.value })}
                         className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
@@ -429,7 +430,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                             {p.displayName || p.name} {p.isDefault ? '(System Default)' : ''}
                           </option>
                         ))}
-                      </select>
+                      </ModernSelect>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
@@ -437,7 +438,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                         <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                           Paper Size
                         </label>
-                        <select
+                        <ModernSelect
                           value={config.paperSize}
                           onChange={(e) =>
                             updateConfig({ paperSize: e.target.value as PaperSizeRegular })
@@ -447,13 +448,13 @@ export const PrintSettingsDesigner: React.FC = () => {
                           <option value="A4">A4 (210 x 297 mm)</option>
                           <option value="A5">A5 (148 x 210 mm)</option>
                           <option value="Letter">US Letter</option>
-                        </select>
+                        </ModernSelect>
                       </div>
                       <div>
                         <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                           Orientation
                         </label>
-                        <select
+                        <ModernSelect
                           value={config.orientation}
                           onChange={(e) =>
                             updateConfig({ orientation: e.target.value as 'portrait' | 'landscape' })
@@ -462,13 +463,13 @@ export const PrintSettingsDesigner: React.FC = () => {
                         >
                           <option value="portrait">Portrait</option>
                           <option value="landscape">Landscape</option>
-                        </select>
+                        </ModernSelect>
                       </div>
                       <div>
                         <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                           Text Size
                         </label>
-                        <select
+                        <ModernSelect
                           value={config.textSizeScale}
                           onChange={(e) => updateConfig({ textSizeScale: e.target.value as any })}
                           className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
@@ -476,13 +477,13 @@ export const PrintSettingsDesigner: React.FC = () => {
                           <option value="small">Compact (Small)</option>
                           <option value="medium">Balanced (Medium)</option>
                           <option value="large">Readable (Large)</option>
-                        </select>
+                        </ModernSelect>
                       </div>
                       <div>
                         <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                           Default Copies
                         </label>
-                        <select
+                        <ModernSelect
                           value={config.copies}
                           onChange={(e) => updateConfig({ copies: Number(e.target.value) })}
                           className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
@@ -490,7 +491,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                           <option value={1}>1 Copy</option>
                           <option value={2}>2 Copies (Orig + Dup)</option>
                           <option value={3}>3 Copies (Orig + Dup + Trip)</option>
-                        </select>
+                        </ModernSelect>
                       </div>
                     </div>
 
@@ -919,7 +920,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                 <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                   Target Thermal Printer
                 </label>
-                <select
+                <ModernSelect
                   value={config.thermalPrinterName}
                   onChange={(e) => updateConfig({ thermalPrinterName: e.target.value })}
                   className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
@@ -930,7 +931,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                       {p.displayName || p.name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-muted-foreground block mb-1">

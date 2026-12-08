@@ -32,6 +32,7 @@ import { Button } from '../../components/ui/button';
 import { CloudCredentialsModal } from './CloudCredentialsModal';
 import { StorageHivePanel } from './StorageHivePanel';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type DriveInterval = 'HOURLY' | 'EVERY_6_HOURS' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ON_SAVE';
 
@@ -793,7 +794,7 @@ export const BackupRecoveryHubView: React.FC = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
                         <label className="text-[10px] text-muted-foreground block mb-1">Cadence / Frequency</label>
-                        <select
+                        <ModernSelect
                           value={backupFrequency}
                           onChange={(e) => void handleUpdateSchedule({ backupFrequency: e.target.value as DriveInterval })}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
@@ -803,11 +804,11 @@ export const BackupRecoveryHubView: React.FC = () => {
                           <option value="DAILY">Daily at Custom Time</option>
                           <option value="WEEKLY">Weekly (Custom Day &amp; Time)</option>
                           <option value="MONTHLY">Monthly (Custom Date &amp; Time)</option>
-                        </select>
+                        </ModernSelect>
                       </div>
                       <div>
                         <label className="text-[10px] text-muted-foreground block mb-1">Cloud Retention Limit</label>
-                        <select
+                        <ModernSelect
                           value={retentionLimit}
                           onChange={(e) => void handleUpdateSchedule({ retentionLimit: Number(e.target.value) })}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
@@ -817,7 +818,7 @@ export const BackupRecoveryHubView: React.FC = () => {
                           <option value={15}>Keep Last 15</option>
                           <option value={25}>Keep Last 25</option>
                           <option value={0}>Keep All</option>
-                        </select>
+                        </ModernSelect>
                       </div>
                     </div>
 
@@ -839,7 +840,7 @@ export const BackupRecoveryHubView: React.FC = () => {
                         {backupFrequency === 'WEEKLY' && (
                           <div>
                             <label className="text-[10px] text-muted-foreground block mb-1">Day of Week</label>
-                            <select
+                            <ModernSelect
                               value={scheduleDayOfWeek}
                               onChange={(e) => void handleUpdateSchedule({ scheduleDayOfWeek: Number(e.target.value) })}
                               className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
@@ -849,13 +850,13 @@ export const BackupRecoveryHubView: React.FC = () => {
                                   {day}
                                 </option>
                               ))}
-                            </select>
+                            </ModernSelect>
                           </div>
                         )}
                         {backupFrequency === 'MONTHLY' && (
                           <div>
                             <label className="text-[10px] text-muted-foreground block mb-1">Day of Month</label>
-                            <select
+                            <ModernSelect
                               value={scheduleDayOfMonth}
                               onChange={(e) => void handleUpdateSchedule({ scheduleDayOfMonth: Number(e.target.value) })}
                               className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
@@ -866,7 +867,7 @@ export const BackupRecoveryHubView: React.FC = () => {
                                 </option>
                               ))}
                               <option value={31}>Last Day of Month</option>
-                            </select>
+                            </ModernSelect>
                           </div>
                         )}
                       </div>
@@ -1003,14 +1004,14 @@ export const BackupRecoveryHubView: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
                   <label className="text-[11px] font-semibold block mb-1">Snapshot Format</label>
-                  <select
+                  <ModernSelect
                     value={localFormat}
                     onChange={(e) => setLocalFormat(e.target.value as 'bgsbak' | 'sqlite')}
                     className="w-full px-3 py-1.5 rounded-xl bg-background border border-border text-xs"
                   >
                     <option value="bgsbak">AES-256 Archive (.bgsbak)</option>
                     <option value="sqlite">Raw SQLite Copy (.sqlite)</option>
-                  </select>
+                  </ModernSelect>
                 </div>
                 <div>
                   <label className="text-[11px] font-semibold block mb-1">Destination Directory</label>

@@ -49,6 +49,7 @@ import {
   normalizeKeyboardComboFromEvent,
   parseCustomShortcuts,
 } from '../../utils/keyboard-shortcuts';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface AdvProps {
   highlightKey?: string | null;
@@ -570,7 +571,7 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold block mb-1">Default Orders Date Filter</label>
-                <select
+                <ModernSelect
                   value={getVal('store_default_orders_date_filter', 'ALL')}
                   onChange={(e) => void setSetting('store_default_orders_date_filter', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -579,13 +580,13 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
                   <option value="TODAY">Today Only</option>
                   <option value="THIS_WEEK">This Week</option>
                   <option value="THIS_MONTH">This Month</option>
-                </select>
+                </ModernSelect>
               </div>
               <div>
                 <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                   Order Relay Auto-Sync Interval
                 </label>
-                <select
+                <ModernSelect
                   value={getVal('store_auto_sync_interval_sec', '15')}
                   onChange={(e) => void setSetting('store_auto_sync_interval_sec', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -593,7 +594,7 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
                   <option value="15">Every 15 Seconds (Fastest)</option>
                   <option value="30">Every 30 Seconds</option>
                   <option value="60">Every 60 Seconds</option>
-                </select>
+                </ModernSelect>
               </div>
             </div>
 
@@ -711,14 +712,14 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Credit Limit Enforcement Action
               </label>
-              <select
+              <ModernSelect
                 value={getVal('party_credit_limit_action', 'warn')}
                 onChange={(e) => void setSetting('party_credit_limit_action', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
                 <option value="warn">Warn Biller on Exceeding Credit Limit</option>
                 <option value="block">Strictly Block Credit Sale Until Cleared</option>
-              </select>
+              </ModernSelect>
             </div>
 
             <SettingToggleRow
@@ -879,7 +880,7 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Negative Stock Behavior
               </label>
-              <select
+              <ModernSelect
                 value={getVal('item_negative_stock_behavior', 'warn')}
                 onChange={(e) => void setSetting('item_negative_stock_behavior', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full ${
@@ -889,7 +890,7 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
                 <option value="allow">Allow Negative Stock Silently</option>
                 <option value="warn">Show Warning Alert (Allow Confirm)</option>
                 <option value="block">Strictly Block Sale on Insufficient Stock</option>
-              </select>
+              </ModernSelect>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -897,7 +898,7 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
                 <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                   Default Primary Warehouse
                 </label>
-                <select
+                <ModernSelect
                   value={getVal('app_default_warehouse_id', '1')}
                   onChange={(e) => void setSetting('app_default_warehouse_id', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -911,11 +912,11 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
                       </option>
                     ))
                   )}
-                </select>
+                </ModernSelect>
               </div>
               <div>
                 <label className="text-[11px] font-semibold block mb-1">Inventory Valuation Method</label>
-                <select
+                <ModernSelect
                   value={getVal('item_valuation_method', 'weighted_avg')}
                   onChange={(e) => void setSetting('item_valuation_method', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -923,7 +924,7 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
                   <option value="weighted_avg">Weighted Average Cost</option>
                   <option value="fifo">FIFO (First-In, First-Out)</option>
                   <option value="last_purchase">Last Purchase Price</option>
-                </select>
+                </ModernSelect>
               </div>
             </div>
 
@@ -1088,7 +1089,7 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label className="text-[11px] font-semibold block mb-1">Custom Start Month</label>
-                      <select
+                      <ModernSelect
                         value={String(fyM)}
                         onChange={(e) => {
                           const nextM = Number(e.target.value) || 4;
@@ -1102,13 +1103,13 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                             {name}
                           </option>
                         ))}
-                      </select>
+                      </ModernSelect>
                     </div>
                     <div>
                       <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                         Custom Start Day
                       </label>
-                      <select
+                      <ModernSelect
                         value={String(fyD)}
                         onChange={(e) => void setSetting('fy_start_day', e.target.value)}
                         className={`${SETTINGS_SELECT_CLASS} w-full font-mono`}
@@ -1118,7 +1119,7 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                             Day {d}
                           </option>
                         ))}
-                      </select>
+                      </ModernSelect>
                     </div>
                   </div>
                 </div>
@@ -1196,7 +1197,7 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
             <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
               <div>
                 <label className="text-[11px] font-semibold block mb-1">Default Cash Ledger</label>
-                <select
+                <ModernSelect
                   value={getVal('acc_default_cash_account_id', '1')}
                   onChange={(e) => void setSetting('acc_default_cash_account_id', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -1210,13 +1211,13 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                       </option>
                     ))
                   )}
-                </select>
+                </ModernSelect>
               </div>
               <div>
                 <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                   Default Bank Account
                 </label>
-                <select
+                <ModernSelect
                   value={getVal('acc_default_bank_account_id', '1')}
                   onChange={(e) => void setSetting('acc_default_bank_account_id', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -1230,7 +1231,7 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                       </option>
                     ))
                   )}
-                </select>
+                </ModernSelect>
               </div>
             </div>
           </CardContent>
@@ -1368,7 +1369,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
               <label className="text-xs font-semibold text-foreground block mb-1">
                 Base Functional Currency (Accounting &amp; Default Symbol)
               </label>
-              <select
+              <ModernSelect
                 value={baseCode}
                 onChange={(e) => handleBaseCurrencyChange(e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -1378,14 +1379,14 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
                     {opt.symbol} — {opt.name}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
             </div>
 
             <div>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Foreign Currency Display Style
               </label>
-              <select
+              <ModernSelect
                 value={getVal('currency_display_mode', 'dual_currency')}
                 onChange={(e) => void setSetting('currency_display_mode', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -1393,7 +1394,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
                 <option value="dual_currency">Dual Currency — $100.00 (₹8,450.00)</option>
                 <option value="foreign_primary">Foreign Currency Primary — $100.00</option>
                 <option value="base_only">Base Ledger Currency Only — ₹8,450.00</option>
-              </select>
+              </ModernSelect>
             </div>
           </div>
 
@@ -1704,7 +1705,7 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
               <label className="text-[11px] font-semibold text-foreground block mb-1">
                 Action / Page to Trigger
               </label>
-              <select
+              <ModernSelect
                 value={selectedActionId}
                 onChange={(e) => setSelectedActionId(e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -1714,7 +1715,7 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
                     [{a.category}] {a.label}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
             </div>
 
             <div className="md:col-span-3">

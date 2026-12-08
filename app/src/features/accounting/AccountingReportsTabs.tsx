@@ -18,6 +18,7 @@ import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { toLocalYMD } from '../../utils/date';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface StatementsTabProps {
   onDrillAccount: (accountId: number) => void;
@@ -575,7 +576,7 @@ export const BankReconciliationTab: React.FC<{ accounts: ChartOfAccount[] }> = (
             <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
               Bank / Cash Ledger
             </label>
-            <select
+            <ModernSelect
               value={selectedBankCoaId}
               onChange={(e) => setSelectedBankCoaId(Number(e.target.value))}
               className="h-9 px-3 rounded-lg bg-secondary border border-border font-semibold text-foreground"
@@ -585,7 +586,7 @@ export const BankReconciliationTab: React.FC<{ accounts: ChartOfAccount[] }> = (
                   [{b.account_code}] {b.account_name}
                 </option>
               ))}
-            </select>
+            </ModernSelect>
           </div>
           <div>
             <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
@@ -787,7 +788,7 @@ export const AuditAndTaxTab: React.FC = () => {
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-secondary border border-border"
             />
           </div>
-          <select
+          <ModernSelect
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
             className="h-8 px-2.5 text-xs rounded-lg bg-secondary border border-border"
@@ -797,7 +798,7 @@ export const AuditAndTaxTab: React.FC = () => {
             <option value="EDITED">EDITED</option>
             <option value="DELETED">DELETED</option>
             <option value="RECONCILED">RECONCILED</option>
-          </select>
+          </ModernSelect>
         </div>
       </div>
 

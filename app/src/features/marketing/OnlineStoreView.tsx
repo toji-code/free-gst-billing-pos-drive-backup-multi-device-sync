@@ -63,6 +63,7 @@ import {
   useWhatsAppLiveStatus,
 } from './marketing-shared';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type StoreTab = 'designer' | 'catalog' | 'orders';
 type OrdersSubView = 'queue' | 'logs';
@@ -2233,7 +2234,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <select
+                <ModernSelect
                   value={itemCategory}
                   onChange={(e) => setItemCategory(e.target.value)}
                   className="h-9 px-3 text-[13px] bg-background border border-input rounded-lg"
@@ -2243,7 +2244,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                       {c === 'ALL' ? 'All Categories' : c}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
                 <div className="relative">
                   <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -3337,7 +3338,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 placeholder="Delivery Address"
                 className="px-3 py-1.5 bg-background border border-input rounded-lg"
               />
-              <select
+              <ModernSelect
                 value={manualPayMode}
                 onChange={(e) => setManualPayMode(e.target.value as 'COD' | 'UPI' | 'PAY_LATER')}
                 className="px-3 py-1.5 bg-background border border-input rounded-lg"
@@ -3345,13 +3346,13 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 <option value="COD">Cash on Delivery (COD)</option>
                 <option value="UPI">UPI Payment</option>
                 <option value="PAY_LATER">Pay Later / Credit</option>
-              </select>
+              </ModernSelect>
             </div>
 
             <div className="space-y-2 max-h-56 overflow-y-auto">
               {manualItems.map((row, idx) => (
                 <div key={idx} className="grid grid-cols-12 gap-2 items-center text-xs">
-                  <select
+                  <ModernSelect
                     value={row.item_id ?? ''}
                     onChange={(e) => {
                       const id = Number(e.target.value);
@@ -3377,7 +3378,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                         {it.item_name} (₹{it.effective_price})
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                   <input
                     type="number"
                     min={1}

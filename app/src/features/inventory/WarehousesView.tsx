@@ -41,6 +41,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { AdjustStockModal } from '../items/AdjustStockModal';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type DetailTab = 'inventory' | 'transfers' | 'movements';
 
@@ -1224,7 +1225,7 @@ export const WarehousesView: React.FC = () => {
                   onExportClick={handleExportActiveTab}
                   onPrintClick={handlePrintActiveTab}
                   extraLeftControls={
-                    <select
+                    <ModernSelect
                       value={movTypeFilter}
                       onChange={(e) => setMovTypeFilter(e.target.value)}
                       className="h-8 px-2.5 text-xs rounded-lg bg-secondary border border-border text-foreground outline-none"
@@ -1243,7 +1244,7 @@ export const WarehousesView: React.FC = () => {
                       <option value="MANUFACTURING_IN">BOM Consumed</option>
                       <option value="MANUFACTURING_OUT">BOM Produced</option>
                       <option value="RECONCILE">Auto Reconcile</option>
-                    </select>
+                    </ModernSelect>
                   }
                 />
               </div>
@@ -1496,7 +1497,7 @@ export const WarehousesView: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div>
                   <label className="font-semibold text-muted-foreground block mb-1">Origin Godown *</label>
-                  <select
+                  <ModernSelect
                     value={fromStoreId}
                     onChange={(e) => setFromStoreId(Number(e.target.value))}
                     className="w-full px-3 py-2 rounded-lg bg-secondary border border-border text-foreground"
@@ -1506,12 +1507,12 @@ export const WarehousesView: React.FC = () => {
                         {s.store_name}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div>
                   <label className="font-semibold text-muted-foreground block mb-1">Destination Godown *</label>
-                  <select
+                  <ModernSelect
                     value={toStoreId}
                     onChange={(e) => setToStoreId(Number(e.target.value))}
                     className="w-full px-3 py-2 rounded-lg bg-secondary border border-border text-foreground"
@@ -1521,7 +1522,7 @@ export const WarehousesView: React.FC = () => {
                         {s.store_name}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div>
@@ -1562,7 +1563,7 @@ export const WarehousesView: React.FC = () => {
                     return (
                       <div key={idx} className="p-3 grid grid-cols-12 gap-2 items-center">
                         <div className="col-span-5">
-                          <select
+                          <ModernSelect
                             value={ti.item_id}
                             onChange={(e) => {
                               const next = [...transferItems];
@@ -1583,7 +1584,7 @@ export const WarehousesView: React.FC = () => {
                                   </option>
                                 );
                               })}
-                          </select>
+                          </ModernSelect>
                         </div>
                         <div className="col-span-2 text-center font-mono text-[11px]">
                           <span className={avail > 0 ? 'text-emerald-600 font-bold' : 'text-rose-500 font-bold'}>

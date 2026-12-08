@@ -30,6 +30,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 const ASSET_CATEGORIES = [
   'Machinery & Equipment',
@@ -621,7 +622,7 @@ export const FixedAssetsView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block font-semibold text-muted-foreground mb-1">Category</label>
-                  <select
+                  <ModernSelect
                     value={assetForm.category}
                     onChange={(e) => setAssetForm({ ...assetForm, category: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-background border border-border"
@@ -631,7 +632,7 @@ export const FixedAssetsView: React.FC = () => {
                         {c}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
               </div>
 
@@ -689,7 +690,7 @@ export const FixedAssetsView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block font-semibold text-muted-foreground mb-1">Method</label>
-                  <select
+                  <ModernSelect
                     value={assetForm.depreciation_method}
                     onChange={(e) =>
                       setAssetForm({ ...assetForm, depreciation_method: e.target.value })
@@ -698,7 +699,7 @@ export const FixedAssetsView: React.FC = () => {
                   >
                     <option value="SLM">Straight Line (SLM)</option>
                     <option value="WDV">Written Down Value (WDV)</option>
-                  </select>
+                  </ModernSelect>
                 </div>
               </div>
 
@@ -763,7 +764,7 @@ export const FixedAssetsView: React.FC = () => {
               </div>
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">Deposit Proceeds To</label>
-                <select
+                <ModernSelect
                   value={disposeForm.bank_account_id}
                   onChange={(e) =>
                     setDisposeForm({ ...disposeForm, bank_account_id: Number(e.target.value) })
@@ -775,7 +776,7 @@ export const FixedAssetsView: React.FC = () => {
                       {a.account_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-border">
                 <button

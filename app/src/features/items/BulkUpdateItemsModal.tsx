@@ -4,6 +4,7 @@ import { Item, ItemCategory } from '../../types/item';
 import { TaxCode } from '../../types/tax';
 import { Button } from '../../components/ui/button';
 import { useItemStore } from '../../store/item.store';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface BulkUpdateItemsModalProps {
   isOpen: boolean;
@@ -181,7 +182,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
               <h3 className="text-xs font-bold text-foreground flex items-center gap-1.5">
                 <Tag className="w-4 h-4 text-primary" /> Update Category
               </h3>
-              <select
+              <ModernSelect
                 value={selectedCategoryId ?? ''}
                 onChange={(e) => setSelectedCategoryId(e.target.value ? Number(e.target.value) : undefined)}
                 className="w-full text-xs px-2.5 py-1.5 border border-border rounded-md bg-background text-foreground"
@@ -192,7 +193,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
                     {c.category_name}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
             </div>
 
             <div className="bg-secondary/40 p-3 rounded-lg border border-border space-y-3">
@@ -200,7 +201,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
                 <Percent className="w-4 h-4 text-primary" /> Update Tax Slab (GST %)
               </h3>
               {taxes.length > 0 ? (
-                <select
+                <ModernSelect
                   value={selectedTaxId ?? ''}
                   onChange={(e) => setSelectedTaxId(e.target.value ? Number(e.target.value) : undefined)}
                   className="w-full text-xs px-2.5 py-1.5 border border-border rounded-md bg-background text-foreground"
@@ -211,9 +212,9 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
                       {t.tax_code_name} ({t.tax_rate}%)
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               ) : (
-                <select
+                <ModernSelect
                   value={selectedTaxRate ?? ''}
                   onChange={(e) => setSelectedTaxRate(e.target.value ? Number(e.target.value) : undefined)}
                   className="w-full text-xs px-2.5 py-1.5 border border-border rounded-md bg-background text-foreground"
@@ -224,7 +225,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
                   <option value="12">12% GST</option>
                   <option value="18">18% GST</option>
                   <option value="28">28% GST</option>
-                </select>
+                </ModernSelect>
               )}
             </div>
 
@@ -233,7 +234,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
                 <SlidersHorizontal className="w-4 h-4 text-primary" /> Adjust Sales Price
               </h3>
               <div className="space-y-2">
-                <select
+                <ModernSelect
                   value={priceAdjType}
                   onChange={(e) => setPriceAdjType(e.target.value as any)}
                   className="w-full text-xs px-2.5 py-1.5 border border-border rounded-md bg-background text-foreground"
@@ -242,7 +243,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
                   <option value="PERCENT_INCREASE">Increase by % (+X%)</option>
                   <option value="PERCENT_DECREASE">Discount / Decrease by % (-X%)</option>
                   <option value="FLAT_SET">Set Fixed Flat Price (₹)</option>
-                </select>
+                </ModernSelect>
 
                 {priceAdjType !== 'NONE' && (
                   <div className="flex items-center gap-2">

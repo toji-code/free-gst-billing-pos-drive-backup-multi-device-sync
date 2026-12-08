@@ -4,6 +4,7 @@ import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { useCompanyStore } from '../../store/company.store';
 import { CompanyProfile, CompanyProfileSchema } from '../../types/company';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 const GST_STATE_CODES: Record<string, string> = {
   '01': '01-Jammu & Kashmir',
@@ -151,7 +152,7 @@ export const CreateCompanyModal: React.FC = () => {
           {/* State */}
           <div className="flex flex-col gap-1.5 w-full">
             <label className="text-xs font-medium text-foreground">Place of Supply / State *</label>
-            <select
+            <ModernSelect
               className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               value={formData.firm_state}
               onChange={(e) => setFormData({ ...formData, firm_state: e.target.value })}
@@ -161,7 +162,7 @@ export const CreateCompanyModal: React.FC = () => {
                   {name}
                 </option>
               ))}
-            </select>
+            </ModernSelect>
           </div>
 
           {/* Phone */}
@@ -188,7 +189,7 @@ export const CreateCompanyModal: React.FC = () => {
           {/* Business Type */}
           <div className="flex flex-col gap-1.5 w-full">
             <label className="text-xs font-medium text-foreground">Business Type</label>
-            <select
+            <ModernSelect
               className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               value={formData.firm_business_type}
               onChange={(e) => setFormData({ ...formData, firm_business_type: Number(e.target.value) })}
@@ -197,7 +198,7 @@ export const CreateCompanyModal: React.FC = () => {
               <option value={2}>Wholesaler / Distributor</option>
               <option value={3}>Service Provider</option>
               <option value={4}>Manufacturer</option>
-            </select>
+            </ModernSelect>
           </div>
 
           {/* Email */}

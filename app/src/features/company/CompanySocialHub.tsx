@@ -39,6 +39,7 @@ import { MarketingSavedDesign } from '../../types/marketing';
 import { Item } from '../../types/item';
 import { Party } from '../../types/party';
 import { useUIStore } from '../../store/ui.store';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 const formatINR = (amount: number): string =>
   new Intl.NumberFormat('en-IN', {
@@ -1029,7 +1030,7 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                 </label>
 
                 <div className="flex items-center gap-1.5">
-                  <select
+                  <ModernSelect
                     value={selectedItemId}
                     onChange={(e) => setSelectedItemId(e.target.value)}
                     className="bg-background border border-border rounded-lg px-2.5 py-1.5 text-xs max-w-[200px]"
@@ -1040,7 +1041,7 @@ export const CompanySocialHub: React.FC<CompanySocialHubProps> = ({
                         {it.item_name} ({formatINR(it.item_sale_unit_price)})
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                   <Button
                     type="button"
                     size="sm"

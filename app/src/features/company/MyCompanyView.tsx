@@ -47,6 +47,7 @@ import { User } from '../../types/user';
 import { SyncMode, SyncStatusSnapshot } from '../../types/sync';
 import { generateQrDataUrl, generateUpiUrl } from '../../utils/upi-qr';
 import { evaluateUserSwitchPermission, normalizeRole } from '../../utils/role-permissions';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type CompanyTab = 'profile' | 'health' | 'security' | 'social';
 type LogoShape = 'square' | 'circle' | 'banner';
@@ -1469,7 +1470,7 @@ export const MyCompanyView: React.FC = () => {
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">State of Supply *</label>
-                    <select
+                    <ModernSelect
                       value={formData.firm_state}
                       onChange={(e) => setFormData({ ...formData, firm_state: e.target.value })}
                       required
@@ -1480,12 +1481,12 @@ export const MyCompanyView: React.FC = () => {
                           {st}
                         </option>
                       ))}
-                    </select>
+                    </ModernSelect>
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Business Type &amp; Category</label>
                     <div className="flex gap-2">
-                      <select
+                      <ModernSelect
                         value={formData.firm_business_type ?? 1}
                         onChange={(e) =>
                           setFormData({ ...formData, firm_business_type: Number(e.target.value) })
@@ -1496,7 +1497,7 @@ export const MyCompanyView: React.FC = () => {
                         <option value={2}>Wholesale</option>
                         <option value={3}>Service</option>
                         <option value={4}>Manufacturing</option>
-                      </select>
+                      </ModernSelect>
                       <input
                         type="text"
                         placeholder="Category"

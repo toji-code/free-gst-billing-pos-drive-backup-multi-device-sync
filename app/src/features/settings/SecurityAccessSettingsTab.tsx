@@ -27,6 +27,7 @@ import { normalizeRole, ROLE_SWITCH_RULES_SUMMARY } from '../../utils/role-permi
 import { SettingToggleRow } from './SettingsCoreTabs';
 import { SecuritySetupWizardModal } from './SecuritySetupWizardModal';
 import { PinRecoveryPanel } from '../auth/PinRecoveryPanel';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null }> = ({
   highlightKey,
@@ -366,7 +367,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                 <Clock className="w-3.5 h-3.5 text-primary" />
                 Auto-Lock Terminal on Inactivity
               </label>
-              <select
+              <ModernSelect
                 value={getVal('app_inactivity_lock_mins', '0')}
                 onChange={(e) => void setSetting('app_inactivity_lock_mins', e.target.value)}
                 disabled={!anyLockEnabled}
@@ -376,7 +377,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                 <option value="5">After 5 Minutes Idle</option>
                 <option value="15">After 15 Minutes Idle</option>
                 <option value="30">After 30 Minutes Idle</option>
-              </select>
+              </ModernSelect>
               <p className="text-[11px] text-muted-foreground">
                 {anyLockEnabled
                   ? 'Automatically opens the Lock App overlay without closing unsaved bills after idle timeout.'
@@ -473,7 +474,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                   <label className="text-xs font-semibold text-foreground block mb-1">
                     Default Startup User on App Open
                   </label>
-                  <select
+                  <ModernSelect
                     value={getVal('startup_default_user_id', 'last')}
                     onChange={(e) => void setSetting('startup_default_user_id', e.target.value)}
                     className={`w-full h-9 px-3 text-[13px] font-medium border rounded-lg bg-white dark:bg-background text-slate-800 dark:text-foreground focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 ${
@@ -494,7 +495,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                             : ' — PIN/Pass Login'}
                         </option>
                       ))}
-                  </select>
+                  </ModernSelect>
                 </div>
 
                 <div>

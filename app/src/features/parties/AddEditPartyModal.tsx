@@ -5,6 +5,7 @@ import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Building2, Check, UserPlus } from 'lucide-react';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 export const AddEditPartyModal: React.FC = () => {
   const { isAddEditModalOpen, editingParty, closeModal, saveParty, groups, loadGroups, isLoading, error } =
@@ -175,7 +176,7 @@ export const AddEditPartyModal: React.FC = () => {
             <label className="block text-xs font-medium text-muted-foreground mb-1">
               Party Type
             </label>
-            <select
+            <ModernSelect
               value={formData.name_type}
               onChange={(e) => setFormData({ ...formData, name_type: Number(e.target.value) })}
               className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
@@ -183,7 +184,7 @@ export const AddEditPartyModal: React.FC = () => {
               <option value={1}>Customer</option>
               <option value={2}>Supplier</option>
               <option value={3}>Both (Customer & Supplier)</option>
-            </select>
+            </ModernSelect>
           </div>
         </div>
 
@@ -193,7 +194,7 @@ export const AddEditPartyModal: React.FC = () => {
             <label className="block text-xs font-medium text-muted-foreground mb-1">
               GST Registration Type
             </label>
-            <select
+            <ModernSelect
               value={formData.gst_type}
               onChange={(e) => setFormData({ ...formData, gst_type: e.target.value as any })}
               className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
@@ -202,7 +203,7 @@ export const AddEditPartyModal: React.FC = () => {
               <option value="Regular">Registered Regular</option>
               <option value="Composition">Registered Composition</option>
               <option value="Overseas">Overseas / SEZ</option>
-            </select>
+            </ModernSelect>
           </div>
 
           <Input
@@ -217,7 +218,7 @@ export const AddEditPartyModal: React.FC = () => {
             <label className="block text-xs font-medium text-muted-foreground mb-1">
               State (for GST determination) *
             </label>
-            <select
+            <ModernSelect
               value={formData.name_state}
               onChange={(e) => setFormData({ ...formData, name_state: e.target.value })}
               className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
@@ -227,7 +228,7 @@ export const AddEditPartyModal: React.FC = () => {
                   {name}
                 </option>
               ))}
-            </select>
+            </ModernSelect>
           </div>
         </div>
 
@@ -246,7 +247,7 @@ export const AddEditPartyModal: React.FC = () => {
             <label className="block text-xs font-medium text-muted-foreground mb-1">
               Party Group
             </label>
-            <select
+            <ModernSelect
               value={formData.party_group_id}
               onChange={(e) => setFormData({ ...formData, party_group_id: Number(e.target.value) })}
               className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
@@ -256,7 +257,7 @@ export const AddEditPartyModal: React.FC = () => {
                   {g.group_name}
                 </option>
               ))}
-            </select>
+            </ModernSelect>
           </div>
         </div>
 

@@ -57,6 +57,7 @@ import {
   NicPayloadInspector,
   ProfitAndLossView,
 } from './ReportsCustomViews';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 const inr = (n: number): string =>
   `₹${(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -921,7 +922,7 @@ export const ReportsView: React.FC = () => {
 
               {/* Dynamic Entity Pickers */}
               {activeCatalogItem.needsPartySelector && (
-                <select
+                <ModernSelect
                   value={selectedPartyId || ''}
                   onChange={(e) => setSelectedPartyId(Number(e.target.value))}
                   className="h-8 text-xs bg-secondary border border-border rounded-lg px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -931,11 +932,11 @@ export const ReportsView: React.FC = () => {
                       {p.full_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               )}
 
               {activeCatalogItem.needsItemSelector && (
-                <select
+                <ModernSelect
                   value={selectedItemId || ''}
                   onChange={(e) => setSelectedItemId(Number(e.target.value))}
                   className="h-8 text-xs bg-secondary border border-border rounded-lg px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -947,11 +948,11 @@ export const ReportsView: React.FC = () => {
                         {it.item_name}
                       </option>
                     ))}
-                </select>
+                </ModernSelect>
               )}
 
               {activeCatalogItem.needsBankSelector && (
-                <select
+                <ModernSelect
                   value={selectedBankAccountId || ''}
                   onChange={(e) => setSelectedBankAccountId(Number(e.target.value))}
                   className="h-8 text-xs bg-secondary border border-border rounded-lg px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -961,11 +962,11 @@ export const ReportsView: React.FC = () => {
                       {b.account_name} {b.bank_name ? `(${b.bank_name})` : ''}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               )}
 
               {activeCatalogItem.needsStoreSelector && (
-                <select
+                <ModernSelect
                   value={selectedStoreId || ''}
                   onChange={(e) => setSelectedStoreId(e.target.value ? Number(e.target.value) : undefined)}
                   className="h-8 text-xs bg-secondary border border-border rounded-lg px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -976,12 +977,12 @@ export const ReportsView: React.FC = () => {
                       {st.store_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               )}
 
               {/* Voucher Type Filter */}
               {activeCatalogItem.needsVoucherFilter && (
-                <select
+                <ModernSelect
                   value={voucherTypeFilter}
                   onChange={(e) => setVoucherTypeFilter(e.target.value)}
                   className="h-8 text-xs bg-secondary border border-border rounded-lg px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -1000,14 +1001,14 @@ export const ReportsView: React.FC = () => {
                   <option value="ESTIMATE">Estimates / Proforma</option>
                   <option value="CONTRA">Contra Transfers</option>
                   <option value="JV">Accounting Journal (JV)</option>
-                </select>
+                </ModernSelect>
               )}
 
               {/* Payment Mode & Status Filter */}
               {activeCatalogItem.needsStatusFilter && (
                 <>
                   {(report === 'sale_register' || report === 'purchase_register' || report === 'all_transactions') && (
-                    <select
+                    <ModernSelect
                       value={paymentModeFilter}
                       onChange={(e) => setPaymentModeFilter(e.target.value)}
                       className="h-8 text-xs bg-secondary border border-border rounded-lg px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -1018,10 +1019,10 @@ export const ReportsView: React.FC = () => {
                       <option value="Bank Transfer / NEFT">Bank Transfer / NEFT</option>
                       <option value="Credit / Debit Card">Credit / Debit Card</option>
                       <option value="Cheque">Cheque</option>
-                    </select>
+                    </ModernSelect>
                   )}
 
-                  <select
+                  <ModernSelect
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
                     className="h-8 text-xs bg-secondary border border-border rounded-lg px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -1043,7 +1044,7 @@ export const ReportsView: React.FC = () => {
                         {report === 'all_transactions' && <option value="CANCELLED">Cancelled</option>}
                       </>
                     )}
-                  </select>
+                  </ModernSelect>
                 </>
               )}
             </div>

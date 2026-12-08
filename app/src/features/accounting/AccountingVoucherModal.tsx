@@ -20,6 +20,7 @@ import { useLedgerStore } from '../../store/ledger.store';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
 import { Button } from '../../components/ui/button';
 import { toLocalYMD } from '../../utils/date';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface VoucherLineDraft {
   side: 'Dr' | 'Cr';
@@ -418,7 +419,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                   {lines.map((line, idx) => (
                     <tr key={idx} className="hover:bg-secondary/20">
                       <td className="py-2 px-3">
-                        <select
+                        <ModernSelect
                           value={line.side}
                           onChange={(e) => handleSideChange(idx, e.target.value as 'Dr' | 'Cr')}
                           className={`w-full px-2 py-1.5 rounded-lg border font-bold text-xs ${
@@ -429,10 +430,10 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                         >
                           <option value="Dr">Dr</option>
                           <option value="Cr">Cr</option>
-                        </select>
+                        </ModernSelect>
                       </td>
                       <td className="py-2 px-3">
-                        <select
+                        <ModernSelect
                           value={line.account_id}
                           onChange={(e) =>
                             setLines((prev) =>
@@ -446,7 +447,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                               [{a.account_code}] {a.account_name} (Bal: ₹{Math.abs(a.current_balance).toLocaleString('en-IN')})
                             </option>
                           ))}
-                        </select>
+                        </ModernSelect>
                       </td>
                       <td className="py-2 px-3 space-y-1">
                         <input

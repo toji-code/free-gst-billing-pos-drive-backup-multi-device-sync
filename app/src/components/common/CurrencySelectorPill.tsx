@@ -6,6 +6,7 @@ import {
   getActiveCurrenciesList,
   getBaseCurrencyMeta,
 } from '../../utils/currency';
+import { ModernSelect } from './ModernSelect';
 
 interface CurrencySelectorPillProps {
   scope: 'sales' | 'purchase' | 'pos';
@@ -45,7 +46,7 @@ export const CurrencySelectorPill: React.FC<CurrencySelectorPillProps> = ({
       }`}
     >
       <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-      <select
+      <ModernSelect
         value={activeCode}
         onChange={(e) => onChangeCode(e.target.value)}
         aria-label="Transaction Currency"
@@ -59,7 +60,7 @@ export const CurrencySelectorPill: React.FC<CurrencySelectorPillProps> = ({
             {c.code} ({c.symbol}) @ {Number(c.rateToInr || 1).toFixed(2)}
           </option>
         ))}
-      </select>
+      </ModernSelect>
       {isForeign && amountInBase > 0 && (
         <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-mono font-bold border border-blue-200 dark:border-blue-800 whitespace-nowrap">
           {formatMultiCurrencyValue(amountInBase, settings, activeCode)}

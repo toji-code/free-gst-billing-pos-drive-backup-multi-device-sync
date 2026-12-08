@@ -5,6 +5,7 @@ import { Item } from '../../types/item';
 import { useCompanyStore } from '../../store/company.store';
 import { Button } from '../../components/ui/button';
 import { cn } from '../../components/ui/button';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface BarcodeLabelModalProps {
   item: Item | null;
@@ -302,7 +303,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({ item, isOp
             {/* Sheet / Printer Layout */}
             <div className="space-y-1.5">
               <label className="font-semibold text-foreground">Label Format / Sheet</label>
-              <select
+              <ModernSelect
                 value={layout}
                 onChange={(e) => setLayout(e.target.value as any)}
                 className="w-full h-9 px-3 bg-secondary/50 border border-border rounded-lg text-foreground focus:outline-none"
@@ -310,7 +311,7 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({ item, isOp
                 <option value="thermal">1-up Thermal Label (50mm x 30mm)</option>
                 <option value="a4-24">A4 Sticker Sheet (24 Labels - 3x8)</option>
                 <option value="a4-40">A4 Sticker Sheet (40 Labels - 4x10)</option>
-              </select>
+              </ModernSelect>
             </div>
 
             {/* Copies */}

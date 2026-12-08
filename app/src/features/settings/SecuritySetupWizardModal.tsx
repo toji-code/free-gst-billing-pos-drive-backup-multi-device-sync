@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { SecurityStatusSnapshot } from '../../types/user';
 import { Button } from '../../components/ui/button';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface SecuritySetupWizardModalProps {
   isOpen: boolean;
@@ -309,7 +310,7 @@ export const SecuritySetupWizardModal: React.FC<SecuritySetupWizardModalProps> =
                   <label className="text-xs font-semibold text-foreground block mb-1">
                     Idle Auto-Lock Timeout
                   </label>
-                  <select
+                  <ModernSelect
                     value={idleLockMins}
                     onChange={(e) => setIdleLockMins(Number(e.target.value))}
                     className="w-full h-9 px-3 text-xs bg-secondary/40 border border-border rounded-xl text-foreground"
@@ -318,7 +319,7 @@ export const SecuritySetupWizardModal: React.FC<SecuritySetupWizardModalProps> =
                     <option value={5}>Lock after 5 minutes of inactivity</option>
                     <option value={15}>Lock after 15 minutes of inactivity</option>
                     <option value={30}>Lock after 30 minutes of inactivity</option>
-                  </select>
+                  </ModernSelect>
                 </div>
               )}
 
@@ -401,7 +402,7 @@ export const SecuritySetupWizardModal: React.FC<SecuritySetupWizardModalProps> =
                   { idx: 3, q: q3, setQ: setQ3, a: a3, setA: setA3 },
                 ].map((item) => (
                   <div key={item.idx} className="p-3 rounded-xl bg-secondary/30 border border-border space-y-2">
-                    <select
+                    <ModernSelect
                       value={item.q}
                       onChange={(e) => item.setQ(e.target.value)}
                       className="w-full h-8 px-2.5 text-xs bg-background border border-border rounded-lg text-foreground"
@@ -411,7 +412,7 @@ export const SecuritySetupWizardModal: React.FC<SecuritySetupWizardModalProps> =
                           {preset}
                         </option>
                       ))}
-                    </select>
+                    </ModernSelect>
                     <input
                       type="text"
                       value={item.a}

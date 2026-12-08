@@ -64,6 +64,7 @@ import {
 } from './AccountingReportsTabs';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type AccountingTab =
   | 'daybook'
@@ -1699,7 +1700,7 @@ export const AccountingView: React.FC = () => {
                 </div>
                 <div>
                   <label className="font-semibold text-muted-foreground block mb-1">Primary Category *</label>
-                  <select
+                  <ModernSelect
                     disabled={Boolean(editingAcc)}
                     value={accForm.account_type}
                     onChange={(e) => setAccForm({ ...accForm, account_type: e.target.value as AccountCategory })}
@@ -1710,7 +1711,7 @@ export const AccountingView: React.FC = () => {
                     <option value="EQUITY">EQUITY / CAPITAL</option>
                     <option value="INCOME">INCOME</option>
                     <option value="EXPENSE">EXPENSE</option>
-                  </select>
+                  </ModernSelect>
                 </div>
               </div>
 
@@ -1765,14 +1766,14 @@ export const AccountingView: React.FC = () => {
                   </div>
                   <div>
                     <label className="font-semibold text-muted-foreground block mb-1">Dr / Cr Balance Side</label>
-                    <select
+                    <ModernSelect
                       value={accForm.opening_balance_type || 'DEBIT'}
                       onChange={(e) => setAccForm({ ...accForm, opening_balance_type: e.target.value as 'DEBIT' | 'CREDIT' })}
                       className="w-full px-3 py-2 rounded-lg bg-secondary border border-border"
                     >
                       <option value="DEBIT">DEBIT (Dr)</option>
                       <option value="CREDIT">CREDIT (Cr)</option>
-                    </select>
+                    </ModernSelect>
                   </div>
                 </div>
               )}

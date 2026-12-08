@@ -59,6 +59,7 @@ import {
   CloseVoucherConfirmModal,
   shouldConfirmVoucherClose,
 } from '../../components/common/CloseVoucherConfirmModal';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 const CATEGORY_PALETTE = [
   'border-t-blue-500',
@@ -667,7 +668,7 @@ export const POSBillingView: React.FC = () => {
 
           <div className="flex items-center gap-1.5 bg-secondary/60 border border-border rounded-lg px-2 py-1">
             <Warehouse className="w-3.5 h-3.5 text-primary shrink-0" />
-            <select
+            <ModernSelect
               value={storeId || 1}
               onChange={(e) => setStoreId(Number(e.target.value) || 1)}
               className="bg-transparent text-xs font-bold text-foreground outline-none cursor-pointer"
@@ -682,7 +683,7 @@ export const POSBillingView: React.FC = () => {
                   </option>
                 ))
               )}
-            </select>
+            </ModernSelect>
           </div>
 
           <Badge variant="outline" className="hidden md:inline-flex text-[10px] font-mono h-7">
@@ -1173,7 +1174,7 @@ export const POSBillingView: React.FC = () => {
 
             <div className="flex items-center gap-1.5 shrink-0">
               {salesmen.length > 0 && (
-                <select
+                <ModernSelect
                   value={salesmanId || ''}
                   onChange={(e) => setSalesmanId(e.target.value ? Number(e.target.value) : null)}
                   className="h-7 px-2 rounded-md border border-border bg-background text-[11px] font-semibold outline-none"
@@ -1185,7 +1186,7 @@ export const POSBillingView: React.FC = () => {
                       {sm.name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               )}
               {cartItems.length > 0 && (
                 <Button

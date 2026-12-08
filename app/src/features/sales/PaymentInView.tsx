@@ -38,6 +38,7 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type PaymentInSortCol = 'date' | 'voucher' | 'party' | 'mode' | 'settled' | 'amount';
 
@@ -725,7 +726,7 @@ export const PaymentInView: React.FC = () => {
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
               <div>
                 <label className="block font-semibold mb-1">Party (All Parties) *</label>
-                <select
+                <ModernSelect
                   value={paymentForm.party_id}
                   onChange={(e) => handlePartyChange(Number(e.target.value))}
                   required
@@ -737,7 +738,7 @@ export const PaymentInView: React.FC = () => {
                       {p.full_name} ({p.amount > 0 ? `Receivable: ₹${p.amount.toFixed(2)}` : p.amount < 0 ? `Payable: ₹${Math.abs(p.amount).toFixed(2)}` : 'Settled'})
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -752,7 +753,7 @@ export const PaymentInView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">Payment Mode *</label>
-                  <select
+                  <ModernSelect
                     value={paymentForm.payment_mode}
                     onChange={(e) =>
                       setPaymentForm({
@@ -766,14 +767,14 @@ export const PaymentInView: React.FC = () => {
                     <option value="BANK">Bank Transfer / IMPS / NEFT</option>
                     <option value="UPI">UPI QR / Virtual Payment</option>
                     <option value="CHEQUE">Cheque</option>
-                  </select>
+                  </ModernSelect>
                 </div>
               </div>
 
               {paymentForm.payment_mode !== 'CASH' && (
                 <div>
                   <label className="block font-semibold mb-1">Bank Account *</label>
-                  <select
+                  <ModernSelect
                     value={paymentForm.bank_account_id}
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, bank_account_id: Number(e.target.value) })
@@ -785,7 +786,7 @@ export const PaymentInView: React.FC = () => {
                         {a.account_name} ({a.bank_name || 'Bank'}) - Bal: ₹{a.current_balance}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
               )}
 

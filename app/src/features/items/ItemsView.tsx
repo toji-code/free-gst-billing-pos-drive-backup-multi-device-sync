@@ -40,6 +40,7 @@ import { BulkUpdateItemsModal } from './BulkUpdateItemsModal';
 import { PartyRatesModal } from './PartyRatesModal';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface ItemTxnRecord {
   lineitem_id: number;
@@ -519,7 +520,7 @@ export const ItemsView: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-2 gap-1.5">
-              <select
+              <ModernSelect
                 value={filter.category_id || 0}
                 onChange={(e) => setFilter({ category_id: Number(e.target.value) })}
                 className="w-full py-1.5 px-2 rounded-md bg-secondary border border-border text-[11px] text-foreground outline-none"
@@ -531,9 +532,9 @@ export const ItemsView: React.FC = () => {
                     {c.category_name}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
 
-              <select
+              <ModernSelect
                 value={storeFilter}
                 onChange={(e) => setStoreFilter(Number(e.target.value) || 0)}
                 className="w-full py-1.5 px-2 rounded-md bg-secondary border border-border text-[11px] text-foreground outline-none"
@@ -545,7 +546,7 @@ export const ItemsView: React.FC = () => {
                     {s.store_name}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
             </div>
           </div>
 
@@ -1290,7 +1291,7 @@ export const ItemsView: React.FC = () => {
             <form onSubmit={handleSaveQuickBatch} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">Warehouse *</label>
-                <select
+                <ModernSelect
                   value={quickBatchForm.store_id}
                   onChange={(e) => setQuickBatchForm({ ...quickBatchForm, store_id: Number(e.target.value) || 1 })}
                   className="w-full h-9 px-2.5 rounded-lg bg-background border border-border"
@@ -1300,7 +1301,7 @@ export const ItemsView: React.FC = () => {
                       {s.store_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>

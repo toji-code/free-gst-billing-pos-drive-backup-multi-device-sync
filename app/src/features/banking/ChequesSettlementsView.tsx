@@ -38,6 +38,7 @@ import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type ChequeSortCol = 'number' | 'direction' | 'party' | 'bank' | 'date' | 'amount' | 'status';
 
@@ -780,7 +781,7 @@ export const ChequesSettlementsView: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-muted-foreground mb-1">Party (Optional)</label>
-                  <select
+                  <ModernSelect
                     value={newChequeForm.party_id}
                     onChange={(e) =>
                       setNewChequeForm({ ...newChequeForm, party_id: Number(e.target.value) })
@@ -793,7 +794,7 @@ export const ChequesSettlementsView: React.FC = () => {
                         {p.full_name}
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
                 <div>
                   <label className="block font-semibold text-muted-foreground mb-1">Cheque / PDC Date</label>
@@ -859,7 +860,7 @@ export const ChequesSettlementsView: React.FC = () => {
 
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">Select Bank / Cash Account *</label>
-                <select
+                <ModernSelect
                   value={clearForm.target_bank_id}
                   onChange={(e) =>
                     setClearForm({ ...clearForm, target_bank_id: Number(e.target.value) })
@@ -871,7 +872,7 @@ export const ChequesSettlementsView: React.FC = () => {
                       {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
 
               <div>

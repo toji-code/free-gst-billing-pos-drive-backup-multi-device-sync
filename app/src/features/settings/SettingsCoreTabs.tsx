@@ -37,6 +37,7 @@ import {
   SettingToggleSwitch,
   SettingsSectionCard,
 } from './SettingsPrimitives';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 export { SettingToggleRow };
 
@@ -164,7 +165,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
             description="Typography applied across billing, tables, and financial reports"
             highlight={isHi('app_font_family')}
           >
-            <select
+            <ModernSelect
               value={getVal('app_font_family', 'inter')}
               onChange={(e) => void setSetting('app_font_family', e.target.value)}
               className={`${SETTINGS_SELECT_CLASS} w-48`}
@@ -174,7 +175,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               <option value="roboto">Roboto (Classic)</option>
               <option value="system">System UI Default</option>
               <option value="mono">JetBrains Mono</option>
-            </select>
+            </ModernSelect>
           </SettingRow>
 
           <SettingRow
@@ -212,7 +213,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
             label="Default Startup Landing Page"
             description="Initial workspace opened upon app launch"
           >
-            <select
+            <ModernSelect
               value={getVal('app_startup_page', 'dashboard')}
               onChange={(e) => void setSetting('app_startup_page', e.target.value)}
               className={`${SETTINGS_SELECT_CLASS} w-48`}
@@ -221,7 +222,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               <option value="pos">High-Speed POS Terminal</option>
               <option value="sales">Sale Invoices</option>
               <option value="accounting">Accounting Day Book</option>
-            </select>
+            </ModernSelect>
           </SettingRow>
         </SettingsSectionCard>
 
@@ -236,14 +237,14 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               label="Number Formatting System"
               description="Comma grouping used across dashboards and financial reports"
             >
-              <select
+              <ModernSelect
                 value={getVal('app_number_system', 'indian')}
                 onChange={(e) => void setSetting('app_number_system', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-56`}
               >
                 <option value="indian">Indian Lakhs / Crores (₹12,34,567.00)</option>
                 <option value="international">International Millions (₹1,234,567.00)</option>
-              </select>
+              </ModernSelect>
             </SettingRow>
 
             <SettingRow
@@ -251,7 +252,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               description="Preferred date format in vouchers, registers, and filters"
               highlight={isHi('app_date_format')}
             >
-              <select
+              <ModernSelect
                 value={getVal('app_date_format', 'DD-MM-YYYY')}
                 onChange={(e) => void setSetting('app_date_format', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-56`}
@@ -260,7 +261,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                 <option value="DD/MM/YYYY">DD/MM/YYYY (03/12/2026)</option>
                 <option value="YYYY-MM-DD">YYYY-MM-DD (2026-12-03)</option>
                 <option value="DD MMM YYYY">DD MMM YYYY (03 Dec 2026)</option>
-              </select>
+              </ModernSelect>
             </SettingRow>
 
             <SettingRow
@@ -268,7 +269,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               description="Primary voucher currency shown alongside amounts"
               highlight={isHi('app_currency_symbol')}
             >
-              <select
+              <ModernSelect
                 value={getVal('app_currency_symbol', '₹')}
                 onChange={(e) => void setSetting('app_currency_symbol', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-56`}
@@ -278,7 +279,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                 <option value="€">€ — Euro (EUR)</option>
                 <option value="£">£ — British Pound (GBP)</option>
                 <option value="د.إ">د.إ — UAE Dirham (AED)</option>
-              </select>
+              </ModernSelect>
             </SettingRow>
 
             <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100/80 dark:border-border/60">
@@ -286,7 +287,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                 <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
                   Amount Decimals
                 </label>
-                <select
+                <ModernSelect
                   value={getVal('app_amount_decimals', '2')}
                   onChange={(e) => void setSetting('app_amount_decimals', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -294,13 +295,13 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                   <option value="0">0 (₹1,250)</option>
                   <option value="2">2 (₹1,250.00)</option>
                   <option value="3">3 (₹1,250.000)</option>
-                </select>
+                </ModernSelect>
               </div>
               <div>
                 <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
                   Quantity Decimals
                 </label>
-                <select
+                <ModernSelect
                   value={getVal('app_qty_decimals', '2')}
                   onChange={(e) => void setSetting('app_qty_decimals', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -308,7 +309,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                   <option value="0">0 (5 PCS)</option>
                   <option value="2">2 (5.25 KG)</option>
                   <option value="3">3 (5.250 KG)</option>
-                </select>
+                </ModernSelect>
               </div>
             </div>
 
@@ -317,7 +318,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               description="Tailor default billing and catalog metadata for your sector"
               highlight={isHi('app_industry_preset')}
             >
-              <select
+              <ModernSelect
                 value={getVal('app_industry_preset', 'retail')}
                 onChange={(e) => void setSetting('app_industry_preset', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-56`}
@@ -327,7 +328,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                 <option value="services">Professional Services &amp; Agency</option>
                 <option value="pharmacy">Pharmacy / Medical Store</option>
                 <option value="restaurant">Restaurant / Cafe / F&amp;B</option>
-              </select>
+              </ModernSelect>
             </SettingRow>
           </SettingsSectionCard>
 
@@ -401,7 +402,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 {item.label}
               </label>
-              <select
+              <ModernSelect
                 value={getVal(item.key, item.fallback)}
                 onChange={(e) => void setSetting(item.key, e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -415,7 +416,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                 <option value="this_year">This Year</option>
                 {item.extra && <option value="this_fy">This Financial Year</option>}
                 {item.extra && <option value="all_time">All Time</option>}
-              </select>
+              </ModernSelect>
             </div>
           ))}
         </div>
@@ -540,7 +541,7 @@ export const TransactionSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
                 Default Payment Mode
               </label>
-              <select
+              <ModernSelect
                 value={getVal('txn_default_payment_mode', 'CASH')}
                 onChange={(e) => void setSetting('txn_default_payment_mode', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -549,7 +550,7 @@ export const TransactionSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
                 <option value="UPI">UPI</option>
                 <option value="BANK">Bank Transfer</option>
                 <option value="CREDIT">Credit / Unpaid</option>
-              </select>
+              </ModernSelect>
             </div>
             <div>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
@@ -610,7 +611,7 @@ export const TransactionSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
           />
 
           <SettingRow label="Round-Off Method">
-            <select
+            <ModernSelect
               value={getVal('txn_round_off_method', 'nearest_1')}
               onChange={(e) => void setSetting('txn_round_off_method', e.target.value)}
               disabled={!getBool('txn_round_off', true)}
@@ -621,7 +622,7 @@ export const TransactionSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
               <option value="floor_1">Round Down (Floor ₹1.00)</option>
               <option value="nearest_050">Nearest ₹0.50</option>
               <option value="nearest_5">Nearest ₹5.00</option>
-            </select>
+            </ModernSelect>
           </SettingRow>
 
           <SettingToggleRow
@@ -787,7 +788,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
             <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
               Default Printer Mode for POS Bills
             </label>
-            <select
+            <ModernSelect
               value={printConfig.posDefaultPrintMode || 'thermal'}
               onChange={(e) => {
                 const val = (e.target.value === 'regular' ? 'regular' : 'thermal') as 'thermal' | 'regular';
@@ -798,7 +799,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
             >
               <option value="thermal">Thermal Receipt Printer (Default for POS)</option>
               <option value="regular">Regular Laser / Inkjet Printer (A4/A5)</option>
-            </select>
+            </ModernSelect>
             <p className="text-[11.5px] text-slate-500 dark:text-muted-foreground mt-1">
               POS bills automatically print using your selected default mode.
             </p>
@@ -808,7 +809,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
             <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
               Select POS Thermal Printer
             </label>
-            <select
+            <ModernSelect
               value={printConfig.thermalPrinterName || ''}
               onChange={(e) => void updateConfig({ thermalPrinterName: e.target.value })}
               className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -819,7 +820,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
                   {p.displayName || p.name} {p.isDefault ? '(Windows Default)' : ''}
                 </option>
               ))}
-            </select>
+            </ModernSelect>
             <p className="text-[11.5px] text-slate-500 dark:text-muted-foreground mt-1">
               Used for 58mm / 80mm / 104mm POS receipts &amp; cash drawer.
             </p>
@@ -829,7 +830,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
             <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
               Select Regular Printer (A4 / A5 Bills)
             </label>
-            <select
+            <ModernSelect
               value={printConfig.defaultRegularPrinter || ''}
               onChange={(e) => void updateConfig({ defaultRegularPrinter: e.target.value })}
               className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -840,7 +841,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
                   {p.displayName || p.name} {p.isDefault ? '(Windows Default)' : ''}
                 </option>
               ))}
-            </select>
+            </ModernSelect>
             <p className="text-[11.5px] text-slate-500 dark:text-muted-foreground mt-1">
               Used when Regular Printer mode is chosen for invoices or POS.
             </p>
@@ -852,7 +853,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
             <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
               Thermal Paper Roll Width
             </label>
-            <select
+            <ModernSelect
               value={printConfig.thermalPageSize || '3inch'}
               onChange={(e) => void updateConfig({ thermalPageSize: e.target.value as PaperSizeThermal })}
               className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -860,14 +861,14 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
               <option value="2inch">2 Inch (58mm Roll)</option>
               <option value="3inch">3 Inch (80mm Roll — Standard)</option>
               <option value="4inch">4 Inch (104mm Wide Roll)</option>
-            </select>
+            </ModernSelect>
           </div>
 
           <div>
             <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
               Thermal Receipt Layout
             </label>
-            <select
+            <ModernSelect
               value={printConfig.thermalTheme || 'theme2'}
               onChange={(e) => void updateConfig({ thermalTheme: e.target.value as ThermalThemeId })}
               className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -877,7 +878,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
                   {t.name} — {t.subtitle}
                 </option>
               ))}
-            </select>
+            </ModernSelect>
           </div>
 
           <div>
@@ -958,14 +959,14 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Default Catalog View
               </label>
-              <select
+              <ModernSelect
                 value={getVal('pos_default_view_mode', 'grid')}
                 onChange={(e) => void setSetting('pos_default_view_mode', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
                 <option value="grid">Visual Product Grid</option>
                 <option value="table">Compact High-Density Table</option>
-              </select>
+              </ModernSelect>
             </div>
             <div>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
@@ -989,14 +990,14 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
           description="Barcode scanners, RJ11 cash drawer pulse timing, and supermarket weight scales"
         >
           <SettingRow label="Barcode Scanner Input Mode">
-            <select
+            <ModernSelect
               value={getVal('pos_scanner_mode', 'keyboard_wedge')}
               onChange={(e) => void setSetting('pos_scanner_mode', e.target.value)}
               className={`${SETTINGS_SELECT_CLASS} w-60`}
             >
               <option value="keyboard_wedge">Keyboard Wedge (USB / 2.4GHz / Bluetooth)</option>
               <option value="manual">Manual Search &amp; Enter Only</option>
-            </select>
+            </ModernSelect>
           </SettingRow>
 
           <div className="grid grid-cols-2 gap-3 py-2 border-b border-slate-100/80 dark:border-border/60">
@@ -1004,14 +1005,14 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Scanner Suffix Key
               </label>
-              <select
+              <ModernSelect
                 value={getVal('pos_scanner_suffix', 'Enter')}
                 onChange={(e) => void setSetting('pos_scanner_suffix', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
                 <option value="Enter">Carriage Return (Enter)</option>
                 <option value="Tab">Tab Character</option>
-              </select>
+              </ModernSelect>
             </div>
             <div>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
@@ -1032,7 +1033,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
             label="Cash Drawer Kick Command (RJ11)"
             description="Send cash drawer open pulse via connected thermal printer"
           >
-            <select
+            <ModernSelect
               value={getVal('pos_cash_drawer_kick', 'disabled')}
               onChange={(e) => void setSetting('pos_cash_drawer_kick', e.target.value)}
               className={`${SETTINGS_SELECT_CLASS} w-52`}
@@ -1040,7 +1041,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
               <option value="disabled">Disabled</option>
               <option value="before_print">Pulse Before Print</option>
               <option value="after_print">Pulse After Print</option>
-            </select>
+            </ModernSelect>
           </SettingRow>
 
           <SettingToggleRow
@@ -1121,7 +1122,7 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 GST Registration Type
               </label>
-              <select
+              <ModernSelect
                 value={getVal('tax_gst_registration_type', 'regular')}
                 onChange={(e) => void setSetting('tax_gst_registration_type', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
@@ -1129,20 +1130,20 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =
                 <option value="regular">Regular Taxpayer</option>
                 <option value="composition">Composition Scheme Dealer</option>
                 <option value="unregistered">Unregistered / Exempt</option>
-              </select>
+              </ModernSelect>
             </div>
             <div>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Default Item Tax Type
               </label>
-              <select
+              <ModernSelect
                 value={getVal('tax_default_item_tax_type', '1')}
                 onChange={(e) => void setSetting('tax_default_item_tax_type', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
                 <option value="1">Tax Exclusive (Added on Top)</option>
                 <option value="2">Tax Inclusive (MRP Includes GST)</option>
-              </select>
+              </ModernSelect>
             </div>
           </div>
 
@@ -1160,7 +1161,7 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =
           />
 
           <SettingRow label="Minimum HSN Digits Required">
-            <select
+            <ModernSelect
               value={getVal('tax_hsn_min_digits', '4')}
               onChange={(e) => void setSetting('tax_hsn_min_digits', e.target.value)}
               className={`${SETTINGS_SELECT_CLASS} w-56`}
@@ -1168,7 +1169,7 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =
               <option value="4">4 Digits (Turnover up to ₹5 Cr)</option>
               <option value="6">6 Digits (Turnover above ₹5 Cr)</option>
               <option value="8">8 Digits (Export / Customs)</option>
-            </select>
+            </ModernSelect>
           </SettingRow>
 
           <SettingToggleRow

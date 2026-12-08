@@ -29,6 +29,7 @@ import { generateQrDataUrl, generateUpiUrl } from '../../utils/upi-qr';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 function maskLast4(accNo?: string | null): string {
   const clean = (accNo || '').trim();
@@ -892,7 +893,7 @@ export const BusinessUpiView: React.FC = () => {
                 <label className="block font-semibold text-muted-foreground mb-1">
                   Linked Bank Account (Optional)
                 </label>
-                <select
+                <ModernSelect
                   value={formState.bank_account_id}
                   onChange={(e) => setFormState({ ...formState, bank_account_id: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-background border border-border"
@@ -905,7 +906,7 @@ export const BusinessUpiView: React.FC = () => {
                       {b.account_number ? ` (${maskLast4(b.account_number)})` : ''}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
                 <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
                   Optional. Link to a bank account to track which bank settles payments from this UPI ID, or leave
                   unlinked to handle settlement manually.

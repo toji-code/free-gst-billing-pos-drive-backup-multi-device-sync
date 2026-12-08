@@ -35,6 +35,7 @@ import { ThermalReceiptTemplate } from './ThermalReceiptTemplate';
 import { VoucherPrintTemplate } from './VoucherPrintTemplate';
 import { ReportAndRegisterPrintTemplate } from './ReportAndRegisterPrintTemplate';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
+import { ModernSelect } from '../common/ModernSelect';
 
 interface UniversalPrintPreviewModalProps {
   target: PrintPreviewTarget | null;
@@ -649,7 +650,7 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
             {/* Theme / Width Select */}
             {isInvoiceTarget && mode === 'regular' && (
               <>
-                <select
+                <ModernSelect
                   value={regularTheme}
                   onChange={(e) => setRegularTheme(e.target.value as RegularThemeId)}
                   className="h-8 px-2 text-xs bg-slate-800 border border-slate-700 rounded-lg text-slate-100"
@@ -660,9 +661,9 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                       {t.name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
 
-                <select
+                <ModernSelect
                   value={paperSize}
                   onChange={(e) => setPaperSize(e.target.value as PaperSizeRegular)}
                   className="h-8 px-2 text-xs bg-slate-800 border border-slate-700 rounded-lg text-slate-100"
@@ -671,11 +672,11 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                   <option value="A4">A4</option>
                   <option value="A5">A5</option>
                   <option value="Letter">Letter</option>
-                </select>
+                </ModernSelect>
 
                 <div className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-lg px-2 h-8 text-xs">
                   <Copy className="w-3.5 h-3.5 text-slate-400" />
-                  <select
+                  <ModernSelect
                     value={copies}
                     onChange={(e) => setCopies(Number(e.target.value))}
                     className="bg-transparent text-slate-100 focus:outline-none"
@@ -684,14 +685,14 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                     <option value={1} className="bg-slate-900">1 Copy</option>
                     <option value={2} className="bg-slate-900">2 Copies</option>
                     <option value={3} className="bg-slate-900">3 Copies</option>
-                  </select>
+                  </ModernSelect>
                 </div>
               </>
             )}
 
             {isInvoiceTarget && mode === 'thermal' && (
               <>
-                <select
+                <ModernSelect
                   value={thermalTheme}
                   onChange={(e) => setThermalTheme(e.target.value as ThermalThemeId)}
                   className="h-8 px-2 text-xs bg-slate-800 border border-slate-700 rounded-lg text-slate-100"
@@ -701,8 +702,8 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                       {t.name} ({t.subtitle})
                     </option>
                   ))}
-                </select>
-                <select
+                </ModernSelect>
+                <ModernSelect
                   value={thermalWidth}
                   onChange={(e) => setThermalWidth(e.target.value as PaperSizeThermal)}
                   className="h-8 px-2 text-xs bg-slate-800 border border-slate-700 rounded-lg text-slate-100"
@@ -710,12 +711,12 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                   <option value="2inch">2&quot; (58mm)</option>
                   <option value="3inch">3&quot; (80mm)</option>
                   <option value="4inch">4&quot; (104mm)</option>
-                </select>
+                </ModernSelect>
               </>
             )}
 
             {printers.length > 0 && (
-              <select
+              <ModernSelect
                 value={selectedPrinter}
                 onChange={(e) => setSelectedPrinter(e.target.value)}
                 className="h-8 px-2 text-xs bg-slate-800 border border-slate-700 rounded-lg text-slate-100 max-w-[165px]"
@@ -727,7 +728,7 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                     {p.displayName || p.name}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
             )}
 
             <button

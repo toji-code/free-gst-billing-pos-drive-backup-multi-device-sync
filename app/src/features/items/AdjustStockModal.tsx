@@ -13,6 +13,7 @@ import { Item, StockAdjustmentInput } from '../../types/item';
 import { useItemStore } from '../../store/item.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 interface AdjustStockModalProps {
   item?: Item | null;
@@ -217,7 +218,7 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
             <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
               Target Warehouse / Godown *
             </label>
-            <select
+            <ModernSelect
               value={selectedStoreId}
               onChange={(e) => setSelectedStoreId(Number(e.target.value) || 1)}
               className="w-full bg-secondary/30 border border-border rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -234,7 +235,7 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
                   );
                 })
               )}
-            </select>
+            </ModernSelect>
           </div>
 
           {/* Date & Quantity */}
@@ -351,7 +352,7 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
             <label className="block text-xs font-semibold text-muted-foreground mb-1">
               Reason / Category *
             </label>
-            <select
+            <ModernSelect
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full bg-secondary/30 border border-border rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -361,7 +362,7 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
                   {r}
                 </option>
               ))}
-            </select>
+            </ModernSelect>
           </div>
 
           {reason === 'Other' && (

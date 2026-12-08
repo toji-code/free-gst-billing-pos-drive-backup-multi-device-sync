@@ -28,6 +28,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { ModernSelect } from '../../components/common/ModernSelect';
 
 type LoanTxnSortCol = 'date' | 'kind' | 'principal' | 'interest' | 'total' | 'mode';
 
@@ -828,14 +829,14 @@ export const LoanAccountsView: React.FC = () => {
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block font-semibold text-muted-foreground mb-1">Loan Type</label>
-                    <select
+                    <ModernSelect
                       value={loanForm.loan_type}
                       onChange={(e) => setLoanForm({ ...loanForm, loan_type: e.target.value as any })}
                       className="w-full px-3 py-2 rounded-lg bg-background border border-border"
                     >
                       <option value="BORROWED">Borrowed (Liability)</option>
                       <option value="LENT">Lent (Asset)</option>
-                    </select>
+                    </ModernSelect>
                   </div>
                   <div>
                     <label className="block font-semibold text-muted-foreground mb-1">Principal Amount (₹) *</label>
@@ -853,7 +854,7 @@ export const LoanAccountsView: React.FC = () => {
                   </div>
                   <div>
                     <label className="block font-semibold text-muted-foreground mb-1">Disbursed Account</label>
-                    <select
+                    <ModernSelect
                       value={loanForm.bank_account_id}
                       onChange={(e) =>
                         setLoanForm({ ...loanForm, bank_account_id: Number(e.target.value) })
@@ -865,7 +866,7 @@ export const LoanAccountsView: React.FC = () => {
                           {a.account_name}
                         </option>
                       ))}
-                    </select>
+                    </ModernSelect>
                   </div>
                 </div>
               )}
@@ -1004,7 +1005,7 @@ export const LoanAccountsView: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-muted-foreground mb-1">Paid From Account</label>
-                  <select
+                  <ModernSelect
                     value={emiForm.bank_account_id}
                     onChange={(e) => {
                       const accId = Number(e.target.value);
@@ -1021,7 +1022,7 @@ export const LoanAccountsView: React.FC = () => {
                         {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
                       </option>
                     ))}
-                  </select>
+                  </ModernSelect>
                 </div>
                 <div>
                   <label className="block font-semibold text-muted-foreground mb-1">Payment Date</label>
@@ -1112,7 +1113,7 @@ export const LoanAccountsView: React.FC = () => {
               </div>
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">Account</label>
-                <select
+                <ModernSelect
                   value={topUpForm.bank_account_id}
                   onChange={(e) =>
                     setTopUpForm({ ...topUpForm, bank_account_id: Number(e.target.value) })
@@ -1124,7 +1125,7 @@ export const LoanAccountsView: React.FC = () => {
                       {a.account_name}
                     </option>
                   ))}
-                </select>
+                </ModernSelect>
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-border">
                 <button
