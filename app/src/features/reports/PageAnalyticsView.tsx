@@ -22,7 +22,7 @@ import {
   InteractiveSplineChart,
 } from '../../components/charts/AnalyticsCharts';
 import { PRESET_LABELS, StandardDatePreset, getPresetDateRange } from '../../components/common/TransactionFilterBar';
-import { ContextAnalyticsResult } from '../../types/reports';
+import { ContextAnalyticsKpi, ContextAnalyticsResult } from '../../types/reports';
 import { toLocalYMD } from '../../utils/date';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
@@ -272,12 +272,20 @@ export const PageAnalyticsView: React.FC = () => {
 
       {/* 4 Contextual KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {(data?.kpis || [
-          { label: 'Loading...', value: '—', subLabel: 'Fetching period metrics' },
-          { label: 'Loading...', value: '—', subLabel: 'Fetching period metrics' },
-          { label: 'Loading...', value: '—', subLabel: 'Fetching period metrics' },
-          { label: 'Loading...', value: '—', subLabel: 'Fetching period metrics' },
-        ]).map((k, idx) => (
+        {(
+          data?.kpis ||
+          (['Metric 1', 'Metric 2', 'Metric 3', 'Metric 4'].map(
+            (fallbackLabel): ContextAnalyticsKpi =>
+              loading
+                ? { label: 'Loading...', value: '—', subLabel: 'Fetching period metrics', tone: 'slate' }
+                : {
+                    label: error ? 'Unavailable' : fallbackLabel,
+                    value: '—',
+                    subLabel: error ? 'No data — check error above' : 'No data',
+                    tone: 'slate',
+                  }
+          ))
+        ).map((k, idx) => (
           <Card key={idx} className="p-4 bg-card border-border rounded-xl shadow-xs">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground truncate">
               {k.label}

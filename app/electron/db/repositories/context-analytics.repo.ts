@@ -124,6 +124,101 @@ function addBucketPoint(
   }
 }
 
+function hasTable(conn: SQLiteConnection, tableName: string): boolean {
+  try {
+    const row = conn
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND LOWER(name)=LOWER(?) LIMIT 1")
+      .get(tableName);
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
+function hasColumn(conn: SQLiteConnection, tableName: string, colName: string): boolean {
+  if (!hasTable(conn, tableName)) return false;
+  try {
+    const safeName = tableName.replace(/[^a-zA-Z0-9_]/g, '');
+    const cols = conn.prepare(`PRAGMA table_info("${safeName}")`).all() as Array<{ name: string }>;
+    return cols.some((c) => String(c?.name || '').toLowerCase() === colName.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+class SchemaInspector {
+  private conn: SQLiteConnection;
+  private tableCache = new Map<string, boolean>();
+  private colsCache = new Map<string, Set<string>>();
+
+  constructor(conn: SQLiteConnection) {
+    this.conn = conn;
+  }
+
+  hasTable(tableName: string): boolean {
+    const key = tableName.toLowerCase();
+    const cached = this.tableCache.get(key);
+    if (cached !== undefined) return cached;
+    const exists = hasTable(this.conn, tableName);
+    this.tableCache.set(key, exists);
+    return exists;
+  }
+
+  getColumns(tableName: string): Set<string> {
+    const key = tableName.toLowerCase();
+    const cached = this.colsCache.get(key);
+    if (cached) return cached;
+    const cols = new Set<string>();
+    if (this.hasTable(tableName)) {
+      try {
+        const safeName = tableName.replace(/[^a-zA-Z0-9_]/g, '');
+        const rows = this.conn.prepare(`PRAGMA table_info("${safeName}")`).all() as Array<{ name: string }>;
+        for (const r of rows) {
+          if (r?.name) cols.add(String(r.name).toLowerCase());
+        }
+      } catch {
+        // ignore pragma failure
+      }
+    }
+    this.colsCache.set(key, cols);
+    return cols;
+  }
+
+  hasColumn(tableName: string, colName: string): boolean {
+    return this.getColumns(tableName).has(colName.toLowerCase());
+  }
+
+  notDeleted(tableName: string, alias = ''): string {
+    if (!this.hasColumn(tableName, 'is_deleted')) return '';
+    const prefix = alias ? `${alias}.` : '';
+    return ` AND COALESCE(${prefix}is_deleted, 0) = 0`;
+  }
+
+  activeClause(tableName: string, activeCol: string, alias = ''): string {
+    if (!this.hasColumn(tableName, activeCol)) return '';
+    const prefix = alias ? `${alias}.` : '';
+    return ` AND COALESCE(${prefix}${activeCol}, 1) = 1`;
+  }
+
+  safeAll<T = any>(sql: string, ...params: any[]): T[] {
+    try {
+      return this.conn.prepare(sql).all(...params) as T[];
+    } catch (err) {
+      console.warn('[context-analytics] safeAll fallback:', (err as any)?.message || err);
+      return [];
+    }
+  }
+
+  safeGet<T = any>(sql: string, ...params: any[]): T | undefined {
+    try {
+      return this.conn.prepare(sql).get(...params) as T | undefined;
+    } catch (err) {
+      console.warn('[context-analytics] safeGet fallback:', (err as any)?.message || err);
+      return undefined;
+    }
+  }
+}
+
 function buildPercentages(items: Array<{ name: string; subLabel?: string; value: number }>) {
   const total = items.reduce((s, i) => s + Math.max(0, Number(i.value) || 0), 0);
   return items.map((i) => ({
@@ -191,8 +286,45 @@ function _buildContextAnalyticsInner(
   }
 ): ContextAnalyticsResult {
   const { module, statusFilter } = input;
+  const schema = new SchemaInspector(conn);
   const range = resolveDateRange(input.dateFrom, input.dateTo);
   const { sDate, eDate, prevStart, prevEnd, isDaily, buckets, bucketMap } = range;
+
+  const hasTxnsTbl = schema.hasTable('kb_transactions');
+  const hasNamesTbl = schema.hasTable('kb_names');
+  const hasItemsTbl = schema.hasTable('kb_items');
+  const hasLineitemsTbl = schema.hasTable('kb_lineitems');
+  const txnTotalExpr = (alias = '') => {
+    const p = alias ? `${alias}.` : '';
+    if (schema.hasColumn('kb_transactions', 'txn_total_amount')) {
+      return `(CASE WHEN ${p}txn_total_amount > 0 THEN ${p}txn_total_amount ELSE (COALESCE(${p}txn_cash_amount, 0) + COALESCE(${p}txn_balance_amount, 0)) END)`;
+    }
+    return `(COALESCE(${p}txn_cash_amount, 0) + COALESCE(${p}txn_balance_amount, 0))`;
+  };
+  const txnTotalCol = (alias = '') => {
+    const p = alias ? `${alias}.` : '';
+    return schema.hasColumn('kb_transactions', 'txn_total_amount')
+      ? `COALESCE(${p}txn_total_amount, 0)`
+      : `(COALESCE(${p}txn_cash_amount, 0) + COALESCE(${p}txn_balance_amount, 0))`;
+  };
+  const itemCatJoin = (itemAlias = 'i') => {
+    const hasCatTbl = schema.hasTable('kb_item_categories');
+    const hasItemCatFk = schema.hasColumn('kb_items', 'category_id');
+    if (hasCatTbl && hasItemCatFk) {
+      const catPk = schema.hasColumn('kb_item_categories', 'category_id') ? 'category_id' : 'id';
+      const catLabel = schema.hasColumn('kb_item_categories', 'category_name') ? 'category_name' : 'name';
+      if (schema.hasColumn('kb_item_categories', catPk) && schema.hasColumn('kb_item_categories', catLabel)) {
+        return {
+          selectExpr: `COALESCE(c.${catLabel}, 'Uncategorized') as category_name`,
+          joinSql: `LEFT JOIN kb_item_categories c ON ${itemAlias}.category_id = c.${catPk}`,
+        };
+      }
+    }
+    return {
+      selectExpr: `'Uncategorized' as category_name`,
+      joinSql: '',
+    };
+  };
 
   const txnModuleConfig: Partial<
     Record<
@@ -301,30 +433,41 @@ function _buildContextAnalyticsInner(
   if (module in txnModuleConfig && txnModuleConfig[module]) {
     const cfg = txnModuleConfig[module]!;
     const typeList = cfg.types.join(', ');
-    const txns = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_date, t.txn_ref_number_char, t.txn_total_amount, t.txn_cash_amount, t.txn_balance_amount,
-                t.txn_status, COALESCE(n.full_name, 'Walk-in / Cash Party') as party_name
-         FROM kb_transactions t
-         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
-         WHERE t.txn_type IN (${typeList})
-           AND t.txn_status != 4
-           AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC, t.txn_id DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const txnDelPlain = schema.notDeleted('kb_transactions');
+    const nameJoin = hasNamesTbl ? 'LEFT JOIN kb_names n ON t.txn_name_id = n.name_id' : '';
+    const partyExpr = hasNamesTbl ? "COALESCE(n.full_name, 'Walk-in / Cash Party')" : "'Walk-in / Cash Party'";
+    const txns = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_date, t.txn_ref_number_char,
+                  ${txnTotalCol('t')} as txn_total_amount,
+                  COALESCE(t.txn_cash_amount, 0) as txn_cash_amount,
+                  COALESCE(t.txn_balance_amount, 0) as txn_balance_amount,
+                  t.txn_status, ${partyExpr} as party_name
+           FROM kb_transactions t
+           ${nameJoin}
+           WHERE t.txn_type IN (${typeList})
+             AND COALESCE(t.txn_status, 1) != 4
+             ${txnDelT}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC, t.txn_id DESC`,
+          sDate,
+          eDate
+        )
+      : [];
 
-    const prevRow = conn
-      .prepare(
-        `SELECT COALESCE(SUM(CASE WHEN txn_total_amount > 0 THEN txn_total_amount ELSE (txn_cash_amount + txn_balance_amount) END), 0.0) as prev_total
-         FROM kb_transactions
-         WHERE txn_type IN (${typeList})
-           AND txn_status != 4
-           AND COALESCE(is_deleted, 0) = 0
-           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
-      )
-      .get(prevStart, prevEnd) as any;
+    const prevRow = hasTxnsTbl
+      ? schema.safeGet<any>(
+          `SELECT COALESCE(SUM(${txnTotalExpr()}), 0.0) as prev_total
+           FROM kb_transactions
+           WHERE txn_type IN (${typeList})
+             AND COALESCE(txn_status, 1) != 4
+             ${txnDelPlain}
+             AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
+          prevStart,
+          prevEnd
+        )
+      : undefined;
 
     let totalVal = 0;
     let totalCash = 0;
@@ -416,25 +559,39 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'EXPENSES') {
-    const rows = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_date, t.txn_total_amount, t.txn_tax_amount,
-                COALESCE(c.category_name, 'General Expense') as category_name
-         FROM kb_transactions t
-         LEFT JOIN kb_expense_categories c ON t.expense_category_id = c.category_id
-         WHERE t.txn_type = 7 AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC`
-      )
-      .all(sDate, eDate) as any[];
-    const prevRow = conn
-      .prepare(
-        `SELECT COALESCE(SUM(txn_total_amount), 0.0) as prev_total
-         FROM kb_transactions
-         WHERE txn_type = 7 AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
-           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
-      )
-      .get(prevStart, prevEnd) as any;
+    const hasExpCat =
+      schema.hasTable('kb_expense_categories') && schema.hasColumn('kb_transactions', 'expense_category_id');
+    const expCatJoin = hasExpCat
+      ? 'LEFT JOIN kb_expense_categories c ON t.expense_category_id = c.category_id'
+      : '';
+    const expCatExpr = hasExpCat ? "COALESCE(c.category_name, 'General Expense')" : "'General Expense'";
+    const taxColExpr = schema.hasColumn('kb_transactions', 'txn_tax_amount') ? 'COALESCE(t.txn_tax_amount, 0)' : '0';
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const txnDelPlain = schema.notDeleted('kb_transactions');
+
+    const rows = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_date, ${txnTotalExpr('t')} as txn_total_amount, ${taxColExpr} as txn_tax_amount,
+                  ${expCatExpr} as category_name
+           FROM kb_transactions t
+           ${expCatJoin}
+           WHERE t.txn_type = 7 AND COALESCE(t.txn_status, 1) != 4 ${txnDelT}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC`,
+          sDate,
+          eDate
+        )
+      : [];
+    const prevRow = hasTxnsTbl
+      ? schema.safeGet<any>(
+          `SELECT COALESCE(SUM(${txnTotalExpr()}), 0.0) as prev_total
+           FROM kb_transactions
+           WHERE txn_type = 7 AND COALESCE(txn_status, 1) != 4 ${txnDelPlain}
+             AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
+          prevStart,
+          prevEnd
+        )
+      : undefined;
 
     let totalExp = 0;
     let totalTax = 0;
@@ -511,27 +668,47 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'ONLINE_ORDERS') {
+    const hasOrdersTbl = schema.hasTable('online_store_orders');
+    const codeExpr = schema.hasColumn('online_store_orders', 'order_code')
+      ? 'order_code'
+      : schema.hasColumn('online_store_orders', 'order_number')
+        ? 'order_number'
+        : "'ORD-' || order_id";
+    const totalExpr = schema.hasColumn('online_store_orders', 'total_amount')
+      ? 'total_amount'
+      : schema.hasColumn('online_store_orders', 'grand_total')
+        ? 'grand_total'
+        : '0';
+    const custNameExpr = schema.hasColumn('online_store_orders', 'customer_name') ? 'customer_name' : "'Online Customer'";
+    const custPhoneExpr = schema.hasColumn('online_store_orders', 'customer_phone') ? 'customer_phone' : "''";
+    const payModeExpr = schema.hasColumn('online_store_orders', 'payment_mode') ? 'payment_mode' : "'COD'";
+    const sourceExpr = schema.hasColumn('online_store_orders', 'source') ? 'source' : "'STOREFRONT'";
     const statusClause =
       statusFilter && statusFilter !== 'ALL' ? ' AND UPPER(status) = UPPER(?)' : '';
     const params: any[] = [sDate, eDate];
     if (statusClause) params.push(statusFilter);
 
-    const rows = conn
-      .prepare(
-        `SELECT order_id, order_code, customer_name, customer_phone, payment_mode, total_amount, status, source, created_at
-         FROM online_store_orders
-         WHERE DATE(SUBSTR(created_at, 1, 10)) BETWEEN DATE(?) AND DATE(?) ${statusClause}
-         ORDER BY created_at DESC`
-      )
-      .all(...params) as any[];
+    const rows = hasOrdersTbl
+      ? schema.safeAll<any>(
+          `SELECT order_id, ${codeExpr} as order_code, ${custNameExpr} as customer_name,
+                  ${custPhoneExpr} as customer_phone, ${payModeExpr} as payment_mode,
+                  COALESCE(${totalExpr}, 0) as total_amount, status, ${sourceExpr} as source, created_at
+           FROM online_store_orders
+           WHERE DATE(SUBSTR(created_at, 1, 10)) BETWEEN DATE(?) AND DATE(?) ${statusClause}
+           ORDER BY created_at DESC`,
+          ...params
+        )
+      : [];
 
-    const prevRow = conn
-      .prepare(
-        `SELECT COALESCE(SUM(CASE WHEN UPPER(status) != 'CANCELLED' THEN total_amount ELSE 0 END), 0.0) as prev_rev
-         FROM online_store_orders
-         WHERE DATE(SUBSTR(created_at, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
-      )
-      .get(prevStart, prevEnd) as any;
+    const prevRow = hasOrdersTbl
+      ? schema.safeGet<any>(
+          `SELECT COALESCE(SUM(CASE WHEN UPPER(status) != 'CANCELLED' THEN COALESCE(${totalExpr}, 0) ELSE 0 END), 0.0) as prev_rev
+           FROM online_store_orders
+           WHERE DATE(SUBSTR(created_at, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
+          prevStart,
+          prevEnd
+        )
+      : undefined;
 
     let revenue = 0;
     let activeOrders = 0;
@@ -623,18 +800,30 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'ONLINE_CATALOG') {
-    const items = conn
-      .prepare(
-        `SELECT i.item_id, i.item_name, COALESCE(c.category_name, 'General') as category_name,
-                COALESCE(osi.is_visible, 0) as is_visible,
-                COALESCE(osi.store_price_override, i.item_sale_unit_price, 0) as store_price,
-                COALESCE(i.item_stock_quantity, 0) as stock_qty
-         FROM kb_items i
-         LEFT JOIN online_store_items osi ON i.item_id = osi.item_id
-         LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
-         WHERE i.item_is_active = 1 AND COALESCE(i.is_deleted, 0) = 0`
-      )
-      .all() as any[];
+    const cat = itemCatJoin('i');
+    const hasOsi = schema.hasTable('online_store_items');
+    const osiJoin = hasOsi ? 'LEFT JOIN online_store_items osi ON i.item_id = osi.item_id' : '';
+    const visibleExpr = hasOsi ? 'COALESCE(osi.is_visible, 0)' : '1';
+    const saleCol = schema.hasColumn('kb_items', 'item_sale_unit_price') ? 'i.item_sale_unit_price' : '0';
+    const priceExpr = hasOsi
+      ? `COALESCE(osi.store_price_override, ${saleCol}, 0)`
+      : `COALESCE(${saleCol}, 0)`;
+    const stockCol = schema.hasColumn('kb_items', 'item_stock_quantity') ? 'COALESCE(i.item_stock_quantity, 0)' : '0';
+    const itemActive = schema.activeClause('kb_items', 'item_is_active', 'i');
+    const itemDel = schema.notDeleted('kb_items', 'i');
+
+    const items = hasItemsTbl
+      ? schema.safeAll<any>(
+          `SELECT i.item_id, i.item_name, ${cat.selectExpr},
+                  ${visibleExpr} as is_visible,
+                  ${priceExpr} as store_price,
+                  ${stockCol} as stock_qty
+           FROM kb_items i
+           ${osiJoin}
+           ${cat.joinSql}
+           WHERE 1=1 ${itemActive} ${itemDel}`
+        )
+      : [];
 
     const visibleItems = items.filter((i) => Number(i.is_visible) === 1);
     const hiddenCount = items.length - visibleItems.length;
@@ -692,26 +881,60 @@ function _buildContextAnalyticsInner(
   if (module === 'PARTIES' || module === 'RECEIVABLES' || module === 'PAYABLES') {
     const filterSql =
       module === 'RECEIVABLES'
-        ? ' AND n.amount > 0.01'
+        ? ' AND COALESCE(n.amount, 0) > 0.01'
         : module === 'PAYABLES'
-          ? ' AND n.amount < -0.01'
+          ? ' AND COALESCE(n.amount, 0) < -0.01'
           : '';
-    const parties = conn
-      .prepare(
-        `SELECT n.name_id, n.full_name, n.phone_number, n.name_type, COALESCE(n.amount, 0.0) as balance,
-                COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101, 2) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
-                                   AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-                              THEN t.txn_total_amount ELSE 0 END), 0.0) as period_turnover,
-                COUNT(CASE WHEN t.txn_type IN (1, 101, 2) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
-                                AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-                           THEN 1 END) as period_txns
-         FROM kb_names n
-         LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id
-         WHERE n.name_is_active = 1 AND COALESCE(n.is_deleted, 0) = 0 ${filterSql}
-         GROUP BY n.name_id
-         ORDER BY ABS(n.amount) DESC, period_turnover DESC`
-      )
-      .all(sDate, eDate, sDate, eDate) as any[];
+    const nameActive = schema.activeClause('kb_names', 'name_is_active', 'n');
+    const nameDel = schema.notDeleted('kb_names', 'n');
+    const txnDel = schema.notDeleted('kb_transactions', 't');
+    const phoneExpr = schema.hasColumn('kb_names', 'phone_number') ? 'n.phone_number' : "''";
+
+    const partiesBase = hasNamesTbl
+      ? schema.safeAll<any>(
+          `SELECT n.name_id, n.full_name, ${phoneExpr} as phone_number, COALESCE(n.name_type, 1) as name_type,
+                  COALESCE(n.amount, 0.0) as balance
+           FROM kb_names n
+           WHERE 1=1 ${nameActive} ${nameDel} ${filterSql}`
+        )
+      : [];
+
+    const periodAgg = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_name_id as name_id,
+                  COALESCE(SUM(${txnTotalExpr('t')}), 0.0) as period_turnover,
+                  COUNT(*) as period_txns
+           FROM kb_transactions t
+           WHERE t.txn_type IN (1, 101, 2)
+             AND COALESCE(t.txn_status, 1) != 4
+             ${txnDel}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           GROUP BY t.txn_name_id`,
+          sDate,
+          eDate
+        )
+      : [];
+    const aggMap = new Map<number, { turnover: number; txns: number }>();
+    for (const r of periodAgg) {
+      aggMap.set(Number(r.name_id || 0), {
+        turnover: Number(r.period_turnover || 0),
+        txns: Number(r.period_txns || 0),
+      });
+    }
+    const parties = partiesBase
+      .map((p) => {
+        const agg = aggMap.get(Number(p.name_id || 0));
+        return {
+          ...p,
+          period_turnover: agg?.turnover || 0,
+          period_txns: agg?.txns || 0,
+        };
+      })
+      .sort(
+        (a, b) =>
+          Math.abs(Number(b.balance || 0)) - Math.abs(Number(a.balance || 0)) ||
+          Number(b.period_turnover || 0) - Number(a.period_turnover || 0)
+      );
 
     let totalRec = 0;
     let totalPay = 0;
@@ -775,30 +998,79 @@ function _buildContextAnalyticsInner(
     };
   }
 
-  if (module === 'ITEMS' || module === 'LOW_STOCK') {
+  if (module === 'ITEMS' || module === 'LOW_STOCK' || (module as string) === 'STOCK_VALUE') {
+    const cat = itemCatJoin('i');
+    const hasStockQty = schema.hasColumn('kb_items', 'item_stock_quantity');
+    const hasMinStock = schema.hasColumn('kb_items', 'item_min_stock_quantity');
+    const hasPurchasePrice = schema.hasColumn('kb_items', 'item_purchase_unit_price');
+    const hasSalePrice = schema.hasColumn('kb_items', 'item_sale_unit_price');
+    const hasItemType = schema.hasColumn('kb_items', 'item_type');
+    const itemActive = schema.activeClause('kb_items', 'item_is_active', 'i');
+    const itemDel = schema.notDeleted('kb_items', 'i');
+
+    const stockExpr = hasStockQty ? 'COALESCE(i.item_stock_quantity, 0)' : '0';
+    const minStockExpr = hasMinStock ? 'COALESCE(i.item_min_stock_quantity, 0)' : '0';
+    const purchaseExpr = hasPurchasePrice ? 'COALESCE(i.item_purchase_unit_price, 0)' : '0';
+    const saleExpr = hasSalePrice ? 'COALESCE(i.item_sale_unit_price, 0)' : '0';
+    const physicalCond = hasItemType ? 'COALESCE(i.item_type, 1) = 1' : '1 = 1';
     const lowFilter =
       module === 'LOW_STOCK'
-        ? ' AND COALESCE(i.item_type, 1) = 1 AND COALESCE(i.item_stock_quantity, 0) <= COALESCE(i.item_min_stock_quantity, 0) AND COALESCE(i.item_min_stock_quantity, 0) > 0'
+        ? hasMinStock && hasStockQty
+          ? ` AND ${physicalCond} AND ${stockExpr} <= ${minStockExpr} AND ${minStockExpr} > 0`
+          : ' AND 1 = 0'
         : '';
-    const items = conn
-      .prepare(
-        `SELECT i.item_id, i.item_name, COALESCE(c.category_name, 'General') as category_name,
-                COALESCE(i.item_stock_quantity, 0) as stock_qty,
-                COALESCE(i.item_min_stock_quantity, 0) as min_stock,
-                COALESCE(i.item_purchase_unit_price, 0) as purchase_price,
-                COALESCE(i.item_sale_unit_price, 0) as sale_price,
-                COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
-                                   AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-                              THEN l.total_amount ELSE 0 END), 0.0) as period_sales
-         FROM kb_items i
-         LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
-         LEFT JOIN kb_lineitems l ON l.item_id = i.item_id
-         LEFT JOIN kb_transactions t ON l.lineitem_txn_id = t.txn_id
-         WHERE i.item_is_active = 1 AND COALESCE(i.is_deleted, 0) = 0 ${lowFilter}
-         GROUP BY i.item_id
-         ORDER BY period_sales DESC, (COALESCE(i.item_stock_quantity, 0) * COALESCE(i.item_purchase_unit_price, 0)) DESC`
-      )
-      .all(sDate, eDate) as any[];
+
+    const baseItems = hasItemsTbl
+      ? schema.safeAll<any>(
+          `SELECT i.item_id, i.item_name, ${cat.selectExpr},
+                  ${stockExpr} as stock_qty,
+                  ${minStockExpr} as min_stock,
+                  ${purchaseExpr} as purchase_price,
+                  ${saleExpr} as sale_price
+           FROM kb_items i
+           ${cat.joinSql}
+           WHERE 1=1 ${itemActive} ${itemDel} ${lowFilter}`
+        )
+      : [];
+
+    const periodSalesMap = new Map<number, number>();
+    if (
+      hasLineitemsTbl &&
+      hasTxnsTbl &&
+      schema.hasColumn('kb_lineitems', 'item_id') &&
+      schema.hasColumn('kb_lineitems', 'lineitem_txn_id')
+    ) {
+      const lineDel = schema.notDeleted('kb_lineitems', 'l');
+      const txnDel = schema.notDeleted('kb_transactions', 't');
+      const salesRows = schema.safeAll<any>(
+        `SELECT l.item_id, COALESCE(SUM(l.total_amount), 0.0) as period_sales
+         FROM kb_lineitems l
+         JOIN kb_transactions t ON l.lineitem_txn_id = t.txn_id
+         WHERE t.txn_type IN (1, 101)
+           AND COALESCE(t.txn_status, 1) != 4
+           ${txnDel}
+           ${lineDel}
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         GROUP BY l.item_id`,
+        sDate,
+        eDate
+      );
+      for (const sr of salesRows) {
+        periodSalesMap.set(Number(sr.item_id || 0), Number(sr.period_sales || 0));
+      }
+    }
+
+    const items = baseItems
+      .map((it) => ({
+        ...it,
+        period_sales: periodSalesMap.get(Number(it.item_id || 0)) || 0,
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.period_sales || 0) - Number(a.period_sales || 0) ||
+          Number(b.stock_qty || 0) * Number(b.purchase_price || 0) -
+            Number(a.stock_qty || 0) * Number(a.purchase_price || 0)
+      );
 
     let stockVal = 0;
     let lowCount = 0;
@@ -819,7 +1091,12 @@ function _buildContextAnalyticsInner(
 
     return {
       module,
-      title: module === 'LOW_STOCK' ? 'Low Stock & Reorder Analytics' : 'Items & Inventory Analytics',
+      title:
+        module === 'LOW_STOCK'
+          ? 'Low Stock & Reorder Analytics'
+          : (module as string) === 'STOCK_VALUE'
+            ? 'Closing Stock Valuation Analytics'
+            : 'Items & Inventory Analytics',
       subtitle: 'Closing stock cost valuation, category split, reorder alerts, and period item velocity',
       startDate: sDate,
       endDate: eDate,
@@ -856,28 +1133,45 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'WAREHOUSES') {
-    const stores = conn
-      .prepare(
-        `SELECT s.store_id, s.store_name, s.store_code,
-                COALESCE(SUM(ss.quantity), 0.0) as total_qty,
-                COUNT(DISTINCT CASE WHEN ss.quantity > 0 THEN ss.item_id END) as active_skus,
-                COALESCE(SUM(ss.quantity * COALESCE(i.item_purchase_unit_price, 0)), 0.0) as stock_val
-         FROM stores s
-         LEFT JOIN store_stock ss ON s.store_id = ss.store_id
-         LEFT JOIN kb_items i ON ss.item_id = i.item_id
-         WHERE s.is_active = 1
-         GROUP BY s.store_id
-         ORDER BY stock_val DESC`
-      )
-      .all() as any[];
+    const hasStoresTbl = schema.hasTable('stores');
+    const hasStoreStockTbl = schema.hasTable('store_stock');
+    const hasTransfersTbl = schema.hasTable('store_transfers');
+    const storeActive = schema.activeClause('stores', 'is_active', 's');
+    const storeDel = schema.notDeleted('stores', 's');
+    const stockJoin = hasStoreStockTbl ? 'LEFT JOIN store_stock ss ON s.store_id = ss.store_id' : '';
+    const itemJoin = hasItemsTbl && hasStoreStockTbl ? 'LEFT JOIN kb_items i ON ss.item_id = i.item_id' : '';
+    const qtyExpr = hasStoreStockTbl ? 'COALESCE(SUM(ss.quantity), 0.0)' : '0.0';
+    const skuExpr = hasStoreStockTbl ? 'COUNT(DISTINCT CASE WHEN ss.quantity > 0 THEN ss.item_id END)' : '0';
+    const valExpr =
+      hasStoreStockTbl && hasItemsTbl && schema.hasColumn('kb_items', 'item_purchase_unit_price')
+        ? 'COALESCE(SUM(ss.quantity * COALESCE(i.item_purchase_unit_price, 0)), 0.0)'
+        : '0.0';
 
-    const transfersCount = (
-      conn
-        .prepare(
-          `SELECT COUNT(*) as cnt FROM store_transfers WHERE DATE(SUBSTR(transfer_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
+    const stores = hasStoresTbl
+      ? schema.safeAll<any>(
+          `SELECT s.store_id, s.store_name, s.store_code,
+                  ${qtyExpr} as total_qty,
+                  ${skuExpr} as active_skus,
+                  ${valExpr} as stock_val
+           FROM stores s
+           ${stockJoin}
+           ${itemJoin}
+           WHERE 1=1 ${storeActive} ${storeDel}
+           GROUP BY s.store_id
+           ORDER BY stock_val DESC`
         )
-        .get(sDate, eDate) as any
-    )?.cnt || 0;
+      : [];
+
+    const transferDel = schema.notDeleted('store_transfers');
+    const transfersCount = hasTransfersTbl
+      ? Number(
+          schema.safeGet<any>(
+            `SELECT COUNT(*) as cnt FROM store_transfers WHERE 1=1 ${transferDel} AND DATE(SUBSTR(transfer_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
+            sDate,
+            eDate
+          )?.cnt || 0
+        )
+      : 0;
 
     const totalVal = stores.reduce((s, r) => s + Number(r.stock_val || 0), 0);
     const totalUnits = stores.reduce((s, r) => s + Number(r.total_qty || 0), 0);
@@ -922,15 +1216,19 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'BATCH_SERIAL') {
-    const batches = conn
-      .prepare(
-        `SELECT b.batch_id, b.batch_number, i.item_name, b.expiry_date, b.available_qty, b.purchase_price
-         FROM kb_item_batches b
-         JOIN kb_items i ON b.item_id = i.item_id
-         WHERE b.is_active = 1
-         ORDER BY COALESCE(b.expiry_date, '9999-12-31') ASC`
-      )
-      .all() as any[];
+    const hasBatches = schema.hasTable('kb_item_batches');
+    const batchActive = schema.activeClause('kb_item_batches', 'is_active', 'b');
+    const batchDel = schema.notDeleted('kb_item_batches', 'b');
+    const batches = hasBatches
+      ? schema.safeAll<any>(
+          `SELECT b.batch_id, b.batch_number, ${hasItemsTbl ? "COALESCE(i.item_name, 'Item')" : "'Item'"} as item_name,
+                  b.expiry_date, b.available_qty, b.purchase_price
+           FROM kb_item_batches b
+           ${hasItemsTbl ? 'LEFT JOIN kb_items i ON b.item_id = i.item_id' : ''}
+           WHERE 1=1 ${batchActive} ${batchDel}
+           ORDER BY COALESCE(b.expiry_date, '9999-12-31') ASC`
+        )
+      : [];
 
     const today = todayLocalYMD();
     const soonDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
@@ -988,16 +1286,27 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'MANUFACTURING') {
-    const orders = conn
-      .prepare(
-        `SELECT m.mfg_id, m.mfg_number, m.mfg_date, m.produced_qty, m.total_production_cost, m.unit_cost, i.item_name
-         FROM manufacturing_orders m
-         LEFT JOIN kb_items i ON m.finished_item_id = i.item_id
-         WHERE DATE(SUBSTR(m.mfg_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY m.mfg_date DESC`
-      )
-      .all(sDate, eDate) as any[];
-    const bomsCount = (conn.prepare('SELECT COUNT(*) as cnt FROM item_bom_headers WHERE is_active = 1').get() as any)?.cnt || 0;
+    const hasMfg = schema.hasTable('manufacturing_orders');
+    const hasBoms = schema.hasTable('item_bom_headers');
+    const orders = hasMfg
+      ? schema.safeAll<any>(
+          `SELECT m.mfg_id, m.mfg_number, m.mfg_date, m.produced_qty, m.total_production_cost, m.unit_cost,
+                  ${hasItemsTbl ? "COALESCE(i.item_name, '-')" : "'-'"} as item_name
+           FROM manufacturing_orders m
+           ${hasItemsTbl ? 'LEFT JOIN kb_items i ON m.finished_item_id = i.item_id' : ''}
+           WHERE DATE(SUBSTR(m.mfg_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY m.mfg_date DESC`,
+          sDate,
+          eDate
+        )
+      : [];
+    const bomsCount = hasBoms
+      ? Number(
+          schema.safeGet<any>(
+            `SELECT COUNT(*) as cnt FROM item_bom_headers WHERE 1=1 ${schema.activeClause('item_bom_headers', 'is_active')}`
+          )?.cnt || 0
+        )
+      : 0;
     let totalCost = 0;
     let totalQty = 0;
     for (const o of orders) {
@@ -1047,27 +1356,43 @@ function _buildContextAnalyticsInner(
 
   if (module === 'BANKING' || module === 'CASH_IN_HAND') {
     const isCashOnly = module === 'CASH_IN_HAND';
-    const bankClause = isCashOnly ? 't.bank_account_id = 1' : 'COALESCE(t.bank_account_id, 1) != 1';
-    const accounts = conn
-      .prepare(
-        `SELECT account_id, account_display_name, bank_name, current_balance
-         FROM kb_bank_accounts
-         WHERE is_active = 1 ${isCashOnly ? 'AND account_id = 1' : 'AND account_id != 1'}
-         ORDER BY current_balance DESC`
-      )
-      .all() as any[];
+    const hasBankTbl = schema.hasTable('kb_bank_accounts');
+    const hasTxnBankCol = schema.hasColumn('kb_transactions', 'bank_account_id');
+    const bankClause = !hasTxnBankCol
+      ? isCashOnly
+        ? '1=1'
+        : '1=0'
+      : isCashOnly
+        ? 'COALESCE(t.bank_account_id, 1) = 1'
+        : 'COALESCE(t.bank_account_id, 1) != 1';
+    const bankActive = schema.activeClause('kb_bank_accounts', 'is_active');
+    const bankDel = schema.notDeleted('kb_bank_accounts');
+    const txnDel = schema.notDeleted('kb_transactions', 't');
 
-    const txns = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_date, t.txn_type, t.txn_ref_number_char, t.txn_cash_amount, t.txn_total_amount,
-                COALESCE(b.account_display_name, 'Cash-in-Hand') as account_name
-         FROM kb_transactions t
-         LEFT JOIN kb_bank_accounts b ON t.bank_account_id = b.account_id
-         WHERE ${bankClause} AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC, t.txn_id DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const accounts = hasBankTbl
+      ? schema.safeAll<any>(
+          `SELECT account_id, account_display_name, bank_name, current_balance
+           FROM kb_bank_accounts
+           WHERE 1=1 ${bankActive} ${bankDel} ${isCashOnly ? 'AND account_id = 1' : 'AND account_id != 1'}
+           ORDER BY current_balance DESC`
+        )
+      : [];
+
+    const bankJoin = hasBankTbl && hasTxnBankCol ? 'LEFT JOIN kb_bank_accounts b ON t.bank_account_id = b.account_id' : '';
+    const accNameExpr = hasBankTbl && hasTxnBankCol ? "COALESCE(b.account_display_name, 'Cash-in-Hand')" : "'Cash-in-Hand'";
+    const txns = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_date, t.txn_type, t.txn_ref_number_char, t.txn_cash_amount, ${txnTotalCol('t')} as txn_total_amount,
+                  ${accNameExpr} as account_name
+           FROM kb_transactions t
+           ${bankJoin}
+           WHERE ${bankClause} AND COALESCE(t.txn_status, 1) != 4 ${txnDel}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC, t.txn_id DESC`,
+          sDate,
+          eDate
+        )
+      : [];
 
     let inflows = 0;
     let outflows = 0;
@@ -1134,15 +1459,20 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'CHEQUES') {
-    const rows = conn
-      .prepare(
-        `SELECT c.*, COALESCE(n.full_name, 'Party') as party_name
-         FROM kb_cheque_register c
-         LEFT JOIN kb_names n ON c.party_id = n.name_id
-         WHERE DATE(SUBSTR(c.cheque_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY c.cheque_date DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const hasCheques = schema.hasTable('kb_cheque_register');
+    const chequeDel = schema.notDeleted('kb_cheque_register', 'c');
+    const rows = hasCheques
+      ? schema.safeAll<any>(
+          `SELECT c.*, ${hasNamesTbl ? "COALESCE(n.full_name, 'Party')" : "'Party'"} as party_name
+           FROM kb_cheque_register c
+           ${hasNamesTbl ? 'LEFT JOIN kb_names n ON c.party_id = n.name_id' : ''}
+           WHERE 1=1 ${chequeDel}
+             AND DATE(SUBSTR(c.cheque_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY c.cheque_date DESC`,
+          sDate,
+          eDate
+        )
+      : [];
     let cleared = 0;
     let pending = 0;
     let bounced = 0;
@@ -1193,12 +1523,20 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'LOANS') {
-    const loans = conn.prepare('SELECT * FROM kb_loans ORDER BY current_balance DESC').all() as any[];
-    const txns = conn
-      .prepare(
-        `SELECT * FROM kb_loan_transactions WHERE DATE(SUBSTR(payment_date, 1, 10)) BETWEEN DATE(?) AND DATE(?) ORDER BY payment_date DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const hasLoans = schema.hasTable('kb_loans');
+    const hasLoanTxns = schema.hasTable('kb_loan_transactions');
+    const loanDel = schema.notDeleted('kb_loans');
+    const loanTxnDel = schema.notDeleted('kb_loan_transactions');
+    const loans = hasLoans
+      ? schema.safeAll<any>(`SELECT * FROM kb_loans WHERE 1=1 ${loanDel} ORDER BY current_balance DESC`)
+      : [];
+    const txns = hasLoanTxns
+      ? schema.safeAll<any>(
+          `SELECT * FROM kb_loan_transactions WHERE 1=1 ${loanTxnDel} AND DATE(SUBSTR(payment_date, 1, 10)) BETWEEN DATE(?) AND DATE(?) ORDER BY payment_date DESC`,
+          sDate,
+          eDate
+        )
+      : [];
     let totalBal = 0;
     let totalPrincipal = 0;
     let periodInterest = 0;
@@ -1246,7 +1584,11 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'FIXED_ASSETS') {
-    const assets = conn.prepare('SELECT * FROM kb_fixed_assets ORDER BY current_value DESC').all() as any[];
+    const hasAssets = schema.hasTable('kb_fixed_assets');
+    const assetDel = schema.notDeleted('kb_fixed_assets');
+    const assets = hasAssets
+      ? schema.safeAll<any>(`SELECT * FROM kb_fixed_assets WHERE 1=1 ${assetDel} ORDER BY current_value DESC`)
+      : [];
     const cost = assets.reduce((s, a) => s + Number(a.purchase_cost || 0), 0);
     const book = assets.reduce((s, a) => s + Number(a.current_value || 0), 0);
     const dep = Math.max(0, cost - book);
@@ -1284,33 +1626,45 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'ACCOUNTING') {
-    const entries = conn
-      .prepare(
-        `SELECT je.entry_id, je.entry_number, je.entry_date, je.notes,
-                COALESCE(SUM(jl.debit_amount), 0.0) as total_debit,
-                COALESCE(SUM(jl.credit_amount), 0.0) as total_credit
-         FROM journal_entries je
-         LEFT JOIN journal_entry_lines jl ON je.entry_id = jl.entry_id
-         WHERE DATE(SUBSTR(je.entry_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         GROUP BY je.entry_id
-         ORDER BY je.entry_date DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const hasJe = schema.hasTable('journal_entries');
+    const hasJl = schema.hasTable('journal_entry_lines');
+    const hasCoa = schema.hasTable('chart_of_accounts');
+    const jeDel = schema.notDeleted('journal_entries', 'je');
+    const jlDel = schema.notDeleted('journal_entry_lines', 'jl');
+    const entries = hasJe
+      ? schema.safeAll<any>(
+          `SELECT je.entry_id, je.entry_number, je.entry_date, je.notes,
+                  ${hasJl ? 'COALESCE(SUM(jl.debit_amount), 0.0)' : '0.0'} as total_debit,
+                  ${hasJl ? 'COALESCE(SUM(jl.credit_amount), 0.0)' : '0.0'} as total_credit
+           FROM journal_entries je
+           ${hasJl ? `LEFT JOIN journal_entry_lines jl ON je.entry_id = jl.entry_id ${jlDel}` : ''}
+           WHERE 1=1 ${jeDel}
+             AND DATE(SUBSTR(je.entry_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           GROUP BY je.entry_id
+           ORDER BY je.entry_date DESC`,
+          sDate,
+          eDate
+        )
+      : [];
 
-    const topLedgers = conn
-      .prepare(
-        `SELECT ca.account_name, ca.account_type,
-                COALESCE(SUM(jl.debit_amount), 0.0) as dr,
-                COALESCE(SUM(jl.credit_amount), 0.0) as cr
-         FROM journal_entry_lines jl
-         JOIN journal_entries je ON jl.entry_id = je.entry_id
-         JOIN chart_of_accounts ca ON jl.account_id = ca.account_id
-         WHERE DATE(SUBSTR(je.entry_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         GROUP BY ca.account_id
-         ORDER BY (dr + cr) DESC
-         LIMIT 12`
-      )
-      .all(sDate, eDate) as any[];
+    const topLedgers =
+      hasJe && hasJl && hasCoa
+        ? schema.safeAll<any>(
+            `SELECT ca.account_name, ca.account_type,
+                    COALESCE(SUM(jl.debit_amount), 0.0) as dr,
+                    COALESCE(SUM(jl.credit_amount), 0.0) as cr
+             FROM journal_entry_lines jl
+             JOIN journal_entries je ON jl.entry_id = je.entry_id
+             JOIN chart_of_accounts ca ON jl.account_id = ca.account_id
+             WHERE 1=1 ${jeDel} ${jlDel}
+               AND DATE(SUBSTR(je.entry_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+             GROUP BY ca.account_id
+             ORDER BY (dr + cr) DESC
+             LIMIT 12`,
+            sDate,
+            eDate
+          )
+        : [];
 
     let totalDr = 0;
     let totalCr = 0;
@@ -1353,32 +1707,44 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_REVENUE') {
-    const txns = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
-                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) AS total_amt,
-                COALESCE(t.txn_cash_amount, 0) AS cash_amt,
-                COALESCE(t.txn_balance_amount, 0) AS bal_amt,
-                COALESCE(t.txn_tax_amount, 0) AS tax_amt,
-                COALESCE(n.full_name, CASE WHEN t.txn_type = 101 THEN 'POS Walk-in' ELSE 'Direct Customer' END) AS party_name
-         FROM kb_transactions t
-         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
-         WHERE t.txn_type IN (1, 101)
-           AND COALESCE(t.txn_status, 1) != 4
-           AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC, t.txn_id DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const txnDelPlain = schema.notDeleted('kb_transactions');
+    const nameJoin = hasNamesTbl ? 'LEFT JOIN kb_names n ON t.txn_name_id = n.name_id' : '';
+    const partyExpr = hasNamesTbl
+      ? "COALESCE(n.full_name, CASE WHEN t.txn_type = 101 THEN 'POS Walk-in' ELSE 'Direct Customer' END)"
+      : "CASE WHEN t.txn_type = 101 THEN 'POS Walk-in' ELSE 'Direct Customer' END";
+    const taxExpr = schema.hasColumn('kb_transactions', 'txn_tax_amount') ? 'COALESCE(t.txn_tax_amount, 0)' : '0';
 
-    const prevRow = conn
-      .prepare(
-        `SELECT COALESCE(SUM(CASE WHEN txn_total_amount > 0 THEN txn_total_amount ELSE (COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) END), 0.0) as prev_total
-         FROM kb_transactions
-         WHERE txn_type IN (1, 101) AND COALESCE(txn_status, 1) != 4 AND COALESCE(is_deleted, 0) = 0
-           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
-      )
-      .get(prevStart, prevEnd) as any;
+    const txns = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                  ${txnTotalExpr('t')} AS total_amt,
+                  COALESCE(t.txn_cash_amount, 0) AS cash_amt,
+                  COALESCE(t.txn_balance_amount, 0) AS bal_amt,
+                  ${taxExpr} AS tax_amt,
+                  ${partyExpr} AS party_name
+           FROM kb_transactions t
+           ${nameJoin}
+           WHERE t.txn_type IN (1, 101)
+             AND COALESCE(t.txn_status, 1) != 4
+             ${txnDelT}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC, t.txn_id DESC`,
+          sDate,
+          eDate
+        )
+      : [];
+
+    const prevRow = hasTxnsTbl
+      ? schema.safeGet<any>(
+          `SELECT COALESCE(SUM(${txnTotalExpr()}), 0.0) as prev_total
+           FROM kb_transactions
+           WHERE txn_type IN (1, 101) AND COALESCE(txn_status, 1) != 4 ${txnDelPlain}
+             AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
+          prevStart,
+          prevEnd
+        )
+      : undefined;
 
     let totalRev = 0;
     let totalCash = 0;
@@ -1438,31 +1804,46 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_PROFIT') {
-    const txns = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
-                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) AS total_amt,
-                COALESCE(n.full_name, COALESCE(t.txn_description, 'Ledger Voucher')) AS party_name
-         FROM kb_transactions t
-         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
-         WHERE t.txn_type IN (1, 101, 21, 2, 7)
-           AND COALESCE(t.txn_status, 1) != 4
-           AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC, t.txn_id DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const lineDel = schema.notDeleted('kb_lineitems', 'l');
+    const nameJoin = hasNamesTbl ? 'LEFT JOIN kb_names n ON t.txn_name_id = n.name_id' : '';
+    const partyExpr = hasNamesTbl
+      ? "COALESCE(n.full_name, COALESCE(t.txn_description, 'Ledger Voucher'))"
+      : "COALESCE(t.txn_description, 'Ledger Voucher')";
 
-    const cogsRow = conn
-      .prepare(
-        `SELECT COALESCE(SUM(l.quantity * COALESCE(i.item_purchase_unit_price, 0)), 0.0) AS cogs
-         FROM kb_lineitems l
-         JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
-         LEFT JOIN kb_items i ON i.item_id = l.item_id
-         WHERE t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
-      )
-      .get(sDate, eDate) as any;
+    const txns = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                  ${txnTotalExpr('t')} AS total_amt,
+                  ${partyExpr} AS party_name
+           FROM kb_transactions t
+           ${nameJoin}
+           WHERE t.txn_type IN (1, 101, 21, 2, 7)
+             AND COALESCE(t.txn_status, 1) != 4
+             ${txnDelT}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC, t.txn_id DESC`,
+          sDate,
+          eDate
+        )
+      : [];
+
+    const purchaseCol = hasItemsTbl && schema.hasColumn('kb_items', 'item_purchase_unit_price')
+      ? 'COALESCE(i.item_purchase_unit_price, 0)'
+      : '0';
+    const cogsRow =
+      hasLineitemsTbl && hasTxnsTbl
+        ? schema.safeGet<any>(
+            `SELECT COALESCE(SUM(l.quantity * ${purchaseCol}), 0.0) AS cogs
+             FROM kb_lineitems l
+             JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
+             ${hasItemsTbl ? 'LEFT JOIN kb_items i ON i.item_id = l.item_id' : ''}
+             WHERE t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 ${txnDelT} ${lineDel}
+               AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
+            sDate,
+            eDate
+          )
+        : undefined;
 
     let grossSales = 0;
     let returnsVal = 0;
@@ -1533,24 +1914,32 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_AR_AP') {
-    const parties = conn
-      .prepare(
-        `SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') as phone,
-                COALESCE(n.name_gstin_number, '') as gstin, COALESCE(n.amount, 0.0) as balance
-         FROM kb_names n
-         WHERE COALESCE(n.name_is_active, 1) = 1 AND COALESCE(n.is_deleted, 0) = 0 AND COALESCE(n.amount, 0) != 0
-         ORDER BY ABS(n.amount) DESC`
-      )
-      .all() as any[];
+    const nameActive = schema.activeClause('kb_names', 'name_is_active', 'n');
+    const nameDel = schema.notDeleted('kb_names', 'n');
+    const txnDel = schema.notDeleted('kb_transactions');
+    const phoneExpr = schema.hasColumn('kb_names', 'phone_number') ? "COALESCE(n.phone_number, '')" : "''";
+    const gstExpr = schema.hasColumn('kb_names', 'name_gstin_number') ? "COALESCE(n.name_gstin_number, '')" : "''";
 
-    const periodFlow = conn
-      .prepare(
-        `SELECT txn_date, txn_type, COALESCE(txn_balance_amount, 0) as bal
-         FROM kb_transactions
-         WHERE txn_type IN (1, 2) AND COALESCE(txn_status, 1) != 4 AND COALESCE(is_deleted, 0) = 0
-           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
-      )
-      .all(sDate, eDate) as any[];
+    const parties = hasNamesTbl
+      ? schema.safeAll<any>(
+          `SELECT n.name_id, n.full_name, ${phoneExpr} as phone,
+                  ${gstExpr} as gstin, COALESCE(n.amount, 0.0) as balance
+           FROM kb_names n
+           WHERE 1=1 ${nameActive} ${nameDel} AND COALESCE(n.amount, 0) != 0
+           ORDER BY ABS(n.amount) DESC`
+        )
+      : [];
+
+    const periodFlow = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT txn_date, txn_type, COALESCE(txn_balance_amount, 0) as bal
+           FROM kb_transactions
+           WHERE txn_type IN (1, 2) AND COALESCE(txn_status, 1) != 4 ${txnDel}
+             AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
+          sDate,
+          eDate
+        )
+      : [];
 
     let totalAr = 0;
     let totalAp = 0;
@@ -1598,33 +1987,37 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_LIQUIDITY') {
-    const bankCols = conn.prepare(`PRAGMA table_info('kb_bank_accounts')`).all() as Array<{ name: string }>;
-    const hasAccName = bankCols.some((c) => c.name === 'account_name');
-    const hasUpi = bankCols.some((c) => c.name === 'upi_id');
-    const hasBankDel = bankCols.some((c) => c.name === 'is_deleted');
+    const hasBankTbl = schema.hasTable('kb_bank_accounts');
+    const hasAccName = schema.hasColumn('kb_bank_accounts', 'account_name');
+    const hasUpi = schema.hasColumn('kb_bank_accounts', 'upi_id');
+    const bankDel = schema.notDeleted('kb_bank_accounts');
+    const bankActive = schema.activeClause('kb_bank_accounts', 'is_active');
     const accNameExpr = hasAccName ? `COALESCE(NULLIF(account_name, ''), account_display_name)` : `account_display_name`;
     const upiExpr = hasUpi ? `COALESCE(upi_id, '')` : `''`;
+    const txnDel = schema.notDeleted('kb_transactions');
 
-    const accounts = conn
-      .prepare(
-        `SELECT account_id, ${accNameExpr} as account_name, COALESCE(bank_name, '') as bank_name,
-                COALESCE(account_number, '') as account_number, COALESCE(ifsc_code, '') as ifsc_code,
-                ${upiExpr} as upi_id, COALESCE(account_type, 1) as account_type,
-                COALESCE(current_balance, 0) as current_balance
-         FROM kb_bank_accounts
-         WHERE COALESCE(is_active, 1) = 1 ${hasBankDel ? 'AND COALESCE(is_deleted, 0) = 0' : ''}
-         ORDER BY current_balance DESC`
-      )
-      .all() as any[];
+    const accounts = hasBankTbl
+      ? schema.safeAll<any>(
+          `SELECT account_id, ${accNameExpr} as account_name, COALESCE(bank_name, '') as bank_name,
+                  COALESCE(account_number, '') as account_number, COALESCE(ifsc_code, '') as ifsc_code,
+                  ${upiExpr} as upi_id, COALESCE(account_type, 1) as account_type,
+                  COALESCE(current_balance, 0) as current_balance
+           FROM kb_bank_accounts
+           WHERE 1=1 ${bankActive} ${bankDel}
+           ORDER BY current_balance DESC`
+        )
+      : [];
 
-    const flows = conn
-      .prepare(
-        `SELECT txn_date, txn_type, COALESCE(txn_cash_amount, 0) as cash_amt
-         FROM kb_transactions
-         WHERE txn_type IN (1, 101, 3, 2, 4, 7) AND COALESCE(txn_status, 1) != 4 AND COALESCE(is_deleted, 0) = 0
-           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
-      )
-      .all(sDate, eDate) as any[];
+    const flows = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT txn_date, txn_type, COALESCE(txn_cash_amount, 0) as cash_amt
+           FROM kb_transactions
+           WHERE txn_type IN (1, 101, 3, 2, 4, 7) AND COALESCE(txn_status, 1) != 4 ${txnDel}
+             AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
+          sDate,
+          eDate
+        )
+      : [];
 
     let cashBal = 0;
     let bankBal = 0;
@@ -1672,22 +2065,31 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_GST') {
-    const txns = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
-                COALESCE(n.full_name, 'Retail Walk-in') as party_name,
-                COALESCE(n.name_gstin_number, '') as gstin,
-                COALESCE(t.txn_tax_amount, 0) as tax_amt,
-                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) as total_amt
-         FROM kb_transactions t
-         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
-         WHERE t.txn_type IN (1, 101, 21, 2, 23)
-           AND COALESCE(t.txn_status, 1) != 4
-           AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC, t.txn_id DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const nameJoin = hasNamesTbl ? 'LEFT JOIN kb_names n ON t.txn_name_id = n.name_id' : '';
+    const partyExpr = hasNamesTbl ? "COALESCE(n.full_name, 'Retail Walk-in')" : "'Retail Walk-in'";
+    const gstExpr =
+      hasNamesTbl && schema.hasColumn('kb_names', 'name_gstin_number') ? "COALESCE(n.name_gstin_number, '')" : "''";
+    const taxExpr = schema.hasColumn('kb_transactions', 'txn_tax_amount') ? 'COALESCE(t.txn_tax_amount, 0)' : '0';
+
+    const txns = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                  ${partyExpr} as party_name,
+                  ${gstExpr} as gstin,
+                  ${taxExpr} as tax_amt,
+                  ${txnTotalExpr('t')} as total_amt
+           FROM kb_transactions t
+           ${nameJoin}
+           WHERE t.txn_type IN (1, 101, 21, 2, 23)
+             AND COALESCE(t.txn_status, 1) != 4
+             ${txnDelT}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC, t.txn_id DESC`,
+          sDate,
+          eDate
+        )
+      : [];
 
     let outGst = 0;
     let inItc = 0;
@@ -1754,24 +2156,34 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_PAYMENT_MIX') {
-    const txns = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
-                COALESCE(n.full_name, 'Walk-in Customer') as party_name,
-                COALESCE(pt.payment_type_name, 'Cash') as pay_mode,
-                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) as total_amt,
-                COALESCE(t.txn_cash_amount, 0) as paid_amt,
-                COALESCE(t.txn_balance_amount, 0) as bal_amt
-         FROM kb_transactions t
-         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
-         LEFT JOIN kb_paymentTypes pt ON pt.payment_type_id = t.txn_payment_type_id
-         WHERE t.txn_type IN (1, 101)
-           AND COALESCE(t.txn_status, 1) != 4
-           AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC, t.txn_id DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const nameJoin = hasNamesTbl ? 'LEFT JOIN kb_names n ON t.txn_name_id = n.name_id' : '';
+    const partyExpr = hasNamesTbl ? "COALESCE(n.full_name, 'Walk-in Customer')" : "'Walk-in Customer'";
+    const hasPt =
+      schema.hasTable('kb_paymentTypes') && schema.hasColumn('kb_transactions', 'txn_payment_type_id');
+    const ptJoin = hasPt ? 'LEFT JOIN kb_paymentTypes pt ON pt.payment_type_id = t.txn_payment_type_id' : '';
+    const ptExpr = hasPt ? "COALESCE(pt.payment_type_name, 'Cash')" : "'Cash'";
+
+    const txns = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                  ${partyExpr} as party_name,
+                  ${ptExpr} as pay_mode,
+                  ${txnTotalExpr('t')} as total_amt,
+                  COALESCE(t.txn_cash_amount, 0) as paid_amt,
+                  COALESCE(t.txn_balance_amount, 0) as bal_amt
+           FROM kb_transactions t
+           ${nameJoin}
+           ${ptJoin}
+           WHERE t.txn_type IN (1, 101)
+             AND COALESCE(t.txn_status, 1) != 4
+             ${txnDelT}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC, t.txn_id DESC`,
+          sDate,
+          eDate
+        )
+      : [];
 
     let totalPaid = 0;
     let totalCredit = 0;
@@ -1830,26 +2242,51 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_TOP_CUSTOMERS' || module === 'COMPANY_CUSTOMER_RFM') {
-    const customers = conn
-      .prepare(
-        `SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') as phone,
-                COALESCE(n.amount, 0.0) as balance,
-                COUNT(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
-                                AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?) THEN t.txn_id END) as period_bills,
-                COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
-                                AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-                           THEN (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) ELSE 0 END), 0.0) as period_sales,
-                COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
-                           THEN (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) ELSE 0 END), 0.0) as lifetime_sales,
-                MAX(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0 THEN SUBSTR(t.txn_date, 1, 10) END) as last_order
-         FROM kb_names n
-         LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id
-         WHERE COALESCE(n.name_is_active, 1) = 1 AND COALESCE(n.is_deleted, 0) = 0 AND n.name_type IN (1, 3)
-         GROUP BY n.name_id
-         HAVING lifetime_sales > 0 OR balance > 0
-         ORDER BY period_sales DESC, lifetime_sales DESC`
-      )
-      .all(sDate, eDate, sDate, eDate) as any[];
+    const nameActive = schema.activeClause('kb_names', 'name_is_active', 'n');
+    const nameDel = schema.notDeleted('kb_names', 'n');
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const phoneExpr = schema.hasColumn('kb_names', 'phone_number') ? "COALESCE(n.phone_number, '')" : "''";
+
+    const customersBase = hasNamesTbl
+      ? schema.safeAll<any>(
+          `SELECT n.name_id, n.full_name, ${phoneExpr} as phone,
+                  COALESCE(n.amount, 0.0) as balance
+           FROM kb_names n
+           WHERE 1=1 ${nameActive} ${nameDel} AND COALESCE(n.name_type, 1) IN (1, 3)`
+        )
+      : [];
+
+    const custAggRows = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_name_id as name_id,
+                  COUNT(CASE WHEN DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?) THEN t.txn_id END) as period_bills,
+                  COALESCE(SUM(CASE WHEN DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?) THEN ${txnTotalExpr('t')} ELSE 0 END), 0.0) as period_sales,
+                  COALESCE(SUM(${txnTotalExpr('t')}), 0.0) as lifetime_sales,
+                  MAX(SUBSTR(t.txn_date, 1, 10)) as last_order
+           FROM kb_transactions t
+           WHERE t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 ${txnDelT}
+           GROUP BY t.txn_name_id`,
+          sDate,
+          eDate,
+          sDate,
+          eDate
+        )
+      : [];
+    const custAggMap = new Map<number, any>();
+    for (const r of custAggRows) custAggMap.set(Number(r.name_id || 0), r);
+    const customers = customersBase
+      .map((c) => {
+        const agg = custAggMap.get(Number(c.name_id || 0));
+        return {
+          ...c,
+          period_bills: Number(agg?.period_bills || 0),
+          period_sales: Number(agg?.period_sales || 0),
+          lifetime_sales: Number(agg?.lifetime_sales || 0),
+          last_order: agg?.last_order || null,
+        };
+      })
+      .filter((c) => c.lifetime_sales > 0 || Number(c.balance || 0) > 0)
+      .sort((a, b) => b.period_sales - a.period_sales || b.lifetime_sales - a.lifetime_sales);
 
     const nowMs = Date.now();
     let totalPeriod = 0;
@@ -1931,23 +2368,33 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_TOP_PRODUCTS') {
-    const items = conn
-      .prepare(
-        `SELECT l.item_id, COALESCE(i.item_name, 'Item #' || l.item_id) AS item_name,
-                COALESCE(SUM(l.quantity), 0) AS qty_sold,
-                COALESCE(SUM(l.total_amount), 0) AS revenue,
-                COALESCE(SUM(l.quantity * COALESCE(i.item_purchase_unit_price, 0)), 0) AS cost_est
-         FROM kb_lineitems l
-         JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
-         LEFT JOIN kb_items i ON i.item_id = l.item_id
-         WHERE t.txn_type IN (1, 101)
-           AND COALESCE(t.txn_status, 1) != 4
-           AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         GROUP BY l.item_id
-         ORDER BY (revenue - cost_est) DESC, revenue DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const lineDelL = schema.notDeleted('kb_lineitems', 'l');
+    const purchaseExpr =
+      hasItemsTbl && schema.hasColumn('kb_items', 'item_purchase_unit_price')
+        ? 'COALESCE(i.item_purchase_unit_price, 0)'
+        : '0';
+    const itemNameExpr = hasItemsTbl ? "COALESCE(i.item_name, 'Item #' || l.item_id)" : "'Item #' || l.item_id";
+    const items =
+      hasLineitemsTbl && hasTxnsTbl
+        ? schema.safeAll<any>(
+            `SELECT l.item_id, ${itemNameExpr} AS item_name,
+                    COALESCE(SUM(l.quantity), 0) AS qty_sold,
+                    COALESCE(SUM(l.total_amount), 0) AS revenue,
+                    COALESCE(SUM(l.quantity * ${purchaseExpr}), 0) AS cost_est
+             FROM kb_lineitems l
+             JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
+             ${hasItemsTbl ? 'LEFT JOIN kb_items i ON i.item_id = l.item_id' : ''}
+             WHERE t.txn_type IN (1, 101)
+               AND COALESCE(t.txn_status, 1) != 4
+               ${txnDelT} ${lineDelL}
+               AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+             GROUP BY l.item_id
+             ORDER BY (revenue - cost_est) DESC, revenue DESC`,
+            sDate,
+            eDate
+          )
+        : [];
 
     let totalRev = 0;
     let totalCost = 0;
@@ -2005,20 +2452,27 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_SALES_DYNAMICS') {
-    const txns = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
-                COALESCE(n.full_name, 'Walk-in / Cash') AS party_name,
-                COALESCE(t.txn_discount_amount, 0) AS disc_amt,
-                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) AS total_amt
-         FROM kb_transactions t
-         LEFT JOIN kb_names n ON n.name_id = t.txn_name_id
-         WHERE COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
-           AND t.txn_type IN (1, 101, 21)
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC, t.txn_id DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const nameJoin = hasNamesTbl ? 'LEFT JOIN kb_names n ON n.name_id = t.txn_name_id' : '';
+    const partyExpr = hasNamesTbl ? "COALESCE(n.full_name, 'Walk-in / Cash')" : "'Walk-in / Cash'";
+    const discExpr = schema.hasColumn('kb_transactions', 'txn_discount_amount') ? 'COALESCE(t.txn_discount_amount, 0)' : '0';
+
+    const txns = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                  ${partyExpr} AS party_name,
+                  ${discExpr} AS disc_amt,
+                  ${txnTotalExpr('t')} AS total_amt
+           FROM kb_transactions t
+           ${nameJoin}
+           WHERE COALESCE(t.txn_status, 1) != 4 ${txnDelT}
+             AND t.txn_type IN (1, 101, 21)
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC, t.txn_id DESC`,
+          sDate,
+          eDate
+        )
+      : [];
 
     let grossSales = 0;
     let totalDisc = 0;
@@ -2084,23 +2538,49 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_DEAD_STOCK') {
-    const items = conn
-      .prepare(
-        `SELECT i.item_id, i.item_name, COALESCE(c.category_name, 'General') as category_name,
-                COALESCE(i.item_stock_quantity, 0) as qty,
-                COALESCE(i.item_purchase_unit_price, 0) as purchase_price,
-                (COALESCE(i.item_stock_quantity, 0) * COALESCE(i.item_purchase_unit_price, 0)) as stock_val,
-                (SELECT MAX(DATE(SUBSTR(t.txn_date, 1, 10)))
-                 FROM kb_lineitems l
-                 JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
-                 WHERE l.item_id = i.item_id AND t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0) as last_sold
-         FROM kb_items i
-         LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
-         WHERE i.item_is_active = 1 AND COALESCE(i.is_deleted, 0) = 0 AND COALESCE(i.item_type, 1) = 1
-           AND COALESCE(i.item_stock_quantity, 0) > 0
-         ORDER BY stock_val DESC`
-      )
-      .all() as any[];
+    const cat = itemCatJoin('i');
+    const itemActive = schema.activeClause('kb_items', 'item_is_active', 'i');
+    const itemDel = schema.notDeleted('kb_items', 'i');
+    const hasStockQty = schema.hasColumn('kb_items', 'item_stock_quantity');
+    const hasPurchasePrice = schema.hasColumn('kb_items', 'item_purchase_unit_price');
+    const hasItemType = schema.hasColumn('kb_items', 'item_type');
+    const qtyExpr = hasStockQty ? 'COALESCE(i.item_stock_quantity, 0)' : '0';
+    const priceExpr = hasPurchasePrice ? 'COALESCE(i.item_purchase_unit_price, 0)' : '0';
+    const physClause = hasItemType ? 'AND COALESCE(i.item_type, 1) = 1' : '';
+
+    const itemsBase = hasItemsTbl
+      ? schema.safeAll<any>(
+          `SELECT i.item_id, i.item_name, ${cat.selectExpr},
+                  ${qtyExpr} as qty,
+                  ${priceExpr} as purchase_price,
+                  (${qtyExpr} * ${priceExpr}) as stock_val
+           FROM kb_items i
+           ${cat.joinSql}
+           WHERE 1=1 ${itemActive} ${itemDel} ${physClause}
+             AND ${qtyExpr} > 0
+           ORDER BY stock_val DESC`
+        )
+      : [];
+
+    const lastSoldMap = new Map<number, string>();
+    if (hasLineitemsTbl && hasTxnsTbl) {
+      const txnDelT = schema.notDeleted('kb_transactions', 't');
+      const lineDelL = schema.notDeleted('kb_lineitems', 'l');
+      const soldRows = schema.safeAll<any>(
+        `SELECT l.item_id, MAX(DATE(SUBSTR(t.txn_date, 1, 10))) as last_sold
+         FROM kb_lineitems l
+         JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
+         WHERE t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 ${txnDelT} ${lineDelL}
+         GROUP BY l.item_id`
+      );
+      for (const r of soldRows) {
+        if (r.last_sold) lastSoldMap.set(Number(r.item_id || 0), String(r.last_sold));
+      }
+    }
+    const items = itemsBase.map((it) => ({
+      ...it,
+      last_sold: lastSoldMap.get(Number(it.item_id || 0)) || null,
+    }));
 
     const cutoff = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
     const deadItems = items.filter((it) => !it.last_sold || it.last_sold < cutoff);
@@ -2150,18 +2630,37 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_AGEING') {
-    const parties = conn
-      .prepare(
-        `SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') as phone,
-                COALESCE(n.amount, 0.0) as due_amt,
-                (SELECT MAX(DATE(SUBSTR(t.txn_date, 1, 10)))
-                 FROM kb_transactions t
-                 WHERE t.txn_name_id = n.name_id AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0 AND t.txn_balance_amount > 0) as last_due_date
-         FROM kb_names n
-         WHERE COALESCE(n.name_is_active, 1) = 1 AND COALESCE(n.is_deleted, 0) = 0 AND n.amount > 0
-         ORDER BY n.amount DESC`
-      )
-      .all() as any[];
+    const nameActive = schema.activeClause('kb_names', 'name_is_active', 'n');
+    const nameDel = schema.notDeleted('kb_names', 'n');
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const phoneExpr = schema.hasColumn('kb_names', 'phone_number') ? "COALESCE(n.phone_number, '')" : "''";
+
+    const partiesBase = hasNamesTbl
+      ? schema.safeAll<any>(
+          `SELECT n.name_id, n.full_name, ${phoneExpr} as phone,
+                  COALESCE(n.amount, 0.0) as due_amt
+           FROM kb_names n
+           WHERE 1=1 ${nameActive} ${nameDel} AND COALESCE(n.amount, 0) > 0
+           ORDER BY n.amount DESC`
+        )
+      : [];
+
+    const dueDateMap = new Map<number, string>();
+    if (hasTxnsTbl) {
+      const dueRows = schema.safeAll<any>(
+        `SELECT t.txn_name_id as name_id, MAX(DATE(SUBSTR(t.txn_date, 1, 10))) as last_due_date
+         FROM kb_transactions t
+         WHERE COALESCE(t.txn_status, 1) != 4 ${txnDelT} AND COALESCE(t.txn_balance_amount, 0) > 0
+         GROUP BY t.txn_name_id`
+      );
+      for (const dr of dueRows) {
+        if (dr.last_due_date) dueDateMap.set(Number(dr.name_id || 0), String(dr.last_due_date));
+      }
+    }
+    const parties = partiesBase.map((p) => ({
+      ...p,
+      last_due_date: dueDateMap.get(Number(p.name_id || 0)) || null,
+    }));
 
     const nowMs = Date.now();
     const bucketTotals: Record<string, number> = { '0-30d': 0, '31-60d': 0, '61-90d': 0, '90d+': 0 };
@@ -2217,24 +2716,43 @@ function _buildContextAnalyticsInner(
   }
 
   if (module === 'COMPANY_CASHFLOW') {
-    const rows = conn
-      .prepare(
-        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
-                COALESCE(c.category_name, COALESCE(n.full_name, COALESCE(t.txn_description, 'General'))) as head_name,
-                COALESCE(pt.payment_type_name, 'Cash') as pay_mode,
-                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) as total_amt,
-                COALESCE(t.txn_cash_amount, 0) as cash_amt
-         FROM kb_transactions t
-         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
-         LEFT JOIN kb_expense_categories c ON t.expense_category_id = c.category_id
-         LEFT JOIN kb_paymentTypes pt ON pt.payment_type_id = t.txn_payment_type_id
-         WHERE t.txn_type IN (1, 101, 3, 2, 4, 7)
-           AND COALESCE(t.txn_status, 1) != 4
-           AND COALESCE(t.is_deleted, 0) = 0
-           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-         ORDER BY t.txn_date DESC, t.txn_id DESC`
-      )
-      .all(sDate, eDate) as any[];
+    const txnDelT = schema.notDeleted('kb_transactions', 't');
+    const nameJoin = hasNamesTbl ? 'LEFT JOIN kb_names n ON t.txn_name_id = n.name_id' : '';
+    const hasExpCat =
+      schema.hasTable('kb_expense_categories') && schema.hasColumn('kb_transactions', 'expense_category_id');
+    const expCatJoin = hasExpCat
+      ? 'LEFT JOIN kb_expense_categories c ON t.expense_category_id = c.category_id'
+      : '';
+    const hasPt =
+      schema.hasTable('kb_paymentTypes') && schema.hasColumn('kb_transactions', 'txn_payment_type_id');
+    const ptJoin = hasPt ? 'LEFT JOIN kb_paymentTypes pt ON pt.payment_type_id = t.txn_payment_type_id' : '';
+
+    const fallbackHead = hasNamesTbl
+      ? "COALESCE(n.full_name, COALESCE(t.txn_description, 'General'))"
+      : "COALESCE(t.txn_description, 'General')";
+    const headExpr = hasExpCat ? `COALESCE(c.category_name, ${fallbackHead})` : fallbackHead;
+    const ptExpr = hasPt ? "COALESCE(pt.payment_type_name, 'Cash')" : "'Cash'";
+
+    const rows = hasTxnsTbl
+      ? schema.safeAll<any>(
+          `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                  ${headExpr} as head_name,
+                  ${ptExpr} as pay_mode,
+                  ${txnTotalExpr('t')} as total_amt,
+                  COALESCE(t.txn_cash_amount, 0) as cash_amt
+           FROM kb_transactions t
+           ${nameJoin}
+           ${expCatJoin}
+           ${ptJoin}
+           WHERE t.txn_type IN (1, 101, 3, 2, 4, 7)
+             AND COALESCE(t.txn_status, 1) != 4
+             ${txnDelT}
+             AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY t.txn_date DESC, t.txn_id DESC`,
+          sDate,
+          eDate
+        )
+      : [];
 
     let inflow = 0;
     let outflow = 0;
@@ -2296,14 +2814,17 @@ function _buildContextAnalyticsInner(
   }
 
   // BROADCASTING fallback / default
-  const logs = conn
-    .prepare(
-      `SELECT log_id, party_name, phone_number, message_type, status, sent_at
-       FROM marketing_campaign_logs
-       WHERE DATE(SUBSTR(sent_at, 1, 10)) BETWEEN DATE(?) AND DATE(?)
-       ORDER BY sent_at DESC`
-    )
-    .all(sDate, eDate) as any[];
+  const hasCampaignLogs = schema.hasTable('marketing_campaign_logs');
+  const logs = hasCampaignLogs
+    ? schema.safeAll<any>(
+        `SELECT log_id, party_name, phone_number, message_type, status, sent_at
+         FROM marketing_campaign_logs
+         WHERE DATE(SUBSTR(sent_at, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         ORDER BY sent_at DESC`,
+        sDate,
+        eDate
+      )
+    : [];
   const sent = logs.filter((l) => String(l.status).toUpperCase() === 'SENT').length;
   const failed = logs.filter((l) => String(l.status).toUpperCase() === 'FAILED').length;
   for (const l of logs) {

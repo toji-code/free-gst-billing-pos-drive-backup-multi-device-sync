@@ -162,7 +162,7 @@ const TRACKED_TABLES: Array<[string, string]> = [
   ['chart_of_accounts', 'Chart of Accounts'],
   ['journal_entries', 'Journal Entries'],
   ['journal_entry_lines', 'Double-Entry Ledger Lines'],
-  ['kb_stores', 'Warehouses / Godowns'],
+  ['stores', 'Warehouses / Godowns'],
   ['store_stock', 'Godown Stock Balances'],
   ['urp_users', 'Authorized Staff Users'],
   ['app_activity_logs', 'Forensic Activity Logs'],
@@ -476,7 +476,7 @@ export class CompanyHubService {
 
     // 7. Warehouse / Godown Stock Health
     let warehouseHealth: CompanyWarehouseStockItem[] = [];
-    if (tableExists(db, 'kb_stores') && tableExists(db, 'store_stock')) {
+    if (tableExists(db, 'stores') && tableExists(db, 'store_stock')) {
       const storeRows = db
         .prepare(`
           SELECT
@@ -486,7 +486,7 @@ export class CompanyHubService {
             COALESCE(SUM(ss.quantity), 0) AS total_qty,
             COUNT(CASE WHEN COALESCE(i.item_min_stock_quantity, 0) > 0 AND COALESCE(ss.quantity, 0) <= i.item_min_stock_quantity THEN 1 END) AS low_stock_cnt,
             COALESCE(SUM(MAX(0, COALESCE(ss.quantity, 0)) * COALESCE(i.item_purchase_unit_price, 0)), 0) AS stock_val
-          FROM kb_stores s
+          FROM stores s
           LEFT JOIN store_stock ss ON ss.store_id = s.store_id
           LEFT JOIN kb_items i ON i.item_id = ss.item_id AND COALESCE(i.item_is_active, 1) = 1
           WHERE COALESCE(s.is_active, 1) = 1
@@ -567,7 +567,7 @@ export class CompanyHubService {
       syncMode = syncCfg.syncMode || 'OFFLINE';
       if (tableExists(db, 'sync_outbox')) {
         const pending = db
-          .prepare('SELECT COUNT(*) AS cnt FROM sync_outbox WHERE synced_lan = 0 OR synced_drive = 0')
+          .prepare('SELECT COUNT(*) AS cnt FROM sync_outbox WHERE lan_synced = 0 OR drive_synced = 0')
           .get() as any;
         syncPendingCount = Number(pending?.cnt || 0);
       }
