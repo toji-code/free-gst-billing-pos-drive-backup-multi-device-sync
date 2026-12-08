@@ -6,6 +6,7 @@ import { useCompanyStore } from '../../store/company.store';
 import { Button } from '../../components/ui/button';
 import { cn } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 interface BarcodeLabelModalProps {
   item: Item | null;
@@ -51,8 +52,8 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({ item, isOp
 
     const svgHtml = svgRef.current ? svgRef.current.outerHTML : '';
     const companyTitle = showCompanyName ? activeCompany?.name || 'Retail Enterprise' : '';
-    const mrpText = showMrp && item.item_mrp ? `MRP: ₹${item.item_mrp.toFixed(2)}` : '';
-    const priceText = showPrice ? `Special Price: ₹${item.item_sale_unit_price.toFixed(2)}` : '';
+    const mrpText = showMrp && item.item_mrp ? `MRP: ${getActiveCurrencySymbol()}${item.item_mrp.toFixed(2)}` : '';
+    const priceText = showPrice ? `Special Price: ${getActiveCurrencySymbol()}${item.item_sale_unit_price.toFixed(2)}` : '';
 
     let singleLabelHtml = `
       <div class="barcode-label">
@@ -285,13 +286,13 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({ item, isOp
               </div>
               <div className="flex items-center justify-between w-full text-[10px] font-bold px-1 mt-0.5 text-neutral-900">
                 {showMrp && item.item_mrp ? (
-                  <span className="line-through text-neutral-500">MRP: ₹{item.item_mrp.toFixed(2)}</span>
+                  <span className="line-through text-neutral-500">MRP: {getActiveCurrencySymbol()}{item.item_mrp.toFixed(2)}</span>
                 ) : (
                   <span />
                 )}
                 {showPrice && (
                   <span className="text-neutral-950 font-extrabold">
-                    ₹{item.item_sale_unit_price.toFixed(2)}
+                    {getActiveCurrencySymbol()}{item.item_sale_unit_price.toFixed(2)}
                   </span>
                 )}
               </div>

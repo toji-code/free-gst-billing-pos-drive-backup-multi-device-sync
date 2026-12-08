@@ -41,6 +41,7 @@ import { SortableTh, useTableSort } from '../../components/common/SortableTableH
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type ExpenseSortCol = 'date' | 'ref' | 'category' | 'vendor' | 'account' | 'notes' | 'amount';
 
@@ -591,7 +592,7 @@ export const ExpensesView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Expenses</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-rose-500 mt-1">
-              ₹{metrics.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{metrics.total.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[10px] text-muted-foreground">Filtered timeframe outflows</span>
           </div>
@@ -604,7 +605,7 @@ export const ExpensesView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Direct Expenses</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-blue-500 mt-1">
-              ₹{metrics.direct.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{metrics.direct.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[11px] text-muted-foreground">Freight, wages &amp; packing</span>
           </div>
@@ -617,7 +618,7 @@ export const ExpensesView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Indirect Overheads</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-amber-500 mt-1">
-              ₹{metrics.indirect.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{metrics.indirect.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[11px] text-muted-foreground">Rent, utilities &amp; office</span>
           </div>
@@ -686,9 +687,9 @@ export const ExpensesView: React.FC = () => {
                 { label: 'Total Entries', value: `${sortedExpenses.length}` },
                 {
                   label: 'Total Expense',
-                  value: `₹${sortedExpenses
+                  value: `${getActiveCurrencySymbol()}${sortedExpenses
                     .reduce((s, e) => s + (e.amount || 0), 0)
-                    .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                    .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 },
               ],
               columns: [
@@ -697,7 +698,7 @@ export const ExpensesView: React.FC = () => {
                 { key: 'category', label: 'Category' },
                 { key: 'vendor', label: 'Vendor / Payee' },
                 { key: 'account', label: 'Account' },
-                { key: 'amount', label: 'Amount (₹)', align: 'right', isCurrency: true },
+                { key: 'amount', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
               ],
               rows: sortedExpenses.map((e) => ({
                 date: e.txn_date,
@@ -705,13 +706,13 @@ export const ExpensesView: React.FC = () => {
                 category: e.category_name,
                 vendor: e.vendor_name || '—',
                 account: e.payment_mode === 'CASH' ? 'Cash in Hand' : e.bank_account_name || 'Bank',
-                amount: `₹${(e.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                amount: `${getActiveCurrencySymbol()}${(e.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               })),
               totalsRow: {
                 vendor: 'TOTAL EXPENSES',
-                amount: `₹${sortedExpenses
+                amount: `${getActiveCurrencySymbol()}${sortedExpenses
                   .reduce((s, e) => s + (e.amount || 0), 0)
-                  .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               },
             },
           })
@@ -738,7 +739,7 @@ export const ExpensesView: React.FC = () => {
                 <SortableTh label="Vendor / Payee" sortKey="vendor" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Payment Account" sortKey="account" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Description / Notes" sortKey="notes" sortState={sortState} onSort={toggleSort} />
-                <SortableTh label="Amount (₹)" sortKey="amount" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Amount (${getActiveCurrencySymbol()})`} sortKey="amount" sortState={sortState} onSort={toggleSort} align="right" />
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -800,7 +801,7 @@ export const ExpensesView: React.FC = () => {
                       {exp.notes || '-'}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-bold text-rose-500 text-sm">
-                      ₹ {(exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()} {(exp.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <RowActionMenu
@@ -835,7 +836,7 @@ export const ExpensesView: React.FC = () => {
                                 date: exp.txn_date,
                                 amount: exp.amount,
                                 defaultPartyName: exp.vendor_name || exp.category_name,
-                                defaultMessage: `Expense Voucher from ${activeCompany?.name || 'Our Business'}:\n• Voucher #: ${exp.txn_ref_number_char}\n• Date: ${exp.txn_date}\n• Category: ${exp.category_name}\n• Amount: ₹${Number(exp.amount || 0).toFixed(2)}${exp.vendor_name ? `\n• Paid To: ${exp.vendor_name}` : ''}`,
+                                defaultMessage: `Expense Voucher from ${activeCompany?.name || 'Our Business'}:\n• Voucher #: ${exp.txn_ref_number_char}\n• Date: ${exp.txn_date}\n• Category: ${exp.category_name}\n• Amount: ${getActiveCurrencySymbol()}${Number(exp.amount || 0).toFixed(2)}${exp.vendor_name ? `\n• Paid To: ${exp.vendor_name}` : ''}`,
                                 pdfHtmlBuilder: () =>
                                   buildExpenseAttachmentHtml({
                                     expense: exp,
@@ -855,7 +856,7 @@ export const ExpensesView: React.FC = () => {
                             onClick: async () => {
                               if (
                                 window.confirm(
-                                  `Delete expense "${exp.txn_ref_number_char}" (₹${Number(exp.amount || 0).toLocaleString('en-IN')})?`
+                                  `Delete expense "${exp.txn_ref_number_char}" (${getActiveCurrencySymbol()}${Number(exp.amount || 0).toLocaleString(getBaseCurrencyMeta().locale)})?`
                                 )
                               ) {
                                 const res = await window.api.deletePayment(exp.txn_id);
@@ -942,7 +943,7 @@ export const ExpensesView: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Total Amount (₹) *
+                  Total Amount ({getActiveCurrencySymbol()}) *
                 </label>
                 <input
                   type="number"

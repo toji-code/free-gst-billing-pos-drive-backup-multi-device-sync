@@ -67,9 +67,12 @@ export class StoreOrderSyncService {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               storeId: cfg.store_uid,
+              storeUid: cfg.store_uid,
               storeSecret: cfg.store_api_secret,
               orderId: row.order_code,
+              orderNumber: row.order_code,
               status: row.status,
+              updatedAt: new Date().toISOString(),
               invoiceNumber: row.invoice_number || undefined,
               paymentReceived: row.payment_received === 1,
             }),
@@ -290,10 +293,19 @@ export class StoreOrderSyncService {
         try {
           if (Notification && typeof Notification.isSupported === 'function' && Notification.isSupported()) {
             const latest = importedOrders[0];
+            let sym = '₹';
+            try {
+              const r = getDatabaseConnection()
+                .prepare(`SELECT setting_value FROM kb_settings WHERE setting_key = 'app_currency_symbol'`)
+                .get() as { setting_value?: string } | undefined;
+              if (r?.setting_value) sym = r.setting_value;
+            } catch {
+              // fallback symbol
+            }
             new Notification({
               title: `${importedCount} New Online Store Order${importedCount > 1 ? 's' : ''}!`,
               body: latest
-                ? `${latest.order_code} from ${latest.customer_name} • ₹${Number(latest.total_amount || 0).toFixed(2)}`
+                ? `${latest.order_code} from ${latest.customer_name} • ${sym}${Number(latest.total_amount || 0).toFixed(2)}`
                 : 'Click Customer Orders to review and convert to a GST invoice.',
             }).show();
           }

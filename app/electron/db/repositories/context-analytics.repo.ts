@@ -10,9 +10,16 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+let _activeCurSym = '₹';
+let _activeCurLocale = 'en-IN';
+let _activeCurDec = 2;
+
 function formatINR(val: number): string {
   const n = Math.round((Number(val) || 0) * 100) / 100;
-  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${_activeCurSym}${n.toLocaleString(_activeCurLocale, {
+    minimumFractionDigits: _activeCurDec,
+    maximumFractionDigits: _activeCurDec,
+  })}`;
 }
 
 function formatNum(val: number): string {
@@ -127,6 +134,54 @@ function buildPercentages(items: Array<{ name: string; subLabel?: string; value:
 }
 
 export function buildContextAnalytics(
+  conn: SQLiteConnection,
+  input: {
+    module: AnalyticsModuleId;
+    dateFrom?: string;
+    dateTo?: string;
+    statusFilter?: string;
+  }
+): ContextAnalyticsResult {
+  _activeCurSym = '₹';
+  _activeCurLocale = 'en-IN';
+  _activeCurDec = 2;
+  try {
+    const rows = conn
+      .prepare(
+        `SELECT setting_key, setting_value FROM kb_settings
+         WHERE setting_key IN ('app_currency_symbol', 'currency_base_code', 'app_number_system', 'app_amount_decimals')`
+      )
+      .all() as Array<{ setting_key: string; setting_value: string }>;
+    const m = new Map(rows.map((r) => [r.setting_key, r.setting_value]));
+    const symMap: Record<string, string> = {
+      INR: '₹',
+      USD: '$',
+      EUR: '€',
+      GBP: '£',
+      AED: 'د.إ',
+      SGD: 'S$',
+    };
+    const code = String(m.get('currency_base_code') || 'INR').trim().toUpperCase();
+    const rawSym = String(m.get('app_currency_symbol') || '').trim();
+    _activeCurSym = rawSym || symMap[code] || '₹';
+    _activeCurLocale = m.get('app_number_system') === 'international' ? 'en-US' : 'en-IN';
+    const d = Number(m.get('app_amount_decimals') ?? 2);
+    if (Number.isFinite(d)) _activeCurDec = Math.min(3, Math.max(0, d));
+  } catch {
+    // fallback to default INR
+  }
+
+  const res = _buildContextAnalyticsInner(conn, input);
+  if (_activeCurSym !== '₹' && Array.isArray(res.columns)) {
+    res.columns = res.columns.map((c) => ({
+      ...c,
+      label: c.label.replace(/\(₹\)/g, `(${_activeCurSym})`),
+    }));
+  }
+  return res;
+}
+
+function _buildContextAnalyticsInner(
   conn: SQLiteConnection,
   input: {
     module: AnalyticsModuleId;
@@ -417,7 +472,7 @@ export function buildContextAnalytics(
         {
           label: 'Top Spend Category',
           value: sorted[0]?.[0] || 'None',
-          subLabel: sorted[0] ? formatINR(sorted[0][1].value) : '₹0.00',
+          subLabel: sorted[0] ? formatINR(sorted[0][1].value) : formatINR(0),
           tone: 'amber',
         },
         {

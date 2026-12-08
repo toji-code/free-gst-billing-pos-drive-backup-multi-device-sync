@@ -42,6 +42,7 @@ import { AdjustStockModal } from '../items/AdjustStockModal';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type DetailTab = 'inventory' | 'transfers' | 'movements';
 
@@ -405,7 +406,7 @@ export const WarehousesView: React.FC = () => {
                   { key: 'item_name', label: 'Item Name' },
                   { key: 'store_name', label: 'Godown' },
                   { key: 'quantity', label: 'Qty', align: 'right' },
-                  { key: 'stock_value', label: 'Stock Value (₹)', align: 'right' },
+                  { key: 'stock_value', label: `Stock Value (${getActiveCurrencySymbol()})`, align: 'right' },
                 ]
               : [
                   { key: 'date', label: 'Date' },
@@ -419,7 +420,7 @@ export const WarehousesView: React.FC = () => {
                   item_name: r.item_name,
                   store_name: r.store_name,
                   quantity: `${r.quantity} ${r.unit_short_name}`,
-                  stock_value: `₹${Number(r.stock_value || 0).toFixed(2)}`,
+                  stock_value: `${getActiveCurrencySymbol()}${Number(r.stock_value || 0).toFixed(2)}`,
                 }))
               : detailTab === 'transfers'
                 ? filteredTransfers.map((t) => ({
@@ -548,12 +549,12 @@ export const WarehousesView: React.FC = () => {
             { label: 'SKUs Shown', value: String(invSort.sortedItems.length) },
             {
               label: 'Total Units',
-              value: invSort.sortedItems.reduce((a, r) => a + r.quantity, 0).toLocaleString('en-IN'),
+              value: invSort.sortedItems.reduce((a, r) => a + r.quantity, 0).toLocaleString(getBaseCurrencyMeta().locale),
               accent: 'blue',
             },
             {
               label: 'Total Stock Value',
-              value: `₹${invSort.sortedItems.reduce((a, r) => a + r.stock_value, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+              value: `${getActiveCurrencySymbol()}${invSort.sortedItems.reduce((a, r) => a + r.stock_value, 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               accent: 'green',
             },
           ],
@@ -744,7 +745,7 @@ export const WarehousesView: React.FC = () => {
               Net Stock Valuation
             </span>
             <span className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-              ₹{consolidatedKpis.totalValuation.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              {getActiveCurrencySymbol()}{consolidatedKpis.totalValuation.toLocaleString(getBaseCurrencyMeta().locale, { maximumFractionDigits: 0 })}
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -758,7 +759,7 @@ export const WarehousesView: React.FC = () => {
               Total Stock Units
             </span>
             <span className="text-xl font-bold font-mono text-blue-600 dark:text-blue-400">
-              {consolidatedKpis.totalQty.toLocaleString('en-IN')}
+              {consolidatedKpis.totalQty.toLocaleString(getBaseCurrencyMeta().locale)}
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -821,9 +822,9 @@ export const WarehousesView: React.FC = () => {
                 </Badge>
               </div>
               <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground font-mono">
-                <span>Qty: {consolidatedKpis.totalQty.toLocaleString('en-IN')}</span>
+                <span>Qty: {consolidatedKpis.totalQty.toLocaleString(getBaseCurrencyMeta().locale)}</span>
                 <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                  ₹{consolidatedKpis.totalValuation.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                  {getActiveCurrencySymbol()}{consolidatedKpis.totalValuation.toLocaleString(getBaseCurrencyMeta().locale, { maximumFractionDigits: 0 })}
                 </span>
               </div>
             </button>
@@ -881,7 +882,7 @@ export const WarehousesView: React.FC = () => {
                     <div className="text-right">
                       <span className="text-[9px] text-muted-foreground block font-sans">Value</span>
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                        ₹{Math.round(summary?.totalStockValue || 0).toLocaleString('en-IN')}
+                        {getActiveCurrencySymbol()}{Math.round(summary?.totalStockValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
                       </span>
                     </div>
                   </div>
@@ -1054,10 +1055,10 @@ export const WarehousesView: React.FC = () => {
                                 )}
                               </td>
                               <td className="py-2.5 px-4 text-right font-mono text-muted-foreground">
-                                ₹{row.purchase_price.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                {getActiveCurrencySymbol()}{row.purchase_price.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                               </td>
                               <td className="py-2.5 px-4 text-right font-mono font-semibold text-foreground">
-                                ₹{row.stock_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                {getActiveCurrencySymbol()}{row.stock_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                               </td>
                               <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                                 <RowActionMenu

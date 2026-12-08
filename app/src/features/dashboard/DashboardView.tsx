@@ -31,6 +31,7 @@ import { AnalyticsModuleId } from '../../types/reports';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { SalesGraphWidget } from './SalesGraphWidget';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface ActiveWidgets {
   stockValue: boolean;
@@ -105,7 +106,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400',
     titleColorClass: 'text-indigo-700 dark:text-indigo-300',
     icon: Boxes,
-    getValue: (m) => `₹ ${(m?.stockValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.stockValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
   },
   {
     key: 'purchases',
@@ -119,7 +120,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-amber-100 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400',
     titleColorClass: 'text-amber-700 dark:text-amber-300',
     icon: ShoppingCart,
-    getValue: (m) => `₹ ${(m?.totalPurchases || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalPurchases || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.purchaseBillsCount || 0} bills recorded`,
   },
   {
@@ -134,7 +135,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-rose-100 text-rose-500 dark:bg-rose-950/70 dark:text-rose-400',
     titleColorClass: 'text-rose-700 dark:text-rose-300',
     icon: FileText,
-    getValue: (m) => `₹ ${(m?.totalExpenses || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalExpenses || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.expensesCount || 0} expense vouchers`,
   },
   {
@@ -149,7 +150,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-teal-100 text-teal-600 dark:bg-teal-950/70 dark:text-teal-400',
     titleColorClass: 'text-teal-700 dark:text-teal-300',
     icon: Wallet,
-    getValue: (m) => `₹ ${(m?.cashInHand || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.cashInHand || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
   },
   {
     key: 'lowStock',
@@ -178,7 +179,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-950/70 dark:text-cyan-400',
     titleColorClass: 'text-cyan-700 dark:text-cyan-300',
     icon: Landmark,
-    getValue: (m) => `₹ ${(m?.bankBalances || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.bankBalances || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
   },
   {
     key: 'onlineOrders',
@@ -192,7 +193,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400',
     titleColorClass: 'text-blue-700 dark:text-blue-300',
     icon: ShoppingCart,
-    getValue: (m) => `₹ ${(m?.onlineOrdersRevenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.onlineOrdersRevenue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.onlineOrdersCount || 0} orders • ${m?.onlineOrdersPendingCount || 0} pending`,
   },
   {
@@ -207,7 +208,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400',
     titleColorClass: 'text-blue-700 dark:text-blue-300',
     icon: IndianRupee,
-    getValue: (m) => `₹ ${(m?.totalSales || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalSales || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.salesInvoicesCount || 0} invoices issued`,
   },
   {
@@ -222,7 +223,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-400',
     titleColorClass: 'text-emerald-700 dark:text-emerald-300',
     icon: TrendingUp,
-    getValue: (m) => `₹ ${(m?.estimatedNetProfit || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.estimatedNetProfit || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.estimatedMarginPercent ?? 0}% net margin`,
   },
   {
@@ -237,7 +238,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-sky-100 text-sky-600 dark:bg-sky-950/70 dark:text-sky-400',
     titleColorClass: 'text-sky-700 dark:text-sky-300',
     icon: Calendar,
-    getValue: (m) => `₹ ${(m?.todaySales || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.todaySales || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.todayInvoicesCount || 0} bills today`,
   },
   {
@@ -252,7 +253,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-violet-100 text-violet-600 dark:bg-violet-950/70 dark:text-violet-400',
     titleColorClass: 'text-violet-700 dark:text-violet-300',
     icon: ClipboardList,
-    getValue: (m) => `₹ ${(m?.openEstimatesValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.openEstimatesValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.openEstimatesCount || 0} active quotes`,
   },
   {
@@ -267,7 +268,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-950/70 dark:text-fuchsia-400',
     titleColorClass: 'text-fuchsia-700 dark:text-fuchsia-300',
     icon: Truck,
-    getValue: (m) => `₹ ${(m?.openChallansValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.openChallansValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.openChallansCount || 0} open challans`,
   },
   {
@@ -282,7 +283,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-orange-100 text-orange-600 dark:bg-orange-950/70 dark:text-orange-400',
     titleColorClass: 'text-orange-700 dark:text-orange-300',
     icon: RotateCcw,
-    getValue: (m) => `₹ ${(m?.totalSaleReturns || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalSaleReturns || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
   },
   {
     key: 'netGstLiability',
@@ -296,9 +297,9 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300',
     titleColorClass: 'text-blue-800 dark:text-blue-300',
     icon: Scale,
-    getValue: (m) => `₹ ${(m?.netGstPayable || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.netGstPayable || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) =>
-      `Out ₹${(m?.outputGstTotal || 0).toLocaleString('en-IN')} • ITC ₹${(m?.inputGstTotal || 0).toLocaleString('en-IN')}`,
+      `Out ${getActiveCurrencySymbol()}${(m?.outputGstTotal || 0).toLocaleString(getBaseCurrencyMeta().locale)} • ITC ${getActiveCurrencySymbol()}${(m?.inputGstTotal || 0).toLocaleString(getBaseCurrencyMeta().locale)}`,
   },
   {
     key: 'cashFlowSummary',
@@ -312,9 +313,9 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
     titleColorClass: 'text-emerald-800 dark:text-emerald-300',
     icon: ArrowLeftRight,
-    getValue: (m) => `₹ ${(m?.netCashFlow || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.netCashFlow || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) =>
-      `In ₹${(m?.totalPaymentIn || 0).toLocaleString('en-IN')} • Out ₹${(m?.totalPaymentOut || 0).toLocaleString('en-IN')}`,
+      `In ${getActiveCurrencySymbol()}${(m?.totalPaymentIn || 0).toLocaleString(getBaseCurrencyMeta().locale)} • Out ${getActiveCurrencySymbol()}${(m?.totalPaymentOut || 0).toLocaleString(getBaseCurrencyMeta().locale)}`,
   },
   {
     key: 'openPurchaseOrders',
@@ -328,7 +329,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300',
     titleColorClass: 'text-amber-800 dark:text-amber-300',
     icon: ClipboardList,
-    getValue: (m) => `₹ ${(m?.openPurchaseOrdersValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.openPurchaseOrdersValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.openPurchaseOrdersCount || 0} open POs`,
   },
   {
@@ -343,7 +344,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
     titleColorClass: 'text-rose-800 dark:text-rose-300',
     icon: RotateCcw,
-    getValue: (m) => `₹ ${(m?.totalPurchaseReturns || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalPurchaseReturns || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
   },
   {
     key: 'pendingCheques',
@@ -357,7 +358,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
     titleColorClass: 'text-slate-700 dark:text-slate-300',
     icon: Receipt,
-    getValue: (m) => `₹ ${(m?.pendingChequesValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.pendingChequesValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
     getSubtext: (m) => `${m?.pendingChequesCount || 0} cheques pending`,
   },
   {
@@ -492,7 +493,7 @@ export const DashboardView: React.FC = () => {
                   Total Receivable
                 </div>
                 <div className="text-[22px] sm:text-2xl font-bold tracking-tight tabular-nums text-foreground mt-1.5">
-                  ₹ {(metrics?.receivables || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}
+                  {getActiveCurrencySymbol()} {(metrics?.receivables || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}
                 </div>
                 <div className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1">
                   {(metrics?.receivables || 0) === 0 ? (
@@ -532,7 +533,7 @@ export const DashboardView: React.FC = () => {
                   Total Payable
                 </div>
                 <div className="text-2xl sm:text-3xl font-extrabold font-mono text-foreground mt-1.5">
-                  ₹ {(metrics?.payables || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}
+                  {getActiveCurrencySymbol()} {(metrics?.payables || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}
                 </div>
                 <div className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1">
                   {(metrics?.payables || 0) === 0 ? (
@@ -797,7 +798,7 @@ export const DashboardView: React.FC = () => {
                         </div>
                         <div className="text-right shrink-0 ml-3">
                           <div className="font-mono font-bold text-foreground">
-                            ₹ {txn.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            {getActiveCurrencySymbol()} {txn.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                           </div>
                           <div className="text-[10px] text-muted-foreground group-hover:text-primary transition-colors">
                             {txn.status === 3 ? 'Paid' : txn.status === 2 ? 'Partial' : 'Open'} • Edit →
@@ -840,7 +841,7 @@ export const DashboardView: React.FC = () => {
                 </div>
               </div>
               <div className="font-mono font-bold text-xs text-foreground">
-                ₹ {(metrics?.onlineOrdersRevenue || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()} {(metrics?.onlineOrdersRevenue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </div>
             </div>
 
@@ -866,7 +867,7 @@ export const DashboardView: React.FC = () => {
                 </div>
               </div>
               <div className="font-mono font-bold text-xs text-foreground">
-                ₹ {(metrics?.openChallansValue || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()} {(metrics?.openChallansValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </div>
             </div>
           </div>

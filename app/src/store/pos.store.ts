@@ -8,6 +8,7 @@ import {
 } from '../types/transaction';
 import { calculateInvoice, calculateLineItem, round2 } from '../utils/gst-calculator';
 import { useAppSettingsStore } from './settings.store';
+import { getActiveCurrencySymbol } from '../utils/currency';
 
 export type POSTenderMode = 'cash' | 'upi' | 'card' | 'credit' | 'split';
 
@@ -1142,7 +1143,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
     if (tenderMode === 'split') {
       effectivePaymentTypeId =
         splitTenders.cash > 0 ? 1 : splitTenders.upi > 0 ? 4 : 5;
-      const splitNote = `[Split Payment: Cash ₹${round2(splitTenders.cash)}, UPI ₹${round2(splitTenders.upi)}, Card ₹${round2(splitTenders.card)}]`;
+      const splitNote = `[Split Payment: Cash ${getActiveCurrencySymbol()}${round2(splitTenders.cash)}, UPI ${getActiveCurrencySymbol()}${round2(splitTenders.upi)}, Card ${getActiveCurrencySymbol()}${round2(splitTenders.card)}]`;
       finalNotes = finalNotes ? `${finalNotes} | ${splitNote}` : splitNote;
     }
 

@@ -58,9 +58,10 @@ import {
   ProfitAndLossView,
 } from './ReportsCustomViews';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 const inr = (n: number): string =>
-  `₹${(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${getActiveCurrencySymbol()}${(Number(n) || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function formatCellValue(val: any, col: ReportColumnDef): string {
   if (val === undefined || val === null || val === '') return '—';
@@ -68,7 +69,7 @@ function formatCellValue(val: any, col: ReportColumnDef): string {
   if (col.format === 'percent') return `${(Number(val) || 0).toFixed(2)}%`;
   if (col.format === 'number') {
     const num = Number(val);
-    return Number.isNaN(num) ? String(val) : num.toLocaleString('en-IN');
+    return Number.isNaN(num) ? String(val) : num.toLocaleString(getBaseCurrencyMeta().locale);
   }
   if (col.format === 'date') {
     return typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val)

@@ -24,6 +24,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 export const AddEditItemModal: React.FC = () => {
   const {
@@ -521,7 +522,7 @@ export const AddEditItemModal: React.FC = () => {
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <Input
-                label="Sale Price (₹) *"
+                label={`Sale Price (${getActiveCurrencySymbol()}) *`}
                 type="number"
                 step="0.01"
                 min="0"
@@ -581,7 +582,7 @@ export const AddEditItemModal: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <Input
-                label="Purchase Price (₹)"
+                label={`Purchase Price (${getActiveCurrencySymbol()})`}
                 type="number"
                 step="0.01"
                 min="0"
@@ -592,7 +593,7 @@ export const AddEditItemModal: React.FC = () => {
               />
 
               <Input
-                label="Maximum Retail Price (MRP ₹)"
+                label={`Maximum Retail Price (MRP ${getActiveCurrencySymbol()})`}
                 type="number"
                 step="0.01"
                 min="0"
@@ -602,7 +603,7 @@ export const AddEditItemModal: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2">
                 <Input
-                  label="Wholesale ₹"
+                  label={`Wholesale ${getActiveCurrencySymbol()}`}
                   type="number"
                   step="0.01"
                   min="0"
@@ -759,7 +760,7 @@ export const AddEditItemModal: React.FC = () => {
                       />
 
                       <Input
-                        label="Valuation Rate / At Price (₹)"
+                        label={`Valuation Rate / At Price (${getActiveCurrencySymbol()})`}
                         type="number"
                         step="0.01"
                         min="0"

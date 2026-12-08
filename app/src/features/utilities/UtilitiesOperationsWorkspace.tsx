@@ -42,6 +42,7 @@ import {
 } from '../../types/utilities';
 import { exportReportToExcel, exportToCsv } from '../../utils/export-utils';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 // ===========================================================================
 // 2. SET UP MY BUSINESS — GUIDED INTERACTIVE CHECKLIST
@@ -543,8 +544,8 @@ export const BarcodeLabelStudioWorkspace: React.FC<{
             ${showSku && it.item_code ? `<div class="sku">SKU: ${it.item_code}</div>` : ''}
             ${showBarcode ? `<div class="bc">${svgMarkup}</div>` : ''}
             <div class="prices">
-              ${showMrp && Number(it.item_mrp) > 0 ? `<span class="mrp">MRP ₹${Number(it.item_mrp).toFixed(0)}</span>` : ''}
-              ${showSalePrice ? `<span class="sp">₹${Number(it.item_sale_unit_price || 0).toFixed(2)}</span>` : ''}
+              ${showMrp && Number(it.item_mrp) > 0 ? `<span class="mrp">MRP ${getActiveCurrencySymbol()}${Number(it.item_mrp).toFixed(0)}</span>` : ''}
+              ${showSalePrice ? `<span class="sp">${getActiveCurrencySymbol()}${Number(it.item_sale_unit_price || 0).toFixed(2)}</span>` : ''}
             </div>
             ${showGstTag ? `<div class="meta">GST ${Number(it.tax_rate || 0)}% Incl.</div>` : ''}
             ${showBatchExpiry && entry.batchText ? `<div class="meta">${entry.batchText}</div>` : ''}
@@ -714,7 +715,7 @@ export const BarcodeLabelStudioWorkspace: React.FC<{
                 { label: 'SKU / Code', state: showSku, set: setShowSku },
                 { label: 'Code128 Barcode', state: showBarcode, set: setShowBarcode },
                 { label: 'MRP (Strikethrough)', state: showMrp, set: setShowMrp },
-                { label: 'Sale Price (₹)', state: showSalePrice, set: setShowSalePrice },
+                { label: `Sale Price (${getActiveCurrencySymbol()})`, state: showSalePrice, set: setShowSalePrice },
                 { label: 'GST Incl. Tag', state: showGstTag, set: setShowGstTag },
                 { label: 'Batch / Expiry', state: showBatchExpiry, set: setShowBatchExpiry },
               ].map((tg) => (
@@ -889,11 +890,11 @@ export const BarcodeLabelStudioWorkspace: React.FC<{
             <div className="flex items-center justify-center gap-2 text-xs font-extrabold">
               {showMrp && Number(previewSample?.item_mrp || 0) > 0 && (
                 <span className="line-through text-slate-400 text-[10px]">
-                  MRP ₹{Number(previewSample?.item_mrp).toFixed(0)}
+                  MRP {getActiveCurrencySymbol()}{Number(previewSample?.item_mrp).toFixed(0)}
                 </span>
               )}
               {showSalePrice && (
-                <span>₹{Number(previewSample?.item_sale_unit_price || 100).toFixed(2)}</span>
+                <span>{getActiveCurrencySymbol()}{Number(previewSample?.item_sale_unit_price || 100).toFixed(2)}</span>
               )}
             </div>
             {showGstTag && <div className="text-[9px] text-slate-600">Incl. All Taxes (GST)</div>}
@@ -1233,11 +1234,11 @@ export const BulkUpdateItemsWorkspace: React.FC<{
 
               {tab === 'pricing' && (
                 <>
-                  <th className="p-2.5">Purchase Price (₹)</th>
+                  <th className="p-2.5">Purchase Price ({getActiveCurrencySymbol()})</th>
                   <th className="p-2.5">Tax Type</th>
-                  <th className="p-2.5">Sale Price (₹)</th>
-                  <th className="p-2.5">MRP (₹)</th>
-                  <th className="p-2.5">Wholesale (₹)</th>
+                  <th className="p-2.5">Sale Price ({getActiveCurrencySymbol()})</th>
+                  <th className="p-2.5">MRP ({getActiveCurrencySymbol()})</th>
+                  <th className="p-2.5">Wholesale ({getActiveCurrencySymbol()})</th>
                   <th className="p-2.5">GST Rate</th>
                 </>
               )}
@@ -1588,7 +1589,7 @@ export const SalesmenTrackerWorkspace: React.FC<{
             </div>
             <div className="col-span-2">
               <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
-                Monthly Sales Target (₹)
+                Monthly Sales Target ({getActiveCurrencySymbol()})
               </label>
               <input
                 type="number"
@@ -1701,13 +1702,13 @@ export const SalesmenTrackerWorkspace: React.FC<{
             <tr>
               <th className="p-3">Salesman</th>
               <th className="p-3 text-right">Bills</th>
-              <th className="p-3 text-right">Sales Revenue (₹)</th>
-              <th className="p-3 text-right">Collected (₹)</th>
-              <th className="p-3 text-right">Pending (₹)</th>
-              <th className="p-3 text-right">Target (₹)</th>
+              <th className="p-3 text-right">Sales Revenue ({getActiveCurrencySymbol()})</th>
+              <th className="p-3 text-right">Collected ({getActiveCurrencySymbol()})</th>
+              <th className="p-3 text-right">Pending ({getActiveCurrencySymbol()})</th>
+              <th className="p-3 text-right">Target ({getActiveCurrencySymbol()})</th>
               <th className="p-3 text-right">Achievement</th>
               <th className="p-3 text-right">Commission %</th>
-              <th className="p-3 text-right">Earned Comm. (₹)</th>
+              <th className="p-3 text-right">Earned Comm. ({getActiveCurrencySymbol()})</th>
               <th className="p-3 text-right">Actions</th>
             </tr>
           </thead>
@@ -1727,23 +1728,23 @@ export const SalesmenTrackerWorkspace: React.FC<{
                   </td>
                   <td className="p-3 text-right font-mono">{r.total_bills}</td>
                   <td className="p-3 text-right font-mono font-bold">
-                    ₹{r.total_sales_revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {getActiveCurrencySymbol()}{r.total_sales_revenue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                   </td>
                   <td className="p-3 text-right font-mono text-emerald-600">
-                    ₹{r.amount_collected.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {getActiveCurrencySymbol()}{r.amount_collected.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                   </td>
                   <td className="p-3 text-right font-mono text-rose-600">
-                    ₹{r.pending_receivables.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {getActiveCurrencySymbol()}{r.pending_receivables.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                   </td>
                   <td className="p-3 text-right font-mono">
-                    ₹{r.monthly_target.toLocaleString('en-IN')}
+                    {getActiveCurrencySymbol()}{r.monthly_target.toLocaleString(getBaseCurrencyMeta().locale)}
                   </td>
                   <td className="p-3 text-right font-mono font-bold text-indigo-600">
                     {r.target_achievement_percent}%
                   </td>
                   <td className="p-3 text-right font-mono">{r.commission_percent}%</td>
                   <td className="p-3 text-right font-mono font-bold text-emerald-600">
-                    ₹{r.earned_commission.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {getActiveCurrencySymbol()}{r.earned_commission.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                   </td>
                   <td className="p-3 text-right space-x-2 whitespace-nowrap">
                     <button

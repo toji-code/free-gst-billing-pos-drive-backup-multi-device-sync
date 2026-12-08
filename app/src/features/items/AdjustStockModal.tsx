@@ -14,6 +14,7 @@ import { useItemStore } from '../../store/item.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface AdjustStockModalProps {
   item?: Item | null;
@@ -273,7 +274,7 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-muted-foreground mb-1">
-                Unit Cost (₹)
+                Unit Cost ({getActiveCurrencySymbol()})
               </label>
               <div className="relative">
                 <input
@@ -303,8 +304,8 @@ export const AdjustStockModal: React.FC<AdjustStockModalProps> = ({
                     adjustmentType === 'add' ? 'text-emerald-500' : 'text-rose-500'
                   }`}
                 >
-                  {adjustmentType === 'add' ? '+' : '-'} ₹
-                  {totalValuationImpact.toLocaleString('en-IN', {
+                  {adjustmentType === 'add' ? '+' : '-'} {getActiveCurrencySymbol()}
+                  {totalValuationImpact.toLocaleString(getBaseCurrencyMeta().locale, {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}

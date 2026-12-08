@@ -1154,8 +1154,26 @@ export class CompanyHubService {
     }
     const range = resolvePeriodRange(period, new Date(), customStart, customEnd, fyMonth, fyDay);
     const { startDate, endDate, label } = range;
+    let curSym = '₹';
+    let curLocale = 'en-IN';
+    let curDec = 2;
+    try {
+      const rows = db
+        .prepare(
+          `SELECT setting_key, setting_value FROM kb_settings
+           WHERE setting_key IN ('app_currency_symbol', 'app_number_system', 'app_amount_decimals')`
+        )
+        .all() as Array<{ setting_key: string; setting_value: string }>;
+      const m = new Map(rows.map((r) => [r.setting_key, r.setting_value]));
+      if (m.get('app_currency_symbol')) curSym = m.get('app_currency_symbol')!;
+      if (m.get('app_number_system') === 'international') curLocale = 'en-US';
+      const d = Number(m.get('app_amount_decimals') ?? 2);
+      if (Number.isFinite(d)) curDec = Math.min(3, Math.max(0, d));
+    } catch {
+      // default INR formatting
+    }
     const fmtCur = (v: number) =>
-      `₹${(Number(v) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      `${curSym}${(Number(v) || 0).toLocaleString(curLocale, { minimumFractionDigits: curDec, maximumFractionDigits: curDec })}`;
 
     if (metricKey === 'gross_revenue' || metricKey === 'net_profit') {
       const types = metricKey === 'gross_revenue' ? '(1, 101)' : '(1, 101, 21, 2, 7)';

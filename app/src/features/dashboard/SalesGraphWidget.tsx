@@ -16,6 +16,7 @@ import {
 import { useDashboardStore } from '../../store/dashboard.store';
 import { useUIStore } from '../../store/ui.store';
 import { SalesGraphPeriod } from '../../types/reports';
+import { getBaseCurrencyMeta, getActiveCurrencySymbol } from '../../utils/currency';
 
 // ---------------------------------------------------------------------------
 // 1. Monotone Cubic Spline (Fritsch-Carlson) Algorithm
@@ -123,10 +124,15 @@ function computeYAxis(maxValue: number): { maxVal: number; ticks: number[] } {
 
 function formatCurrencyK(val: number): string {
   if (val === 0) return '0';
-  if (val >= 10000000) return `${(val / 10000000).toFixed(1)}Cr`;
-  if (val >= 100000) return `${(val / 100000).toFixed(1)}L`;
+  const { locale, numberSystem } = getBaseCurrencyMeta();
+  if (numberSystem === 'indian') {
+    if (val >= 10000000) return `${(val / 10000000).toFixed(1)}Cr`;
+    if (val >= 100000) return `${(val / 100000).toFixed(1)}L`;
+  } else {
+    if (val >= 1000000) return `${(val / 1000000).toFixed(1)}M`;
+  }
   if (val >= 1000) return `${Math.round(val / 1000)}k`;
-  return val.toLocaleString('en-IN');
+  return val.toLocaleString(locale);
 }
 
 // ---------------------------------------------------------------------------
@@ -344,7 +350,7 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
             </div>
             <div className="flex items-baseline gap-2.5 mt-0.5 flex-wrap">
               <span className="text-2xl font-bold font-mono text-foreground">
-                ₹ {(salesGraphData?.totalRevenue ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}
+                {getActiveCurrencySymbol()} {(salesGraphData?.totalRevenue ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}
               </span>
 
               {salesGraphData?.comparisonText && (
@@ -550,7 +556,7 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
                 </div>
                 <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-mono text-sm font-bold">
                   <span>Sale:</span>
-                  <span>₹ {points[hoveredIndex].revenue.toLocaleString('en-IN')}</span>
+                  <span>{getActiveCurrencySymbol()} {points[hoveredIndex].revenue.toLocaleString(getBaseCurrencyMeta().locale)}</span>
                 </div>
                 <div className="text-[10px] text-muted-foreground mt-0.5">
                   {points[hoveredIndex].invoiceCount}{' '}
@@ -660,7 +666,7 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
                 </div>
                 <div className="flex items-center gap-2 text-blue-600 font-mono text-sm font-bold">
                   <span>Sale:</span>
-                  <span>₹ {points[hoveredIndex].revenue.toLocaleString('en-IN')}</span>
+                  <span>{getActiveCurrencySymbol()} {points[hoveredIndex].revenue.toLocaleString(getBaseCurrencyMeta().locale)}</span>
                 </div>
                 <div className="text-[10px] text-muted-foreground mt-0.5">
                   {points[hoveredIndex].invoiceCount}{' '}
@@ -714,7 +720,7 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
                   {hoveredPieIndex !== null && pieSlices[hoveredPieIndex] ? pieSlices[hoveredPieIndex].name : 'Revenue'}
                 </span>
                 <span className="text-sm font-bold font-mono text-foreground">
-                  ₹ {formatCurrencyK(hoveredPieIndex !== null && pieSlices[hoveredPieIndex] ? pieSlices[hoveredPieIndex].value : (salesGraphData?.totalRevenue || 0))}
+                  {getActiveCurrencySymbol()} {formatCurrencyK(hoveredPieIndex !== null && pieSlices[hoveredPieIndex] ? pieSlices[hoveredPieIndex].value : (salesGraphData?.totalRevenue || 0))}
                 </span>
                 {hoveredPieIndex !== null && pieSlices[hoveredPieIndex] && (
                   <span className="text-[10px] font-mono font-bold text-primary">
@@ -769,7 +775,7 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
                           {(item.fraction * 100).toFixed(1)}%
                         </span>
                         <span className="font-bold text-foreground">
-                          ₹ {item.value.toLocaleString('en-IN')}
+                          {getActiveCurrencySymbol()} {item.value.toLocaleString(getBaseCurrencyMeta().locale)}
                         </span>
                       </div>
                     </div>

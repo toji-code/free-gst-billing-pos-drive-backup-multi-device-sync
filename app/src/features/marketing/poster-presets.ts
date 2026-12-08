@@ -5,6 +5,7 @@ import {
   PosterDesignState,
   PosterPreset,
 } from '../../types/marketing';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 export const POSTER_CATEGORIES: PosterCategory[] = [
   'All',
@@ -2275,7 +2276,7 @@ export function buildOfferFormulaSummary(design: Pick<
     case 'BUY_A_GET_B':
       return `BUY ${firstItemName.toUpperCase()} & GET ${giftName.toUpperCase()} FREE!`;
     case 'FLAT_OFF':
-      return `FLAT ₹${Number(design.flatDiscountAmount || 100).toLocaleString('en-IN')} OFF ON SELECTED ITEMS`;
+      return `FLAT ${getActiveCurrencySymbol()}${Number(design.flatDiscountAmount || 100).toLocaleString(getBaseCurrencyMeta().locale)} OFF ON SELECTED ITEMS`;
     case 'PERCENT_OFF':
       return `SAVE UP TO ${Number(design.percentOff || 20)}% OFF ON MRP`;
     case 'COMBO_DEAL':
@@ -2283,11 +2284,11 @@ export function buildOfferFormulaSummary(design: Pick<
         ? `SUPER ${design.featuredItems.length}-ITEM COMBO BUNDLE DEAL`
         : 'EXCLUSIVE COMBO PACK DEAL PRICE';
     case 'CASHBACK_SLAB':
-      return `SHOP ₹${Number(design.minSpendAmount || 1999).toLocaleString('en-IN')}+ & GET ₹${Number(
+      return `SHOP ${getActiveCurrencySymbol()}${Number(design.minSpendAmount || 1999).toLocaleString(getBaseCurrencyMeta().locale)}+ & GET ${getActiveCurrencySymbol()}${Number(
         design.cashbackAmount || 250
-      ).toLocaleString('en-IN')} CASHBACK`;
+      ).toLocaleString(getBaseCurrencyMeta().locale)} CASHBACK`;
     case 'FREE_DELIVERY':
-      return `FREE HOME DELIVERY ON ORDERS ABOVE ₹${Number(design.minSpendAmount || 999).toLocaleString('en-IN')}`;
+      return `FREE HOME DELIVERY ON ORDERS ABOVE ${getActiveCurrencySymbol()}${Number(design.minSpendAmount || 999).toLocaleString(getBaseCurrencyMeta().locale)}`;
     case 'WHOLESALE_PACK':
       return 'WHOLESALE BULK CARTON RATES + 100% GST BILL';
     case 'NONE':
@@ -2308,7 +2309,7 @@ export function renderTemplateVariables(
   }
 ): string {
   const bal = Number(vars.balanceDue || 0);
-  const formattedBal = `₹${Math.abs(bal).toLocaleString('en-IN', {
+  const formattedBal = `${getActiveCurrencySymbol()}${Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;

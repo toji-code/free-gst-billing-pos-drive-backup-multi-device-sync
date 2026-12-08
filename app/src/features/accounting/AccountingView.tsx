@@ -65,6 +65,7 @@ import {
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type AccountingTab =
   | 'daybook'
@@ -98,7 +99,7 @@ const SCHEDULE_CATEGORY_ORDER: Array<{ key: AccountCategory; label: string; colo
 ];
 
 const fmtINR = (val: number) =>
-  `₹${Math.abs(Number(val) || 0).toLocaleString('en-IN', {
+  `${getActiveCurrencySymbol()}${Math.abs(Number(val) || 0).toLocaleString(getBaseCurrencyMeta().locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -400,8 +401,8 @@ export const AccountingView: React.FC = () => {
             { key: 'account', label: 'Account Ledger' },
             { key: 'cost_center', label: 'Cost Center' },
             { key: 'narration', label: 'Narration' },
-            { key: 'debit', label: 'Debit (₹)', align: 'right', isCurrency: true },
-            { key: 'credit', label: 'Credit (₹)', align: 'right', isCurrency: true },
+            { key: 'debit', label: `Debit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+            { key: 'credit', label: `Credit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
           ],
           rows: full.lines.map((l) => ({
             code: l.account_code || '',
@@ -468,8 +469,8 @@ export const AccountingView: React.FC = () => {
             { key: 'voucher_type', label: 'Type' },
             { key: 'contra', label: 'Contra Particulars' },
             { key: 'narration', label: 'Narration' },
-            { key: 'debit', label: 'Debit (₹)', align: 'right', isCurrency: true },
-            { key: 'credit', label: 'Credit (₹)', align: 'right', isCurrency: true },
+            { key: 'debit', label: `Debit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+            { key: 'credit', label: `Credit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
             { key: 'balance', label: 'Balance', align: 'right', isMono: true },
           ],
           rows: filteredLedgerLines.map((l) => ({
@@ -496,8 +497,8 @@ export const AccountingView: React.FC = () => {
             { key: 'code', label: 'Code', isMono: true },
             { key: 'name', label: 'Account Ledger' },
             { key: 'group', label: 'Schedule III Group' },
-            { key: 'debit', label: 'Debit Balance (₹)', align: 'right', isCurrency: true },
-            { key: 'credit', label: 'Credit Balance (₹)', align: 'right', isCurrency: true },
+            { key: 'debit', label: `Debit Balance (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+            { key: 'credit', label: `Credit Balance (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
           ],
           rows: (trialBalance?.items || []).map((i) => ({
             code: i.account_code,
@@ -527,7 +528,7 @@ export const AccountingView: React.FC = () => {
           columns: [
             { key: 'head', label: 'Particulars' },
             { key: 'cat', label: 'Category' },
-            { key: 'amount', label: 'Amount (₹)', align: 'right', isCurrency: true },
+            { key: 'amount', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
           ],
           rows: [
             { head: 'Sales Accounts (Net)', cat: 'Trading Income', amount: tr.salesNet },
@@ -558,8 +559,8 @@ export const AccountingView: React.FC = () => {
             { key: 'entry_number', label: 'Ref #', isMono: true },
             { key: 'party_name', label: 'Particulars / Narration' },
             { key: 'bank_ref_no', label: 'UTR / Chq #' },
-            { key: 'debit', label: 'Deposit Dr (₹)', align: 'right', isCurrency: true },
-            { key: 'credit', label: 'Withdrawal Cr (₹)', align: 'right', isCurrency: true },
+            { key: 'debit', label: `Deposit Dr (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+            { key: 'credit', label: `Withdrawal Cr (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
             { key: 'reconciled_date', label: 'Cleared Date', isMono: true },
           ],
           rows: bankReconciliation.lines.map((l) => ({
@@ -607,7 +608,7 @@ export const AccountingView: React.FC = () => {
           columns: [
             { key: 'side', label: 'Section' },
             { key: 'head', label: 'Schedule III Head' },
-            { key: 'amount', label: 'Amount (₹)', align: 'right', isCurrency: true },
+            { key: 'amount', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
           ],
           rows: [
             ...bs.liabilitiesAndEquity.capitalAndReserves.map((x) => ({ side: 'Equity & Reserves', head: x.label, amount: x.amount })),
@@ -631,8 +632,8 @@ export const AccountingView: React.FC = () => {
           { key: 'voucher_number', label: 'Ref #', isMono: true },
           { key: 'voucher_type_name', label: 'Type' },
           { key: 'particulars', label: 'Particulars' },
-          { key: 'debit', label: 'Debit (₹)', align: 'right', isCurrency: true },
-          { key: 'credit', label: 'Credit (₹)', align: 'right', isCurrency: true },
+          { key: 'debit', label: `Debit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+          { key: 'credit', label: `Credit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
         ],
         rows: dayBookSort.sortedItems.map((r) => ({
           entry_date: r.entry_date,
@@ -704,8 +705,8 @@ export const AccountingView: React.FC = () => {
           columns: [
             { key: 'account', label: 'Account Head' },
             { key: 'narration', label: 'Narration' },
-            { key: 'debit', label: 'Debit (₹)', align: 'right' },
-            { key: 'credit', label: 'Credit (₹)', align: 'right' },
+            { key: 'debit', label: `Debit (${getActiveCurrencySymbol()})`, align: 'right' },
+            { key: 'credit', label: `Credit (${getActiveCurrencySymbol()})`, align: 'right' },
           ],
           rows:
             lines.length > 0
@@ -1076,8 +1077,8 @@ export const AccountingView: React.FC = () => {
                     <SortableTh label="Voucher Type" sortKey="voucher_type_name" sortState={dayBookSort.sortState} onSort={dayBookSort.toggleSort} />
                     <th className="py-3 px-4">Particulars (Dr / Cr Ledgers)</th>
                     <th className="py-3 px-4">Narration</th>
-                    <SortableTh label="Debit (₹)" sortKey="debit_amount" sortState={dayBookSort.sortState} onSort={dayBookSort.toggleSort} align="right" />
-                    <SortableTh label="Credit (₹)" sortKey="credit_amount" sortState={dayBookSort.sortState} onSort={dayBookSort.toggleSort} align="right" />
+                    <SortableTh label={`Debit (${getActiveCurrencySymbol()})`} sortKey="debit_amount" sortState={dayBookSort.sortState} onSort={dayBookSort.toggleSort} align="right" />
+                    <SortableTh label={`Credit (${getActiveCurrencySymbol()})`} sortKey="credit_amount" sortState={dayBookSort.sortState} onSort={dayBookSort.toggleSort} align="right" />
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1450,8 +1451,8 @@ export const AccountingView: React.FC = () => {
                           <th className="py-3 px-4">Vch Type</th>
                           <th className="py-3 px-4">Contra Particulars</th>
                           <th className="py-3 px-4">Narration</th>
-                          <th className="py-3 px-4 text-right">Debit (₹)</th>
-                          <th className="py-3 px-4 text-right">Credit (₹)</th>
+                          <th className="py-3 px-4 text-right">Debit ({getActiveCurrencySymbol()})</th>
+                          <th className="py-3 px-4 text-right">Credit ({getActiveCurrencySymbol()})</th>
                           <th className="py-3 px-4 text-right">Running Balance</th>
                         </tr>
                       </thead>
@@ -1573,14 +1574,14 @@ export const AccountingView: React.FC = () => {
                     <th className="py-3 px-4">Category</th>
                     {trialSixCol && (
                       <>
-                        <th className="py-3 px-4 text-right">Op. Dr (₹)</th>
-                        <th className="py-3 px-4 text-right">Op. Cr (₹)</th>
-                        <th className="py-3 px-4 text-right">Period Dr (₹)</th>
-                        <th className="py-3 px-4 text-right">Period Cr (₹)</th>
+                        <th className="py-3 px-4 text-right">Op. Dr ({getActiveCurrencySymbol()})</th>
+                        <th className="py-3 px-4 text-right">Op. Cr ({getActiveCurrencySymbol()})</th>
+                        <th className="py-3 px-4 text-right">Period Dr ({getActiveCurrencySymbol()})</th>
+                        <th className="py-3 px-4 text-right">Period Cr ({getActiveCurrencySymbol()})</th>
                       </>
                     )}
-                    <th className="py-3 px-4 text-right">Closing Debit (₹)</th>
-                    <th className="py-3 px-4 text-right">Closing Credit (₹)</th>
+                    <th className="py-3 px-4 text-right">Closing Debit ({getActiveCurrencySymbol()})</th>
+                    <th className="py-3 px-4 text-right">Closing Credit ({getActiveCurrencySymbol()})</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
@@ -1753,7 +1754,7 @@ export const AccountingView: React.FC = () => {
               {!editingAcc && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="font-semibold text-muted-foreground block mb-1">Opening Balance (₹)</label>
+                    <label className="font-semibold text-muted-foreground block mb-1">Opening Balance ({getActiveCurrencySymbol()})</label>
                     <input
                       type="number"
                       min="0"

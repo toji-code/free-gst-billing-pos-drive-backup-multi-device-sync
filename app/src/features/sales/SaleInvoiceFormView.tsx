@@ -36,14 +36,7 @@ import { useEmailShareStore } from '../../store/email-share.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { normalizeRole } from '../../utils/role-permissions';
 import { CurrencySelectorPill } from '../../components/common/CurrencySelectorPill';
-import {
-  buildCurrencyNoteTag,
-  extractCurrencyCodeFromNote,
-  formatMultiCurrencyValue,
-  getActiveCurrenciesList,
-  getBaseCurrencyMeta,
-  stripCurrencyTag,
-} from '../../utils/currency';
+import { buildCurrencyNoteTag, extractCurrencyCodeFromNote, formatMultiCurrencyValue, getActiveCurrenciesList, getBaseCurrencyMeta, stripCurrencyTag, getActiveCurrencySymbol } from '../../utils/currency';
 import { buildInvoiceAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import {
   CreateLineItemInput,
@@ -835,7 +828,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     const compName = activeCompany?.name || 'Our Company';
     const lines = activeDraft.lineItems
       .filter((l) => l.item_name)
-      .map((l) => `• ${l.item_name} x ${l.quantity} = ₹${((l.priceperunit || 0) * (l.quantity || 1)).toFixed(2)}`)
+      .map((l) => `• ${l.item_name} x ${l.quantity} = ${getActiveCurrencySymbol()}${((l.priceperunit || 0) * (l.quantity || 1)).toFixed(2)}`)
       .join('\n');
 
     return `*INVOICE: ${activeDraft.voucherNumber || 'Draft'}*
@@ -843,8 +836,8 @@ From: ${compName}
 Date: ${activeDraft.txnDate}
 Customer: ${activeDraft.customerName}
 ${lines ? `\nItems:\n${lines}\n` : ''}
-Total Amount: ₹${calculationResult.finalTotal.toFixed(2)}
-Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}
+Total Amount: ${getActiveCurrencySymbol()}${calculationResult.finalTotal.toFixed(2)}
+Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(2)}
 
 Thank you for your business!`;
   };
@@ -1565,7 +1558,7 @@ Thank you for your business!`;
                     >
                       {(selectedPartyObj.amount || 0) > 0 && <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600 inline" />}
                       {(selectedPartyObj.amount || 0) < 0 && <ArrowUpRight className="w-3.5 h-3.5 text-rose-600 inline" />}
-                      ₹{Math.abs(selectedPartyObj.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{Math.abs(selectedPartyObj.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       {(selectedPartyObj.amount || 0) < 0 ? ' (Payable)' : (selectedPartyObj.amount || 0) > 0 ? ' (Receivable)' : ''}
                     </span>
                   </div>
@@ -1784,14 +1777,14 @@ Thank you for your business!`;
                         )}
                         {(showMrpHint || showProfitHint) && li.item_id && (
                           <div className="flex items-center gap-2 px-1.5 pt-0.5 text-[10px] text-slate-500 font-mono">
-                            {showMrpHint && (li.mrp || 0) > 0 && <span>MRP ₹{(li.mrp || 0).toFixed(2)}</span>}
+                            {showMrpHint && (li.mrp || 0) > 0 && <span>MRP {getActiveCurrencySymbol()}{(li.mrp || 0).toFixed(2)}</span>}
                             {showProfitHint && (() => {
                               const cat = items.find((it) => (it.item_id || it.id) === li.item_id);
                               if (!cat) return null;
                               const margin = (li.priceperunit || 0) - (cat.item_purchase_unit_price || 0);
                               return (
                                 <span className={margin >= 0 ? 'text-emerald-600' : 'text-rose-500'}>
-                                  Margin: {margin >= 0 ? '+' : ''}₹{margin.toFixed(2)}/unit
+                                  Margin: {margin >= 0 ? '+' : ''}{getActiveCurrencySymbol()}{margin.toFixed(2)}/unit
                                 </span>
                               );
                             })()}
@@ -1955,10 +1948,10 @@ Thank you for your business!`;
               {totalFreeQty > 0 && (
                 <span className="text-emerald-600 dark:text-emerald-400 font-bold">Free: {totalFreeQty}</span>
               )}
-              <span className="text-slate-600 dark:text-slate-400">Disc: ₹{totalDiscount.toFixed(2)}</span>
-              <span className="text-slate-600 dark:text-slate-400">Tax: ₹{totalTax.toFixed(2)}</span>
+              <span className="text-slate-600 dark:text-slate-400">Disc: {getActiveCurrencySymbol()}{totalDiscount.toFixed(2)}</span>
+              <span className="text-slate-600 dark:text-slate-400">Tax: {getActiveCurrencySymbol()}{totalTax.toFixed(2)}</span>
               <span className="font-bold text-base text-blue-600 dark:text-blue-400">
-                ₹{calculationResult.finalTotal.toFixed(2)}
+                {getActiveCurrencySymbol()}{calculationResult.finalTotal.toFixed(2)}
               </span>
             </div>
           </div>
@@ -2183,7 +2176,7 @@ Thank you for your business!`;
               <div className="flex items-center gap-3">
                 <span className="text-sm font-bold text-slate-600 dark:text-slate-300">Total</span>
                 <div className="min-w-[148px] h-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 flex items-center justify-end font-mono text-xl font-extrabold text-slate-900 dark:text-white">
-                  ₹{calculationResult.finalTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                  {getActiveCurrencySymbol()}{calculationResult.finalTotal.toLocaleString(getBaseCurrencyMeta().locale, { maximumFractionDigits: 2 })}
                 </div>
               </div>
             </div>
@@ -2220,7 +2213,7 @@ Thank you for your business!`;
 
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-slate-400">
-                  ₹
+                  {getActiveCurrencySymbol()}
                 </span>
                 <input
                   type="number"
@@ -2248,7 +2241,7 @@ Thank you for your business!`;
                     calculationResult.balanceDue > 0 ? 'text-rose-600' : 'text-emerald-600'
                   }`}
                 >
-                  ₹{calculationResult.balanceDue.toFixed(2)}
+                  {getActiveCurrencySymbol()}{calculationResult.balanceDue.toFixed(2)}
                 </span>
                 {appSettings.currency_multi_enabled === '1' &&
                   appSettings.currency_enable_sales !== '0' &&

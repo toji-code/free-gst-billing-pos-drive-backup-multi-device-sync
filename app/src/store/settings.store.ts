@@ -509,6 +509,40 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => ({
       const compVal = strVal === 'composition' ? '1' : '0';
       nextSettings.tax_composition_scheme = compVal;
       extraUpdates.tax_composition_scheme = compVal;
+    } else if (key === 'app_currency_symbol') {
+      const symToCode: Record<string, string> = {
+        '₹': 'INR',
+        '$': 'USD',
+        '€': 'EUR',
+        '£': 'GBP',
+        'د.إ': 'AED',
+        AED: 'AED',
+        'S$': 'SGD',
+      };
+      const matchedCode = symToCode[strVal.trim()];
+      if (matchedCode) {
+        nextSettings.currency_base_code = matchedCode;
+        extraUpdates.currency_base_code = matchedCode;
+        const matchedNumSys = matchedCode === 'INR' ? 'indian' : 'international';
+        if (prevSettings.app_currency_symbol !== strVal) {
+          nextSettings.app_number_system = matchedNumSys;
+          extraUpdates.app_number_system = matchedNumSys;
+        }
+      }
+    } else if (key === 'currency_base_code') {
+      const codeToSym: Record<string, string> = {
+        INR: '₹',
+        USD: '$',
+        EUR: '€',
+        GBP: '£',
+        AED: 'د.إ',
+        SGD: 'S$',
+      };
+      const matchedSym = codeToSym[strVal.trim().toUpperCase()];
+      if (matchedSym) {
+        nextSettings.app_currency_symbol = matchedSym;
+        extraUpdates.app_currency_symbol = matchedSym;
+      }
     }
 
     if (typeof localStorage !== 'undefined') {

@@ -37,6 +37,7 @@ import {
   InteractivePieChart,
 } from '../../components/charts/AnalyticsCharts';
 import { toLocalYMD } from '../../utils/date';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type ChartMode = 'spline' | 'bar' | 'pie';
 type ItemTab = 'top' | 'profit' | 'slow';
@@ -297,19 +298,19 @@ export const SalesAnalyticsView: React.FC = () => {
           <div>
             <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Purchases This Year' : 'Sales This Year'}</div>
             <div className="text-lg font-bold font-mono mt-0.5 text-white">
-              ₹ {(analytics?.annualKPIs.salesThisYear || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()} {(analytics?.annualKPIs.salesThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </div>
           </div>
           <div>
             <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Input GST / Tax' : 'Cost This Year'}</div>
             <div className="text-lg font-bold font-mono mt-0.5 text-blue-100">
-              ₹ {(analytics?.annualKPIs.costThisYear || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()} {(analytics?.annualKPIs.costThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </div>
           </div>
           <div>
             <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Amount Paid (Settled)' : 'Profits This Year'}</div>
             <div className="text-lg font-bold font-mono mt-0.5 text-emerald-300">
-              ₹ {(analytics?.annualKPIs.profitsThisYear || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()} {(analytics?.annualKPIs.profitsThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               <span className="text-xs font-normal text-emerald-400 ml-1.5">
                 ({analytics?.annualKPIs.marginPercentThisYear || 0}%)
               </span>
@@ -318,7 +319,7 @@ export const SalesAnalyticsView: React.FC = () => {
           <div>
             <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Average Bill Value' : 'Average Order Value'}</div>
             <div className="text-lg font-bold font-mono mt-0.5 text-white">
-              ₹ {(analytics?.annualKPIs.averageOrderValue || 0).toLocaleString('en-IN')}
+              {getActiveCurrencySymbol()} {(analytics?.annualKPIs.averageOrderValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
             </div>
           </div>
           <div>
@@ -430,7 +431,7 @@ export const SalesAnalyticsView: React.FC = () => {
             {isPurchaseMode ? 'Period Purchases' : 'Period Revenue'}
           </div>
           <div className="text-2xl font-bold font-mono text-blue-600 dark:text-blue-400 mt-1">
-            ₹ {(analytics?.periodKPIs.sales || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()} {(analytics?.periodKPIs.sales || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1 font-medium">
             <span>{isPurchaseMode ? 'Purchased in period' : 'Billed in period'}</span>
@@ -454,7 +455,7 @@ export const SalesAnalyticsView: React.FC = () => {
             {isPurchaseMode ? 'Input GST / Tax' : 'Cost of Goods'}
           </div>
           <div className="text-2xl font-bold font-mono text-slate-700 dark:text-slate-300 mt-1">
-            ₹ {(analytics?.periodKPIs.cost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()} {(analytics?.periodKPIs.cost || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-xs text-muted-foreground mt-1">
             {isPurchaseMode ? 'Eligible ITC tax total' : 'Item purchase baseline'}
@@ -478,7 +479,7 @@ export const SalesAnalyticsView: React.FC = () => {
             {isPurchaseMode ? 'Paid to Suppliers' : 'Gross Profit'}
           </div>
           <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
-            ₹ {(analytics?.periodKPIs.profits || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()} {(analytics?.periodKPIs.profits || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold mt-1">
             {analytics?.periodKPIs.marginPercent || 0}% {isPurchaseMode ? 'Settlement Ratio' : 'Gross Margin'}
@@ -505,7 +506,7 @@ export const SalesAnalyticsView: React.FC = () => {
             {analytics?.periodKPIs.invoiceCount || 0}
           </div>
           <div className="text-xs text-muted-foreground mt-1">
-            {isPurchaseMode ? 'ABV' : 'AOV'}: ₹ {(analytics?.periodKPIs.averageOrderValue || 0).toLocaleString('en-IN')}
+            {isPurchaseMode ? 'ABV' : 'AOV'}: {getActiveCurrencySymbol()} {(analytics?.periodKPIs.averageOrderValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
           </div>
         </Card>
 
@@ -724,10 +725,10 @@ export const SalesAnalyticsView: React.FC = () => {
                       <td className="py-2.5 px-3 text-muted-foreground">{item.categoryName}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">{item.qtySold}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
-                        ₹ {item.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()} {item.revenue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        ₹ {item.profit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()} {item.profit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
                   ))}
@@ -753,13 +754,13 @@ export const SalesAnalyticsView: React.FC = () => {
                     <tr key={idx} className="hover:bg-secondary/40 transition-colors">
                       <td className="py-2.5 px-3 font-semibold text-foreground">{item.itemName}</td>
                       <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
-                        ₹ {item.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()} {item.revenue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
-                        ₹ {item.cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()} {item.cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        ₹ {item.profit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()} {item.profit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
@@ -795,7 +796,7 @@ export const SalesAnalyticsView: React.FC = () => {
                       <td className="py-2.5 px-3 text-muted-foreground">{item.categoryName}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">{item.currentStock}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
-                        ₹ {item.stockValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()} {item.stockValue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-semibold text-rose-600 dark:text-rose-400">
                         {item.qtySoldInPeriod} {isPurchaseMode ? 'purchased' : 'sold'}
@@ -838,7 +839,7 @@ export const SalesAnalyticsView: React.FC = () => {
                   </div>
                   <div className="text-right shrink-0">
                     <div className="font-bold font-mono text-blue-600 dark:text-blue-400">
-                      ₹ {c.totalSales.toLocaleString('en-IN')}
+                      {getActiveCurrencySymbol()} {c.totalSales.toLocaleString(getBaseCurrencyMeta().locale)}
                     </div>
                     <div className="text-[10px] text-muted-foreground font-mono">
                       {c.invoiceCount} bills
@@ -876,7 +877,7 @@ export const SalesAnalyticsView: React.FC = () => {
                   </div>
                   <div className="text-right shrink-0">
                     <div className="font-mono text-xs text-muted-foreground">
-                      Bal: ₹ {c.receivableBalance.toLocaleString('en-IN')}
+                      Bal: {getActiveCurrencySymbol()} {c.receivableBalance.toLocaleString(getBaseCurrencyMeta().locale)}
                     </div>
                   </div>
                 </div>
@@ -918,7 +919,7 @@ export const SalesAnalyticsView: React.FC = () => {
                   </div>
                   <div className="text-right shrink-0">
                     <div className="font-bold font-mono text-rose-600 dark:text-rose-400">
-                      ₹ {c.receivableBalance.toLocaleString('en-IN')}
+                      {getActiveCurrencySymbol()} {c.receivableBalance.toLocaleString(getBaseCurrencyMeta().locale)}
                     </div>
                   </div>
                 </div>

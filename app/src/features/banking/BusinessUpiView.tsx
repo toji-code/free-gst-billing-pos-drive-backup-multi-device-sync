@@ -30,6 +30,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 function maskLast4(accNo?: string | null): string {
   const clean = (accNo || '').trim();
@@ -68,7 +69,7 @@ function buildQrStandHtml(opts: {
 }): string {
   const amtHtml =
     opts.amount && opts.amount > 0
-      ? `<div style="margin:10px auto 0;display:inline-block;padding:6px 16px;border-radius:999px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:18px;font-weight:800;">Pay ₹${opts.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>`
+      ? `<div style="margin:10px auto 0;display:inline-block;padding:6px 16px;border-radius:999px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:18px;font-weight:800;">Pay ${getActiveCurrencySymbol()}${opts.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}</div>`
       : '';
   const noteHtml = opts.note
     ? `<div style="margin-top:6px;font-size:12px;color:#475569;">Ref: ${escapeHtml(opts.note)}</div>`
@@ -416,7 +417,7 @@ export const BusinessUpiView: React.FC = () => {
         ctx.fillStyle = '#047857';
         ctx.font = 'bold 20px Segoe UI, sans-serif';
         ctx.fillText(
-          `₹${dynamicAmountVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          `${getActiveCurrencySymbol()}${dynamicAmountVal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           320,
           193
         );
@@ -1061,7 +1062,7 @@ export const BusinessUpiView: React.FC = () => {
                   <div className="space-y-3 p-3.5 rounded-xl bg-secondary/40 border border-border">
                     <div>
                       <label className="block font-semibold text-muted-foreground mb-1">
-                        Payment Amount (₹)
+                        Payment Amount ({getActiveCurrencySymbol()})
                       </label>
                       <input
                         type="number"

@@ -55,6 +55,7 @@ import {
   useWhatsAppLiveStatus,
 } from './marketing-shared';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type StudioTab = 'studio' | 'history';
 type QuickSendMode = 'single' | 'groups' | 'custom';
@@ -65,11 +66,11 @@ const FORMULA_OPTIONS: { value: OfferFormulaType; label: string }[] = [
   { value: 'B1G1', label: 'Buy 1 Get 1 Free (B1G1)' },
   { value: 'B2G1', label: 'Buy 2 Get 1 Free (B2G1)' },
   { value: 'BUY_A_GET_B', label: 'Buy Item A & Get Item B FREE' },
-  { value: 'FLAT_OFF', label: 'Flat ₹ OFF Selected Items' },
+  { value: 'FLAT_OFF', label: `Flat ${getActiveCurrencySymbol()} OFF Selected Items` },
   { value: 'PERCENT_OFF', label: 'Up to % OFF (MRP vs Offer Price)' },
   { value: 'COMBO_DEAL', label: 'Multi-Item Combo Deal' },
-  { value: 'CASHBACK_SLAB', label: 'Spend ₹X & Get ₹Y Cashback' },
-  { value: 'FREE_DELIVERY', label: 'Free Home Delivery Above ₹X' },
+  { value: 'CASHBACK_SLAB', label: `Spend ${getActiveCurrencySymbol()}X & Get ${getActiveCurrencySymbol()}Y Cashback` },
+  { value: 'FREE_DELIVERY', label: `Free Home Delivery Above ${getActiveCurrencySymbol()}X` },
   { value: 'WHOLESALE_PACK', label: 'Wholesale Bulk Carton Offer' },
 ];
 
@@ -888,7 +889,7 @@ export const PosterStudioView: React.FC = () => {
                   </div>
                   <div>
                     <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                      % / ₹ Value
+                      % / {getActiveCurrencySymbol()} Value
                     </label>
                     <input
                       type="number"
@@ -981,7 +982,7 @@ export const PosterStudioView: React.FC = () => {
                             : 'bg-muted/30 border-border text-slate-600 dark:text-slate-300 hover:border-primary/40'
                         }`}
                       >
-                        {it.item_name} (₹{Number(it.item_sale_unit_price || 0).toLocaleString('en-IN')})
+                        {it.item_name} ({getActiveCurrencySymbol()}{Number(it.item_sale_unit_price || 0).toLocaleString(getBaseCurrencyMeta().locale)})
                       </button>
                     );
                   })

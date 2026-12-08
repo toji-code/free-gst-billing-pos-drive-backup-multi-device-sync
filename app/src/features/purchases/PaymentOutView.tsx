@@ -39,6 +39,7 @@ import { SortableTh, useTableSort } from '../../components/common/SortableTableH
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type PaymentOutSortCol = 'date' | 'voucher' | 'party' | 'mode' | 'settled' | 'amount';
 
@@ -375,7 +376,7 @@ export const PaymentOutView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Paid Out</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-rose-500 mt-1">
-              ₹{totalPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{totalPaid.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[11px] text-muted-foreground">Filtered timeframe payouts</span>
           </div>
@@ -388,7 +389,7 @@ export const PaymentOutView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Today&apos;s Disbursements</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-blue-500 mt-1">
-              ₹{todayPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{todayPaid.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[11px] text-muted-foreground tabular-nums">{todayStr}</span>
           </div>
@@ -401,7 +402,7 @@ export const PaymentOutView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Linked to Bills</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
-              ₹{linkedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{linkedAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[11px] text-muted-foreground">Settled against bills</span>
           </div>
@@ -469,9 +470,9 @@ export const PaymentOutView: React.FC = () => {
                 { label: 'Total Vouchers', value: `${vouchers.length}` },
                 {
                   label: 'Total Disbursed',
-                  value: `₹${vouchers
+                  value: `${getActiveCurrencySymbol()}${vouchers
                     .reduce((s, r) => s + (r.total_amount || 0), 0)
-                    .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                    .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 },
               ],
               columns: [
@@ -480,7 +481,7 @@ export const PaymentOutView: React.FC = () => {
                 { key: 'party', label: 'Supplier Name' },
                 { key: 'mode', label: 'Mode' },
                 { key: 'settled', label: 'Linked Bills' },
-                { key: 'amount', label: 'Amount (₹)', align: 'right', isCurrency: true },
+                { key: 'amount', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
               ],
               rows: vouchers.map((r) => ({
                 date: r.txn_date,
@@ -489,13 +490,13 @@ export const PaymentOutView: React.FC = () => {
                 mode: r.payment_mode,
                 settled:
                   r.allocated_invoices?.map((i) => i.invoice_ref).join(', ') || 'On Account',
-                amount: `₹${(r.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                amount: `${getActiveCurrencySymbol()}${(r.total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               })),
               totalsRow: {
                 party: 'TOTAL DISBURSED',
-                amount: `₹${vouchers
+                amount: `${getActiveCurrencySymbol()}${vouchers
                   .reduce((s, r) => s + (r.total_amount || 0), 0)
-                  .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               },
             },
           })
@@ -572,7 +573,7 @@ export const PaymentOutView: React.FC = () => {
                               key={inv.invoice_txn_id}
                               className="px-1.5 py-0.5 rounded text-[10px] bg-secondary text-secondary-foreground font-mono"
                             >
-                              {inv.invoice_ref} (₹{inv.allocated_amount})
+                              {inv.invoice_ref} ({getActiveCurrencySymbol()}{inv.allocated_amount})
                             </span>
                           ))}
                         </div>
@@ -581,7 +582,7 @@ export const PaymentOutView: React.FC = () => {
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600 dark:text-rose-400">
-                      ₹ {r.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()} {r.total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <RowActionMenu
@@ -652,7 +653,7 @@ export const PaymentOutView: React.FC = () => {
                                 defaultPartyId: r.party_id,
                                 defaultPartyName: r.party_name,
                                 defaultPhone: r.party_phone || '',
-                                defaultMessage: `Hello ${r.party_name},\n\nPayment voucher details from ${activeCompany?.name || 'Our Business'}:\n• Voucher #: ${r.txn_ref_number_char}\n• Date: ${r.txn_date}\n• Amount Paid: ₹${Number(r.total_amount || 0).toFixed(2)}\n• Payment Mode: ${r.payment_mode}\n\nThank you!`,
+                                defaultMessage: `Hello ${r.party_name},\n\nPayment voucher details from ${activeCompany?.name || 'Our Business'}:\n• Voucher #: ${r.txn_ref_number_char}\n• Date: ${r.txn_date}\n• Amount Paid: ${getActiveCurrencySymbol()}${Number(r.total_amount || 0).toFixed(2)}\n• Payment Mode: ${r.payment_mode}\n\nThank you!`,
                                 pdfHtmlBuilder: () =>
                                   buildPaymentReceiptAttachmentHtml({
                                     payment: {
@@ -732,7 +733,7 @@ export const PaymentOutView: React.FC = () => {
                   <option value={0}>-- Select Party --</option>
                   {allParties.map((p) => (
                     <option key={p.name_id} value={p.name_id}>
-                      {p.full_name} ({p.amount < 0 ? `Payable: ₹${Math.abs(p.amount).toFixed(2)}` : p.amount > 0 ? `Receivable: ₹${p.amount.toFixed(2)}` : 'Settled'})
+                      {p.full_name} ({p.amount < 0 ? `Payable: ${getActiveCurrencySymbol()}${Math.abs(p.amount).toFixed(2)}` : p.amount > 0 ? `Receivable: ${getActiveCurrencySymbol()}${p.amount.toFixed(2)}` : 'Settled'})
                     </option>
                   ))}
                 </ModernSelect>
@@ -780,7 +781,7 @@ export const PaymentOutView: React.FC = () => {
                   >
                     {accounts.map((a) => (
                       <option key={a.account_id} value={a.account_id}>
-                        {a.account_name} ({a.bank_name || 'Bank'}) - Bal: ₹{a.current_balance}
+                        {a.account_name} ({a.bank_name || 'Bank'}) - Bal: {getActiveCurrencySymbol()}{a.current_balance}
                       </option>
                     ))}
                   </ModernSelect>
@@ -823,7 +824,7 @@ export const PaymentOutView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                 <div className="sm:col-span-7">
-                  <label className="block font-semibold mb-1">Amount Paid (₹) *</label>
+                  <label className="block font-semibold mb-1">Amount Paid ({getActiveCurrencySymbol()}) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -926,12 +927,12 @@ export const PaymentOutView: React.FC = () => {
                                 <div>
                                   <span className="font-semibold text-foreground">{inv.txn_ref_number_char}</span>
                                   <span className="text-[10px] text-muted-foreground ml-2 font-mono">
-                                    Due: ₹{inv.txn_balance_amount.toFixed(2)}
+                                    Due: {getActiveCurrencySymbol()}{inv.txn_balance_amount.toFixed(2)}
                                   </span>
                                 </div>
                               </label>
                               <div className="flex items-center gap-1.5">
-                                <span className="text-[10px] text-muted-foreground">Allocate: ₹</span>
+                                <span className="text-[10px] text-muted-foreground">Allocate: {getActiveCurrencySymbol()}</span>
                                 <input
                                   type="number"
                                   step="0.01"

@@ -29,6 +29,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type LoanTxnSortCol = 'date' | 'kind' | 'principal' | 'interest' | 'total' | 'mode';
 
@@ -223,7 +224,7 @@ export const LoanAccountsView: React.FC = () => {
       date: toLocalYMD(new Date()),
       amount: remaining,
       defaultPartyName: l.lender_borrower_name,
-      defaultMessage: `Loan Account Summary: ${l.account_name} (${l.lender_borrower_name})\nSanctioned: ₹${l.principal_amount.toLocaleString('en-IN')}\nRemaining Balance: ₹${remaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\nInterest: ${l.interest_rate}% p.a.`,
+      defaultMessage: `Loan Account Summary: ${l.account_name} (${l.lender_borrower_name})\nSanctioned: ${getActiveCurrencySymbol()}${l.principal_amount.toLocaleString(getBaseCurrencyMeta().locale)}\nRemaining Balance: ${getActiveCurrencySymbol()}${remaining.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}\nInterest: ${l.interest_rate}% p.a.`,
     });
   };
 
@@ -300,28 +301,28 @@ export const LoanAccountsView: React.FC = () => {
         summaryCards: [
           {
             label: 'Sanctioned Principal',
-            value: `₹${activeLoan.principal_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${activeLoan.principal_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Remaining Principal',
-            value: `₹${remaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${remaining.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           { label: 'Tenure', value: `${activeLoan.term_months} Months` },
         ],
         columns: [
           { key: 'date', label: 'Date', isMono: true },
           { key: 'kind', label: 'Entry Type' },
-          { key: 'principal', label: 'Principal (₹)', align: 'right', isCurrency: true },
-          { key: 'interest', label: 'Interest (₹)', align: 'right', isCurrency: true },
-          { key: 'total', label: 'Total Paid (₹)', align: 'right', isCurrency: true },
+          { key: 'principal', label: `Principal (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+          { key: 'interest', label: `Interest (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+          { key: 'total', label: `Total Paid (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
           { key: 'mode', label: 'Mode / Ref' },
         ],
         rows: sortedItems.map((p) => ({
           date: p.payment_date,
           kind: p.txn_kind || 'EMI',
-          principal: `₹${(p.principal_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-          interest: `₹${(p.interest_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-          total: `₹${((p.principal_paid || 0) + (p.interest_paid || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          principal: `${getActiveCurrencySymbol()}${(p.principal_paid || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+          interest: `${getActiveCurrencySymbol()}${(p.interest_paid || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+          total: `${getActiveCurrencySymbol()}${((p.principal_paid || 0) + (p.interest_paid || 0)).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           mode: `${p.payment_mode}${p.ref_no ? ` (${p.ref_no})` : ''}`,
         })),
       },
@@ -339,7 +340,7 @@ export const LoanAccountsView: React.FC = () => {
         subtitle="Business term loans, vehicle/equipment finance, EMI Principal + Interest split & top-ups"
         badge={
           <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold tabular-nums leading-none whitespace-nowrap bg-rose-500/10 text-rose-500 border border-rose-500/20">
-            Active Liability: ₹{totalBorrowedRemaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            Active Liability: {getActiveCurrencySymbol()}{totalBorrowedRemaining.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </span>
         }
         actions={
@@ -417,7 +418,7 @@ export const LoanAccountsView: React.FC = () => {
                     <div className="flex items-center gap-2 shrink-0">
                       <div className="text-right">
                         <span className="text-xs font-mono font-bold text-foreground block">
-                          ₹{rem.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          {getActiveCurrencySymbol()}{rem.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                         </span>
                         <span className="text-[10px] text-muted-foreground">{l.interest_rate}% p.a.</span>
                       </div>
@@ -497,10 +498,10 @@ export const LoanAccountsView: React.FC = () => {
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground font-mono mt-1">
                       <span>A/C: {activeLoan.account_number || '—'}</span>
-                      <span>Sanctioned: ₹{activeLoan.principal_amount.toLocaleString('en-IN')}</span>
+                      <span>Sanctioned: {getActiveCurrencySymbol()}{activeLoan.principal_amount.toLocaleString(getBaseCurrencyMeta().locale)}</span>
                       <span>Rate: {activeLoan.interest_rate}% p.a.</span>
                       <span>Tenure: {activeLoan.term_months} Mo</span>
-                      <span>Processing Fee: ₹{(activeLoan.processing_fee || 0).toLocaleString('en-IN')}</span>
+                      <span>Processing Fee: {getActiveCurrencySymbol()}{(activeLoan.processing_fee || 0).toLocaleString(getBaseCurrencyMeta().locale)}</span>
                     </div>
                   </div>
 
@@ -575,7 +576,7 @@ export const LoanAccountsView: React.FC = () => {
                       Sanctioned Principal
                     </span>
                     <span className="text-sm font-mono font-bold">
-                      ₹{activeLoan.principal_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{activeLoan.principal_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div className="p-2.5 rounded-lg border border-border bg-background">
@@ -583,7 +584,7 @@ export const LoanAccountsView: React.FC = () => {
                       Principal Paid So Far
                     </span>
                     <span className="text-sm font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                      ₹{(activeLoan.total_principal_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{(activeLoan.total_principal_paid || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                   <div className="p-2.5 rounded-lg border border-border bg-background">
@@ -591,7 +592,7 @@ export const LoanAccountsView: React.FC = () => {
                       Remaining Principal Balance
                     </span>
                     <span className="text-[15px] font-semibold tabular-nums text-rose-500">
-                      ₹{Number(activeLoan.remaining_balance ?? activeLoan.current_balance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{Number(activeLoan.remaining_balance ?? activeLoan.current_balance ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
                 </div>
@@ -637,9 +638,9 @@ export const LoanAccountsView: React.FC = () => {
                         data: sortedItems.map((p) => ({
                           Date: p.payment_date,
                           Type: p.txn_kind || 'EMI',
-                          'Principal (₹)': p.principal_paid,
-                          'Interest (₹)': p.interest_paid,
-                          'Total Paid (₹)': p.principal_paid + p.interest_paid,
+                          [`Principal (${getActiveCurrencySymbol()})`]: p.principal_paid,
+                          [`Interest (${getActiveCurrencySymbol()})`]: p.interest_paid,
+                          [`Total Paid (${getActiveCurrencySymbol()})`]: p.principal_paid + p.interest_paid,
                           Mode: p.payment_mode,
                           Notes: p.notes || '',
                         })),
@@ -657,9 +658,9 @@ export const LoanAccountsView: React.FC = () => {
                       <tr>
                         <SortableTh label="Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
                         <SortableTh label="Type" sortKey="kind" sortState={sortState} onSort={toggleSort} />
-                        <SortableTh label="Principal (₹)" sortKey="principal" sortState={sortState} onSort={toggleSort} align="right" />
-                        <SortableTh label="Interest (₹)" sortKey="interest" sortState={sortState} onSort={toggleSort} align="right" />
-                        <SortableTh label="Total Paid (₹)" sortKey="total" sortState={sortState} onSort={toggleSort} align="right" />
+                        <SortableTh label={`Principal (${getActiveCurrencySymbol()})`} sortKey="principal" sortState={sortState} onSort={toggleSort} align="right" />
+                        <SortableTh label={`Interest (${getActiveCurrencySymbol()})`} sortKey="interest" sortState={sortState} onSort={toggleSort} align="right" />
+                        <SortableTh label={`Total Paid (${getActiveCurrencySymbol()})`} sortKey="total" sortState={sortState} onSort={toggleSort} align="right" />
                         <SortableTh label="Mode / Account" sortKey="mode" sortState={sortState} onSort={toggleSort} />
                         <th className="py-2.5 px-3 font-semibold">Ref / Notes</th>
                         <th className="py-2.5 px-4 text-right font-semibold">Actions</th>
@@ -694,13 +695,13 @@ export const LoanAccountsView: React.FC = () => {
                                 </span>
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono font-semibold">
-                                ₹{(p.principal_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                {getActiveCurrencySymbol()}{(p.principal_paid || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono text-amber-600">
-                                ₹{(p.interest_paid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                {getActiveCurrencySymbol()}{(p.interest_paid || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
-                                ₹{totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                {getActiveCurrencySymbol()}{totalAmt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                               </td>
                               <td className="py-2.5 px-3">
                                 {p.bank_account_name || p.payment_mode}
@@ -738,7 +739,7 @@ export const LoanAccountsView: React.FC = () => {
                                           date: p.payment_date,
                                           amount: totalAmt,
                                           defaultPartyName: activeLoan.lender_borrower_name,
-                                          defaultMessage: `Loan Entry (${activeLoan.account_name}): ${p.txn_kind || 'EMI'}\nDate: ${p.payment_date}\nPrincipal: ₹${(p.principal_paid || 0).toLocaleString('en-IN')}\nInterest: ₹${(p.interest_paid || 0).toLocaleString('en-IN')}\nTotal: ₹${totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                                          defaultMessage: `Loan Entry (${activeLoan.account_name}): ${p.txn_kind || 'EMI'}\nDate: ${p.payment_date}\nPrincipal: ${getActiveCurrencySymbol()}${(p.principal_paid || 0).toLocaleString(getBaseCurrencyMeta().locale)}\nInterest: ${getActiveCurrencySymbol()}${(p.interest_paid || 0).toLocaleString(getBaseCurrencyMeta().locale)}\nTotal: ${getActiveCurrencySymbol()}${totalAmt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                                         }),
                                     },
                                     {
@@ -748,7 +749,7 @@ export const LoanAccountsView: React.FC = () => {
                                       variant: 'danger',
                                       dividerBefore: true,
                                       onClick: async () => {
-                                        if (window.confirm(`Delete loan entry dated ${p.payment_date} (₹${totalAmt.toLocaleString('en-IN')})?`)) {
+                                        if (window.confirm(`Delete loan entry dated ${p.payment_date} (${getActiveCurrencySymbol()}${totalAmt.toLocaleString(getBaseCurrencyMeta().locale)})?`)) {
                                           const updated = await deleteLoanTransaction(p.txn_id);
                                           if (updated) setSelectedLoanDetail(updated);
                                         }
@@ -839,7 +840,7 @@ export const LoanAccountsView: React.FC = () => {
                     </ModernSelect>
                   </div>
                   <div>
-                    <label className="block font-semibold text-muted-foreground mb-1">Principal Amount (₹) *</label>
+                    <label className="block font-semibold text-muted-foreground mb-1">Principal Amount ({getActiveCurrencySymbol()}) *</label>
                     <input
                       required
                       type="number"
@@ -897,7 +898,7 @@ export const LoanAccountsView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Processing Fee (₹)</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Processing Fee ({getActiveCurrencySymbol()})</label>
                   <input
                     type="number"
                     min="0"
@@ -967,7 +968,7 @@ export const LoanAccountsView: React.FC = () => {
             <form onSubmit={handleSaveEmi} className="p-6 space-y-3.5 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Principal Paid (₹) *</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Principal Paid ({getActiveCurrencySymbol()}) *</label>
                   <input
                     required
                     type="number"
@@ -981,7 +982,7 @@ export const LoanAccountsView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Interest Paid (₹)</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Interest Paid ({getActiveCurrencySymbol()})</label>
                   <input
                     type="number"
                     min="0"
@@ -998,7 +999,7 @@ export const LoanAccountsView: React.FC = () => {
               <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex justify-between items-center">
                 <span className="font-semibold">Total EMI Paid</span>
                 <span className="font-mono font-black text-emerald-600 text-sm">
-                  ₹{totalEmi.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {getActiveCurrencySymbol()}{totalEmi.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                 </span>
               </div>
 
@@ -1019,7 +1020,7 @@ export const LoanAccountsView: React.FC = () => {
                   >
                     {accounts.map((a) => (
                       <option key={a.account_id} value={a.account_id}>
-                        {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
+                        {a.account_name} ({getActiveCurrencySymbol()}{a.current_balance.toLocaleString(getBaseCurrencyMeta().locale)})
                       </option>
                     ))}
                   </ModernSelect>
@@ -1090,7 +1091,7 @@ export const LoanAccountsView: React.FC = () => {
             <form onSubmit={handleSaveTopUp} className="p-6 space-y-3.5 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Top-Up Amount (₹) *</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Top-Up Amount ({getActiveCurrencySymbol()}) *</label>
                   <input
                     required
                     type="number"

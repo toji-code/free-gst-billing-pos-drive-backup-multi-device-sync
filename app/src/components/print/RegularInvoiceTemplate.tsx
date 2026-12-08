@@ -30,6 +30,7 @@ import {
   resolveEffectiveUpi,
 } from '../../utils/print-calculations';
 import { formatVoucherDateTimePrint } from '../../utils/date';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 interface RegularInvoiceTemplateProps {
   kind: 'sale' | 'purchase';
@@ -716,7 +717,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               </th>
             )}
             <th className="py-1.5 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-              Amount (₹)
+              Amount ({getActiveCurrencySymbol()})
             </th>
           </tr>
         </thead>
@@ -893,7 +894,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                     </div>
                   )}
                   <span className="text-[8.5px] font-bold mt-0.5 text-slate-700">
-                    Scan to Pay {balanceDue > 0 ? `₹${formatINR(balanceDue)}` : ''}
+                    Scan to Pay {balanceDue > 0 ? `${getActiveCurrencySymbol()}${formatINR(balanceDue)}` : ''}
                   </span>
                   <span className="text-[8px] font-mono text-slate-500 max-w-[96px] truncate">
                     {resolvedUpi.upiId}
@@ -914,13 +915,13 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                   Party Account Balance Reminder (Separate from Invoice Total)
                 </div>
                 <div className="text-slate-600 mt-0.5">
-                  Prev. Balance: <span className="font-mono font-semibold">₹{formatINR(prevBal)}</span>
-                  {' • '}Current Unpaid: <span className="font-mono font-semibold">₹{formatINR(balanceDue)}</span>
+                  Prev. Balance: <span className="font-mono font-semibold">{getActiveCurrencySymbol()}{formatINR(prevBal)}</span>
+                  {' • '}Current Unpaid: <span className="font-mono font-semibold">{getActiveCurrencySymbol()}{formatINR(balanceDue)}</span>
                 </div>
               </div>
               <div className="text-right shrink-0">
                 <span className="text-[9px] uppercase text-slate-500 block">Net Receivable</span>
-                <span className="font-mono font-black text-slate-950">₹{formatINR(netClosingBalance)}</span>
+                <span className="font-mono font-black text-slate-950">{getActiveCurrencySymbol()}{formatINR(netClosingBalance)}</span>
               </div>
             </div>
           )}
@@ -931,7 +932,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
           <div className="p-2 space-y-1 font-mono text-[10.5px]">
             <div className="flex justify-between">
               <span className="font-sans text-slate-600">Taxable Value</span>
-              <span>₹{formatINR(subTotalTaxable)}</span>
+              <span>{getActiveCurrencySymbol()}{formatINR(subTotalTaxable)}</span>
             </div>
 
             {config.showTaxBreakup && (
@@ -939,24 +940,24 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 {isInterState ? (
                   <div className="flex justify-between">
                     <span className="font-sans text-slate-600">IGST</span>
-                    <span>₹{formatINR(transaction.txn_igst_amount)}</span>
+                    <span>{getActiveCurrencySymbol()}{formatINR(transaction.txn_igst_amount)}</span>
                   </div>
                 ) : (
                   <>
                     <div className="flex justify-between">
                       <span className="font-sans text-slate-600">CGST</span>
-                      <span>₹{formatINR(transaction.txn_cgst_amount)}</span>
+                      <span>{getActiveCurrencySymbol()}{formatINR(transaction.txn_cgst_amount)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-sans text-slate-600">SGST</span>
-                      <span>₹{formatINR(transaction.txn_sgst_amount)}</span>
+                      <span>{getActiveCurrencySymbol()}{formatINR(transaction.txn_sgst_amount)}</span>
                     </div>
                   </>
                 )}
                 {(Number(transaction.txn_cess_amount) || 0) > 0 && (
                   <div className="flex justify-between">
                     <span className="font-sans text-slate-600">Cess</span>
-                    <span>₹{formatINR(transaction.txn_cess_amount)}</span>
+                    <span>{getActiveCurrencySymbol()}{formatINR(transaction.txn_cess_amount)}</span>
                   </div>
                 )}
               </>
@@ -965,14 +966,14 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
             {(transaction.additional_charges || []).map((ch, idx) => (
               <div key={idx} className="flex justify-between">
                 <span className="font-sans text-slate-600">{ch.name}</span>
-                <span>₹{formatINR(ch.totalAmount)}</span>
+                <span>{getActiveCurrencySymbol()}{formatINR(ch.totalAmount)}</span>
               </div>
             ))}
 
             {(Number(transaction.txn_discount_amount) || 0) > 0 && (
               <div className="flex justify-between text-emerald-700">
                 <span className="font-sans">Bill Discount</span>
-                <span>-₹{formatINR(transaction.txn_discount_amount)}</span>
+                <span>-{getActiveCurrencySymbol()}{formatINR(transaction.txn_discount_amount)}</span>
               </div>
             )}
 
@@ -993,19 +994,19 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
             }}
           >
             <span>GRAND TOTAL</span>
-            <span className="font-mono">₹{formatINR(grandTotal)}</span>
+            <span className="font-mono">{getActiveCurrencySymbol()}{formatINR(grandTotal)}</span>
           </div>
 
           {config.showReceivedBalance && (
             <div className="px-2.5 py-1.5 border-t space-y-0.5 text-[10.5px] font-mono bg-white" style={{ borderColor: borderCol }}>
               <div className="flex justify-between">
                 <span className="font-sans text-slate-600">{isSale ? 'Received' : 'Paid'}</span>
-                <span className="font-semibold text-emerald-700">₹{formatINR(paidAmount)}</span>
+                <span className="font-semibold text-emerald-700">{getActiveCurrencySymbol()}{formatINR(paidAmount)}</span>
               </div>
               <div className="flex justify-between font-bold">
                 <span className="font-sans text-slate-800">Balance Due</span>
                 <span style={{ color: balanceDue > 0 ? '#b91c1c' : '#047857' }}>
-                  ₹{formatINR(balanceDue)}
+                  {getActiveCurrencySymbol()}{formatINR(balanceDue)}
                 </span>
               </div>
             </div>
@@ -1021,7 +1022,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               }}
             >
               <span>You Saved (on MRP / Disc.)</span>
-              <span className="font-mono">₹{formatINR(totalMrpSavings)}</span>
+              <span className="font-mono">{getActiveCurrencySymbol()}{formatINR(totalMrpSavings)}</span>
             </div>
           )}
         </div>
@@ -1056,24 +1057,24 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                     {row.hsn} <span className="text-slate-500">({row.taxRate}%)</span>
                   </td>
                   <td className="py-1 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-                    ₹{formatINR(row.taxableValue)}
+                    {getActiveCurrencySymbol()}{formatINR(row.taxableValue)}
                   </td>
                   {isInterState ? (
                     <td className="py-1 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-                      ₹{formatINR(row.igstAmount)}
+                      {getActiveCurrencySymbol()}{formatINR(row.igstAmount)}
                     </td>
                   ) : (
                     <>
                       <td className="py-1 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-                        ₹{formatINR(row.cgstAmount)}
+                        {getActiveCurrencySymbol()}{formatINR(row.cgstAmount)}
                       </td>
                       <td className="py-1 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-                        ₹{formatINR(row.sgstAmount)}
+                        {getActiveCurrencySymbol()}{formatINR(row.sgstAmount)}
                       </td>
                     </>
                   )}
                   <td className="py-1 px-2 text-right font-bold border-r" style={{ borderColor: borderCol }}>
-                    ₹{formatINR(row.totalTaxAmount)}
+                    {getActiveCurrencySymbol()}{formatINR(row.totalTaxAmount)}
                   </td>
                 </tr>
               ))}

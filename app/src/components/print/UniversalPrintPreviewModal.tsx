@@ -36,6 +36,7 @@ import { VoucherPrintTemplate } from './VoucherPrintTemplate';
 import { ReportAndRegisterPrintTemplate } from './ReportAndRegisterPrintTemplate';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
 import { ModernSelect } from '../common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 interface UniversalPrintPreviewModalProps {
   target: PrintPreviewTarget | null;
@@ -462,7 +463,7 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
         defaultPartyId: txn.txn_name_id || null,
         defaultPartyName: partyName,
         defaultPhone: partyPhone,
-        defaultMessage: `Hello ${partyName},\n\nPlease find your ${label.toLowerCase()} details from ${compName}:\n• Document #: ${refNum}\n• Date: ${String(txn.txn_date || '').slice(0, 10)}\n• Total Amount: ₹${totalAmt.toFixed(2)}${balDue > 0 ? `\n• Balance Due: ₹${balDue.toFixed(2)}` : ''}\n\nThank you for your business!`,
+        defaultMessage: `Hello ${partyName},\n\nPlease find your ${label.toLowerCase()} details from ${compName}:\n• Document #: ${refNum}\n• Date: ${String(txn.txn_date || '').slice(0, 10)}\n• Total Amount: ${getActiveCurrencySymbol()}${totalAmt.toFixed(2)}${balDue > 0 ? `\n• Balance Due: ${getActiveCurrencySymbol()}${balDue.toFixed(2)}` : ''}\n\nThank you for your business!`,
         pdfHtml: html,
         pdfFileName: refNum,
         paperSize: selectedPaper,
@@ -488,7 +489,7 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
           defaultPartyId: pay.party_id || null,
           defaultPartyName: pay.party_name,
           defaultPhone: pay.party_phone || '',
-          defaultMessage: `Hello ${pay.party_name},\n\n${isIn ? 'Payment Receipt' : 'Payment Voucher'} from ${compName}:\n• Voucher #: ${refNum}\n• Date: ${String(pay.txn_date || '').slice(0, 10)}\n• Amount: ₹${Number(pay.total_amount || 0).toFixed(2)}\n• Mode: ${pay.payment_mode}\n\nThank you!`,
+          defaultMessage: `Hello ${pay.party_name},\n\n${isIn ? 'Payment Receipt' : 'Payment Voucher'} from ${compName}:\n• Voucher #: ${refNum}\n• Date: ${String(pay.txn_date || '').slice(0, 10)}\n• Amount: ${getActiveCurrencySymbol()}${Number(pay.total_amount || 0).toFixed(2)}\n• Mode: ${pay.payment_mode}\n\nThank you!`,
           pdfHtml: html,
           pdfFileName: refNum,
           paperSize,
@@ -504,7 +505,7 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
           date: exp.txn_date,
           amount: exp.amount,
           defaultPartyName: exp.vendor_name || exp.category_name,
-          defaultMessage: `Expense Voucher from ${compName}:\n• Voucher #: ${refNum}\n• Date: ${String(exp.txn_date || '').slice(0, 10)}\n• Category: ${exp.category_name}\n• Amount: ₹${Number(exp.amount || 0).toFixed(2)}${exp.vendor_name ? `\n• Paid To: ${exp.vendor_name}` : ''}`,
+          defaultMessage: `Expense Voucher from ${compName}:\n• Voucher #: ${refNum}\n• Date: ${String(exp.txn_date || '').slice(0, 10)}\n• Category: ${exp.category_name}\n• Amount: ${getActiveCurrencySymbol()}${Number(exp.amount || 0).toFixed(2)}${exp.vendor_name ? `\n• Paid To: ${exp.vendor_name}` : ''}`,
           pdfHtml: html,
           pdfFileName: refNum,
           paperSize,

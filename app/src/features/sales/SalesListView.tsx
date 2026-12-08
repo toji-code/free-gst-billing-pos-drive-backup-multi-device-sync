@@ -63,6 +63,7 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type SalesSortCol = 'ref' | 'date' | 'customer' | 'total' | 'received' | 'balance' | 'status';
 
@@ -236,7 +237,7 @@ export const SalesListView: React.FC = () => {
       defaultPartyId: txn.txn_name_id || null,
       defaultPartyName: txn.customer_name || 'Customer',
       defaultPhone: txn.customer_phone || '',
-      defaultMessage: `Hello ${txn.customer_name || 'Customer'},\n\nHere are your ${docLabel.toLowerCase()} details from ${activeCompany?.name || 'our store'}:\n• Document #: ${txn.txn_ref_number_char}\n• Date: ${txn.txn_date}\n• Total Amount: ₹${Number(txn.txn_total_amount || 0).toFixed(2)}\n• Amount Received: ₹${Number(txn.txn_cash_amount || 0).toFixed(2)}\n• Balance Due: ₹${Number(txn.txn_balance_amount || 0).toFixed(2)}\n\nThank you for your business!`,
+      defaultMessage: `Hello ${txn.customer_name || 'Customer'},\n\nHere are your ${docLabel.toLowerCase()} details from ${activeCompany?.name || 'our store'}:\n• Document #: ${txn.txn_ref_number_char}\n• Date: ${txn.txn_date}\n• Total Amount: ${getActiveCurrencySymbol()}${Number(txn.txn_total_amount || 0).toFixed(2)}\n• Amount Received: ${getActiveCurrencySymbol()}${Number(txn.txn_cash_amount || 0).toFixed(2)}\n• Balance Due: ${getActiveCurrencySymbol()}${Number(txn.txn_balance_amount || 0).toFixed(2)}\n\nThank you for your business!`,
       pdfHtmlBuilder: async () => {
         const full = (await window.api.getSalesTransaction(txn.txn_id)) || txn;
         return buildInvoiceAttachmentHtml({
@@ -303,7 +304,7 @@ export const SalesListView: React.FC = () => {
   };
 
   const handleCopyRowSummary = (txn: SalesTransaction) => {
-    const text = `Invoice: ${txn.txn_ref_number_char} | Customer: ${txn.customer_name || 'Walk-in'} | Date: ${txn.txn_date} | Total: ₹${txn.txn_total_amount.toFixed(2)} | Balance Due: ₹${txn.txn_balance_amount.toFixed(2)}`;
+    const text = `Invoice: ${txn.txn_ref_number_char} | Customer: ${txn.customer_name || 'Walk-in'} | Date: ${txn.txn_date} | Total: ${getActiveCurrencySymbol()}${txn.txn_total_amount.toFixed(2)} | Balance Due: ${getActiveCurrencySymbol()}${txn.txn_balance_amount.toFixed(2)}`;
     navigator.clipboard.writeText(text);
     alert('Invoice summary copied to clipboard!');
   };
@@ -435,7 +436,7 @@ export const SalesListView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Revenue</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
-              ₹{dynamicKpis.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{dynamicKpis.totalAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[11px] text-muted-foreground">Filtered timeframe sales</span>
           </div>
@@ -448,7 +449,7 @@ export const SalesListView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Amount Received</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-emerald-500 mt-1">
-              ₹{dynamicKpis.receivedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{dynamicKpis.receivedAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[11px] text-muted-foreground">Collected payments</span>
           </div>
@@ -461,7 +462,7 @@ export const SalesListView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Receivables / Balance Due</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-rose-500 mt-1">
-              ₹{dynamicKpis.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {getActiveCurrencySymbol()}{dynamicKpis.balanceDue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
             </h3>
             <span className="text-[11px] text-muted-foreground">Pending customer dues</span>
           </div>
@@ -654,44 +655,44 @@ export const SalesListView: React.FC = () => {
                       { label: 'Bills Count', value: `${sortedAndFilteredTxns.length}` },
                       {
                         label: 'Total Amount',
-                        value: `₹${sortedAndFilteredTxns
+                        value: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
                           .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                          .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                          .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                       },
                       {
                         label: 'Balance Due',
-                        value: `₹${sortedAndFilteredTxns
+                        value: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
                           .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
-                          .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                          .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                       },
                     ],
                     columns: [
                       { key: 'date', label: 'Date', isMono: true },
                       { key: 'ref', label: 'Invoice #', isMono: true },
                       { key: 'customer', label: 'Customer Name' },
-                      { key: 'total', label: 'Total (₹)', align: 'right', isCurrency: true },
-                      { key: 'received', label: 'Received (₹)', align: 'right', isCurrency: true },
-                      { key: 'balance', label: 'Balance (₹)', align: 'right', isCurrency: true },
+                      { key: 'total', label: `Total (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+                      { key: 'received', label: `Received (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+                      { key: 'balance', label: `Balance (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
                     ],
                     rows: sortedAndFilteredTxns.map((t) => ({
                       date: t.txn_date,
                       ref: t.txn_ref_number_char,
                       customer: t.customer_name || 'Walk-in Cash',
-                      total: `₹${(t.txn_total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                      received: `₹${(t.txn_cash_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                      balance: `₹${(t.txn_balance_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                      total: `${getActiveCurrencySymbol()}${(t.txn_total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      received: `${getActiveCurrencySymbol()}${(t.txn_cash_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      balance: `${getActiveCurrencySymbol()}${(t.txn_balance_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                     })),
                     totalsRow: {
                       customer: 'TOTAL',
-                      total: `₹${sortedAndFilteredTxns
+                      total: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
                         .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                        .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                      received: `₹${sortedAndFilteredTxns
+                        .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      received: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
                         .reduce((s, t) => s + (t.txn_cash_amount || 0), 0)
-                        .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                      balance: `₹${sortedAndFilteredTxns
+                        .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      balance: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
                         .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
-                        .toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                        .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                     },
                   },
                 })
@@ -715,9 +716,9 @@ export const SalesListView: React.FC = () => {
                 <SortableTh label="Reference ID" sortKey="ref" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Customer Details" sortKey="customer" sortState={sortState} onSort={toggleSort} />
-                <SortableTh label="Total Amount (₹)" sortKey="total" sortState={sortState} onSort={toggleSort} align="right" />
-                <SortableTh label="Received (₹)" sortKey="received" sortState={sortState} onSort={toggleSort} align="right" />
-                <SortableTh label="Balance Due (₹)" sortKey="balance" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Total Amount (${getActiveCurrencySymbol()})`} sortKey="total" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Received (${getActiveCurrencySymbol()})`} sortKey="received" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Balance Due (${getActiveCurrencySymbol()})`} sortKey="balance" sortState={sortState} onSort={toggleSort} align="right" />
                 <SortableTh label="Status" sortKey="status" sortState={sortState} onSort={toggleSort} align="center" />
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -804,13 +805,13 @@ export const SalesListView: React.FC = () => {
                         </div>
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-foreground">
-                        ₹{txn.txn_total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{txn.txn_total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                        ₹{txn.txn_cash_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{txn.txn_cash_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-semibold text-rose-600 dark:text-rose-400">
-                        ₹{txn.txn_balance_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{txn.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-4 text-center">
                         {isPaid && (

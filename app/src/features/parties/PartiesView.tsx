@@ -34,6 +34,7 @@ import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { buildGenericReportAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 export const PartiesView: React.FC = () => {
   const { openEditableTransaction, setCurrentRoute } = useUIStore();
@@ -170,24 +171,24 @@ export const PartiesView: React.FC = () => {
           { label: 'Total Entries', value: `${txns.length}` },
           {
             label: 'Closing Balance',
-            value: `₹${Math.abs(party.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} ${(party.amount || 0) >= 0 ? 'Rec.' : 'Pay.'}`,
+            value: `${getActiveCurrencySymbol()}${Math.abs(party.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ${(party.amount || 0) >= 0 ? 'Rec.' : 'Pay.'}`,
           },
         ],
         columns: [
           { key: 'date', label: 'Date', isMono: true },
           { key: 'ref', label: 'Ref No', isMono: true },
           { key: 'type', label: 'Type' },
-          { key: 'debit', label: 'Debit (₹)', align: 'right', isCurrency: true },
-          { key: 'credit', label: 'Credit (₹)', align: 'right', isCurrency: true },
-          { key: 'balance', label: 'Running Bal (₹)', align: 'right', isCurrency: true },
+          { key: 'debit', label: `Debit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+          { key: 'credit', label: `Credit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+          { key: 'balance', label: `Running Bal (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
         ],
         rows: txns.map((tx) => ({
           date: tx.date,
           ref: tx.voucher_number || '—',
           type: tx.voucher_type || String(tx.txn_type || ''),
-          debit: tx.debit > 0 ? `₹${tx.debit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-          credit: tx.credit > 0 ? `₹${tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-          balance: `₹${tx.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          debit: tx.debit > 0 ? `${getActiveCurrencySymbol()}${tx.debit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+          credit: tx.credit > 0 ? `${getActiveCurrencySymbol()}${tx.credit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+          balance: `${getActiveCurrencySymbol()}${tx.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
         })),
       },
     });
@@ -221,12 +222,12 @@ export const PartiesView: React.FC = () => {
       defaultPhone: party.phone_number || '',
       defaultMessage:
         mode === 'REMINDER'
-          ? `Dear ${party.full_name},\n\nFriendly payment reminder from ${compName}.\nYour current outstanding balance is ₹${absBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}.\n\nPlease find your ledger statement attached. Thank you!`
-          : `Hello ${party.full_name},\n\nPlease find attached your Party Ledger Statement from ${compName}.\nClosing Balance: ₹${absBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} ${isRec ? '(Receivable)' : '(Payable)'}.\n\nThank you for your association!`,
+          ? `Dear ${party.full_name},\n\nFriendly payment reminder from ${compName}.\nYour current outstanding balance is ${getActiveCurrencySymbol()}${absBal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}.\n\nPlease find your ledger statement attached. Thank you!`
+          : `Hello ${party.full_name},\n\nPlease find attached your Party Ledger Statement from ${compName}.\nClosing Balance: ${getActiveCurrencySymbol()}${absBal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ${isRec ? '(Receivable)' : '(Payable)'}.\n\nThank you for your association!`,
       pdfHtmlBuilder: () =>
         buildGenericReportAttachmentHtml({
           title: `PARTY LEDGER STATEMENT — ${party.full_name}`,
-          subtitle: `Entries: ${txns.length} | Closing Balance: ₹${absBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} ${isRec ? '(Receivable)' : '(Payable)'}`,
+          subtitle: `Entries: ${txns.length} | Closing Balance: ${getActiveCurrencySymbol()}${absBal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ${isRec ? '(Receivable)' : '(Payable)'}`,
           companyName: compName,
           companyPhone: (activeCompany as any)?.phone || '',
           companyGstin: (activeCompany as any)?.gstin || '',
@@ -234,17 +235,17 @@ export const PartiesView: React.FC = () => {
             { key: 'date', label: 'Date' },
             { key: 'ref', label: 'Ref No' },
             { key: 'type', label: 'Type' },
-            { key: 'debit', label: 'Debit (₹)', align: 'right' },
-            { key: 'credit', label: 'Credit (₹)', align: 'right' },
-            { key: 'balance', label: 'Running Bal (₹)', align: 'right' },
+            { key: 'debit', label: `Debit (${getActiveCurrencySymbol()})`, align: 'right' },
+            { key: 'credit', label: `Credit (${getActiveCurrencySymbol()})`, align: 'right' },
+            { key: 'balance', label: `Running Bal (${getActiveCurrencySymbol()})`, align: 'right' },
           ],
           rows: txns.map((tx) => ({
             date: tx.date,
             ref: tx.voucher_number || '—',
             type: tx.voucher_type || String(tx.txn_type || ''),
-            debit: tx.debit > 0 ? `₹${tx.debit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-            credit: tx.credit > 0 ? `₹${tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-            balance: `₹${tx.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            debit: tx.debit > 0 ? `${getActiveCurrencySymbol()}${tx.debit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+            credit: tx.credit > 0 ? `${getActiveCurrencySymbol()}${tx.credit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+            balance: `${getActiveCurrencySymbol()}${tx.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           })),
         }),
       pdfFileName: `Statement_${party.full_name.replace(/\s+/g, '_')}`,
@@ -281,7 +282,7 @@ export const PartiesView: React.FC = () => {
             <div>
               <span className="text-muted-foreground block text-[10px] leading-tight">Total To Receive</span>
               <span className="font-semibold text-emerald-500">
-                ₹{(stats?.totalToReceive ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {getActiveCurrencySymbol()}{(stats?.totalToReceive ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -292,7 +293,7 @@ export const PartiesView: React.FC = () => {
             <div>
               <span className="text-muted-foreground block text-[10px] leading-tight">Total To Pay</span>
               <span className="font-semibold text-amber-500">
-                ₹{(stats?.totalToPay ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {getActiveCurrencySymbol()}{(stats?.totalToPay ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -458,12 +459,12 @@ export const PartiesView: React.FC = () => {
                       <div className="text-right">
                         {isReceivable && (
                           <span className="text-xs font-semibold text-amber-500 block">
-                            ₹{party.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            {getActiveCurrencySymbol()}{party.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                           </span>
                         )}
                         {isPayable && (
                           <span className="text-xs font-semibold text-emerald-500 block">
-                            ₹{Math.abs(party.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            {getActiveCurrencySymbol()}{Math.abs(party.amount).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                           </span>
                         )}
                         {!isReceivable && !isPayable && (
@@ -472,7 +473,7 @@ export const PartiesView: React.FC = () => {
                           </span>
                         )}
                         <span className="text-[10px] text-muted-foreground/70 block">
-                          {isReceivable ? 'To Receive' : isPayable ? 'To Pay' : '₹0.00'}
+                          {isReceivable ? 'To Receive' : isPayable ? 'To Pay' : `${getActiveCurrencySymbol()}0.00`}
                         </span>
                       </div>
 
@@ -619,24 +620,24 @@ export const PartiesView: React.FC = () => {
                               { label: 'Total Entries', value: `${partyTransactions.length}` },
                               {
                                 label: 'Closing Balance',
-                                value: `₹${Math.abs(selectedParty.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} ${(selectedParty.amount || 0) >= 0 ? 'Rec.' : 'Pay.'}`,
+                                value: `${getActiveCurrencySymbol()}${Math.abs(selectedParty.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ${(selectedParty.amount || 0) >= 0 ? 'Rec.' : 'Pay.'}`,
                               },
                             ],
                             columns: [
                               { key: 'date', label: 'Date', isMono: true },
                               { key: 'ref', label: 'Ref No', isMono: true },
                               { key: 'type', label: 'Type' },
-                              { key: 'debit', label: 'Debit (₹)', align: 'right', isCurrency: true },
-                              { key: 'credit', label: 'Credit (₹)', align: 'right', isCurrency: true },
-                              { key: 'balance', label: 'Running Bal (₹)', align: 'right', isCurrency: true },
+                              { key: 'debit', label: `Debit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+                              { key: 'credit', label: `Credit (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+                              { key: 'balance', label: `Running Bal (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
                             ],
                             rows: partyTransactions.map((tx) => ({
                               date: tx.date,
                               ref: tx.voucher_number || '—',
                               type: tx.voucher_type || String(tx.txn_type || ''),
-                              debit: tx.debit > 0 ? `₹${tx.debit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-                              credit: tx.credit > 0 ? `₹${tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-                              balance: `₹${tx.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                              debit: tx.debit > 0 ? `${getActiveCurrencySymbol()}${tx.debit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+                              credit: tx.credit > 0 ? `${getActiveCurrencySymbol()}${tx.credit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+                              balance: `${getActiveCurrencySymbol()}${tx.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                             })),
                           },
                         })
@@ -668,12 +669,12 @@ export const PartiesView: React.FC = () => {
                           defaultPhone: selectedParty.phone_number || '',
                           defaultMessage:
                             absBal > 0 && isRec
-                              ? `Dear ${selectedParty.full_name},\n\nFriendly payment reminder from ${compName}.\nYour current outstanding balance is ₹${absBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}.\n\nPlease find your ledger statement attached. Thank you!`
-                              : `Hello ${selectedParty.full_name},\n\nPlease find attached your Party Ledger Statement from ${compName}.\nClosing Balance: ₹${absBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} ${isRec ? '(Receivable)' : '(Payable)'}.\n\nThank you for your association!`,
+                              ? `Dear ${selectedParty.full_name},\n\nFriendly payment reminder from ${compName}.\nYour current outstanding balance is ${getActiveCurrencySymbol()}${absBal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}.\n\nPlease find your ledger statement attached. Thank you!`
+                              : `Hello ${selectedParty.full_name},\n\nPlease find attached your Party Ledger Statement from ${compName}.\nClosing Balance: ${getActiveCurrencySymbol()}${absBal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ${isRec ? '(Receivable)' : '(Payable)'}.\n\nThank you for your association!`,
                           pdfHtmlBuilder: () =>
                             buildGenericReportAttachmentHtml({
                               title: `PARTY LEDGER STATEMENT — ${selectedParty.full_name}`,
-                              subtitle: `Entries: ${partyTransactions.length} | Closing Balance: ₹${absBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} ${isRec ? '(Receivable)' : '(Payable)'}`,
+                              subtitle: `Entries: ${partyTransactions.length} | Closing Balance: ${getActiveCurrencySymbol()}${absBal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ${isRec ? '(Receivable)' : '(Payable)'}`,
                               companyName: compName,
                               companyPhone: (activeCompany as any)?.phone || '',
                               companyGstin: (activeCompany as any)?.gstin || '',
@@ -681,17 +682,17 @@ export const PartiesView: React.FC = () => {
                                 { key: 'date', label: 'Date' },
                                 { key: 'ref', label: 'Ref No' },
                                 { key: 'type', label: 'Type' },
-                                { key: 'debit', label: 'Debit (₹)', align: 'right' },
-                                { key: 'credit', label: 'Credit (₹)', align: 'right' },
-                                { key: 'balance', label: 'Running Bal (₹)', align: 'right' },
+                                { key: 'debit', label: `Debit (${getActiveCurrencySymbol()})`, align: 'right' },
+                                { key: 'credit', label: `Credit (${getActiveCurrencySymbol()})`, align: 'right' },
+                                { key: 'balance', label: `Running Bal (${getActiveCurrencySymbol()})`, align: 'right' },
                               ],
                               rows: partyTransactions.map((tx) => ({
                                 date: tx.date,
                                 ref: tx.voucher_number || '—',
                                 type: tx.voucher_type || String(tx.txn_type || ''),
-                                debit: tx.debit > 0 ? `₹${tx.debit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-                                credit: tx.credit > 0 ? `₹${tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-                                balance: `₹${tx.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                                debit: tx.debit > 0 ? `${getActiveCurrencySymbol()}${tx.debit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+                                credit: tx.credit > 0 ? `${getActiveCurrencySymbol()}${tx.credit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+                                balance: `${getActiveCurrencySymbol()}${tx.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                               })),
                             }),
                           pdfFileName: `Statement_${selectedParty.full_name.replace(/\s+/g, '_')}`,
@@ -740,7 +741,7 @@ export const PartiesView: React.FC = () => {
                               : 'text-foreground'
                         }`}
                       >
-                        ₹{Math.abs(selectedParty.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{Math.abs(selectedParty.amount).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </span>
                     </div>
                     <span className="text-[10px] text-muted-foreground text-right">
@@ -766,7 +767,7 @@ export const PartiesView: React.FC = () => {
                     <div className="flex items-center justify-between text-[10px] text-muted-foreground">
                       <span>Credit Limit</span>
                       <span className="font-mono">
-                        {selectedParty.credit_limit_enabled ? `Max ₹${selectedParty.credit_limit.toLocaleString('en-IN')}` : 'Disabled'}
+                        {selectedParty.credit_limit_enabled ? `Max ${getActiveCurrencySymbol()}${selectedParty.credit_limit.toLocaleString(getBaseCurrencyMeta().locale)}` : 'Disabled'}
                       </span>
                     </div>
                     {selectedParty.credit_limit_enabled ? (
@@ -862,9 +863,9 @@ export const PartiesView: React.FC = () => {
                               <th className="py-2.5 px-3">Type</th>
                               <th className="py-2.5 px-3 font-mono">Reference ID</th>
                               <th className="py-2.5 px-3">Description</th>
-                              <th className="py-2.5 px-3 text-right font-mono">Debit (₹)</th>
-                              <th className="py-2.5 px-3 text-right font-mono">Credit (₹)</th>
-                              <th className="py-2.5 px-3 text-right font-mono">Balance (₹)</th>
+                              <th className="py-2.5 px-3 text-right font-mono">Debit ({getActiveCurrencySymbol()})</th>
+                              <th className="py-2.5 px-3 text-right font-mono">Credit ({getActiveCurrencySymbol()})</th>
+                              <th className="py-2.5 px-3 text-right font-mono">Balance ({getActiveCurrencySymbol()})</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/60">
@@ -896,13 +897,13 @@ export const PartiesView: React.FC = () => {
                                     {tx.description || '-'}
                                   </td>
                                   <td className="py-2.5 px-3 text-right font-mono font-semibold text-amber-600 dark:text-amber-400">
-                                    {tx.debit > 0 ? `₹${tx.debit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}
+                                    {tx.debit > 0 ? `${getActiveCurrencySymbol()}${tx.debit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '-'}
                                   </td>
                                   <td className="py-2.5 px-3 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                                    {tx.credit > 0 ? `₹${tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}
+                                    {tx.credit > 0 ? `${getActiveCurrencySymbol()}${tx.credit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '-'}
                                   </td>
                                   <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
-                                    ₹{tx.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                    {getActiveCurrencySymbol()}{tx.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                                   </td>
                                 </tr>
                               );

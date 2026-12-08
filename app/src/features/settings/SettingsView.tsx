@@ -244,14 +244,6 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="application/json,.json"
-        className="hidden"
-        onChange={handleImportProfile}
-      />
-
       {/* Top Command Header */}
       <StandardPageHeader
         icon={<Sliders className="h-5 w-5" />}
@@ -460,6 +452,15 @@ export const SettingsView: React.FC = () => {
           )}
         </div>
       </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        className="hidden"
+        onChange={handleImportProfile}
+      />
     </div>
   );
 };

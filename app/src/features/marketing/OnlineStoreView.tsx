@@ -64,6 +64,7 @@ import {
 } from './marketing-shared';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type StoreTab = 'designer' | 'catalog' | 'orders';
 type OrdersSubView = 'queue' | 'logs';
@@ -240,7 +241,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
       setOrders((prev) => [newOrder, ...prev.filter((o) => o.order_id !== newOrder.order_id)]);
       showToast(
         'success',
-        `New WhatsApp Order ${newOrder.order_code} from ${newOrder.customer_name} (₹${newOrder.total_amount.toFixed(2)})!`
+        `New WhatsApp Order ${newOrder.order_code} from ${newOrder.customer_name} (${getActiveCurrencySymbol()}${newOrder.total_amount.toFixed(2)})!`
       );
       void window.api.listOnlineStoreSyncLogs(150).then((rows) => {
         if (Array.isArray(rows)) setSyncLogs(rows);
@@ -441,7 +442,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
         'Payment Mode': o.payment_mode,
         Status: o.status,
         'Linked Bill / SO': o.converted_ref_number || o.linked_sale_order_ref || '-',
-        'Total (₹)': Number(o.total_amount || 0),
+        [`Total (${getActiveCurrencySymbol()})`]: Number(o.total_amount || 0),
       };
     });
     const bounds =
@@ -468,7 +469,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
           { label: 'Total Orders', value: `${orderKpis.orderCount}` },
           {
             label: 'Total Revenue',
-            value: `₹${orderKpis.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${orderKpis.revenue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Fulfillment Rate',
@@ -485,7 +486,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
           { key: 'customer', label: 'Customer' },
           { key: 'phone', label: 'Phone', isMono: true },
           { key: 'status', label: 'Status' },
-          { key: 'total', label: 'Amount (₹)', align: 'right', isCurrency: true },
+          { key: 'total', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
         ],
         rows: filteredOrders.map((o) => {
           const d = String(o.created_at || '').slice(0, 10);
@@ -496,12 +497,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             customer: o.customer_name,
             phone: o.customer_phone || '-',
             status: o.status.replace(/_/g, ' '),
-            total: `₹${Number(o.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            total: `${getActiveCurrencySymbol()}${Number(o.total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           };
         }),
         totalsRow: {
           customer: 'TOTAL (NON-CANCELLED)',
-          total: `₹${orderKpis.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          total: `${getActiveCurrencySymbol()}${orderKpis.revenue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
         },
       },
     });
@@ -930,7 +931,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
         );
 
         if (sendConfirmation && order.customer_phone) {
-          const msg = `Hello *${order.customer_name}*,\n\nYour Online Store Order *${order.order_code}* with *${config?.store_name || branding.businessName}* is now *${friendlyStatus}*!\nOrder Total: ₹${order.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n\nThank you for shopping with us!`;
+          const msg = `Hello *${order.customer_name}*,\n\nYour Online Store Order *${order.order_code}* with *${config?.store_name || branding.businessName}* is now *${friendlyStatus}*!\nOrder Total: ${getActiveCurrencySymbol()}${order.total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}\n\nThank you for shopping with us!`;
           if (waState.status === 'CONNECTED') {
             await window.api.sendWhatsAppMessage({
               partyName: order.customer_name,
@@ -982,7 +983,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
     const rowsHtml = order.items
       .map(
         (it, idx) =>
-          `<tr><td>${idx + 1}</td><td>${it.item_name}</td><td style="text-align:right">${it.qty}</td><td style="text-align:right">₹${Number(it.rate).toFixed(2)}</td><td style="text-align:right"><strong>₹${Number(it.amount).toFixed(2)}</strong></td></tr>`
+          `<tr><td>${idx + 1}</td><td>${it.item_name}</td><td style="text-align:right">${it.qty}</td><td style="text-align:right">${getActiveCurrencySymbol()}${Number(it.rate).toFixed(2)}</td><td style="text-align:right"><strong>${getActiveCurrencySymbol()}${Number(it.amount).toFixed(2)}</strong></td></tr>`
       )
       .join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -995,7 +996,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
       <div class="hdr"><div><h2 style="margin:0">${storeName} — PACKING SLIP</h2><div>Order Code: <strong>${order.order_code}</strong></div></div><div style="text-align:right"><div>Date: ${order.created_at}</div><div>Payment: <strong>${order.payment_mode}</strong></div></div></div>
       <div><strong>Ship To:</strong> ${order.customer_name} (${order.customer_phone || 'No Phone'})<br/>${order.customer_address || 'Self Pickup / Local Delivery'}</div>
       <table><thead><tr><th>#</th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Rate</th><th style="text-align:right">Amount</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-      <div style="text-align:right;margin-top:14px;font-size:15px"><strong>Grand Total: ₹${order.total_amount.toFixed(2)}</strong></div>
+      <div style="text-align:right;margin-top:14px;font-size:15px"><strong>Grand Total: ${getActiveCurrencySymbol()}${order.total_amount.toFixed(2)}</strong></div>
     </body></html>`;
 
     const res = await window.api.printHtml(html, { silent: false, paperSize: 'A4' });
@@ -1505,15 +1506,15 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     </div>
                     <div className="p-2.5 rounded-lg bg-muted/30 border border-border/70">
                       <div className="text-[10px] font-bold uppercase text-muted-foreground">Min Order</div>
-                      <div className="font-mono font-bold text-foreground mt-0.5">₹{config.min_order_amount}</div>
+                      <div className="font-mono font-bold text-foreground mt-0.5">{getActiveCurrencySymbol()}{config.min_order_amount}</div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-muted/30 border border-border/70">
                       <div className="text-[10px] font-bold uppercase text-muted-foreground">Delivery Fee</div>
-                      <div className="font-mono font-bold text-foreground mt-0.5">₹{config.delivery_charge}</div>
+                      <div className="font-mono font-bold text-foreground mt-0.5">{getActiveCurrencySymbol()}{config.delivery_charge}</div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-muted/30 border border-border/70">
                       <div className="text-[10px] font-bold uppercase text-muted-foreground">Free Delivery Above</div>
-                      <div className="font-mono font-bold text-emerald-600 mt-0.5">₹{config.free_delivery_above}</div>
+                      <div className="font-mono font-bold text-emerald-600 mt-0.5">{getActiveCurrencySymbol()}{config.free_delivery_above}</div>
                     </div>
                   </div>
                   {/* Live Fulfillment Toggles (Auto-sync to Cloudflare D1) */}
@@ -1628,7 +1629,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     </div>
                     <div>
                       <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                        Min Order Amount (₹)
+                        Min Order Amount ({getActiveCurrencySymbol()})
                       </label>
                       <input
                         type="number"
@@ -1641,7 +1642,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     </div>
                     <div>
                       <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                        Delivery Charge (₹)
+                        Delivery Charge ({getActiveCurrencySymbol()})
                       </label>
                       <input
                         type="number"
@@ -1654,7 +1655,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     </div>
                     <div>
                       <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                        Free Delivery Above (₹)
+                        Free Delivery Above ({getActiveCurrencySymbol()})
                       </label>
                       <input
                         type="number"
@@ -2067,11 +2068,11 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                                 className="text-xs font-extrabold"
                                 style={{ color: config.theme_color || '#4F46E5' }}
                               >
-                                ₹{it.effective_price.toLocaleString('en-IN')}
+                                {getActiveCurrencySymbol()}{it.effective_price.toLocaleString(getBaseCurrencyMeta().locale)}
                               </span>
                               {savings > 0 && (
                                 <span className="text-[9px] line-through text-slate-400">
-                                  ₹{it.mrp}
+                                  {getActiveCurrencySymbol()}{it.mrp}
                                 </span>
                               )}
                             </div>
@@ -2125,7 +2126,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                       <ShoppingCart className="w-3.5 h-3.5 text-emerald-400" />
                       <span>
                         {phoneCartSummary.count} items •{' '}
-                        <strong>₹{phoneCartSummary.total.toLocaleString('en-IN')}</strong>
+                        <strong>{getActiveCurrencySymbol()}{phoneCartSummary.total.toLocaleString(getBaseCurrencyMeta().locale)}</strong>
                       </span>
                     </div>
                     <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-[10px] font-bold">
@@ -2372,7 +2373,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                   <th className="py-3 px-3 font-semibold">Product &amp; Category</th>
                   <th className="py-3 px-3 font-semibold text-right">Stock</th>
                   <th className="py-3 px-3 font-semibold text-right">ERP Price / MRP</th>
-                  <th className="py-3 px-3 font-semibold">Store Price (₹)</th>
+                  <th className="py-3 px-3 font-semibold">Store Price ({getActiveCurrencySymbol()})</th>
                   <th className="py-3 px-3 font-semibold">Promo Tag</th>
                   <th className="py-3 px-3 font-semibold min-w-[210px]">Tile Color</th>
                   <th className="py-3 pl-3 pr-5 font-semibold text-right">Save</th>
@@ -2474,11 +2475,11 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
                         <div className="font-semibold text-sm tabular-nums">
-                          ₹{it.sale_price.toLocaleString('en-IN')}
+                          {getActiveCurrencySymbol()}{it.sale_price.toLocaleString(getBaseCurrencyMeta().locale)}
                         </div>
                         {it.mrp > it.sale_price && (
                           <div className="text-xs text-muted-foreground line-through tabular-nums">
-                            MRP ₹{it.mrp.toLocaleString('en-IN')}
+                            MRP {getActiveCurrencySymbol()}{it.mrp.toLocaleString(getBaseCurrencyMeta().locale)}
                           </div>
                         )}
                       </td>
@@ -2612,7 +2613,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 Total Online Revenue
               </div>
               <div className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1 group-hover:text-blue-600 transition-colors">
-                ₹{orderKpis.revenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {getActiveCurrencySymbol()}{orderKpis.revenue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </div>
               <div className="text-[11px] text-muted-foreground mt-1">
                 {orderKpis.activeOrderCount} active order(s)
@@ -2630,7 +2631,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 {orderKpis.orderCount} Orders
               </div>
               <div className="text-[11px] text-muted-foreground mt-1 tabular-nums">
-                AOV: ₹{orderKpis.avgOrderValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                AOV: {getActiveCurrencySymbol()}{orderKpis.avgOrderValue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
             </div>
             <div
@@ -2931,8 +2932,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
 
                           <div className="text-right">
                             <div className="text-lg font-extrabold text-primary tabular-nums">
-                              ₹
-                              {order.total_amount.toLocaleString('en-IN', {
+                              {getActiveCurrencySymbol()}
+                              {order.total_amount.toLocaleString(getBaseCurrencyMeta().locale, {
                                 minimumFractionDigits: 2,
                               })}
                             </div>
@@ -2982,10 +2983,10 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                             >
                               <span className="font-bold text-foreground">{it.item_name}</span>
                               <span className="font-mono text-muted-foreground">
-                                × {it.qty} @ ₹{Number(it.rate || 0)}
+                                × {it.qty} @ {getActiveCurrencySymbol()}{Number(it.rate || 0)}
                               </span>
                               <strong className="text-primary">
-                                ₹{Number(it.amount || 0).toLocaleString('en-IN')}
+                                {getActiveCurrencySymbol()}{Number(it.amount || 0).toLocaleString(getBaseCurrencyMeta().locale)}
                               </strong>
                             </div>
                           ))}
@@ -3194,15 +3195,15 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
               </div>
               <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
                 <div className="text-[10px] font-bold uppercase text-muted-foreground">Accepted</div>
-                <div className="font-mono text-[11px] mt-0.5">{detailOrder.accepted_at ? new Date(detailOrder.accepted_at).toLocaleString('en-IN') : 'Pending'}</div>
+                <div className="font-mono text-[11px] mt-0.5">{detailOrder.accepted_at ? new Date(detailOrder.accepted_at).toLocaleString(getBaseCurrencyMeta().locale) : 'Pending'}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
                 <div className="text-[10px] font-bold uppercase text-muted-foreground">Dispatched</div>
-                <div className="font-mono text-[11px] mt-0.5">{detailOrder.packed_dispatched_at ? new Date(detailOrder.packed_dispatched_at).toLocaleString('en-IN') : 'Pending'}</div>
+                <div className="font-mono text-[11px] mt-0.5">{detailOrder.packed_dispatched_at ? new Date(detailOrder.packed_dispatched_at).toLocaleString(getBaseCurrencyMeta().locale) : 'Pending'}</div>
               </div>
               <div className="p-2.5 rounded-lg bg-muted/40 border border-border">
                 <div className="text-[10px] font-bold uppercase text-muted-foreground">Delivered</div>
-                <div className="font-mono text-[11px] mt-0.5">{detailOrder.delivered_at ? new Date(detailOrder.delivered_at).toLocaleString('en-IN') : 'Pending'}</div>
+                <div className="font-mono text-[11px] mt-0.5">{detailOrder.delivered_at ? new Date(detailOrder.delivered_at).toLocaleString(getBaseCurrencyMeta().locale) : 'Pending'}</div>
               </div>
             </div>
 
@@ -3240,8 +3241,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                   <tr key={i}>
                     <td className="py-2 px-3 font-semibold">{it.item_name}</td>
                     <td className="py-2 px-3 text-right font-mono">{it.qty}</td>
-                    <td className="py-2 px-3 text-right font-mono">₹{Number(it.rate || 0).toFixed(2)}</td>
-                    <td className="py-2 px-3 text-right font-mono font-bold">₹{Number(it.amount || 0).toFixed(2)}</td>
+                    <td className="py-2 px-3 text-right font-mono">{getActiveCurrencySymbol()}{Number(it.rate || 0).toFixed(2)}</td>
+                    <td className="py-2 px-3 text-right font-mono font-bold">{getActiveCurrencySymbol()}{Number(it.amount || 0).toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -3253,8 +3254,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                 <div>GST Invoice: <strong className="text-foreground">{detailOrder.converted_ref_number || (detailOrder.gst_bill_sent ? 'Sent' : 'Not Generated Yet')}</strong></div>
               </div>
               <div className="text-right">
-                <div className="text-muted-foreground">Subtotal: ₹{detailOrder.subtotal_amount.toFixed(2)} • Delivery: ₹{detailOrder.delivery_charge.toFixed(2)}</div>
-                <div className="text-base font-black text-primary">Grand Total: ₹{detailOrder.total_amount.toFixed(2)}</div>
+                <div className="text-muted-foreground">Subtotal: {getActiveCurrencySymbol()}{detailOrder.subtotal_amount.toFixed(2)} • Delivery: {getActiveCurrencySymbol()}{detailOrder.delivery_charge.toFixed(2)}</div>
+                <div className="text-base font-black text-primary">Grand Total: {getActiveCurrencySymbol()}{detailOrder.total_amount.toFixed(2)}</div>
               </div>
             </div>
           </div>
@@ -3281,7 +3282,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
               rows={8}
               value={pasteOrderText}
               onChange={(e) => setPasteOrderText(e.target.value)}
-              placeholder={`🛍️ NEW ONLINE ORDER\nOrder ID: WEB-20261204-1024\nCustomer: Rahul Sharma\nPhone: 9876543210\nAddress: MG Road, Bengaluru\nPayment: UPI\n1. Basmati Rice 5kg × 2 = ₹950\nGrand Total: ₹950`}
+              placeholder={`🛍️ NEW ONLINE ORDER\nOrder ID: WEB-20261204-1024\nCustomer: Rahul Sharma\nPhone: 9876543210\nAddress: MG Road, Bengaluru\nPayment: UPI\n1. Basmati Rice 5kg × 2 = ${getActiveCurrencySymbol()}950\nGrand Total: ${getActiveCurrencySymbol()}950`}
               className="w-full px-3 py-2 text-xs bg-background border border-input rounded-xl font-mono"
             />
             <div className="flex justify-end gap-2">
@@ -3375,7 +3376,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
                     <option value="">-- Select Catalog Item --</option>
                     {items.map((it) => (
                       <option key={it.item_id} value={it.item_id}>
-                        {it.item_name} (₹{it.effective_price})
+                        {it.item_name} ({getActiveCurrencySymbol()}{it.effective_price})
                       </option>
                     ))}
                   </ModernSelect>

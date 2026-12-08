@@ -47,12 +47,14 @@ import { MyCompanyView } from './features/company/MyCompanyView';
 import { useUIStore, AppRoute } from './store/ui.store';
 import { useAuthStore } from './store/auth.store';
 import { useAppSettingsStore } from './store/settings.store';
+import { useBaseCurrency } from './utils/currency';
 import { getDefaultRouteForRole } from './utils/role-permissions';
 
 export const App: React.FC = () => {
   const { currentRoute, setCurrentRoute } = useUIStore();
   const { authInitialized, isAuthenticated, isLocked, currentUser, canAccessRoute, checkAuthStatus } =
     useAuthStore();
+  useBaseCurrency();
   const settingsLoaded = useAppSettingsStore((s) => s.loaded);
   const startupPageSetting = useAppSettingsStore((s) => s.settings.app_startup_page);
   const startupAppliedRef = useRef(false);

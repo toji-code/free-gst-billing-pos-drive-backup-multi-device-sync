@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { getBaseCurrencyMeta, getActiveCurrencySymbol } from '../../utils/currency';
 
 export interface ChartBucketPoint {
   key: string;
@@ -103,11 +104,16 @@ export function computeYAxis(maxValue: number): { maxVal: number; ticks: number[
 }
 
 export function formatCurrencyK(val: number): string {
-  if (val === 0) return '₹0';
-  if (val >= 10000000) return `₹${(val / 10000000).toFixed(1)}Cr`;
-  if (val >= 100000) return `₹${(val / 100000).toFixed(1)}L`;
-  if (val >= 1000) return `₹${Math.round(val / 1000)}k`;
-  return `₹${val.toLocaleString('en-IN')}`;
+  const { symbol, locale, numberSystem } = getBaseCurrencyMeta();
+  if (val === 0) return `${symbol}0`;
+  if (numberSystem === 'indian') {
+    if (val >= 10000000) return `${symbol}${(val / 10000000).toFixed(1)}Cr`;
+    if (val >= 100000) return `${symbol}${(val / 100000).toFixed(1)}L`;
+  } else {
+    if (val >= 1000000) return `${symbol}${(val / 1000000).toFixed(1)}M`;
+  }
+  if (val >= 1000) return `${symbol}${Math.round(val / 1000)}k`;
+  return `${symbol}${val.toLocaleString(locale)}`;
 }
 
 interface CartesianChartProps {
@@ -328,12 +334,12 @@ export const InteractiveSplineChart: React.FC<CartesianChartProps> = ({
           </div>
           <div className="flex items-center justify-between gap-3 font-mono text-sm font-bold" style={{ color: accentColor }}>
             <span>{primaryLabel}:</span>
-            <span>₹ {points[hoveredIndex].value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            <span>{getActiveCurrencySymbol()} {points[hoveredIndex].value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
           {secondaryLabel && points[hoveredIndex].secondaryValue !== undefined && (
             <div className="flex items-center justify-between gap-3 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
               <span>{secondaryLabel}:</span>
-              <span>₹ {points[hoveredIndex].secondaryValue!.toLocaleString('en-IN', { minimumFractionDigits: 0 })}</span>
+              <span>{getActiveCurrencySymbol()} {points[hoveredIndex].secondaryValue!.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}</span>
             </div>
           )}
           {points[hoveredIndex].count !== undefined && (
@@ -522,12 +528,12 @@ export const InteractiveBarChart: React.FC<CartesianChartProps> = ({
           </div>
           <div className="flex items-center justify-between gap-3 font-mono text-sm font-bold" style={{ color: accentColor }}>
             <span>{primaryLabel}:</span>
-            <span>₹ {bars[hoveredIndex].value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            <span>{getActiveCurrencySymbol()} {bars[hoveredIndex].value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
           {secondaryLabel && bars[hoveredIndex].secondaryValue !== undefined && (
             <div className="flex items-center justify-between gap-3 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
               <span>{secondaryLabel}:</span>
-              <span>₹ {bars[hoveredIndex].secondaryValue!.toLocaleString('en-IN', { minimumFractionDigits: 0 })}</span>
+              <span>{getActiveCurrencySymbol()} {bars[hoveredIndex].secondaryValue!.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}</span>
             </div>
           )}
           {bars[hoveredIndex].count !== undefined && (
@@ -591,7 +597,7 @@ export const InteractivePieChart: React.FC<InteractivePieChartProps> = ({
       <div className="flex items-center justify-between pb-2 border-b border-border/70">
         <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">{title}</h4>
         <span className="text-[11px] font-mono font-bold text-primary">
-          Total: ₹ {total.toLocaleString('en-IN', { minimumFractionDigits: 0 })}
+          Total: {getActiveCurrencySymbol()} {total.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}
         </span>
       </div>
 
@@ -672,7 +678,7 @@ export const InteractivePieChart: React.FC<InteractivePieChartProps> = ({
                   </div>
                   <div className="text-right font-mono shrink-0">
                     <div className="font-bold text-foreground">
-                      ₹ {slice.value.toLocaleString('en-IN', { minimumFractionDigits: 0 })}
+                      {getActiveCurrencySymbol()} {slice.value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}
                     </div>
                     <div className="text-[10px] font-semibold text-muted-foreground">{slice.pct}%</div>
                   </div>

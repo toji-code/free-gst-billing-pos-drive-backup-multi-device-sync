@@ -41,6 +41,7 @@ import { PartyRatesModal } from './PartyRatesModal';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface ItemTxnRecord {
   lineitem_id: number;
@@ -276,7 +277,7 @@ export const ItemsView: React.FC = () => {
     );
     if (!conv || conv.conversion_rate <= 0) return null;
     const secondaryQty = item.item_stock_quantity / conv.conversion_rate;
-    return `${secondaryQty.toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${item.secondary_unit_name}`;
+    return `${secondaryQty.toLocaleString(getBaseCurrencyMeta().locale, { maximumFractionDigits: 2 })} ${item.secondary_unit_name}`;
   };
 
   const handleSaveQuickBatch = async (e: React.FormEvent) => {
@@ -335,7 +336,7 @@ export const ItemsView: React.FC = () => {
             <div>
               <span className="text-muted-foreground block text-[10px] leading-tight">Stock Value</span>
               <span className="font-semibold font-mono text-emerald-500">
-                ₹{(stats?.totalStockValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {getActiveCurrencySymbol()}{(stats?.totalStockValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -386,7 +387,7 @@ export const ItemsView: React.FC = () => {
                     { label: 'Total SKUs', value: `${visibleItems.length}` },
                     {
                       label: 'Total Stock Value',
-                      value: `₹${visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                      value: `${getActiveCurrencySymbol()}${visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                     },
                     { label: 'Low Stock Alerts', value: `${stats?.lowStockCount || 0}` },
                   ],
@@ -394,11 +395,11 @@ export const ItemsView: React.FC = () => {
                     { key: 'name', label: 'Item Name' },
                     { key: 'hsn', label: 'HSN/SAC', isMono: true },
                     { key: 'warehouse', label: 'Warehouses' },
-                    { key: 'mrp', label: 'MRP (₹)', align: 'right', isCurrency: true },
+                    { key: 'mrp', label: `MRP (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
                     { key: 'sale', label: 'Sale Price', align: 'right', isCurrency: true },
                     { key: 'purchase', label: 'Purch. Price', align: 'right', isCurrency: true },
                     { key: 'stock', label: 'Stock Qty', align: 'right', isMono: true },
-                    { key: 'value', label: 'Stock Value (₹)', align: 'right', isCurrency: true },
+                    { key: 'value', label: `Stock Value (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
                   ],
                   rows: visibleItems.map((it) => ({
                     name: it.item_name,
@@ -408,11 +409,11 @@ export const ItemsView: React.FC = () => {
                     sale: Number(it.item_sale_unit_price || 0).toFixed(2),
                     purchase: Number(it.item_purchase_unit_price || 0).toFixed(2),
                     stock: `${it.item_stock_quantity || 0} ${it.base_unit_name || 'PCS'}`,
-                    value: `₹${Number(it.item_stock_value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                    value: `${getActiveCurrencySymbol()}${Number(it.item_stock_value || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                   })),
                   totalsRow: {
                     name: 'TOTAL INVENTORY VALUATION',
-                    value: `₹${visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                    value: `${getActiveCurrencySymbol()}${visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                   },
                 },
               })
@@ -604,9 +605,9 @@ export const ItemsView: React.FC = () => {
                         </span>
                       </div>
                       <div className="text-[11px] text-muted-foreground font-mono truncate flex items-center gap-1.5">
-                        <span>MRP: ₹{Number(item.item_mrp || 0).toLocaleString('en-IN')}</span>
+                        <span>MRP: {getActiveCurrencySymbol()}{Number(item.item_mrp || 0).toLocaleString(getBaseCurrencyMeta().locale)}</span>
                         <span>•</span>
-                        <span>Sale: ₹{Number(item.item_sale_unit_price || 0).toLocaleString('en-IN')}</span>
+                        <span>Sale: {getActiveCurrencySymbol()}{Number(item.item_sale_unit_price || 0).toLocaleString(getBaseCurrencyMeta().locale)}</span>
                       </div>
                       {item.item_type === 1 && item.godown_name && (
                         <div className="text-[10px] text-muted-foreground/80 truncate mt-0.5 flex items-center gap-1">
@@ -784,28 +785,28 @@ export const ItemsView: React.FC = () => {
                   <div className="px-3 py-2 rounded-lg bg-secondary/40 border border-border">
                     <span className="text-[10px] text-muted-foreground block">MRP</span>
                     <span className="text-sm font-bold font-mono text-foreground">
-                      ₹{Number(selectedItem.item_mrp || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{Number(selectedItem.item_mrp || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
 
                   <div className="px-3 py-2 rounded-lg bg-secondary/40 border border-border">
                     <span className="text-[10px] text-muted-foreground block">Sale Price</span>
                     <span className="text-sm font-bold font-mono text-blue-600 dark:text-blue-400">
-                      ₹{Number(selectedItem.item_sale_unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{Number(selectedItem.item_sale_unit_price || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
 
                   <div className="px-3 py-2 rounded-lg bg-secondary/40 border border-border">
                     <span className="text-[10px] text-muted-foreground block">Purchase Price</span>
                     <span className="text-sm font-bold font-mono text-foreground">
-                      ₹{Number(selectedItem.item_purchase_unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{Number(selectedItem.item_purchase_unit_price || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
 
                   <div className="px-3 py-2 rounded-lg bg-secondary/40 border border-border">
                     <span className="text-[10px] text-muted-foreground block">Wholesale Rate</span>
                     <span className="text-sm font-bold font-mono text-foreground block">
-                      ₹{Number(selectedItem.item_wholesale_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{Number(selectedItem.item_wholesale_price || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </span>
                     {selectedItem.item_min_wholesale_qty > 0 && (
                       <span className="text-[10px] text-muted-foreground font-mono">
@@ -825,7 +826,7 @@ export const ItemsView: React.FC = () => {
                           {selectedItem.item_stock_quantity} {selectedItem.base_unit_short_name || selectedItem.base_unit_name || 'PCS'}
                         </span>
                         <span className="text-[10px] text-muted-foreground font-mono">
-                          Val ₹{Number(selectedItem.item_stock_value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          Val {getActiveCurrencySymbol()}{Number(selectedItem.item_stock_value || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                           {getSecondaryUnitDisplay(selectedItem) ? ` • ${getSecondaryUnitDisplay(selectedItem)}` : ''}
                         </span>
                       </>
@@ -930,7 +931,7 @@ export const ItemsView: React.FC = () => {
                             <th className="py-2.5 px-3">Party Name</th>
                             <th className="py-2.5 px-3 text-right font-mono">Qty</th>
                             <th className="py-2.5 px-3 text-right font-mono">Price / Unit</th>
-                            <th className="py-2.5 px-3 text-right font-mono">Amount (₹)</th>
+                            <th className="py-2.5 px-3 text-right font-mono">Amount ({getActiveCurrencySymbol()})</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border/60">
@@ -980,10 +981,10 @@ export const ItemsView: React.FC = () => {
                                   {isSale ? `-${totalQty}` : isPurchase ? `+${totalQty}` : totalQty}
                                 </td>
                                 <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
-                                  ₹{Number(h.priceperunit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                  {getActiveCurrencySymbol()}{Number(h.priceperunit || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                                 </td>
                                 <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
-                                  ₹{Number(h.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                  {getActiveCurrencySymbol()}{Number(h.total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                                 </td>
                               </tr>
                             );
@@ -1067,7 +1068,7 @@ export const ItemsView: React.FC = () => {
                               {qty} {selectedItem.base_unit_short_name || 'PCS'}
                             </div>
                             <div className="text-[10px] font-mono text-muted-foreground">
-                              ₹{val.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              {getActiveCurrencySymbol()}{val.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                             </div>
                           </div>
                         </div>
@@ -1192,7 +1193,7 @@ export const ItemsView: React.FC = () => {
                           <th className="py-2.5 px-3">Expiry Date</th>
                           <th className="py-2.5 px-3 text-center">Status</th>
                           <th className="py-2.5 px-3 text-right font-mono">MRP</th>
-                          <th className="py-2.5 px-3 text-right font-mono">Purchase ₹</th>
+                          <th className="py-2.5 px-3 text-right font-mono">Purchase {getActiveCurrencySymbol()}</th>
                           <th className="py-2.5 px-3 text-right font-mono">Avail Qty</th>
                           <th className="py-2.5 px-3 text-right">Action</th>
                         </tr>
@@ -1227,9 +1228,9 @@ export const ItemsView: React.FC = () => {
                                   </span>
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono">₹{(b.mrp || 0).toFixed(2)}</td>
+                              <td className="py-2.5 px-3 text-right font-mono">{getActiveCurrencySymbol()}{(b.mrp || 0).toFixed(2)}</td>
                               <td className="py-2.5 px-3 text-right font-mono">
-                                {maskCounterCost ? '••••' : `₹${(b.purchase_price || 0).toFixed(2)}`}
+                                {maskCounterCost ? '••••' : `${getActiveCurrencySymbol()}${(b.purchase_price || 0).toFixed(2)}`}
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">{b.available_qty}</td>
                               <td className="py-2.5 px-3 text-right">

@@ -19,6 +19,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface StatementsTabProps {
   onDrillAccount: (accountId: number) => void;
@@ -27,7 +28,7 @@ interface StatementsTabProps {
 }
 
 const fmtINR = (val: number) =>
-  `₹${Math.abs(Number(val) || 0).toLocaleString('en-IN', {
+  `${getActiveCurrencySymbol()}${Math.abs(Number(val) || 0).toLocaleString(getBaseCurrencyMeta().locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}${val < 0 ? ' (Dr/Loss)' : ''}`;
@@ -102,7 +103,7 @@ export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount 
               <div className="divide-y divide-border/50">
                 <div className="px-4 py-2 bg-secondary/20 font-bold text-[10px] uppercase text-muted-foreground flex justify-between">
                   <span>Particulars (Dr.)</span>
-                  <span>Amount (₹)</span>
+                  <span>Amount ({getActiveCurrencySymbol()})</span>
                 </div>
                 <div onClick={() => drillByCode('1040', 4)} className="px-4 py-2.5 flex justify-between hover:bg-primary/5 cursor-pointer">
                   <span>To Opening Stock</span>
@@ -132,7 +133,7 @@ export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount 
               <div className="divide-y divide-border/50">
                 <div className="px-4 py-2 bg-secondary/20 font-bold text-[10px] uppercase text-muted-foreground flex justify-between">
                   <span>Particulars (Cr.)</span>
-                  <span>Amount (₹)</span>
+                  <span>Amount ({getActiveCurrencySymbol()})</span>
                 </div>
                 <div onClick={() => drillByCode('4010', 10)} className="px-4 py-2.5 flex justify-between hover:bg-primary/5 cursor-pointer">
                   <span>By Sales Accounts (Net of Returns)</span>
@@ -169,7 +170,7 @@ export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount 
               <div className="divide-y divide-border/50">
                 <div className="px-4 py-2 bg-secondary/20 font-bold text-[10px] uppercase text-muted-foreground flex justify-between">
                   <span>Expenses (Dr.)</span>
-                  <span>Amount (₹)</span>
+                  <span>Amount ({getActiveCurrencySymbol()})</span>
                 </div>
                 {tr.grossProfit < 0 && (
                   <div className="px-4 py-2.5 flex justify-between text-rose-500 font-semibold">
@@ -209,7 +210,7 @@ export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount 
               <div className="divide-y divide-border/50">
                 <div className="px-4 py-2 bg-secondary/20 font-bold text-[10px] uppercase text-muted-foreground flex justify-between">
                   <span>Incomes (Cr.)</span>
-                  <span>Amount (₹)</span>
+                  <span>Amount ({getActiveCurrencySymbol()})</span>
                 </div>
                 {tr.grossProfit >= 0 && (
                   <div className="px-4 py-2.5 flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
@@ -251,7 +252,7 @@ export const ProfitAndLossTab: React.FC<StatementsTabProps> = ({ onDrillAccount 
               <tr>
                 <th className="py-3 px-4">Schedule III Statement Line</th>
                 <th className="py-3 px-4">Category</th>
-                <th className="py-3 px-4 text-right">Amount (₹)</th>
+                <th className="py-3 px-4 text-right">Amount ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -376,7 +377,7 @@ export const BalanceSheetTab: React.FC<StatementsTabProps> = ({ onDrillAccount }
           <div className="divide-y divide-border/50">
             <div className="px-4 py-2.5 bg-secondary/50 font-bold text-[11px] uppercase tracking-wider flex justify-between">
               <span>Capital &amp; Liabilities</span>
-              <span>Amount (₹)</span>
+              <span>Amount ({getActiveCurrencySymbol()})</span>
             </div>
             <div className="px-4 py-1.5 bg-secondary/20 text-[10px] font-bold uppercase text-primary">
               1. Shareholders&apos; / Owner&apos;s Funds
@@ -423,7 +424,7 @@ export const BalanceSheetTab: React.FC<StatementsTabProps> = ({ onDrillAccount }
           <div className="divide-y divide-border/50">
             <div className="px-4 py-2.5 bg-secondary/50 font-bold text-[11px] uppercase tracking-wider flex justify-between">
               <span>Assets</span>
-              <span>Amount (₹)</span>
+              <span>Amount ({getActiveCurrencySymbol()})</span>
             </div>
             <div className="px-4 py-1.5 bg-secondary/20 text-[10px] font-bold uppercase text-primary">
               1. Non-Current / Fixed Assets
@@ -464,7 +465,7 @@ export const BalanceSheetTab: React.FC<StatementsTabProps> = ({ onDrillAccount }
               <tr>
                 <th className="py-3 px-4">Schedule III Particulars</th>
                 <th className="py-3 px-4">Head</th>
-                <th className="py-3 px-4 text-right">Amount (₹)</th>
+                <th className="py-3 px-4 text-right">Amount ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">

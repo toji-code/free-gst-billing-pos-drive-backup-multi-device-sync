@@ -4,6 +4,7 @@ import {
   BuildInvoiceAttachmentHtmlParams,
   renderProfessionalInvoicePdfHtml,
 } from '../../utils/invoice-print-renderer';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 function escapeHtml(val: unknown): string {
   return String(val ?? '')
@@ -14,7 +15,7 @@ function escapeHtml(val: unknown): string {
 }
 
 function formatINR(val: number): string {
-  return (Number(val) || 0).toLocaleString('en-IN', {
+  return (Number(val) || 0).toLocaleString(getBaseCurrencyMeta().locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -75,7 +76,7 @@ export function buildPaymentReceiptAttachmentHtml(params: {
       ${p.reference_number ? `<div class="row"><span>Reference / Cheque #</span><strong>${escapeHtml(p.reference_number)}</strong></div>` : ''}
       <div class="row" style="border-bottom:none;font-size:16px;color:#059669;padding-top:10px;">
         <span><strong>Amount</strong></span>
-        <strong>₹${formatINR(p.total_amount)}</strong>
+        <strong>${getActiveCurrencySymbol()}${formatINR(p.total_amount)}</strong>
       </div>
     </div>
 
@@ -145,7 +146,7 @@ export function buildExpenseAttachmentHtml(params: {
       ${e.notes ? `<div class="row"><span>Notes</span><span>${escapeHtml(e.notes)}</span></div>` : ''}
       <div class="row" style="border-bottom:none;font-size:16px;color:#dc2626;padding-top:10px;">
         <span><strong>Total Expense</strong></span>
-        <strong>₹${formatINR(e.amount)}</strong>
+        <strong>${getActiveCurrencySymbol()}${formatINR(e.amount)}</strong>
       </div>
     </div>
     <div>

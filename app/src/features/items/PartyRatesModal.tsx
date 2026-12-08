@@ -5,6 +5,7 @@ import { Party } from '../../types/party';
 import { Button } from '../../components/ui/button';
 import { usePartyStore } from '../../store/party.store';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 interface PartyRatesModalProps {
   isOpen: boolean;
@@ -140,7 +141,7 @@ export const PartyRatesModal: React.FC<PartyRatesModalProps> = ({ isOpen, onClos
                 <option value="">-- Choose Item --</option>
                 {items.map((i) => (
                   <option key={i.item_id || i.id} value={i.item_id || i.id}>
-                    {i.item_name} (Std: ₹{i.item_sale_unit_price})
+                    {i.item_name} (Std: {getActiveCurrencySymbol()}{i.item_sale_unit_price})
                   </option>
                 ))}
               </ModernSelect>
@@ -148,7 +149,7 @@ export const PartyRatesModal: React.FC<PartyRatesModalProps> = ({ isOpen, onClos
 
             <div className="sm:col-span-4">
               <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
-                Special Contract Rate (₹)
+                Special Contract Rate ({getActiveCurrencySymbol()})
               </label>
               <input
                 type="number"
@@ -194,10 +195,10 @@ export const PartyRatesModal: React.FC<PartyRatesModalProps> = ({ isOpen, onClos
                     <tr key={r.item_id} className="hover:bg-muted/50">
                       <td className="py-2 px-3 font-medium">{r.item_name}</td>
                       <td className="py-2 px-3 text-right font-mono text-muted-foreground">
-                        ₹{Number(r.item_sale_unit_price ?? r.sales_price ?? 0).toFixed(2)}
+                        {getActiveCurrencySymbol()}{Number(r.item_sale_unit_price ?? r.sales_price ?? 0).toFixed(2)}
                       </td>
                       <td className="py-2 px-3 text-right font-mono font-bold text-primary">
-                        ₹{Number(r.custom_rate).toFixed(2)}
+                        {getActiveCurrencySymbol()}{Number(r.custom_rate).toFixed(2)}
                       </td>
                       <td className="py-2 px-3 text-right">
                         <button

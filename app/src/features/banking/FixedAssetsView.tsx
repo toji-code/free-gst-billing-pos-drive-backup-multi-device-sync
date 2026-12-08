@@ -31,6 +31,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 const ASSET_CATEGORIES = [
   'Machinery & Equipment',
@@ -196,7 +197,7 @@ export const FixedAssetsView: React.FC = () => {
     const res = await runAnnualDepreciation(toLocalYMD(new Date()));
     if (res) {
       notify(
-        `Depreciated ${res.updatedCount} assets (Total: ₹${res.totalDepreciation.toLocaleString('en-IN')})`
+        `Depreciated ${res.updatedCount} assets (Total: ${getActiveCurrencySymbol()}${res.totalDepreciation.toLocaleString(getBaseCurrencyMeta().locale)})`
       );
     }
   };
@@ -221,15 +222,15 @@ export const FixedAssetsView: React.FC = () => {
         summaryCards: [
           {
             label: 'Total Gross Cost',
-            value: `₹${kpis.grossCost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${kpis.grossCost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Accumulated Dep.',
-            value: `₹${kpis.accumDep.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${kpis.accumDep.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Net Book Value',
-            value: `₹${kpis.netBook.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${kpis.netBook.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           { label: 'Active Assets', value: `${kpis.activeCount}` },
         ],
@@ -247,10 +248,10 @@ export const FixedAssetsView: React.FC = () => {
           name: `${a.asset_name}${a.serial_number ? ` (${a.serial_number})` : ''}`,
           category: a.category,
           date: a.purchase_date,
-          cost: `₹${a.purchase_cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          cost: `${getActiveCurrencySymbol()}${a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           rate: `${a.depreciation_rate}% ${a.depreciation_method}`,
-          accum: `₹${a.accumulated_depreciation.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-          book: `₹${a.current_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          accum: `${getActiveCurrencySymbol()}${a.accumulated_depreciation.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+          book: `${getActiveCurrencySymbol()}${a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           status: a.status,
         })),
       },
@@ -300,7 +301,7 @@ export const FixedAssetsView: React.FC = () => {
             <Layers className="w-4 h-4 text-blue-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5">
-            ₹{kpis.grossCost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()}{kpis.grossCost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
         </div>
 
@@ -310,7 +311,7 @@ export const FixedAssetsView: React.FC = () => {
             <TrendingDown className="w-4 h-4 text-amber-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-amber-600">
-            ₹{kpis.accumDep.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()}{kpis.accumDep.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
         </div>
 
@@ -320,7 +321,7 @@ export const FixedAssetsView: React.FC = () => {
             <Landmark className="w-4 h-4 text-emerald-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-emerald-600 dark:text-emerald-400">
-            ₹{kpis.netBook.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()}{kpis.netBook.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
         </div>
 
@@ -374,11 +375,12 @@ export const FixedAssetsView: React.FC = () => {
                 'Serial / Tag': a.serial_number || '',
                 Category: a.category,
                 'Purchase Date': a.purchase_date,
-                'Purchase Cost (₹)': a.purchase_cost,
+                [`Purchase Cost (${getActiveCurrencySymbol()})`]: a.purchase_cost,
                 'Depreciation Rate (%)': a.depreciation_rate,
                 Method: a.depreciation_method,
-                'Accumulated Depreciation (₹)': a.accumulated_depreciation,
-                'Net Book Value (₹)': a.current_value,
+                [`Accumulated Depreciation (${getActiveCurrencySymbol()})`]:
+                  a.accumulated_depreciation,
+                [`Net Book Value (${getActiveCurrencySymbol()})`]: a.current_value,
                 Status: a.status,
               })),
             },
@@ -414,10 +416,10 @@ export const FixedAssetsView: React.FC = () => {
                 <SortableTh label="Asset Name & Tag" sortKey="name" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Category" sortKey="category" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Purchase Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
-                <SortableTh label="Purchase Cost (₹)" sortKey="cost" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Purchase Cost (${getActiveCurrencySymbol()})`} sortKey="cost" sortState={sortState} onSort={toggleSort} align="right" />
                 <SortableTh label="Dep Rate" sortKey="rate" sortState={sortState} onSort={toggleSort} align="right" />
-                <SortableTh label="Accum. Dep (₹)" sortKey="accum" sortState={sortState} onSort={toggleSort} align="right" />
-                <SortableTh label="Net Book Value (₹)" sortKey="book" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Accum. Dep (${getActiveCurrencySymbol()})`} sortKey="accum" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Net Book Value (${getActiveCurrencySymbol()})`} sortKey="book" sortState={sortState} onSort={toggleSort} align="right" />
                 <SortableTh label="Status" sortKey="status" sortState={sortState} onSort={toggleSort} align="center" />
                 <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
@@ -445,16 +447,16 @@ export const FixedAssetsView: React.FC = () => {
                       <td className="py-2.5 px-3 text-muted-foreground">{a.category}</td>
                       <td className="py-2.5 px-3 font-mono text-muted-foreground">{a.purchase_date}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-semibold">
-                        ₹{a.purchase_cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono">
                         {a.depreciation_rate}% ({a.depreciation_method})
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-amber-600">
-                        ₹{a.accumulated_depreciation.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{a.accumulated_depreciation.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        ₹{a.current_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <span
@@ -521,15 +523,15 @@ export const FixedAssetsView: React.FC = () => {
                                     summaryCards: [
                                       {
                                         label: 'Purchase Cost',
-                                        value: `₹${a.purchase_cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                                        value: `${getActiveCurrencySymbol()}${a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                                       },
                                       {
                                         label: 'Accumulated Dep.',
-                                        value: `₹${a.accumulated_depreciation.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                                        value: `${getActiveCurrencySymbol()}${a.accumulated_depreciation.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                                       },
                                       {
                                         label: 'Net Book Value',
-                                        value: `₹${a.current_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                                        value: `${getActiveCurrencySymbol()}${a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                                       },
                                       { label: 'Status', value: a.status || 'ACTIVE' },
                                     ],
@@ -537,16 +539,16 @@ export const FixedAssetsView: React.FC = () => {
                                       { key: 'name', label: 'Asset' },
                                       { key: 'category', label: 'Category' },
                                       { key: 'rate', label: 'Dep Rate' },
-                                      { key: 'cost', label: 'Cost (₹)', align: 'right', isCurrency: true },
-                                      { key: 'book', label: 'Book Value (₹)', align: 'right', isCurrency: true },
+                                      { key: 'cost', label: `Cost (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+                                      { key: 'book', label: `Book Value (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
                                     ],
                                     rows: [
                                       {
                                         name: a.asset_name,
                                         category: a.category,
                                         rate: `${a.depreciation_rate}% ${a.depreciation_method}`,
-                                        cost: `₹${a.purchase_cost.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                                        book: `₹${a.current_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                                        cost: `${getActiveCurrencySymbol()}${a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                                        book: `${getActiveCurrencySymbol()}${a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                                       },
                                     ],
                                   },
@@ -564,7 +566,7 @@ export const FixedAssetsView: React.FC = () => {
                                   refNumber: a.serial_number || `AST-${a.asset_id}`,
                                   date: a.purchase_date,
                                   amount: a.current_value,
-                                  defaultMessage: `Fixed Asset: ${a.asset_name} (${a.category})\nPurchase Cost: ₹${a.purchase_cost.toLocaleString('en-IN')}\nNet Book Value: ₹${a.current_value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+                                  defaultMessage: `Fixed Asset: ${a.asset_name} (${a.category})\nPurchase Cost: ${getActiveCurrencySymbol()}${a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale)}\nNet Book Value: ${getActiveCurrencySymbol()}${a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                                 }),
                             },
                             {
@@ -653,7 +655,7 @@ export const FixedAssetsView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Purchase Cost (₹) *</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Purchase Cost ({getActiveCurrencySymbol()}) *</label>
                   <input
                     required
                     type="number"
@@ -741,7 +743,7 @@ export const FixedAssetsView: React.FC = () => {
             <form onSubmit={handleConfirmDispose} className="p-6 space-y-3.5 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Sale Proceeds (₹)</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Sale Proceeds ({getActiveCurrencySymbol()})</label>
                   <input
                     required
                     type="number"

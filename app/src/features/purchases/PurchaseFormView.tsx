@@ -35,14 +35,7 @@ import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useEmailShareStore } from '../../store/email-share.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { CurrencySelectorPill } from '../../components/common/CurrencySelectorPill';
-import {
-  buildCurrencyNoteTag,
-  extractCurrencyCodeFromNote,
-  formatMultiCurrencyValue,
-  getActiveCurrenciesList,
-  getBaseCurrencyMeta,
-  stripCurrencyTag,
-} from '../../utils/currency';
+import { buildCurrencyNoteTag, extractCurrencyCodeFromNote, formatMultiCurrencyValue, getActiveCurrenciesList, getBaseCurrencyMeta, stripCurrencyTag, getActiveCurrencySymbol } from '../../utils/currency';
 import { buildInvoiceAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import {
   CreatePurchaseTransactionInput,
@@ -827,7 +820,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     const compName = activeCompany?.name || 'Our Company';
     const lines = activeDraft.lineItems
       .filter((l) => l.item_name)
-      .map((l) => `• ${l.item_name} x ${l.quantity} = ₹${((l.priceperunit || 0) * (l.quantity || 1)).toFixed(2)}`)
+      .map((l) => `• ${l.item_name} x ${l.quantity} = ${getActiveCurrencySymbol()}${((l.priceperunit || 0) * (l.quantity || 1)).toFixed(2)}`)
       .join('\n');
 
     return `*PURCHASE BILL: ${activeDraft.supplierInvoiceNumber || 'Draft'}*
@@ -835,8 +828,8 @@ Receiver: ${compName}
 Date: ${activeDraft.txnDate}
 Supplier: ${activeDraft.supplierName}
 ${lines ? `\nItems:\n${lines}\n` : ''}
-Total Amount: ₹${calculationResult.finalTotal.toFixed(2)}
-Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
+Total Amount: ${getActiveCurrencySymbol()}${calculationResult.finalTotal.toFixed(2)}
+Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(2)}`;
   };
 
   const handleShareWhatsApp = () => {
@@ -1393,7 +1386,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                     >
                       {(selectedPartyObj.amount || 0) < 0 && <ArrowUpRight className="w-3.5 h-3.5 text-rose-600 inline" />}
                       {(selectedPartyObj.amount || 0) > 0 && <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600 inline" />}
-                      ₹{Math.abs(selectedPartyObj.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{Math.abs(selectedPartyObj.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       {(selectedPartyObj.amount || 0) < 0 ? ' (Payable)' : (selectedPartyObj.amount || 0) > 0 ? ' (Credit/Advance)' : ''}
                     </span>
                   </div>
@@ -1793,10 +1786,10 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
               {totalFreeQty > 0 && (
                 <span className="text-emerald-600 dark:text-emerald-400 font-bold">Free: {totalFreeQty}</span>
               )}
-              <span className="text-slate-600 dark:text-slate-400">Disc: ₹{totalDiscount.toFixed(2)}</span>
-              <span className="text-slate-600 dark:text-slate-400">Tax: ₹{totalTax.toFixed(2)}</span>
+              <span className="text-slate-600 dark:text-slate-400">Disc: {getActiveCurrencySymbol()}{totalDiscount.toFixed(2)}</span>
+              <span className="text-slate-600 dark:text-slate-400">Tax: {getActiveCurrencySymbol()}{totalTax.toFixed(2)}</span>
               <span className="font-bold text-base text-blue-600 dark:text-blue-400">
-                ₹{calculationResult.finalTotal.toFixed(2)}
+                {getActiveCurrencySymbol()}{calculationResult.finalTotal.toFixed(2)}
               </span>
             </div>
           </div>
@@ -2021,7 +2014,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
               <div className="flex items-center gap-3">
                 <span className="text-sm font-bold text-slate-600 dark:text-slate-300">Total</span>
                 <div className="min-w-[148px] h-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 flex items-center justify-end font-mono text-xl font-extrabold text-slate-900 dark:text-white">
-                  ₹{calculationResult.finalTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                  {getActiveCurrencySymbol()}{calculationResult.finalTotal.toLocaleString(getBaseCurrencyMeta().locale, { maximumFractionDigits: 2 })}
                 </div>
               </div>
             </div>
@@ -2058,7 +2051,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
 
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-slate-400">
-                  ₹
+                  {getActiveCurrencySymbol()}
                 </span>
                 <input
                   type="number"
@@ -2088,7 +2081,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                     calculationResult.balanceDue > 0 ? 'text-rose-600' : 'text-emerald-600'
                   }`}
                 >
-                  ₹{calculationResult.balanceDue.toFixed(2)}
+                  {getActiveCurrencySymbol()}{calculationResult.balanceDue.toFixed(2)}
                 </span>
                 {appSettings.currency_multi_enabled === '1' &&
                   appSettings.currency_enable_purchase !== '0' &&
@@ -2415,7 +2408,7 @@ Balance Due: ₹${calculationResult.balanceDue.toFixed(2)}`;
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-500 mb-1">MRP (₹)</label>
+                  <label className="block font-semibold text-slate-500 mb-1">MRP ({getActiveCurrencySymbol()})</label>
                   <input
                     type="number"
                     min="0"

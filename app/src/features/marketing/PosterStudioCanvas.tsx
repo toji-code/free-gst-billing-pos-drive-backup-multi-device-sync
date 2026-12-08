@@ -9,6 +9,7 @@ import {
   buildOfferFormulaSummary,
   DESIGNER_PALETTES,
 } from './poster-presets';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 function getFontFamily(style: PosterFontStyle): string {
   switch (style) {
@@ -463,14 +464,14 @@ export async function renderPosterToCanvas(
       // Price Line
       ctx.fillStyle = palette.accent;
       ctx.font = '800 34px Inter, "Segoe UI", sans-serif';
-      const priceStr = `₹${offerPrice.toLocaleString('en-IN')}`;
+      const priceStr = `${getActiveCurrencySymbol()}${offerPrice.toLocaleString(getBaseCurrencyMeta().locale)}`;
       ctx.fillText(priceStr, cx + 22, cy + (items.length <= 2 ? 68 : 56));
       const priceW = ctx.measureText(priceStr).width;
 
       if (baseMrp > offerPrice) {
         ctx.fillStyle = palette.textMuted;
         ctx.font = '500 22px Inter, "Segoe UI", sans-serif';
-        const mrpStr = `₹${baseMrp.toLocaleString('en-IN')}`;
+        const mrpStr = `${getActiveCurrencySymbol()}${baseMrp.toLocaleString(getBaseCurrencyMeta().locale)}`;
         const mrpX = cx + 32 + priceW;
         const mrpY = cy + (items.length <= 2 ? 78 : 66);
         ctx.fillText(mrpStr, mrpX, mrpY);
@@ -523,9 +524,9 @@ export async function renderPosterToCanvas(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(
-        `+ FREE GIFT: ${design.giftItem.item_name} (Worth ₹${Number(
+        `+ FREE GIFT: ${design.giftItem.item_name} (Worth ${getActiveCurrencySymbol()}${Number(
           design.giftItem.mrp || design.giftItem.sale_price || 0
-        ).toLocaleString('en-IN')})`,
+        ).toLocaleString(getBaseCurrencyMeta().locale)})`,
         width / 2,
         yCursor
       );

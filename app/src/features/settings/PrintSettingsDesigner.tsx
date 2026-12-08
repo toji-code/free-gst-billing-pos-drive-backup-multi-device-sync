@@ -34,6 +34,7 @@ import { ThermalReceiptTemplate } from '../../components/print/ThermalReceiptTem
 import { SalesTransaction, TXN_STATUS_PARTIAL, TXN_SUB_TYPE_STANDARD, TXN_TYPE_SALE_INVOICE } from '../../types/transaction';
 import { buildPrintableHtmlDocument } from '../../utils/print-calculations';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 const SAMPLE_PREVIEW_TXN: SalesTransaction = {
   txn_id: 999999,
@@ -743,7 +744,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                     <div className="border border-emerald-500/30 bg-emerald-500/5 rounded-lg p-1">
                       {toggle(
                         'showYouSaved',
-                        'Show "You Saved ₹X" (MRP & Discount Savings)',
+                        `Show "You Saved ${getActiveCurrencySymbol()}X" (MRP & Discount Savings)`,
                         'Highlights customer savings on MRP across items & bills'
                       )}
                     </div>

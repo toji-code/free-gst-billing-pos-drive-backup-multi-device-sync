@@ -42,7 +42,7 @@ import { usePrintStore } from '../../store/print.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { ForeignCurrencyConfig } from '../../types/settings';
 import { resolveEffectiveUpi } from '../../utils/print-calculations';
-import { BASE_CURRENCY_OPTIONS } from '../../utils/currency';
+import { BASE_CURRENCY_OPTIONS, getActiveCurrencySymbol } from '../../utils/currency';
 import {
   CUSTOMIZABLE_SHORTCUT_ACTIONS,
   CustomShortcutBinding,
@@ -684,7 +684,7 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
 
             <div>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Default Party Credit Limit (₹) (0 = Unlimited)
+                Default Party Credit Limit ({getActiveCurrencySymbol()}) (0 = Unlimited)
               </label>
               <Input
                 type="number"
@@ -759,7 +759,7 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
 
             <div>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Earn Rate — Spend Required per 1 Point (₹)
+                Earn Rate — Spend Required per 1 Point ({getActiveCurrencySymbol()})
               </label>
               <Input
                 type="number"
@@ -772,7 +772,7 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
 
             <div>
               <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
-                Redemption Value per 1 Point (₹ Discount)
+                Redemption Value per 1 Point ({getActiveCurrencySymbol()} Discount)
               </label>
               <Input
                 type="number"
@@ -1353,7 +1353,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
                 {fxSyncing ? 'Updating Rates...' : 'Fetch Live Rates'}
               </Button>
               <Badge variant="outline" className="h-9 px-3 rounded-lg text-[12px] font-semibold">
-                Base: {baseCode} ({getVal('app_currency_symbol', '₹')})
+                Base: {baseCode} ({getVal('app_currency_symbol', getActiveCurrencySymbol())})
               </Badge>
             </div>
           </div>
@@ -1391,9 +1391,9 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
                 onChange={(e) => void setSetting('currency_display_mode', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
-                <option value="dual_currency">Dual Currency — $100.00 (₹8,450.00)</option>
+                <option value="dual_currency">Dual Currency — $100.00 ({getActiveCurrencySymbol()}8,450.00)</option>
                 <option value="foreign_primary">Foreign Currency Primary — $100.00</option>
-                <option value="base_only">Base Ledger Currency Only — ₹8,450.00</option>
+                <option value="base_only">Base Ledger Currency Only — {getActiveCurrencySymbol()}8,450.00</option>
               </ModernSelect>
             </div>
           </div>
@@ -1464,7 +1464,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
                   <th className="p-2.5">Code</th>
                   <th className="p-2.5">Currency Name</th>
                   <th className="p-2.5">Symbol</th>
-                  <th className="p-2.5 text-right">Exchange Rate (1 Unit = ₹ INR)</th>
+                  <th className="p-2.5 text-right">Exchange Rate (1 Unit = {getActiveCurrencySymbol()} {baseCode})</th>
                   <th className="p-2.5 text-center">Decimals</th>
                   <th className="p-2.5 text-center">Active</th>
                   <th className="p-2.5 text-right">Remove</th>
@@ -1548,7 +1548,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
               step="0.01"
               value={newRate}
               onChange={(e) => setNewRate(e.target.value)}
-              placeholder="Rate ₹"
+              placeholder={`Rate ${getActiveCurrencySymbol()}`}
               className={`${SETTINGS_INPUT_CLASS} w-28 font-mono`}
             />
             <Button type="button" size="sm" onClick={handleAddCurrency} className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}>

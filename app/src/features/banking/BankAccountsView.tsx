@@ -39,6 +39,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type BankStmtSortCol = 'type' | 'ref' | 'party' | 'date' | 'deposit' | 'withdrawal' | 'balance';
 
@@ -250,7 +251,7 @@ export const BankAccountsView: React.FC = () => {
       date: endDate,
       amount: bank.current_balance,
       defaultPartyName: bank.account_name,
-      defaultMessage: `Bank Statement Summary: ${bank.account_name} (${bank.bank_name || 'Bank'})\nPeriod: ${startDate} to ${endDate}\nCurrent Balance: ₹${bank.current_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+      defaultMessage: `Bank Statement Summary: ${bank.account_name} (${bank.bank_name || 'Bank'})\nPeriod: ${startDate} to ${endDate}\nCurrent Balance: ${getActiveCurrencySymbol()}${bank.current_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
     });
   };
 
@@ -349,9 +350,9 @@ export const BankAccountsView: React.FC = () => {
             Type: r.type_label,
             'Reference ID': r.ref_number,
             'Party / Description': r.party_or_desc,
-            'Deposit (+₹)': r.deposit_amount,
-            'Withdrawal (-₹)': r.withdrawal_amount,
-            'Running Balance (₹)': r.running_balance,
+            [`Deposit (+${getActiveCurrencySymbol()})`]: r.deposit_amount,
+            [`Withdrawal (-${getActiveCurrencySymbol()})`]: r.withdrawal_amount,
+            [`Running Balance (${getActiveCurrencySymbol()})`]: r.running_balance,
           })),
         },
       ]
@@ -369,19 +370,19 @@ export const BankAccountsView: React.FC = () => {
         summaryCards: [
           {
             label: 'Opening Balance',
-            value: `₹${(accountStatement?.openingBalance ?? activeBank.opening_balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${(accountStatement?.openingBalance ?? activeBank.opening_balance).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Total Deposits',
-            value: `₹${(accountStatement?.totalDeposits || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${(accountStatement?.totalDeposits || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Total Withdrawals',
-            value: `₹${(accountStatement?.totalWithdrawals || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${(accountStatement?.totalWithdrawals || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Closing Balance',
-            value: `₹${activeBank.current_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${activeBank.current_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
         ],
         columns: [
@@ -389,18 +390,18 @@ export const BankAccountsView: React.FC = () => {
           { key: 'type', label: 'Type' },
           { key: 'ref', label: 'Ref No', isMono: true },
           { key: 'party', label: 'Party / Description' },
-          { key: 'deposit', label: 'Deposit (+₹)', align: 'right', isCurrency: true },
-          { key: 'withdrawal', label: 'Withdrawal (-₹)', align: 'right', isCurrency: true },
-          { key: 'balance', label: 'Running Bal (₹)', align: 'right', isCurrency: true },
+          { key: 'deposit', label: `Deposit (+${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+          { key: 'withdrawal', label: `Withdrawal (-${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+          { key: 'balance', label: `Running Bal (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
         ],
         rows: sortedItems.map((r) => ({
           date: r.entry_date,
           type: r.type_label,
           ref: r.ref_number,
           party: r.party_or_desc,
-          deposit: r.deposit_amount > 0 ? `₹${r.deposit_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-          withdrawal: r.withdrawal_amount > 0 ? `₹${r.withdrawal_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—',
-          balance: `₹${r.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          deposit: r.deposit_amount > 0 ? `${getActiveCurrencySymbol()}${r.deposit_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+          withdrawal: r.withdrawal_amount > 0 ? `${getActiveCurrencySymbol()}${r.withdrawal_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '—',
+          balance: `${getActiveCurrencySymbol()}${r.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
         })),
       },
     });
@@ -418,7 +419,7 @@ export const BankAccountsView: React.FC = () => {
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug">Bank Accounts</h1>
               <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold tabular-nums leading-none whitespace-nowrap bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                Total Bank Balance: ₹{totalBankBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                Total Bank Balance: {getActiveCurrencySymbol()}{totalBankBalance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </span>
             </div>
             <p className="text-[13px] font-normal text-slate-500 dark:text-muted-foreground leading-normal mt-0.5">
@@ -530,7 +531,7 @@ export const BankAccountsView: React.FC = () => {
                               : 'text-rose-500'
                           }`}
                         >
-                          ₹{acc.current_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          {getActiveCurrencySymbol()}{acc.current_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                         </span>
                         {acc.upi_id && (
                           <span className="text-[9.5px] text-indigo-500 font-semibold">UPI Ready</span>
@@ -620,7 +621,7 @@ export const BankAccountsView: React.FC = () => {
                           : 'bg-rose-500/10 text-rose-500'
                       }`}
                     >
-                      ₹{activeBank.current_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {getActiveCurrencySymbol()}{activeBank.current_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
 
@@ -793,9 +794,9 @@ export const BankAccountsView: React.FC = () => {
                         <SortableTh label="Ref ID" sortKey="ref" sortState={sortState} onSort={toggleSort} />
                         <SortableTh label="Party / Description" sortKey="party" sortState={sortState} onSort={toggleSort} />
                         <SortableTh label="Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
-                        <SortableTh label="Deposit (+₹)" sortKey="deposit" sortState={sortState} onSort={toggleSort} align="right" />
-                        <SortableTh label="Withdrawal (-₹)" sortKey="withdrawal" sortState={sortState} onSort={toggleSort} align="right" />
-                        <SortableTh label="Balance (₹)" sortKey="balance" sortState={sortState} onSort={toggleSort} align="right" />
+                        <SortableTh label={`Deposit (+${getActiveCurrencySymbol()})`} sortKey="deposit" sortState={sortState} onSort={toggleSort} align="right" />
+                        <SortableTh label={`Withdrawal (-${getActiveCurrencySymbol()})`} sortKey="withdrawal" sortState={sortState} onSort={toggleSort} align="right" />
+                        <SortableTh label={`Balance (${getActiveCurrencySymbol()})`} sortKey="balance" sortState={sortState} onSort={toggleSort} align="right" />
                         <th className="py-2.5 px-3 text-right">Actions</th>
                       </tr>
                     </thead>
@@ -845,16 +846,16 @@ export const BankAccountsView: React.FC = () => {
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
                               {entry.deposit_amount > 0
-                                ? `+₹${entry.deposit_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                                ? `+${getActiveCurrencySymbol()}${entry.deposit_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
                                 : '—'}
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-500">
                               {entry.withdrawal_amount > 0
-                                ? `-₹${entry.withdrawal_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                                ? `-${getActiveCurrencySymbol()}${entry.withdrawal_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
                                 : '—'}
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
-                              ₹{entry.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              {getActiveCurrencySymbol()}{entry.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                             </td>
                             <td
                               className="py-2.5 px-3 text-right"
@@ -918,7 +919,7 @@ export const BankAccountsView: React.FC = () => {
                                         date: entry.entry_date,
                                         amount: amt,
                                         defaultPartyName: entry.party_or_desc,
-                                        defaultMessage: `Bank Entry (${activeBank.account_name}): ${entry.type_label} ${entry.ref_number}\nDate: ${entry.entry_date}\nAmount: ₹${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\nDetails: ${entry.party_or_desc}`,
+                                        defaultMessage: `Bank Entry (${activeBank.account_name}): ${entry.type_label} ${entry.ref_number}\nDate: ${entry.entry_date}\nAmount: ${getActiveCurrencySymbol()}${amt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}\nDetails: ${entry.party_or_desc}`,
                                       });
                                     },
                                   },
@@ -1028,7 +1029,7 @@ export const BankAccountsView: React.FC = () => {
                 </div>
                 {!editingBank && (
                   <div>
-                    <label className="block font-semibold text-muted-foreground mb-1">Opening Balance (₹)</label>
+                    <label className="block font-semibold text-muted-foreground mb-1">Opening Balance ({getActiveCurrencySymbol()})</label>
                     <input
                       type="number"
                       step="any"
@@ -1099,7 +1100,7 @@ export const BankAccountsView: React.FC = () => {
                 >
                   {accounts.map((a) => (
                     <option key={a.account_id} value={a.account_id}>
-                      {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
+                      {a.account_name} ({getActiveCurrencySymbol()}{a.current_balance.toLocaleString(getBaseCurrencyMeta().locale)})
                     </option>
                   ))}
                 </ModernSelect>
@@ -1115,14 +1116,14 @@ export const BankAccountsView: React.FC = () => {
                 >
                   {accounts.map((a) => (
                     <option key={a.account_id} value={a.account_id}>
-                      {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
+                      {a.account_name} ({getActiveCurrencySymbol()}{a.current_balance.toLocaleString(getBaseCurrencyMeta().locale)})
                     </option>
                   ))}
                 </ModernSelect>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Amount (₹) *</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Amount ({getActiveCurrencySymbol()}) *</label>
                   <input
                     required
                     type="number"
@@ -1227,7 +1228,7 @@ export const BankAccountsView: React.FC = () => {
                   </ModernSelect>
                 </div>
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Amount (₹) *</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Amount ({getActiveCurrencySymbol()}) *</label>
                   <input
                     required
                     type="number"

@@ -21,6 +21,7 @@ import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
 import { Button } from '../../components/ui/button';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface VoucherLineDraft {
   side: 'Dr' | 'Cr';
@@ -214,7 +215,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     if (!isBalanced) {
-      setErrorMsg('Total Debits must strictly equal Total Credits and be greater than ₹0.00.');
+      setErrorMsg(`Total Debits must strictly equal Total Credits and be greater than ${getActiveCurrencySymbol()}0.00.`);
       return;
     }
 
@@ -410,8 +411,8 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                     <th className="py-2.5 px-3">Account Ledger</th>
                     <th className="py-2.5 px-3 w-36">Cost Center / Bill Ref</th>
                     <th className="py-2.5 px-3 w-48">Line Narration</th>
-                    <th className="py-2.5 px-3 w-32 text-right">Debit (₹)</th>
-                    <th className="py-2.5 px-3 w-32 text-right">Credit (₹)</th>
+                    <th className="py-2.5 px-3 w-32 text-right">Debit ({getActiveCurrencySymbol()})</th>
+                    <th className="py-2.5 px-3 w-32 text-right">Credit ({getActiveCurrencySymbol()})</th>
                     <th className="py-2.5 px-2 w-10"></th>
                   </tr>
                 </thead>
@@ -444,7 +445,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                         >
                           {accountOptions.map((a) => (
                             <option key={a.account_id} value={a.account_id}>
-                              [{a.account_code}] {a.account_name} (Bal: ₹{Math.abs(a.current_balance).toLocaleString('en-IN')})
+                              [{a.account_code}] {a.account_name} (Bal: {getActiveCurrencySymbol()}{Math.abs(a.current_balance).toLocaleString(getBaseCurrencyMeta().locale)})
                             </option>
                           ))}
                         </ModernSelect>
@@ -533,25 +534,25 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
               <div>
                 <span className="text-muted-foreground font-sans mr-1.5">Total Debit:</span>
                 <span className="font-bold text-foreground">
-                  ₹{totalDebit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {getActiveCurrencySymbol()}{totalDebit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                 </span>
               </div>
               <div>
                 <span className="text-muted-foreground font-sans mr-1.5">Total Credit:</span>
                 <span className="font-bold text-foreground">
-                  ₹{totalCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {getActiveCurrencySymbol()}{totalCredit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
                 {isBalanced ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-sans font-bold text-[11px]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    ₹0.00 Balanced
+                    {getActiveCurrencySymbol()}0.00 Balanced
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20 font-sans font-bold text-[11px]">
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    Out of Balance: ₹{Math.abs(diff).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    Out of Balance: {getActiveCurrencySymbol()}{Math.abs(diff).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                   </span>
                 )}
               </div>

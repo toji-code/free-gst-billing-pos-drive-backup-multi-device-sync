@@ -21,6 +21,7 @@ import { toLocalYMD } from '../../utils/date';
 import { CloseFiscalYearResult, CompanyDeletionStats } from '../../types/company';
 import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
 import { DeleteCompanySafeguardModal } from './DeleteCompanySafeguardModal';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 function suggestFyPair(closingDateStr: string): { current: string; next: string } {
   const m = closingDateStr.match(/^(\d{4})-(\d{2})-/);
@@ -415,7 +416,7 @@ export const FiscalYearManagerModal: React.FC = () => {
                             {fy.closingDate
                               ? `Closed up to ${fy.closingDate}${
                                   fy.netProfitClosed !== undefined
-                                    ? ` • Net Profit ₹${fy.netProfitClosed.toLocaleString('en-IN')}`
+                                    ? ` • Net Profit ${getActiveCurrencySymbol()}${fy.netProfitClosed.toLocaleString(getBaseCurrencyMeta().locale)}`
                                     : ''
                                 }`
                               : `Created ${fy.createdAt.slice(0, 10)}`}
@@ -571,7 +572,7 @@ export const FiscalYearManagerModal: React.FC = () => {
                         )}
                         <span className="text-[10px] font-mono text-muted-foreground">
                           • {invCount} invoice{invCount === 1 ? '' : 's'}
-                          {st ? ` • ₹${Number(st.totalTurnover || 0).toLocaleString('en-IN')}` : ''}
+                          {st ? ` • ${getActiveCurrencySymbol()}${Number(st.totalTurnover || 0).toLocaleString(getBaseCurrencyMeta().locale)}` : ''}
                         </span>
                       </div>
                       <div className="text-[10px] font-mono text-muted-foreground">

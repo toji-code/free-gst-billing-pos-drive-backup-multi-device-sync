@@ -28,6 +28,7 @@ import {
 import { useCompanyStore } from '../../store/company.store';
 import { useItemStore } from '../../store/item.store';
 import { usePartyStore } from '../../store/party.store';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface Props {
   onFeedback: (kind: 'success' | 'error' | 'info', text: string) => void;
@@ -230,8 +231,8 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({ onFeedback }) => {
                       {preview.totalParties}
                     </div>
                     <div className="text-[11px] text-muted-foreground mt-1 space-y-0.5">
-                      <div>Receivable: ₹{(preview.netReceivableBalance || 0).toLocaleString('en-IN')}</div>
-                      <div>Payable: ₹{(preview.netPayableBalance || 0).toLocaleString('en-IN')}</div>
+                      <div>Receivable: {getActiveCurrencySymbol()}{(preview.netReceivableBalance || 0).toLocaleString(getBaseCurrencyMeta().locale)}</div>
+                      <div>Payable: {getActiveCurrencySymbol()}{(preview.netPayableBalance || 0).toLocaleString(getBaseCurrencyMeta().locale)}</div>
                     </div>
                   </div>
 
@@ -244,8 +245,8 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({ onFeedback }) => {
                       {preview.totalItems}
                     </div>
                     <div className="text-[11px] text-muted-foreground mt-1 space-y-0.5">
-                      <div>Stock Qty: {(preview.totalStockQuantity || 0).toLocaleString('en-IN')}</div>
-                      <div>Value: ₹{(preview.totalStockValue || 0).toLocaleString('en-IN')}</div>
+                      <div>Stock Qty: {(preview.totalStockQuantity || 0).toLocaleString(getBaseCurrencyMeta().locale)}</div>
+                      <div>Value: {getActiveCurrencySymbol()}{(preview.totalStockValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}</div>
                     </div>
                   </div>
 

@@ -23,9 +23,10 @@ import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { exportJsonFile } from '../../utils/export-utils';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 const inr = (n: number): string =>
-  `₹ ${(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${getActiveCurrencySymbol()} ${(Number(n) || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const ProfitAndLossView: React.FC<{ pnl: ProfitAndLossReport; query?: string }> = ({ pnl, query = '' }) => {
   const q = query.trim().toLowerCase();
@@ -212,7 +213,7 @@ export const BalanceSheetView: React.FC<{ bs: BalanceSheetReport }> = ({ bs }) =
         <p className="text-xs text-muted-foreground">Financial position as of {bs.asOfDate} (Synced with General Ledger)</p>
       </div>
       <Badge variant={bs.isBalanced ? 'success' : 'destructive'} className="text-xs font-mono">
-        {bs.isBalanced ? 'Balanced (Diff: ₹0.00)' : `Variance: ${inr(bs.difference)}`}
+        {bs.isBalanced ? `Balanced (Diff: ${getActiveCurrencySymbol()}0.00)` : `Variance: ${inr(bs.difference)}`}
       </Badge>
     </div>
 
@@ -581,11 +582,11 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
                 <th className="p-2.5">Date</th>
                 <th className="p-2.5">POS</th>
                 <th className="p-2.5 text-right">Rate %</th>
-                <th className="p-2.5 text-right">Taxable (₹)</th>
+                <th className="p-2.5 text-right">Taxable ({getActiveCurrencySymbol()})</th>
                 <th className="p-2.5 text-right">CGST</th>
                 <th className="p-2.5 text-right">SGST</th>
                 <th className="p-2.5 text-right">IGST</th>
-                <th className="p-2.5 text-right">Invoice Val (₹)</th>
+                <th className="p-2.5 text-right">Invoice Val ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
@@ -620,14 +621,14 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
                 <th className="p-2.5">Date</th>
                 <th className="p-2.5">Place of Supply</th>
                 <th className="p-2.5 text-right">Rate %</th>
-                <th className="p-2.5 text-right">Taxable (₹)</th>
-                <th className="p-2.5 text-right">IGST (₹)</th>
-                <th className="p-2.5 text-right">Invoice Value (₹)</th>
+                <th className="p-2.5 text-right">Taxable ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">Invoice Value ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
               {b2cl.length === 0 ? (
-                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No Inter-state B2CL (&gt;₹2.5L) invoices.</td></tr>
+                <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No Inter-state B2CL (&gt;{getActiveCurrencySymbol()}2.5L) invoices.</td></tr>
               ) : (
                 b2cl.map((r, i) => (
                   <tr key={i} className="hover:bg-secondary/30">
@@ -651,11 +652,11 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
               <tr>
                 <th className="p-2.5">Place of Supply</th>
                 <th className="p-2.5 text-right">GST Rate (%)</th>
-                <th className="p-2.5 text-right">Taxable Value (₹)</th>
-                <th className="p-2.5 text-right">CGST (₹)</th>
-                <th className="p-2.5 text-right">SGST (₹)</th>
-                <th className="p-2.5 text-right">IGST (₹)</th>
-                <th className="p-2.5 text-right">Cess (₹)</th>
+                <th className="p-2.5 text-right">Taxable Value ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">CGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">SGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">Cess ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
@@ -686,11 +687,11 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
                 <th className="p-2.5">Date</th>
                 <th className="p-2.5">Party Name</th>
                 <th className="p-2.5">GSTIN</th>
-                <th className="p-2.5 text-right">Taxable (₹)</th>
-                <th className="p-2.5 text-right">CGST (₹)</th>
-                <th className="p-2.5 text-right">SGST (₹)</th>
-                <th className="p-2.5 text-right">IGST (₹)</th>
-                <th className="p-2.5 text-right">Note Value (₹)</th>
+                <th className="p-2.5 text-right">Taxable ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">CGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">SGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">Note Value ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
@@ -723,11 +724,11 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
                 <th className="p-2.5">Description</th>
                 <th className="p-2.5">UQC</th>
                 <th className="p-2.5 text-right">Qty</th>
-                <th className="p-2.5 text-right">Taxable (₹)</th>
-                <th className="p-2.5 text-right">CGST (₹)</th>
-                <th className="p-2.5 text-right">SGST (₹)</th>
-                <th className="p-2.5 text-right">IGST (₹)</th>
-                <th className="p-2.5 text-right">Total Value (₹)</th>
+                <th className="p-2.5 text-right">Taxable ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">CGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">SGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">Total Value ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
@@ -830,11 +831,11 @@ export const Gstr2View: React.FC<{ gstr2: GSTR2Report; query?: string }> = ({ gs
               <th className="p-2.5">Supplier Name</th>
               <th className="p-2.5">Bill #</th>
               <th className="p-2.5">Date</th>
-              <th className="p-2.5 text-right">Taxable (₹)</th>
-              <th className="p-2.5 text-right">CGST (₹)</th>
-              <th className="p-2.5 text-right">SGST (₹)</th>
-              <th className="p-2.5 text-right">IGST (₹)</th>
-              <th className="p-2.5 text-right">Bill Total (₹)</th>
+              <th className="p-2.5 text-right">Taxable ({getActiveCurrencySymbol()})</th>
+              <th className="p-2.5 text-right">CGST ({getActiveCurrencySymbol()})</th>
+              <th className="p-2.5 text-right">SGST ({getActiveCurrencySymbol()})</th>
+              <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
+              <th className="p-2.5 text-right">Bill Total ({getActiveCurrencySymbol()})</th>
               <th className="p-2.5 text-center">ITC Status</th>
             </tr>
           </thead>
@@ -896,11 +897,11 @@ export const Gstr3BView: React.FC<{ gstr3b: GSTR3BSummary }> = ({ gstr3b }) => {
             <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] border-b border-border">
               <tr>
                 <th className="p-2.5">Nature of Supplies</th>
-                <th className="p-2.5 text-right">Taxable Value (₹)</th>
-                <th className="p-2.5 text-right">IGST (₹)</th>
-                <th className="p-2.5 text-right">CGST (₹)</th>
-                <th className="p-2.5 text-right">SGST (₹)</th>
-                <th className="p-2.5 text-right">Cess (₹)</th>
+                <th className="p-2.5 text-right">Taxable Value ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">CGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">SGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">Cess ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
@@ -934,10 +935,10 @@ export const Gstr3BView: React.FC<{ gstr3b: GSTR3BSummary }> = ({ gstr3b }) => {
             <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] border-b border-border">
               <tr>
                 <th className="p-2.5">Tax Settlement Head</th>
-                <th className="p-2.5 text-right">IGST (₹)</th>
-                <th className="p-2.5 text-right">CGST (₹)</th>
-                <th className="p-2.5 text-right">SGST (₹)</th>
-                <th className="p-2.5 text-right">Cess (₹)</th>
+                <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">CGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">SGST ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">Cess ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">

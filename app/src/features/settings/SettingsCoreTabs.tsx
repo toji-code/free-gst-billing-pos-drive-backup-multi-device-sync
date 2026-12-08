@@ -38,6 +38,7 @@ import {
   SettingsSectionCard,
 } from './SettingsPrimitives';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 export { SettingToggleRow };
 
@@ -242,8 +243,8 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                 onChange={(e) => void setSetting('app_number_system', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-56`}
               >
-                <option value="indian">Indian Lakhs / Crores (₹12,34,567.00)</option>
-                <option value="international">International Millions (₹1,234,567.00)</option>
+                <option value="indian">Indian Lakhs / Crores ({getActiveCurrencySymbol()}12,34,567.00)</option>
+                <option value="international">International Millions ({getActiveCurrencySymbol()}1,234,567.00)</option>
               </ModernSelect>
             </SettingRow>
 
@@ -270,7 +271,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               highlight={isHi('app_currency_symbol')}
             >
               <ModernSelect
-                value={getVal('app_currency_symbol', '₹')}
+                value={getVal('app_currency_symbol', getActiveCurrencySymbol())}
                 onChange={(e) => void setSetting('app_currency_symbol', e.target.value)}
                 className={`${SETTINGS_SELECT_CLASS} w-56`}
               >
@@ -279,6 +280,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                 <option value="€">€ — Euro (EUR)</option>
                 <option value="£">£ — British Pound (GBP)</option>
                 <option value="د.إ">د.إ — UAE Dirham (AED)</option>
+                <option value="S$">S$ — Singapore Dollar (SGD)</option>
               </ModernSelect>
             </SettingRow>
 
@@ -292,9 +294,9 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                   onChange={(e) => void setSetting('app_amount_decimals', e.target.value)}
                   className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
-                  <option value="0">0 (₹1,250)</option>
-                  <option value="2">2 (₹1,250.00)</option>
-                  <option value="3">3 (₹1,250.000)</option>
+                  <option value="0">{`0 (${getVal('app_currency_symbol', getActiveCurrencySymbol())}1,250)`}</option>
+                  <option value="2">{`2 (${getVal('app_currency_symbol', getActiveCurrencySymbol())}1,250.00)`}</option>
+                  <option value="3">{`3 (${getVal('app_currency_symbol', getActiveCurrencySymbol())}1,250.000)`}</option>
                 </ModernSelect>
               </div>
               <div>
@@ -580,7 +582,7 @@ export const TransactionSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
             { key: 'txn_show_shipping_address', label: 'Show Delivery / Shipping Address', def: true },
             { key: 'txn_show_salesman', label: 'Show Salesman / Executive Selector', def: true },
             { key: 'txn_show_mrp_column', label: 'Show Item MRP Column', def: true },
-            { key: 'txn_show_discount_column', label: 'Show Item Discount (% & ₹)', def: true },
+            { key: 'txn_show_discount_column', label: `Show Item Discount (% & ${getActiveCurrencySymbol()})`, def: true },
             { key: 'txn_item_free_qty', label: 'Show Free Quantity (Buy X Get Y)', def: false },
             { key: 'txn_show_last_sale_price', label: 'Show Last 5 Sale Prices Tooltip', def: true },
             { key: 'txn_item_show_profit', label: 'Show Live Profit Margin Badge', def: true },
@@ -617,11 +619,11 @@ export const TransactionSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
               disabled={!getBool('txn_round_off', true)}
               className={`${SETTINGS_SELECT_CLASS} w-44`}
             >
-              <option value="nearest_1">Nearest ₹1.00</option>
-              <option value="ceil_1">Round Up (Ceil ₹1.00)</option>
-              <option value="floor_1">Round Down (Floor ₹1.00)</option>
-              <option value="nearest_050">Nearest ₹0.50</option>
-              <option value="nearest_5">Nearest ₹5.00</option>
+              <option value="nearest_1">Nearest {getActiveCurrencySymbol()}1.00</option>
+              <option value="ceil_1">Round Up (Ceil {getActiveCurrencySymbol()}1.00)</option>
+              <option value="floor_1">Round Down (Floor {getActiveCurrencySymbol()}1.00)</option>
+              <option value="nearest_050">Nearest {getActiveCurrencySymbol()}0.50</option>
+              <option value="nearest_5">Nearest {getActiveCurrencySymbol()}5.00</option>
             </ModernSelect>
           </SettingRow>
 
@@ -944,7 +946,7 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
             checked={getBool('pos_show_quick_tenders', true)}
             onChange={(v) => void setSetting('pos_show_quick_tenders', v)}
             label="Allow Quick Cash Tender Denominations"
-            description="Show quick ₹50, ₹100, ₹200, ₹500, ₹2000 tender buttons"
+            description={`Show quick ${getActiveCurrencySymbol()}50, ${getActiveCurrencySymbol()}100, ${getActiveCurrencySymbol()}200, ${getActiveCurrencySymbol()}500, ${getActiveCurrencySymbol()}2000 tender buttons`}
           />
           <SettingToggleRow
             checked={getBool('pos_allow_price_edit', true)}
@@ -1166,8 +1168,8 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =
               onChange={(e) => void setSetting('tax_hsn_min_digits', e.target.value)}
               className={`${SETTINGS_SELECT_CLASS} w-56`}
             >
-              <option value="4">4 Digits (Turnover up to ₹5 Cr)</option>
-              <option value="6">6 Digits (Turnover above ₹5 Cr)</option>
+              <option value="4">4 Digits (Turnover up to {getActiveCurrencySymbol()}5 Cr)</option>
+              <option value="6">6 Digits (Turnover above {getActiveCurrencySymbol()}5 Cr)</option>
               <option value="8">8 Digits (Export / Customs)</option>
             </ModernSelect>
           </SettingRow>
@@ -1226,7 +1228,7 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =
           )}
 
           <SettingRow
-            label="E-Way Bill Threshold Amount (₹)"
+            label={`E-Way Bill Threshold Amount (${getActiveCurrencySymbol()})`}
             description="Invoice threshold triggering statutory transit compliance warning"
             highlight={isHi('tax_eway_threshold_amount')}
           >

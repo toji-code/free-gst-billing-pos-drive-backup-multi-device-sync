@@ -34,6 +34,7 @@ import {
 } from '../../store/whatsapp-share.store';
 import { useEmailShareStore } from '../../store/email-share.store';
 import { resolveEffectiveUpi } from '../../utils/print-calculations';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface ShareRecipientItem {
   key: string;
@@ -243,7 +244,7 @@ export const UniversalWhatsAppShareModal: React.FC = () => {
         payload?.upiAmount ??
         ((payload?.balanceDue ?? 0) > 0 ? payload?.balanceDue : payload?.amount) ??
         0;
-      const amtLabel = upiAmt > 0 ? ` | Amount: ₹${Number(upiAmt).toFixed(2)}` : '';
+      const amtLabel = upiAmt > 0 ? ` | Amount: ${getActiveCurrencySymbol()}${Number(upiAmt).toFixed(2)}` : '';
       if (!text.includes(effectiveUpi)) {
         text += `\n\nPay via UPI ID: ${effectiveUpi}${amtLabel}`;
       }
@@ -506,11 +507,11 @@ export const UniversalWhatsAppShareModal: React.FC = () => {
                 )}
                 {payload.date && <span>• {payload.date.slice(0, 10)}</span>}
                 {typeof payload.amount === 'number' && (
-                  <span>• Total: ₹{Number(payload.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  <span>• Total: {getActiveCurrencySymbol()}{Number(payload.amount).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}</span>
                 )}
                 {typeof payload.balanceDue === 'number' && payload.balanceDue > 0 && (
                   <span className="text-rose-600 font-semibold">
-                    • Due: ₹{Number(payload.balanceDue).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    • Due: {getActiveCurrencySymbol()}{Number(payload.balanceDue).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                   </span>
                 )}
               </div>

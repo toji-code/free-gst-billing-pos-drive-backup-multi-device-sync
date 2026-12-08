@@ -5,6 +5,7 @@ import { TaxCode } from '../../types/tax';
 import { Button } from '../../components/ui/button';
 import { useItemStore } from '../../store/item.store';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 interface BulkUpdateItemsModalProps {
   isOpen: boolean;
@@ -169,7 +170,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
                       />
                       <span className="truncate">{item.item_name}</span>
                     </div>
-                    <span className="text-[11px] shrink-0 font-mono">₹{item.item_sale_unit_price}</span>
+                    <span className="text-[11px] shrink-0 font-mono">{getActiveCurrencySymbol()}{item.item_sale_unit_price}</span>
                   </div>
                 );
               })}
@@ -242,7 +243,7 @@ export const BulkUpdateItemsModal: React.FC<BulkUpdateItemsModalProps> = ({
                   <option value="NONE">-- No Price Adjustment --</option>
                   <option value="PERCENT_INCREASE">Increase by % (+X%)</option>
                   <option value="PERCENT_DECREASE">Discount / Decrease by % (-X%)</option>
-                  <option value="FLAT_SET">Set Fixed Flat Price (₹)</option>
+                  <option value="FLAT_SET">Set Fixed Flat Price ({getActiveCurrencySymbol()})</option>
                 </ModernSelect>
 
                 {priceAdjType !== 'NONE' && (

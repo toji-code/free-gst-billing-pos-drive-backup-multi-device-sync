@@ -39,6 +39,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type ChequeSortCol = 'number' | 'direction' | 'party' | 'bank' | 'date' | 'amount' | 'status';
 
@@ -232,7 +233,7 @@ export const ChequesSettlementsView: React.FC = () => {
         summaryCards: [
           { label: 'Cheque Number', value: c.cheque_number },
           { label: 'Cheque Date', value: c.cheque_date },
-          { label: 'Amount', value: `₹${c.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+          { label: 'Amount', value: `${getActiveCurrencySymbol()}${c.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` },
           {
             label: 'Status',
             value:
@@ -244,7 +245,7 @@ export const ChequesSettlementsView: React.FC = () => {
           { key: 'direction', label: 'Direction' },
           { key: 'party', label: 'Party' },
           { key: 'bank', label: 'Bank / Target Account' },
-          { key: 'amount', label: 'Amount (₹)', align: 'right', isCurrency: true },
+          { key: 'amount', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
         ],
         rows: [
           {
@@ -252,7 +253,7 @@ export const ChequesSettlementsView: React.FC = () => {
             direction: c.direction,
             party: c.party_name || '—',
             bank: c.bank_name || c.target_bank_name || '—',
-            amount: `₹${c.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            amount: `${getActiveCurrencySymbol()}${c.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
         ],
       },
@@ -292,7 +293,7 @@ export const ChequesSettlementsView: React.FC = () => {
           'Party Name': c.party_name || '—',
           'Bank & Branch': c.bank_name || '—',
           'Cheque Date': c.cheque_date,
-          'Amount (₹)': c.amount,
+          [`Amount (${getActiveCurrencySymbol()})`]: c.amount,
           Status:
             c.status === 3
               ? 'CLEARED'
@@ -315,19 +316,19 @@ export const ChequesSettlementsView: React.FC = () => {
         summaryCards: [
           {
             label: 'Open Inward',
-            value: `${stats.openInCount} (₹${stats.openInAmt.toLocaleString('en-IN')})`,
+            value: `${stats.openInCount} (${getActiveCurrencySymbol()}${stats.openInAmt.toLocaleString(getBaseCurrencyMeta().locale)})`,
           },
           {
             label: 'Open Outward',
-            value: `${stats.openOutCount} (₹${stats.openOutAmt.toLocaleString('en-IN')})`,
+            value: `${stats.openOutCount} (${getActiveCurrencySymbol()}${stats.openOutAmt.toLocaleString(getBaseCurrencyMeta().locale)})`,
           },
           {
             label: 'Cleared (Period)',
-            value: `${stats.clearedCount} (₹${stats.clearedAmt.toLocaleString('en-IN')})`,
+            value: `${stats.clearedCount} (${getActiveCurrencySymbol()}${stats.clearedAmt.toLocaleString(getBaseCurrencyMeta().locale)})`,
           },
           {
             label: 'Bounced',
-            value: `${stats.bouncedCount} (₹${stats.bouncedAmt.toLocaleString('en-IN')})`,
+            value: `${stats.bouncedCount} (${getActiveCurrencySymbol()}${stats.bouncedAmt.toLocaleString(getBaseCurrencyMeta().locale)})`,
           },
         ],
         columns: [
@@ -336,7 +337,7 @@ export const ChequesSettlementsView: React.FC = () => {
           { key: 'party', label: 'Party Name' },
           { key: 'bank', label: 'Bank' },
           { key: 'date', label: 'PDC Date', isMono: true },
-          { key: 'amount', label: 'Amount (₹)', align: 'right', isCurrency: true },
+          { key: 'amount', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
           { key: 'status', label: 'Status' },
         ],
         rows: sortedItems.map((c) => ({
@@ -345,7 +346,7 @@ export const ChequesSettlementsView: React.FC = () => {
           party: c.party_name || '—',
           bank: c.bank_name || '—',
           date: c.cheque_date,
-          amount: `₹${c.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+          amount: `${getActiveCurrencySymbol()}${c.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           status:
             c.status === 3 ? 'CLEARED' : c.status === 4 ? 'BOUNCED' : c.status === 2 ? 'DEPOSITED' : 'OPEN',
         })),
@@ -391,7 +392,7 @@ export const ChequesSettlementsView: React.FC = () => {
             <ArrowDownLeft className="w-4 h-4 text-amber-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-emerald-600 dark:text-emerald-400">
-            ₹{stats.openInAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()}{stats.openInAmt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <span className="text-[11.5px] text-muted-foreground tabular-nums">{stats.openInCount} Pending Clearance</span>
         </div>
@@ -402,7 +403,7 @@ export const ChequesSettlementsView: React.FC = () => {
             <ArrowUpRight className="w-4 h-4 text-amber-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-rose-500">
-            ₹{stats.openOutAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()}{stats.openOutAmt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <span className="text-[11.5px] text-muted-foreground tabular-nums">{stats.openOutCount} Awaiting Debit</span>
         </div>
@@ -413,7 +414,7 @@ export const ChequesSettlementsView: React.FC = () => {
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-emerald-600 dark:text-emerald-400">
-            ₹{stats.clearedAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()}{stats.clearedAmt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <span className="text-[11.5px] text-muted-foreground tabular-nums">{stats.clearedCount} Settled</span>
         </div>
@@ -424,7 +425,7 @@ export const ChequesSettlementsView: React.FC = () => {
             <AlertTriangle className="w-4 h-4 text-rose-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-rose-600">
-            ₹{stats.bouncedAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()}{stats.bouncedAmt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <span className="text-[11.5px] text-muted-foreground tabular-nums">{stats.bouncedCount} Reversed</span>
         </div>
@@ -528,7 +529,7 @@ export const ChequesSettlementsView: React.FC = () => {
                 <SortableTh label="Party Name" sortKey="party" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Bank & Branch" sortKey="bank" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Cheque Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
-                <SortableTh label="Amount (₹)" sortKey="amount" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Amount (${getActiveCurrencySymbol()})`} sortKey="amount" sortState={sortState} onSort={toggleSort} align="right" />
                 <SortableTh label="Status" sortKey="status" sortState={sortState} onSort={toggleSort} align="center" />
                 <th className="py-2.5 px-4 text-right font-semibold">Lifecycle Actions</th>
               </tr>
@@ -563,7 +564,7 @@ export const ChequesSettlementsView: React.FC = () => {
                       </td>
                       <td className="py-3 px-3 tabular-nums text-muted-foreground">{c.cheque_date}</td>
                       <td className="py-3 px-3 text-right font-semibold tabular-nums text-foreground">
-                        ₹{c.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{c.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td className="py-3 px-3 text-center">
                         {c.status === CHEQUE_STATUS_CLEARED ? (
@@ -674,7 +675,7 @@ export const ChequesSettlementsView: React.FC = () => {
                                     amount: c.amount,
                                     defaultPartyId: c.party_id || null,
                                     defaultPartyName: c.party_name || '',
-                                    defaultMessage: `Cheque Update #${c.cheque_number} (${c.direction})\nAmount: ₹${c.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\nDate: ${c.cheque_date}\nBank: ${c.bank_name || c.target_bank_name || 'Bank'}`,
+                                    defaultMessage: `Cheque Update #${c.cheque_number} (${c.direction})\nAmount: ${getActiveCurrencySymbol()}${c.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}\nDate: ${c.cheque_date}\nBank: ${c.bank_name || c.target_bank_name || 'Bank'}`,
                                   }),
                               },
                               {
@@ -764,7 +765,7 @@ export const ChequesSettlementsView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Amount (₹) *</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Amount ({getActiveCurrencySymbol()}) *</label>
                   <input
                     required
                     type="number"
@@ -854,7 +855,7 @@ export const ChequesSettlementsView: React.FC = () => {
                   {clearModalCheque.direction === 'INWARD' ? 'Credit To Account' : 'Debit From Account'}
                 </span>
                 <span className="font-mono font-black text-emerald-600 text-sm">
-                  ₹{clearModalCheque.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {getActiveCurrencySymbol()}{clearModalCheque.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                 </span>
               </div>
 
@@ -869,7 +870,7 @@ export const ChequesSettlementsView: React.FC = () => {
                 >
                   {accounts.map((a) => (
                     <option key={a.account_id} value={a.account_id}>
-                      {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
+                      {a.account_name} ({getActiveCurrencySymbol()}{a.current_balance.toLocaleString(getBaseCurrencyMeta().locale)})
                     </option>
                   ))}
                 </ModernSelect>
@@ -923,7 +924,7 @@ export const ChequesSettlementsView: React.FC = () => {
             <form onSubmit={handleConfirmBounce} className="p-6 space-y-4 text-xs">
               <p className="text-muted-foreground">
                 Marking this cheque as bounced will automatically restore the linked invoice/bill balance
-                due and reverse party settlement for ₹{bounceModalCheque.amount.toLocaleString('en-IN')}.
+                due and reverse party settlement for {getActiveCurrencySymbol()}{bounceModalCheque.amount.toLocaleString(getBaseCurrencyMeta().locale)}.
               </p>
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">Bounce Reason</label>

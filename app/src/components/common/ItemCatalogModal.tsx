@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, X, Package, Check, AlertCircle, Plus } from 'lucide-react';
 import { Item } from '../../types/item';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface ItemCatalogModalProps {
   isOpen: boolean;
@@ -193,14 +194,14 @@ export const ItemCatalogModal: React.FC<ItemCatalogModalProps> = ({
                           {item.item_code || '-'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-slate-800">
-                          ₹ {(item.item_sale_unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          {getActiveCurrencySymbol()} {(item.item_sale_unit_price || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3 text-right text-slate-500">
-                          ₹ {(item.item_mrp || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          {getActiveCurrencySymbol()} {(item.item_mrp || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3 text-right text-slate-500">
                           <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[11px] font-medium">
-                            ₹ {(item.item_purchase_unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            {getActiveCurrencySymbol()} {(item.item_purchase_unit_price || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center">

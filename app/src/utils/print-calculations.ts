@@ -1,6 +1,8 @@
 import { PrintConfig } from '../types/print';
 import { BankAccount } from '../types/banking';
 import { CompanyMeta } from '../types/company';
+import { getBaseCurrencyMeta } from './currency';
+import { useAppSettingsStore } from '../store/settings.store';
 
 export interface HsnSummaryRow {
   hsn: string;
@@ -41,13 +43,14 @@ export interface PrintableLineItemLike {
 }
 
 /**
- * Formats an Indian rupee figure cleanly with 2 decimals.
+ * Formats an amount cleanly using active Base Currency decimal & number-grouping settings.
  */
 export function formatINR(value: number | undefined | null): string {
   const num = Number(value) || 0;
-  return num.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const meta = getBaseCurrencyMeta(useAppSettingsStore.getState().settings);
+  return num.toLocaleString(meta.locale, {
+    minimumFractionDigits: meta.decimals,
+    maximumFractionDigits: meta.decimals,
   });
 }
 

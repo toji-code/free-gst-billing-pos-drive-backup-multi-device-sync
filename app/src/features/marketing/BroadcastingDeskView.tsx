@@ -52,6 +52,7 @@ import {
   useMarketingToast,
   useWhatsAppLiveStatus,
 } from './marketing-shared';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type BroadcastTab = 'bulk' | 'reminders' | 'documents' | 'logs';
 type RecipientFilterMode = 'all' | 'customers' | 'suppliers' | 'with_phone' | 'receivables';
@@ -473,7 +474,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
     }
 
     const upiId = branding.effectiveUpi.upiId;
-    const msg = `Dear *${party.full_name}*,\n\nGentle payment reminder from *${branding.businessName}*.\nOutstanding Receivable Balance: *₹${due.toLocaleString('en-IN', { minimumFractionDigits: 2 })}*\n${
+    const msg = `Dear *${party.full_name}*,\n\nGentle payment reminder from *${branding.businessName}*.\nOutstanding Receivable Balance: *${getActiveCurrencySymbol()}${due.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}*\n${
       upiId
         ? `\nPay effortlessly via UPI ID: *${upiId}* (or scan the attached exact-amount QR code).`
         : ''
@@ -553,7 +554,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
       category: 'PAYMENT_REMINDER',
       messageType: 'PAYMENT_REMINDER',
       messageTemplate:
-        'Reminder: ₹{{balance_due}} receivable balance at {{company_name}}.',
+        `Reminder: ${getActiveCurrencySymbol()}{{balance_due}} receivable balance at {{company_name}}.`,
       recipients: targets.map((p) => {
         const due = Number(p.amount || 0);
         return {
@@ -561,7 +562,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
           partyName: p.full_name,
           phoneNumber: p.phone_number || '',
           balance: due,
-          renderedMessage: `Dear *${p.full_name}*,\n\nFriendly payment reminder from *${branding.businessName}*.\nPending Receivable: *₹${due.toLocaleString('en-IN', { minimumFractionDigits: 2 })}*\n${
+          renderedMessage: `Dear *${p.full_name}*,\n\nFriendly payment reminder from *${branding.businessName}*.\nPending Receivable: *${getActiveCurrencySymbol()}${due.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}*\n${
             upiId ? `Pay via UPI: *${upiId}*\n` : ''
           }Thank you for your business!`,
           refNumber: `DUE-${due.toFixed(0)}`,
@@ -601,9 +602,9 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
           ? 'POS Bill'
           : 'Tax Invoice';
 
-    const caption = `Hello *${row.party_name}*,\n\nPlease find attached *${docLabel} ${row.txn_ref_number_char}* dated ${row.txn_date} from *${branding.businessName}*.\nTotal Amount: *₹${row.txn_total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}*${
+    const caption = `Hello *${row.party_name}*,\n\nPlease find attached *${docLabel} ${row.txn_ref_number_char}* dated ${row.txn_date} from *${branding.businessName}*.\nTotal Amount: *${getActiveCurrencySymbol()}${row.txn_total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}*${
       row.txn_balance_amount > 0.01
-        ? `\nBalance Due: ₹${row.txn_balance_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+        ? `\nBalance Due: ${getActiveCurrencySymbol()}${row.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
         : '\nStatus: Paid ✓'
     }\n\nThank you for your business!`;
 
@@ -678,7 +679,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
     }
 
     const voucherLabel = row.txn_type === 3 ? 'Payment Receipt' : 'Payment Advice';
-    const caption = `Dear *${row.party_name}*,\n\n*${voucherLabel} (${row.txn_ref_number_char})* from *${branding.businessName}*.\nDate: ${row.txn_date}\nAmount: *₹${row.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}* (${row.payment_mode})\n\nThank you!`;
+    const caption = `Dear *${row.party_name}*,\n\n*${voucherLabel} (${row.txn_ref_number_char})* from *${branding.businessName}*.\nDate: ${row.txn_date}\nAmount: *${getActiveCurrencySymbol()}${row.total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}* (${row.payment_mode})\n\nThank you!`;
 
     setRowBusyId(`pay-${row.txn_id}`);
     try {
@@ -781,8 +782,8 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
   const openReminderEmailModal = (party: any) => {
     const due = Math.max(0, Number(party.amount || 0));
     const upiId = branding.effectiveUpi.upiId;
-    const subject = `Payment Reminder: ₹${due.toLocaleString('en-IN', { minimumFractionDigits: 2 })} pending — ${branding.businessName}`;
-    const bodyText = `Dear ${party.full_name},\n\nThis is a polite payment reminder from ${branding.businessName}.\n\nOutstanding Receivable Balance: ₹${due.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n${
+    const subject = `Payment Reminder: ${getActiveCurrencySymbol()}${due.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} pending — ${branding.businessName}`;
+    const bodyText = `Dear ${party.full_name},\n\nThis is a polite payment reminder from ${branding.businessName}.\n\nOutstanding Receivable Balance: ${getActiveCurrencySymbol()}${due.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}\n${
       upiId ? `Pay quickly via UPI ID: ${upiId}\n` : ''
     }${branding.businessPhone ? `Contact Phone: ${branding.businessPhone}\n` : ''}\nPlease ignore this message if payment has already been made.\n\nWarm regards,\n${branding.businessName}`;
     const toEmail = String(party.email || '').trim();
@@ -807,7 +808,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
       const pay = row as PaymentReceiptDispatchRow;
       const voucherLabel = pay.txn_type === 3 ? 'Payment Receipt' : 'Payment Advice';
       const subject = `${voucherLabel} ${pay.txn_ref_number_char} — ${branding.businessName}`;
-      const bodyText = `Dear ${pay.party_name},\n\nPlease find your ${voucherLabel} (${pay.txn_ref_number_char}) dated ${pay.txn_date} from ${branding.businessName}.\nAmount: ₹${pay.total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${pay.payment_mode})\n\nThank you!`;
+      const bodyText = `Dear ${pay.party_name},\n\nPlease find your ${voucherLabel} (${pay.txn_ref_number_char}) dated ${pay.txn_date} from ${branding.businessName}.\nAmount: ${getActiveCurrencySymbol()}${pay.total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} (${pay.payment_mode})\n\nThank you!`;
       setEmailModal({
         kind: 'payment',
         partyId: pay.party_id,
@@ -827,9 +828,9 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
             ? 'POS Bill'
             : 'Tax Invoice';
       const subject = `${docLabel} ${inv.txn_ref_number_char} — ${branding.businessName}`;
-      const bodyText = `Dear ${inv.party_name},\n\nPlease find attached ${docLabel} ${inv.txn_ref_number_char} dated ${inv.txn_date} from ${branding.businessName}.\nTotal Amount: ₹${inv.txn_total_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n${
+      const bodyText = `Dear ${inv.party_name},\n\nPlease find attached ${docLabel} ${inv.txn_ref_number_char} dated ${inv.txn_date} from ${branding.businessName}.\nTotal Amount: ${getActiveCurrencySymbol()}${inv.txn_total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}\n${
         inv.txn_balance_amount > 0.01
-          ? `Balance Due: ₹${inv.txn_balance_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n`
+          ? `Balance Due: ${getActiveCurrencySymbol()}${inv.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}\n`
           : 'Status: Paid ✓\n'
       }\nThank you for your business!`;
       setEmailModal({
@@ -1039,7 +1040,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                   ['customers', 'Customers Only'],
                   ['suppliers', 'Suppliers Only'],
                   ['with_phone', 'With Phone #'],
-                  ['receivables', 'Receivables Due > ₹0'],
+                  ['receivables', `Receivables Due > ${getActiveCurrencySymbol()}0`],
                 ] as const
               ).map(([mode, label]) => (
                 <button
@@ -1108,7 +1109,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                             bal > 0 ? 'text-emerald-600' : 'text-muted-foreground'
                           }`}
                         >
-                          ₹{Math.abs(bal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}{' '}
+                          {getActiveCurrencySymbol()}{Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}{' '}
                           {bal > 0 ? 'Dr' : bal < 0 ? 'Cr' : ''}
                         </td>
                         <td className="py-2 px-3 text-right">
@@ -1409,7 +1410,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
             <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Receivable</div>
               <div className="text-[22px] font-bold tracking-tight tabular-nums text-rose-600 mt-1">
-                ₹{debtorsList.reduce((s, d) => s + Number(d.amount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {getActiveCurrencySymbol()}{debtorsList.reduce((s, d) => s + Number(d.amount || 0), 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </div>
             </div>
             <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
@@ -1430,7 +1431,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
             <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
-                  Receivable Debtors Ledger (Pending Balance &gt; ₹0)
+                  Receivable Debtors Ledger (Pending Balance &gt; {getActiveCurrencySymbol()}0)
                 </h2>
                 <p className="text-[12px] text-muted-foreground mt-0.5">
                   Active Business UPI:{' '}
@@ -1482,7 +1483,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                     <th className="py-3 px-3 font-bold">Customer Name</th>
                     <th className="py-3 px-3 font-bold">Phone &amp; Email</th>
                     <th className="py-3 px-3 font-bold">State / City</th>
-                    <th className="py-3 px-3 font-bold text-right">Receivable Due (₹)</th>
+                    <th className="py-3 px-3 font-bold text-right">Receivable Due ({getActiveCurrencySymbol()})</th>
                     <th className="py-3 px-4 font-bold text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1525,8 +1526,8 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                           </td>
                           <td className="py-2.5 px-3 text-muted-foreground">{p.name_state || '—'}</td>
                           <td className="py-2.5 px-3 text-right font-extrabold tabular-nums text-rose-600">
-                            ₹
-                            {Number(p.amount || 0).toLocaleString('en-IN', {
+                            {getActiveCurrencySymbol()}
+                            {Number(p.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, {
                               minimumFractionDigits: 2,
                             })}
                           </td>
@@ -1732,7 +1733,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                     {docKind === 'payments' ? 'Payment Mode' : 'Payment Status'}
                   </th>
                   <th className="py-3 px-3 font-bold">Phone &amp; Email</th>
-                  <th className="py-3 px-3 font-bold text-right">Amount (₹)</th>
+                  <th className="py-3 px-3 font-bold text-right">Amount ({getActiveCurrencySymbol()})</th>
                   <th className="py-3 pl-3 pr-5 font-bold text-right">WhatsApp &amp; Email Dispatch</th>
                 </tr>
               </thead>
@@ -1812,8 +1813,8 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-extrabold tabular-nums text-foreground whitespace-nowrap">
-                          ₹
-                          {pay.total_amount.toLocaleString('en-IN', {
+                          {getActiveCurrencySymbol()}
+                          {pay.total_amount.toLocaleString(getBaseCurrencyMeta().locale, {
                             minimumFractionDigits: 2,
                           })}
                         </td>
@@ -1925,7 +1926,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                                 Partial
                               </span>
                               <div className="text-[11px] font-semibold text-rose-600 tabular-nums">
-                                Due ₹{inv.txn_balance_amount.toLocaleString('en-IN')}
+                                Due {getActiveCurrencySymbol()}{inv.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale)}
                               </div>
                             </div>
                           ) : (
@@ -1934,7 +1935,7 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                                 Unpaid
                               </span>
                               <div className="text-[11px] font-semibold text-rose-600 tabular-nums">
-                                Due ₹{inv.txn_balance_amount.toLocaleString('en-IN')}
+                                Due {getActiveCurrencySymbol()}{inv.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale)}
                               </div>
                             </div>
                           )}
@@ -1969,14 +1970,14 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
                         </td>
                         <td className="py-3 px-3 text-right whitespace-nowrap">
                           <div className="font-extrabold tabular-nums text-foreground">
-                            ₹
-                            {inv.txn_total_amount.toLocaleString('en-IN', {
+                            {getActiveCurrencySymbol()}
+                            {inv.txn_total_amount.toLocaleString(getBaseCurrencyMeta().locale, {
                               minimumFractionDigits: 2,
                             })}
                           </div>
                           {inv.txn_cash_amount > 0 && inv.txn_balance_amount > 0.01 && (
                             <div className="text-[10px] text-emerald-600 font-semibold tabular-nums">
-                              Paid: ₹{inv.txn_cash_amount.toLocaleString('en-IN')}
+                              Paid: {getActiveCurrencySymbol()}{inv.txn_cash_amount.toLocaleString(getBaseCurrencyMeta().locale)}
                             </div>
                           )}
                         </td>

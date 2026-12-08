@@ -46,7 +46,7 @@ import { generateQrDataUrl, generateUpiUrl } from '../../utils/upi-qr';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
 import { buildPrintableHtmlDocument, resolveEffectiveUpi } from '../../utils/print-calculations';
 import { CurrencySelectorPill } from '../../components/common/CurrencySelectorPill';
-import { formatMultiCurrencyValue, getBaseCurrencyMeta } from '../../utils/currency';
+import { formatMultiCurrencyValue, getBaseCurrencyMeta, getActiveCurrencySymbol } from '../../utils/currency';
 import { Item } from '../../types/item';
 import { Party } from '../../types/party';
 import { Modal } from '../../components/ui/modal';
@@ -420,7 +420,7 @@ export const POSBillingView: React.FC = () => {
     if (cartItems.length === 0 || isProcessing) return;
     if (tenderMode === 'split' && totals.splitSum + 0.01 < totals.grandTotal && !selectedCustomerId) {
       alert(
-        `Split tender total ₹${totals.splitSum.toFixed(2)} is less than Grand Total ₹${totals.grandTotal.toFixed(2)}. Select a customer for balance credit or complete split amounts.`
+        `Split tender total ${getActiveCurrencySymbol()}${totals.splitSum.toFixed(2)} is less than Grand Total ${getActiveCurrencySymbol()}${totals.grandTotal.toFixed(2)}. Select a customer for balance credit or complete split amounts.`
       );
       return;
     }
@@ -440,7 +440,7 @@ export const POSBillingView: React.FC = () => {
           amount: txn.txn_total_amount,
           balanceDue: txn.txn_balance_amount,
           date: txn.txn_date,
-          defaultMessage: `Thank you for shopping at ${activeCompany?.name || 'our store'}! POS Bill ${txn.txn_ref_number_char} | Total: ₹${txn.txn_total_amount.toFixed(2)}`,
+          defaultMessage: `Thank you for shopping at ${activeCompany?.name || 'our store'}! POS Bill ${txn.txn_ref_number_char} | Total: ${getActiveCurrencySymbol()}${txn.txn_total_amount.toFixed(2)}`,
           pdfFileName: `${txn.txn_ref_number_char || 'POS-Receipt'}.pdf`,
           isThermal: false,
           paperSize: 'A4',
@@ -545,7 +545,7 @@ export const POSBillingView: React.FC = () => {
       defaultPartyId: lastCompletedTxn.txn_name_id || null,
       defaultPartyName: lastCompletedTxn.customer_name || 'Walk-in Customer',
       defaultPhone: lastCompletedTxn.customer_phone || '',
-      defaultMessage: `Hello ${lastCompletedTxn.customer_name || 'Customer'},\nThank you for shopping at ${compName}!\n• Bill #: ${lastCompletedTxn.txn_ref_number_char}\n• Total: ₹${Number(lastCompletedTxn.txn_total_amount || 0).toFixed(2)}\n• Paid: ₹${Number(lastCompletedTxn.txn_cash_amount || 0).toFixed(2)}`,
+      defaultMessage: `Hello ${lastCompletedTxn.customer_name || 'Customer'},\nThank you for shopping at ${compName}!\n• Bill #: ${lastCompletedTxn.txn_ref_number_char}\n• Total: ${getActiveCurrencySymbol()}${Number(lastCompletedTxn.txn_total_amount || 0).toFixed(2)}\n• Paid: ${getActiveCurrencySymbol()}${Number(lastCompletedTxn.txn_cash_amount || 0).toFixed(2)}`,
       pdfFileName: `${lastCompletedTxn.txn_ref_number_char || 'POS-Receipt'}.pdf`,
       isThermal: false,
       paperSize: 'A4',
@@ -702,7 +702,7 @@ export const POSBillingView: React.FC = () => {
           >
             <Clock className="w-3.5 h-3.5" />
             {shift.isOpen ? (
-              <span>Shift Open • Drawer: ₹{expectedShiftDrawerCash.toFixed(0)}</span>
+              <span>Shift Open • Drawer: {getActiveCurrencySymbol()}{expectedShiftDrawerCash.toFixed(0)}</span>
             ) : (
               <span>Open Shift / Float</span>
             )}
@@ -779,7 +779,7 @@ export const POSBillingView: React.FC = () => {
                           </div>
                         </div>
                         <div className="text-right shrink-0 font-mono font-bold">
-                          ₹{(it.item_sale_unit_price || 0).toFixed(2)}
+                          {getActiveCurrencySymbol()}{(it.item_sale_unit_price || 0).toFixed(2)}
                         </div>
                       </button>
                     );
@@ -919,10 +919,10 @@ export const POSBillingView: React.FC = () => {
                 Bill {lastCompletedTxn.txn_ref_number_char} Completed!
               </span>{' '}
               <span className="text-muted-foreground font-mono">
-                Total: ₹{lastCompletedTxn.txn_total_amount.toFixed(2)} • Paid: ₹
+                Total: {getActiveCurrencySymbol()}{lastCompletedTxn.txn_total_amount.toFixed(2)} • Paid: {getActiveCurrencySymbol()}
                 {lastReceiptSummary.paidAmount.toFixed(2)}
                 {lastReceiptSummary.changeReturned > 0
-                  ? ` • Change: ₹${lastReceiptSummary.changeReturned.toFixed(2)}`
+                  ? ` • Change: ${getActiveCurrencySymbol()}${lastReceiptSummary.changeReturned.toFixed(2)}`
                   : ''}
               </span>
             </div>
@@ -1082,11 +1082,11 @@ export const POSBillingView: React.FC = () => {
                     <div className="flex items-end justify-between gap-1 pt-1.5 border-t border-border/50">
                       <div>
                         <div className="text-sm font-extrabold font-mono text-primary leading-none">
-                          ₹{(it.item_sale_unit_price || 0).toFixed(0)}
+                          {getActiveCurrencySymbol()}{(it.item_sale_unit_price || 0).toFixed(0)}
                         </div>
                         {it.item_mrp > (it.item_sale_unit_price || 0) && (
                           <div className="text-[10px] font-mono line-through text-muted-foreground mt-0.5">
-                            ₹{it.item_mrp.toFixed(0)}
+                            {getActiveCurrencySymbol()}{it.item_mrp.toFixed(0)}
                           </div>
                         )}
                       </div>
@@ -1153,7 +1153,7 @@ export const POSBillingView: React.FC = () => {
                     variant={customerBalance > 0 ? 'outline' : 'secondary'}
                     className="text-[10px] font-mono"
                   >
-                    Bal: ₹{Math.abs(customerBalance).toFixed(0)}
+                    Bal: {getActiveCurrencySymbol()}{Math.abs(customerBalance).toFixed(0)}
                   </Badge>
                   {loyaltyEnabled && (
                     <Badge variant="success" className="text-[10px] font-mono">
@@ -1221,7 +1221,7 @@ export const POSBillingView: React.FC = () => {
                     <th className="py-2 pl-3 w-8">#</th>
                     <th className="py-2 px-2">Item &amp; Meta</th>
                     <th className="py-2 px-2 text-center w-28">Qty</th>
-                    <th className="py-2 px-2 text-right w-24">Rate (₹)</th>
+                    <th className="py-2 px-2 text-right w-24">Rate ({getActiveCurrencySymbol()})</th>
                     <th className="py-2 px-2 text-right w-20">Disc %</th>
                     <th className="py-2 px-2 text-right w-20">Tax</th>
                     <th className="py-2 px-3 text-right w-28">Line Total</th>
@@ -1240,7 +1240,7 @@ export const POSBillingView: React.FC = () => {
                           {ci.batch_number && <span className="text-amber-600">Batch: {ci.batch_number}</span>}
                           {ci.mrp > ci.priceperunit && (
                             <span className="text-emerald-600 font-semibold">
-                              Saved ₹{((ci.mrp - ci.priceperunit) * ci.quantity).toFixed(0)}
+                              Saved {getActiveCurrencySymbol()}{((ci.mrp - ci.priceperunit) * ci.quantity).toFixed(0)}
                             </span>
                           )}
                         </div>
@@ -1294,10 +1294,10 @@ export const POSBillingView: React.FC = () => {
                         />
                       </td>
                       <td className="py-2 px-2 text-right font-mono text-muted-foreground">
-                        ₹{ci.taxAmount.toFixed(2)}
+                        {getActiveCurrencySymbol()}{ci.taxAmount.toFixed(2)}
                       </td>
                       <td className="py-2 px-3 text-right font-mono font-extrabold text-foreground">
-                        ₹{ci.lineTotal.toFixed(2)}
+                        {getActiveCurrencySymbol()}{ci.lineTotal.toFixed(2)}
                       </td>
                       <td className="py-2 pr-3 text-right">
                         <button
@@ -1330,14 +1330,14 @@ export const POSBillingView: React.FC = () => {
                           {ci.batch_number && <span className="text-amber-600">Batch: {ci.batch_number}</span>}
                           {lineMrpSave > 0 && (
                             <span className="px-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold">
-                              Saved ₹{lineMrpSave.toFixed(0)}
+                              Saved {getActiveCurrencySymbol()}{lineMrpSave.toFixed(0)}
                             </span>
                           )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="text-sm font-extrabold font-mono text-foreground">
-                          ₹{ci.lineTotal.toFixed(2)}
+                          {getActiveCurrencySymbol()}{ci.lineTotal.toFixed(2)}
                         </span>
                         <button
                           type="button"
@@ -1377,7 +1377,7 @@ export const POSBillingView: React.FC = () => {
 
                       <div className="flex items-center gap-2 text-[11px]">
                         <label className="flex items-center gap-1 text-muted-foreground">
-                          <span>₹</span>
+                          <span>{getActiveCurrencySymbol()}</span>
                           <input
                             type="number"
                             readOnly={!allowPosPriceEdit}
@@ -1429,7 +1429,7 @@ export const POSBillingView: React.FC = () => {
                 </button>
                 {totals.totalMrpSavings > 0 && (
                   <Badge variant="success" className="text-[10px] font-mono">
-                    MRP Savings: ₹{totals.totalMrpSavings.toFixed(0)}
+                    MRP Savings: {getActiveCurrencySymbol()}{totals.totalMrpSavings.toFixed(0)}
                   </Badge>
                 )}
               </div>
@@ -1451,7 +1451,7 @@ export const POSBillingView: React.FC = () => {
                       }}
                       className="text-[10px] text-primary font-bold"
                     >
-                      {discountMode === 'pct' ? '% Mode' : '₹ Mode'}
+                      {discountMode === 'pct' ? '% Mode' : `${getActiveCurrencySymbol()} Mode`}
                     </button>
                   </div>
                   <Input
@@ -1464,20 +1464,20 @@ export const POSBillingView: React.FC = () => {
                       if (discountMode === 'pct') setBillDiscount(v, 0);
                       else setBillDiscount(0, v);
                     }}
-                    placeholder={discountMode === 'pct' ? `Max ${maxPosDiscountPct}%` : 'Flat ₹'}
+                    placeholder={discountMode === 'pct' ? `Max ${maxPosDiscountPct}%` : `Flat ${getActiveCurrencySymbol()}`}
                     className="h-7 text-xs font-mono"
                   />
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-muted-foreground block mb-1">
-                    Packing / Extra (₹)
+                    Packing / Extra ({getActiveCurrencySymbol()})
                   </span>
                   <Input
                     type="number"
                     min={0}
                     value={extraChargeAmount || ''}
                     onChange={(e) => setExtraCharge(parseFloat(e.target.value) || 0)}
-                    placeholder="₹0"
+                    placeholder={`${getActiveCurrencySymbol()}0`}
                     className="h-7 text-xs font-mono"
                   />
                 </div>
@@ -1514,12 +1514,12 @@ export const POSBillingView: React.FC = () => {
             <div className="px-3 py-2 rounded-xl bg-background border border-border flex flex-wrap items-center justify-between gap-2">
               <div className="text-[11px] text-muted-foreground space-y-0.5 font-mono">
                 <div>
-                  Sub: ₹{totals.subtotalTaxable.toFixed(2)} • GST: ₹{totals.totalTax.toFixed(2)}
+                  Sub: {getActiveCurrencySymbol()}{totals.subtotalTaxable.toFixed(2)} • GST: {getActiveCurrencySymbol()}{totals.totalTax.toFixed(2)}
                 </div>
                 {(totals.billDiscount > 0 || totals.extraCharges > 0 || totals.roundOffAmount !== 0) && (
                   <div>
-                    {totals.billDiscount > 0 && <span>Disc: -₹{totals.billDiscount.toFixed(2)} </span>}
-                    {totals.extraCharges > 0 && <span>Extra: +₹{totals.extraCharges.toFixed(2)} </span>}
+                    {totals.billDiscount > 0 && <span>Disc: -{getActiveCurrencySymbol()}{totals.billDiscount.toFixed(2)} </span>}
+                    {totals.extraCharges > 0 && <span>Extra: +{getActiveCurrencySymbol()}{totals.extraCharges.toFixed(2)} </span>}
                     {totals.roundOffAmount !== 0 && (
                       <span>
                         Rnd: {totals.roundOffAmount > 0 ? '+' : ''}
@@ -1534,7 +1534,7 @@ export const POSBillingView: React.FC = () => {
                   GRAND TOTAL
                 </span>
                 <span className="text-2xl font-black font-mono text-primary leading-none">
-                  ₹{totals.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {getActiveCurrencySymbol()}{totals.grandTotal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
                 {posSettings.currency_multi_enabled === '1' &&
                   posSettings.currency_enable_pos === '1' &&
@@ -1638,7 +1638,7 @@ export const POSBillingView: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 flex-1">
                     <span className="text-[11px] font-bold text-muted-foreground whitespace-nowrap">
-                      Cash Tendered (₹)
+                      Cash Tendered ({getActiveCurrencySymbol()})
                     </span>
                     <input
                       ref={tenderedInputRef}
@@ -1654,7 +1654,7 @@ export const POSBillingView: React.FC = () => {
                   <div className="text-right shrink-0">
                     <span className="text-[10px] text-muted-foreground block">Change Return</span>
                     <span className="text-sm font-extrabold font-mono text-emerald-600">
-                      ₹{totals.changeDue.toFixed(2)}
+                      {getActiveCurrencySymbol()}{totals.changeDue.toFixed(2)}
                     </span>
                   </div>
                 </div>
@@ -1665,7 +1665,7 @@ export const POSBillingView: React.FC = () => {
                       onClick={() => setTenderedCash(totals.grandTotal)}
                       className="px-2 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-bold font-mono"
                     >
-                      Exact ₹{totals.grandTotal}
+                      Exact {getActiveCurrencySymbol()}{totals.grandTotal}
                     </button>
                     {denominationOptions.map((amt) => (
                       <button
@@ -1674,7 +1674,7 @@ export const POSBillingView: React.FC = () => {
                         onClick={() => setTenderedCash(tenderedCash + amt)}
                         className="px-2 py-0.5 rounded border border-border bg-secondary/40 hover:bg-secondary text-[11px] font-mono font-semibold"
                       >
-                        +₹{amt}
+                        +{getActiveCurrencySymbol()}{amt}
                       </button>
                     ))}
                     {tenderedCash > 0 && (
@@ -1702,7 +1702,7 @@ export const POSBillingView: React.FC = () => {
                     {resolvedUpi.upiId || 'Configure Business UPI ID in Settings -> Print'}
                   </div>
                   <div className="text-sm font-extrabold font-mono text-primary">
-                    ₹{totals.grandTotal.toFixed(2)}
+                    {getActiveCurrencySymbol()}{totals.grandTotal.toFixed(2)}
                   </div>
                 </div>
                 {liveUpiQrDataUrl ? (
@@ -1710,7 +1710,7 @@ export const POSBillingView: React.FC = () => {
                     type="button"
                     onClick={() =>
                       useQrLightboxStore.getState().openQrLightbox({
-                        title: `POS UPI Payment QR — ₹${totals.grandTotal.toFixed(2)}`,
+                        title: `POS UPI Payment QR — ${getActiveCurrencySymbol()}${totals.grandTotal.toFixed(2)}`,
                         subtitle: activeCompany?.name || 'Counter Checkout',
                         value: resolvedUpi.upiId
                           ? generateUpiUrl({
@@ -1721,7 +1721,7 @@ export const POSBillingView: React.FC = () => {
                           : undefined,
                         src: liveUpiQrDataUrl,
                         captionText: resolvedUpi.upiId || '',
-                        shareMessage: `Please pay ₹${totals.grandTotal.toFixed(2)} via UPI to ${resolvedUpi.upiId}`,
+                        shareMessage: `Please pay ${getActiveCurrencySymbol()}${totals.grandTotal.toFixed(2)} via UPI to ${resolvedUpi.upiId}`,
                         fileName: `pos-upi-${totals.grandTotal.toFixed(0)}`,
                       })
                     }
@@ -1750,7 +1750,7 @@ export const POSBillingView: React.FC = () => {
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1">
                     <span className="text-[10px] font-bold text-muted-foreground block">
-                      Part-Payment Received Now (₹) — Leave 0 for Full Unpaid
+                      Part-Payment Received Now ({getActiveCurrencySymbol()}) — Leave 0 for Full Unpaid
                     </span>
                     <Input
                       type="number"
@@ -1764,7 +1764,7 @@ export const POSBillingView: React.FC = () => {
                   <div className="text-right">
                     <span className="text-[10px] text-muted-foreground block">Unpaid Balance Due</span>
                     <span className="text-sm font-extrabold font-mono text-rose-500">
-                      ₹{totals.balanceDue.toFixed(2)}
+                      {getActiveCurrencySymbol()}{totals.balanceDue.toFixed(2)}
                     </span>
                   </div>
                 </div>
@@ -1780,7 +1780,7 @@ export const POSBillingView: React.FC = () => {
               <div className="p-2.5 rounded-xl border border-border bg-background space-y-2">
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <span className="text-[10px] font-bold text-muted-foreground block">Cash (₹)</span>
+                    <span className="text-[10px] font-bold text-muted-foreground block">Cash ({getActiveCurrencySymbol()})</span>
                     <Input
                       type="number"
                       min={0}
@@ -1790,7 +1790,7 @@ export const POSBillingView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold text-muted-foreground block">UPI / QR (₹)</span>
+                    <span className="text-[10px] font-bold text-muted-foreground block">UPI / QR ({getActiveCurrencySymbol()})</span>
                     <Input
                       type="number"
                       min={0}
@@ -1800,7 +1800,7 @@ export const POSBillingView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold text-muted-foreground block">Card (₹)</span>
+                    <span className="text-[10px] font-bold text-muted-foreground block">Card ({getActiveCurrencySymbol()})</span>
                     <Input
                       type="number"
                       min={0}
@@ -1812,15 +1812,15 @@ export const POSBillingView: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between text-[11px] font-mono">
                   <span>
-                    Split Sum: <strong>₹{totals.splitSum.toFixed(2)}</strong> / ₹{totals.grandTotal.toFixed(2)}
+                    Split Sum: <strong>{getActiveCurrencySymbol()}{totals.splitSum.toFixed(2)}</strong> / {getActiveCurrencySymbol()}{totals.grandTotal.toFixed(2)}
                   </span>
                   {totals.splitSum < totals.grandTotal ? (
                     <span className="text-rose-500 font-bold">
-                      Short: ₹{(totals.grandTotal - totals.splitSum).toFixed(2)}
+                      Short: {getActiveCurrencySymbol()}{(totals.grandTotal - totals.splitSum).toFixed(2)}
                     </span>
                   ) : (
                     <span className="text-emerald-600 font-bold">
-                      Change: ₹{totals.changeDue.toFixed(2)}
+                      Change: {getActiveCurrencySymbol()}{totals.changeDue.toFixed(2)}
                     </span>
                   )}
                 </div>
@@ -2022,7 +2022,7 @@ export const POSBillingView: React.FC = () => {
                     <div className="font-bold">{p.full_name}</div>
                     <div className="text-[10px] opacity-75 font-mono">{p.phone_number || 'No phone'}</div>
                   </div>
-                  <span className="font-mono font-bold">₹{Math.abs(p.amount || 0).toFixed(0)}</span>
+                  <span className="font-mono font-bold">{getActiveCurrencySymbol()}{Math.abs(p.amount || 0).toFixed(0)}</span>
                 </button>
               ))}
             </div>
@@ -2057,7 +2057,7 @@ export const POSBillingView: React.FC = () => {
                     <span className="text-[10px] font-mono text-muted-foreground">({hb.heldAt})</span>
                   </div>
                   <div className="text-[11px] font-mono text-muted-foreground mt-0.5">
-                    {hb.items.length} items • ₹{hb.grandTotal.toFixed(2)}
+                    {hb.items.length} items • {getActiveCurrencySymbol()}{hb.grandTotal.toFixed(2)}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">

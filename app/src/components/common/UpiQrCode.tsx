@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { generateUpiUrl, generateQrDataUrl } from '../../utils/upi-qr';
 import { QrCode, Check, Copy, Maximize2 } from 'lucide-react';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface UpiQrCodeProps {
   upiId: string;
@@ -64,12 +65,12 @@ export const UpiQrCode: React.FC<UpiQrCodeProps> = ({
           onClick={(e) => {
             e.stopPropagation();
             useQrLightboxStore.getState().openQrLightbox({
-              title: amount && amount > 0 ? `UPI Payment QR — ₹${amount.toLocaleString('en-IN')}` : `UPI Payment QR — ${payeeName}`,
+              title: amount && amount > 0 ? `UPI Payment QR — ${getActiveCurrencySymbol()}${amount.toLocaleString(getBaseCurrencyMeta().locale)}` : `UPI Payment QR — ${payeeName}`,
               subtitle: `Scan with any UPI app to pay ${payeeName}`,
               value: upiUrl,
               src: dataUrl,
               captionText: upiId,
-              shareMessage: `Pay ${payeeName}${amount && amount > 0 ? ` ₹${amount.toLocaleString('en-IN')}` : ''} via UPI: ${upiId}\n${upiUrl}`,
+              shareMessage: `Pay ${payeeName}${amount && amount > 0 ? ` ${getActiveCurrencySymbol()}${amount.toLocaleString(getBaseCurrencyMeta().locale)}` : ''} via UPI: ${upiId}\n${upiUrl}`,
               fileName: `upi-qr-${payeeName}`,
             });
           }}
@@ -109,7 +110,7 @@ export const UpiQrCode: React.FC<UpiQrCodeProps> = ({
             </button>
           </div>
           {amount !== undefined && amount > 0 && (
-            <p className="text-xs font-bold text-emerald-700 mt-1">₹{amount.toLocaleString('en-IN')}</p>
+            <p className="text-xs font-bold text-emerald-700 mt-1">{getActiveCurrencySymbol()}{amount.toLocaleString(getBaseCurrencyMeta().locale)}</p>
           )}
           <p className="text-[10px] text-zinc-400 mt-0.5">Scan to pay with any UPI App</p>
         </div>

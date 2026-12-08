@@ -39,6 +39,7 @@ import { AnalyticsModuleId } from '../../types/reports';
 import { useUIStore } from '../../store/ui.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { toLocalYMD } from '../../utils/date';
+import { getBaseCurrencyMeta } from '../../utils/currency';
 
 const formatINR = (amount: number): string =>
   new Intl.NumberFormat('en-IN', {
@@ -1399,7 +1400,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
               <div className="text-xs font-semibold text-foreground flex items-center gap-2">
                 <HardDrive className="w-4 h-4 text-primary" />
                 <span>
-                  Indexed Core Business Records ({sys.totalIndexedRecords.toLocaleString('en-IN')} rows across 15 tables)
+                  Indexed Core Business Records ({sys.totalIndexedRecords.toLocaleString(getBaseCurrencyMeta().locale)} rows across 15 tables)
                 </span>
               </div>
               <button
@@ -1425,7 +1426,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                       </div>
                     </div>
                     <span className="font-mono font-bold text-foreground shrink-0">
-                      {t.rowCount.toLocaleString('en-IN')}
+                      {t.rowCount.toLocaleString(getBaseCurrencyMeta().locale)}
                     </span>
                   </div>
                 ))}

@@ -273,10 +273,36 @@ export function calculateInvoice(input: InvoiceCalculationInput): InvoiceCalcula
 }
 
 /**
- * Converts numbers to Indian Currency Words (e.g., ₹1,250.50 -> "One Thousand Two Hundred Fifty Rupees and Fifty Paise Only")
+ * Converts numbers to words using the active base currency unit/subunit names.
  */
 export function numberToWordsINR(amount: number): string {
-  if (!amount || isNaN(amount)) return 'Zero Rupees Only';
+  let unitName = 'Rupees';
+  let subUnitName = 'Paise';
+  let useInternational = false;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const sym = localStorage.getItem('setting_app_currency_symbol') || '₹';
+      const code = (localStorage.getItem('setting_currency_base_code') || '').toUpperCase();
+      useInternational = localStorage.getItem('setting_app_number_system') === 'international';
+      if (sym === '$' || code === 'USD' || code === 'SGD') {
+        unitName = 'Dollars';
+        subUnitName = 'Cents';
+      } else if (sym === '€' || code === 'EUR') {
+        unitName = 'Euros';
+        subUnitName = 'Cents';
+      } else if (sym === '£' || code === 'GBP') {
+        unitName = 'Pounds';
+        subUnitName = 'Pence';
+      } else if (sym === 'د.إ' || code === 'AED') {
+        unitName = 'Dirhams';
+        subUnitName = 'Fils';
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  if (!amount || isNaN(amount)) return `Zero ${unitName} Only`;
 
   const ones = [
     '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
@@ -305,27 +331,38 @@ export function numberToWordsINR(amount: number): string {
   }
 
   const rounded = round2(amount);
-  const rupees = Math.floor(rounded);
-  const paise = Math.round((rounded - rupees) * 100);
+  const major = Math.floor(rounded);
+  const minor = Math.round((rounded - major) * 100);
 
-  if (rupees === 0 && paise === 0) return 'Zero Rupees Only';
+  if (major === 0 && minor === 0) return `Zero ${unitName} Only`;
 
   let result = '';
 
-  const crore = Math.floor(rupees / 10000000);
-  const lakh = Math.floor((rupees % 10000000) / 100000);
-  const thousand = Math.floor((rupees % 100000) / 1000);
-  const remainder = rupees % 1000;
+  if (useInternational) {
+    const billions = Math.floor(major / 1_000_000_000);
+    const millions = Math.floor((major % 1_000_000_000) / 1_000_000);
+    const thousands = Math.floor((major % 1_000_000) / 1_000);
+    const remainder = major % 1_000;
+    if (billions > 0) result += convertChunk(billions) + ' Billion ';
+    if (millions > 0) result += convertChunk(millions) + ' Million ';
+    if (thousands > 0) result += convertChunk(thousands) + ' Thousand ';
+    if (remainder > 0) result += convertChunk(remainder) + ' ';
+  } else {
+    const crore = Math.floor(major / 10000000);
+    const lakh = Math.floor((major % 10000000) / 100000);
+    const thousand = Math.floor((major % 100000) / 1000);
+    const remainder = major % 1000;
 
-  if (crore > 0) result += convertChunk(crore) + ' Crore ';
-  if (lakh > 0) result += convertChunk(lakh) + ' Lakh ';
-  if (thousand > 0) result += convertChunk(thousand) + ' Thousand ';
-  if (remainder > 0) result += convertChunk(remainder) + ' ';
+    if (crore > 0) result += convertChunk(crore) + ' Crore ';
+    if (lakh > 0) result += convertChunk(lakh) + ' Lakh ';
+    if (thousand > 0) result += convertChunk(thousand) + ' Thousand ';
+    if (remainder > 0) result += convertChunk(remainder) + ' ';
+  }
 
-  result = result.trim() + ' Rupees';
+  result = result.trim() + ' ' + unitName;
 
-  if (paise > 0) {
-    result += ' and ' + convertChunk(paise) + ' Paise';
+  if (minor > 0) {
+    result += ' and ' + convertChunk(minor) + ' ' + subUnitName;
   }
 
   return result + ' Only';

@@ -20,6 +20,7 @@ import {
 import { Button } from '../../components/ui/button';
 import { useCompanyStore } from '../../store/company.store';
 import { DeepDataVerificationReport, YearEndPreviewSummary } from '../../types/utilities';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 // ===========================================================================
 // 9. VERIFY & HEAL MY DATA (8 CHECKS + 1-CLICK AUTO-HEALER)
@@ -316,14 +317,14 @@ export const RecycleBinWorkspace: React.FC<{
                   <th className="p-3">Voucher #</th>
                   <th className="p-3">Date</th>
                   <th className="p-3">Party</th>
-                  <th className="p-3 text-right">Amount (₹)</th>
+                  <th className="p-3 text-right">Amount ({getActiveCurrencySymbol()})</th>
                 </>
               )}
               {tab === 'items' && (
                 <>
                   <th className="p-3">Item Name</th>
                   <th className="p-3">SKU</th>
-                  <th className="p-3 text-right">Sale Price (₹)</th>
+                  <th className="p-3 text-right">Sale Price ({getActiveCurrencySymbol()})</th>
                   <th className="p-3 text-right">Stock Qty</th>
                 </>
               )}
@@ -331,7 +332,7 @@ export const RecycleBinWorkspace: React.FC<{
                 <>
                   <th className="p-3">Party Name</th>
                   <th className="p-3">Phone</th>
-                  <th className="p-3 text-right">Balance (₹)</th>
+                  <th className="p-3 text-right">Balance ({getActiveCurrencySymbol()})</th>
                 </>
               )}
               <th className="p-3 text-right">Actions</th>
@@ -355,7 +356,7 @@ export const RecycleBinWorkspace: React.FC<{
                         <td className="p-3 font-mono">{String(r.txn_date || '').slice(0, 10)}</td>
                         <td className="p-3 font-semibold">{r.party_name}</td>
                         <td className="p-3 text-right font-mono font-bold">
-                          ₹{Number(r.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          {getActiveCurrencySymbol()}{Number(r.total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                         </td>
                       </>
                     )}
@@ -363,7 +364,7 @@ export const RecycleBinWorkspace: React.FC<{
                       <>
                         <td className="p-3 font-semibold">{r.item_name}</td>
                         <td className="p-3 font-mono">{r.item_code || '—'}</td>
-                        <td className="p-3 text-right font-mono">₹{Number(r.sales_price || 0).toFixed(2)}</td>
+                        <td className="p-3 text-right font-mono">{getActiveCurrencySymbol()}{Number(r.sales_price || 0).toFixed(2)}</td>
                         <td className="p-3 text-right font-mono">{r.item_stock_quantity}</td>
                       </>
                     )}
@@ -372,7 +373,7 @@ export const RecycleBinWorkspace: React.FC<{
                         <td className="p-3 font-semibold">{r.name}</td>
                         <td className="p-3 font-mono">{r.mobile_number || '—'}</td>
                         <td className="p-3 text-right font-mono">
-                          ₹{Number(r.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          {getActiveCurrencySymbol()}{Number(r.balance || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                         </td>
                       </>
                     )}
@@ -542,8 +543,8 @@ export const CloseFinancialYearWorkspace: React.FC<{
                 {preview?.trialBalanceBalanced ? 'BALANCED ✓' : 'UNBALANCED WARNING'}
               </div>
               <div className="text-[11px] text-muted-foreground mt-1">
-                Debits: ₹{Number(preview?.totalDebits || 0).toLocaleString('en-IN')} | Credits: ₹
-                {Number(preview?.totalCredits || 0).toLocaleString('en-IN')}
+                Debits: {getActiveCurrencySymbol()}{Number(preview?.totalDebits || 0).toLocaleString(getBaseCurrencyMeta().locale)} | Credits: {getActiveCurrencySymbol()}
+                {Number(preview?.totalCredits || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </div>
             </div>
 
@@ -588,7 +589,7 @@ export const CloseFinancialYearWorkspace: React.FC<{
               <div key={c.label} className="p-3.5 rounded-xl border border-border bg-secondary/30">
                 <div className="text-[11px] text-muted-foreground">{c.label}</div>
                 <div className={`text-lg font-black mt-1 font-mono ${c.tone}`}>
-                  ₹{Number(c.val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  {getActiveCurrencySymbol()}{Number(c.val || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                 </div>
               </div>
             ))}

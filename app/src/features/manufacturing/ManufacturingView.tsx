@@ -31,6 +31,7 @@ import { PrintPreviewTarget } from '../../types/print';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 export const ManufacturingView: React.FC = () => {
   const {
@@ -329,12 +330,12 @@ export const ManufacturingView: React.FC = () => {
             { label: 'Runs', value: String(orderSort.sortedItems.length) },
             {
               label: 'Units Produced',
-              value: orderSort.sortedItems.reduce((a, o) => a + o.produced_qty, 0).toLocaleString('en-IN'),
+              value: orderSort.sortedItems.reduce((a, o) => a + o.produced_qty, 0).toLocaleString(getBaseCurrencyMeta().locale),
               accent: 'green',
             },
             {
               label: 'Total Cost',
-              value: `₹${orderSort.sortedItems.reduce((a, o) => a + o.total_production_cost, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+              value: `${getActiveCurrencySymbol()}${orderSort.sortedItems.reduce((a, o) => a + o.total_production_cost, 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               accent: 'blue',
             },
           ],
@@ -433,7 +434,7 @@ export const ManufacturingView: React.FC = () => {
               Units Manufactured
             </span>
             <span className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-              {kpis.totalProduced.toLocaleString('en-IN')}
+              {kpis.totalProduced.toLocaleString(getBaseCurrencyMeta().locale)}
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -447,7 +448,7 @@ export const ManufacturingView: React.FC = () => {
               Production Cost
             </span>
             <span className="text-xl font-bold font-mono text-foreground">
-              ₹{kpis.totalSpend.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              {getActiveCurrencySymbol()}{kpis.totalSpend.toLocaleString(getBaseCurrencyMeta().locale, { maximumFractionDigits: 0 })}
             </span>
           </div>
           <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
@@ -598,7 +599,7 @@ export const ManufacturingView: React.FC = () => {
                           Total Batch Cost:
                         </span>
                         <span className="font-bold font-mono text-foreground">
-                          ₹{bom.total_batch_cost.toFixed(2)}
+                          {getActiveCurrencySymbol()}{bom.total_batch_cost.toFixed(2)}
                         </span>
                       </div>
                       <div>
@@ -606,7 +607,7 @@ export const ManufacturingView: React.FC = () => {
                           Unit Cost:
                         </span>
                         <span className="font-bold font-mono text-primary">
-                          ₹{bom.estimated_unit_cost.toFixed(2)}
+                          {getActiveCurrencySymbol()}{bom.estimated_unit_cost.toFixed(2)}
                         </span>
                       </div>
                     </div>
@@ -677,10 +678,10 @@ export const ManufacturingView: React.FC = () => {
                         +{o.produced_qty}
                       </td>
                       <td className="py-2.5 px-4 text-right font-mono font-medium text-foreground">
-                        ₹{o.total_production_cost.toFixed(2)}
+                        {getActiveCurrencySymbol()}{o.total_production_cost.toFixed(2)}
                       </td>
                       <td className="py-2.5 px-4 text-right font-mono font-bold text-primary">
-                        ₹{o.unit_cost.toFixed(2)}
+                        {getActiveCurrencySymbol()}{o.unit_cost.toFixed(2)}
                       </td>
                       <td className="py-2.5 px-4 text-right">
                         <button
@@ -696,11 +697,11 @@ export const ManufacturingView: React.FC = () => {
                                   { label: 'Destination Godown', value: o.store_name || 'Main Warehouse' },
                                   { label: 'Batch Multiplier', value: `${o.batch_multiplier}x` },
                                   { label: 'Produced Qty', value: `+${o.produced_qty}`, accent: 'green' },
-                                  { label: 'Unit Cost', value: `₹${o.unit_cost.toFixed(2)}`, accent: 'blue' },
+                                  { label: 'Unit Cost', value: `${getActiveCurrencySymbol()}${o.unit_cost.toFixed(2)}`, accent: 'blue' },
                                 ],
                                 columns: [
                                   { key: 'desc', label: 'Cost Component' },
-                                  { key: 'val', label: 'Amount (₹)', align: 'right', isCurrency: true },
+                                  { key: 'val', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
                                 ],
                                 rows: [
                                   { desc: 'Raw Material Consumption Cost', val: o.raw_material_cost },
@@ -807,7 +808,7 @@ export const ManufacturingView: React.FC = () => {
 
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">
-                    Labor / Overheads Additional Cost (₹)
+                    Labor / Overheads Additional Cost ({getActiveCurrencySymbol()})
                   </label>
                   <input
                     type="number"
@@ -851,7 +852,7 @@ export const ManufacturingView: React.FC = () => {
                         .filter((it) => it.item_id !== finishedItemId)
                         .map((it) => (
                           <option key={it.item_id} value={it.item_id}>
-                            {it.item_name} (Cost: ₹{it.item_purchase_unit_price || 0})
+                            {it.item_name} (Cost: {getActiveCurrencySymbol()}{it.item_purchase_unit_price || 0})
                           </option>
                         ))}
                     </ModernSelect>
@@ -991,7 +992,7 @@ export const ManufacturingView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="text-muted-foreground block mb-1">Overhead Cost (₹)</label>
+                  <label className="text-muted-foreground block mb-1">Overhead Cost ({getActiveCurrencySymbol()})</label>
                   <input
                     type="number"
                     min="0"
@@ -1066,7 +1067,7 @@ export const ManufacturingView: React.FC = () => {
                     Estimated Batch Cost:
                   </span>
                   <span className="font-bold text-base text-primary font-mono">
-                    ₹
+                    {getActiveCurrencySymbol()}
                     {(
                       producingBOM.raw_material_cost * batchMultiplier +
                       prodAdditionalCost

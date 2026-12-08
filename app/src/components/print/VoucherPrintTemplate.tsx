@@ -4,6 +4,7 @@ import { CompanyMeta } from '../../types/company';
 import { numberToWordsINR } from '../../utils/gst-calculator';
 import { formatINR } from '../../utils/print-calculations';
 import { formatVoucherDateTimePrint } from '../../utils/date';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 interface VoucherPrintTemplateProps {
   voucher: PrintableVoucherData;
@@ -130,11 +131,11 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
         <div className="col-span-4 border-l border-slate-300 pl-3 flex flex-col justify-center items-end text-right">
           <span className="text-[9.5px] uppercase font-bold text-slate-500">Amount</span>
           <span className="text-xl font-black font-mono" style={{ color: accent }}>
-            ₹{formatINR(amount)}
+            {getActiveCurrencySymbol()}{formatINR(amount)}
           </span>
           {expense && expense.tax_amount > 0 && (
             <span className="text-[9.5px] text-slate-500 font-mono">
-              (Incl. GST ₹{formatINR(expense.tax_amount)} @ {expense.tax_rate}%)
+              (Incl. GST {getActiveCurrencySymbol()}{formatINR(expense.tax_amount)} @ {expense.tax_rate}%)
             </span>
           )}
         </div>
@@ -159,7 +160,7 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
               <tr className="bg-slate-100 border-b border-slate-300">
                 <th className="py-1 px-2 text-left border-r border-slate-300">#</th>
                 <th className="py-1 px-2 text-left border-r border-slate-300">Invoice / Bill Ref</th>
-                <th className="py-1 px-2 text-right">Adjusted Amount (₹)</th>
+                <th className="py-1 px-2 text-right">Adjusted Amount ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody>
@@ -170,7 +171,7 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
                     {alloc.invoice_ref}
                   </td>
                   <td className="py-1 px-2 text-right font-mono font-bold">
-                    ₹{formatINR(alloc.allocated_amount)}
+                    {getActiveCurrencySymbol()}{formatINR(alloc.allocated_amount)}
                   </td>
                 </tr>
               ))}
@@ -182,7 +183,7 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
       {previousPartyBalance !== undefined && (
         <div className="mb-3 p-2 border border-slate-300 rounded-sm bg-amber-50/60 flex justify-between text-[10px]">
           <span className="font-semibold text-slate-700">Current Party Ledger Balance:</span>
-          <span className="font-mono font-bold text-slate-900">₹{formatINR(previousPartyBalance)}</span>
+          <span className="font-mono font-bold text-slate-900">{getActiveCurrencySymbol()}{formatINR(previousPartyBalance)}</span>
         </div>
       )}
 

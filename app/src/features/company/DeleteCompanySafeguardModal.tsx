@@ -13,6 +13,7 @@ import {
 import { CompanyDeletionStats } from '../../types/company';
 import { useCompanyStore } from '../../store/company.store';
 import { Button } from '../../components/ui/button';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface DeleteCompanySafeguardModalProps {
   isOpen: boolean;
@@ -161,7 +162,7 @@ export const DeleteCompanySafeguardModal: React.FC<DeleteCompanySafeguardModalPr
                   </div>
                   <div className="p-2.5 rounded-lg bg-background border border-border">
                     <div className="text-sm font-extrabold font-mono text-primary truncate">
-                      ₹{Number(stats.totalTurnover || 0).toLocaleString('en-IN')}
+                      {getActiveCurrencySymbol()}{Number(stats.totalTurnover || 0).toLocaleString(getBaseCurrencyMeta().locale)}
                     </div>
                     <div className="text-[10px] text-muted-foreground">Turnover</div>
                   </div>

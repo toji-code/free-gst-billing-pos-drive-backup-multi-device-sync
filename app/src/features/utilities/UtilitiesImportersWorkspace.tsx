@@ -28,6 +28,7 @@ import {
 } from '../../types/utilities';
 import { exportJsonFile, exportReportToExcel, exportToCsv } from '../../utils/export-utils';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 // ===========================================================================
 // 1. IMPORT ITEMS — 3-MODE INTERACTIVE WIZARD
@@ -488,8 +489,8 @@ export const ImportItemsWorkspace: React.FC<{
                         <td className="p-2.5 font-semibold">{r.mapped.item_name || '—'}</td>
                         <td className="p-2.5 font-mono">{r.mapped.item_code || '—'}</td>
                         <td className="p-2.5 font-mono">{r.mapped.hsn_sac_code || '—'}</td>
-                        <td className="p-2.5 text-right font-mono">₹{r.mapped.mrp}</td>
-                        <td className="p-2.5 text-right font-mono font-bold">₹{r.mapped.sale_price}</td>
+                        <td className="p-2.5 text-right font-mono">{getActiveCurrencySymbol()}{r.mapped.mrp}</td>
+                        <td className="p-2.5 text-right font-mono font-bold">{getActiveCurrencySymbol()}{r.mapped.sale_price}</td>
                         <td className="p-2.5 text-right font-mono">{r.mapped.gst_rate}%</td>
                         <td className="p-2.5 text-right font-mono">{r.mapped.opening_stock}</td>
                         <td className="p-2.5">{r.mapped.store_name}</td>
@@ -792,8 +793,8 @@ export const ImportItemsWorkspace: React.FC<{
                         <td className="p-2.5 font-semibold">{it.item_name}</td>
                         <td className="p-2.5 font-mono">{it.item_code || '—'}</td>
                         <td className="p-2.5 font-mono">{it.hsn_sac_code || '—'}</td>
-                        <td className="p-2.5 text-right font-mono">₹{it.sale_price}</td>
-                        <td className="p-2.5 text-right font-mono">₹{it.purchase_price || 0}</td>
+                        <td className="p-2.5 text-right font-mono">{getActiveCurrencySymbol()}{it.sale_price}</td>
+                        <td className="p-2.5 text-right font-mono">{getActiveCurrencySymbol()}{it.purchase_price || 0}</td>
                         <td className="p-2.5 text-right font-mono">{it.opening_stock || 0}</td>
                       </tr>
                     ))}
@@ -1039,7 +1040,7 @@ export const ImportPartiesWorkspace: React.FC<{
                     <td className="p-2.5 font-mono">{p.row.phone_number || '—'}</td>
                     <td className="p-2.5 font-mono">{p.row.gstin || '—'}</td>
                     <td className="p-2.5 text-right font-mono">
-                      ₹{p.row.opening_balance} ({p.row.opening_balance_type === 'to_pay' ? 'Pay' : 'Rec'})
+                      {getActiveCurrencySymbol()}{p.row.opening_balance} ({p.row.opening_balance_type === 'to_pay' ? 'Pay' : 'Rec'})
                     </td>
                     <td className="p-2.5">
                       {p.error ? (

@@ -1639,7 +1639,66 @@
       }
     }
 
+    function getStoreCurrencyMeta() {
+      const s = state.store || {};
+      const symbol = String(s.currencySymbol || '₹').trim() || '₹';
+      const locale = s.numberSystem === 'international' ? 'en-US' : 'en-IN';
+      return { symbol, locale, currency: String(s.currency || 'INR') };
+    }
+
+    function fmtStoreMoney(val, opts = {}) {
+      const num = Number(val || 0);
+      const { symbol, locale } = getStoreCurrencyMeta();
+      return `${symbol}${num.toLocaleString(locale, opts)}`;
+    }
+
+    function extractNormalizedOrderNumber(o) {
+      if (!o || typeof o !== 'object') return '';
+      const raw = o.orderNumber ?? o.order_number ?? o.orderCode ?? o.order_code ?? o.orderId ?? o.id ?? '';
+      return String(raw).trim().toUpperCase();
+    }
+
+    function isPhantomOrderRecord(o) {
+      if (!o || typeof o !== 'object') return true;
+      const code = extractNormalizedOrderNumber(o);
+      if (!code) return true;
+      const items = Array.isArray(o.items) ? o.items : [];
+      const total = Number(o.grandTotal ?? o.total ?? o.total_amount ?? 0);
+      return items.length === 0 && total <= 0;
+    }
+
     /* ============ CUSTOMER LOCAL STATE & ORDERS ============ */
+    function loadMyOrders() {
+      try {
+        const rawO = localStorage.getItem(LS_ORDERS_KEY) || localStorage.getItem('bgs_storefront_orders_v1');
+        if (rawO) {
+          const parsedO = JSON.parse(rawO);
+          if (Array.isArray(parsedO)) {
+            const cleaned = [];
+            let purgedPhantom = false;
+            for (const item of parsedO) {
+              if (isPhantomOrderRecord(item)) {
+                purgedPhantom = true;
+                continue;
+              }
+              const norm = normalizeOrderRecord(item);
+              if (!norm || isPhantomOrderRecord(norm)) {
+                purgedPhantom = true;
+                continue;
+              }
+              cleaned.push(norm);
+            }
+            state.pastOrders = cleaned;
+            if (purgedPhantom) {
+              try {
+                localStorage.setItem(LS_ORDERS_KEY, JSON.stringify(state.pastOrders.slice(0, 40)));
+              } catch {}
+            }
+          }
+        }
+      } catch {}
+    }
+
     function loadCustomerLocalState() {
       try {
         const rawP = localStorage.getItem(LS_PROFILE_KEY) || localStorage.getItem('bgs_storefront_customer_v1');
@@ -1647,23 +1706,17 @@
           const parsed = JSON.parse(rawP);
           if (parsed && typeof parsed === 'object') Object.assign(state.profile, parsed);
         }
-        const rawO = localStorage.getItem(LS_ORDERS_KEY) || localStorage.getItem('bgs_storefront_orders_v1');
-        if (rawO) {
-          const parsedO = JSON.parse(rawO);
-          if (Array.isArray(parsedO)) {
-            state.pastOrders = parsedO.map(normalizeOrderRecord);
-          }
-        }
       } catch {}
+      loadMyOrders();
       applyProfileUi();
       updateOrdersBadge();
     }
 
     function normalizeOrderStatusClient(raw) {
-      const s = String(raw || 'PLACED').toUpperCase();
+      const s = String(raw || 'PLACED').trim().toUpperCase();
       if (s === 'NEW') return 'PLACED';
       if (s === 'CONFIRMED') return 'ACCEPTED';
-      if (s === 'DISPATCHED') return 'PACKED_DISPATCHED';
+      if (s === 'DISPATCHED' || s === 'PACKED') return 'PACKED_DISPATCHED';
       return s || 'PLACED';
     }
 
@@ -1672,25 +1725,30 @@
       if (st === 'CANCELLED') return { status: 'CANCELLED', cls: 'cancelled', label: 'CANCELLED', canCancel: false };
       if (st === 'CONVERTED') {
         const inv = ord?.invoiceNumber ? ` • ${ord.invoiceNumber}` : '';
-        return { status: st, cls: 'converted', label: `PAID & GST BILLED${inv}`, canCancel: false };
+        return { status: st, cls: 'converted', label: `DELIVERED & PAID${inv}`, canCancel: false };
       }
       if (st === 'DELIVERED') {
-        return { status: st, cls: 'delivered', label: ord?.paymentReceived ? 'DELIVERED • PAID' : 'DELIVERED', canCancel: false };
+        return { status: st, cls: 'delivered', label: 'DELIVERED & PAID', canCancel: false };
       }
       if (st === 'PACKED_DISPATCHED') return { status: st, cls: 'dispatched', label: 'PACKED & DISPATCHED', canCancel: false };
-      if (st === 'ACCEPTED') return { status: st, cls: 'accepted', label: 'ACCEPTED BY SELLER', canCancel: true };
+      if (st === 'ACCEPTED') return { status: st, cls: 'accepted', label: 'ORDER ACCEPTED', canCancel: true };
       return { status: 'PLACED', cls: 'placed', label: 'ORDER PLACED', canCancel: true };
     }
 
     function normalizeOrderRecord(o) {
+      const code = extractNormalizedOrderNumber(o);
+      if (!code) return null;
       const statusNorm = normalizeOrderStatusClient(o?.status);
+      const items = Array.isArray(o?.items) ? o.items : [];
+      const total = Number(o?.grandTotal ?? o?.total ?? o?.total_amount ?? 0);
       return {
-        orderId: o?.orderId || o?.id || o?.orderCode || '',
-        orderCode: o?.orderCode || o?.orderId || ('ORD-' + Date.now().toString().slice(-6)),
+        orderId: o?.orderId || o?.id || code,
+        orderNumber: code,
+        orderCode: code,
         storeId: o?.storeId || getActiveStoreId(),
         customerKey: o?.customerKey || '',
         status: statusNorm,
-        invoiceNumber: o?.invoiceNumber || o?.invoice_number || '',
+        invoiceNumber: o?.invoiceNumber || o?.invoice_number || o?.converted_ref_number || '',
         paymentReceived: Boolean(o?.paymentReceived || o?.payment_received || statusNorm === 'DELIVERED' || statusNorm === 'CONVERTED'),
         gstBillSent: Boolean(o?.gstBillSent || o?.gst_bill_sent || statusNorm === 'CONVERTED'),
         acceptedAt: o?.acceptedAt || o?.accepted_at || '',
@@ -1705,12 +1763,12 @@
         customerPhone: o?.customerPhone || '',
         deliveryAddress: o?.deliveryAddress || '',
         notes: o?.notes || '',
-        subtotal: Number(o?.subtotal || o?.total || o?.grandTotal || 0),
+        subtotal: Number(o?.subtotal || total || 0),
         gstIncluded: Number(o?.gstIncluded || 0),
         deliveryFee: Number(o?.deliveryFee || 0),
-        total: Number(o?.grandTotal ?? o?.total ?? 0),
-        itemsCount: Number(o?.itemsCount ?? (Array.isArray(o?.items) ? o.items.reduce((a, b) => a + Number(b.qty || 1), 0) : 0)),
-        items: Array.isArray(o?.items) ? o.items : [],
+        total,
+        itemsCount: Number(o?.itemsCount ?? items.reduce((a, b) => a + Number(b.qty || 1), 0)),
+        items,
       };
     }
 
@@ -2166,49 +2224,134 @@
     }
 
     /* ============ MY ORDERS DRAWER & CANCEL ORDER ============ */
-    async function fetchRemoteCustomerOrders() {
+    async function fetchRemoteCustomerOrders(mode = 'poll') {
       const storeId = getActiveStoreId();
+      if (!storeId) return [];
       const key = state.profile.customerKey || (state.profile.phone ? `phone:${state.profile.phone}` : '');
       const phone = state.profile.phone || '';
-      if (!storeId || (!key && !phone)) return [];
-      try {
-        const url = `${getActiveRelayBase()}/customer/orders?storeId=${encodeURIComponent(storeId)}&key=${encodeURIComponent(key)}&phone=${encodeURIComponent(phone)}`;
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 7000);
-        const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
-        clearTimeout(t);
-        const ct = res.headers.get('content-type') || '';
-        if (res.ok && ct.includes('application/json')) {
-          const json = await res.json();
-          if (json?.ok && Array.isArray(json.orders)) {
-            return json.orders.map(normalizeOrderRecord);
+      const orderNumbers = state.pastOrders.map((o) => extractNormalizedOrderNumber(o)).filter(Boolean);
+      const relayBase = getActiveRelayBase();
+      const collected = [];
+
+      if (key || phone) {
+        try {
+          const url = `${relayBase}/customer/orders?storeId=${encodeURIComponent(storeId)}&key=${encodeURIComponent(key)}&phone=${encodeURIComponent(phone)}`;
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 7000);
+          const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
+          clearTimeout(t);
+          const ct = res.headers.get('content-type') || '';
+          if (res.ok && ct.includes('application/json')) {
+            const json = await res.json();
+            if (json?.ok && Array.isArray(json.orders)) {
+              for (const raw of json.orders) {
+                collected.push({ raw, fromStatusEndpoint: false });
+              }
+            }
           }
+        } catch {}
+      }
+
+      if (orderNumbers.length > 0 && (mode === 'poll' || collected.length === 0)) {
+        for (const ep of ['/orders/status', '/order/status']) {
+          try {
+            const q = ep === '/order/status' && orderNumbers.length === 1
+              ? `storeId=${encodeURIComponent(storeId)}&orderNumber=${encodeURIComponent(orderNumbers[0])}`
+              : `storeId=${encodeURIComponent(storeId)}&orderNumbers=${encodeURIComponent(orderNumbers.join(','))}`;
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 6000);
+            const res = await fetch(`${relayBase}${ep}?${q}`, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
+            clearTimeout(t);
+            const ct = res.headers.get('content-type') || '';
+            if (res.ok && ct.includes('application/json')) {
+              const json = await res.json();
+              const arr = Array.isArray(json?.statuses)
+                ? json.statuses
+                : Array.isArray(json?.orders)
+                  ? json.orders
+                  : json?.orderNumber || json?.order_number || json?.status
+                    ? [json]
+                    : [];
+              for (const raw of arr) {
+                collected.push({ raw, fromStatusEndpoint: true });
+              }
+              if (arr.length > 0) break;
+            }
+          } catch {}
         }
-      } catch {}
-      return [];
+      }
+
+      return collected;
     }
 
-    function mergeOrders(remoteOrders) {
+    function mergeOrders(remoteUpdates, allowAppendRealOrders = false) {
       const map = new Map();
       for (const localOrd of state.pastOrders) {
-        map.set(localOrd.orderCode, normalizeOrderRecord(localOrd));
+        const norm = normalizeOrderRecord(localOrd);
+        if (!norm || isPhantomOrderRecord(norm)) continue;
+        map.set(norm.orderNumber, norm);
       }
-      for (const rem of remoteOrders) {
-        const key = rem.orderCode || rem.orderId;
-        const prev = map.get(key);
-        map.set(
-          key,
-          prev
-            ? {
-                ...prev,
-                ...rem,
-                status: prev.status === 'CANCELLED' || rem.status === 'CANCELLED' ? 'CANCELLED' : rem.status,
-              }
-            : rem
+
+      let changed = false;
+      const nowIso = new Date().toISOString();
+
+      for (const entry of remoteUpdates) {
+        const raw = entry && typeof entry === 'object' && 'raw' in entry ? entry.raw : entry;
+        const fromStatusEndpoint = Boolean(entry && typeof entry === 'object' && entry.fromStatusEndpoint);
+        const remNum = extractNormalizedOrderNumber(raw);
+        if (!remNum) continue;
+
+        const norm = normalizeOrderRecord(raw);
+        if (!norm) continue;
+
+        const prev = map.get(remNum);
+        if (!prev) {
+          // CRITICAL: Never insert unmatched/phantom or zero-total orders from status polls!
+          if (!allowAppendRealOrders || fromStatusEndpoint) continue;
+          if (!Array.isArray(norm.items) || norm.items.length === 0 || Number(norm.total || 0) <= 0) continue;
+          map.set(remNum, norm);
+          changed = true;
+          continue;
+        }
+
+        const nextStatus =
+          prev.status === 'CANCELLED' || norm.status === 'CANCELLED' ? 'CANCELLED' : norm.status;
+        const hasRemoteItems = Array.isArray(norm.items) && norm.items.length > 0;
+        const hasRemoteTotal = Number(norm.total || 0) > 0;
+
+        const updated = {
+          ...prev,
+          status: nextStatus,
+          invoiceNumber: norm.invoiceNumber || prev.invoiceNumber,
+          paymentReceived: Boolean(prev.paymentReceived || norm.paymentReceived || nextStatus === 'DELIVERED' || nextStatus === 'CONVERTED'),
+          gstBillSent: Boolean(prev.gstBillSent || norm.gstBillSent || nextStatus === 'CONVERTED'),
+          acceptedAt: norm.acceptedAt || prev.acceptedAt || (['ACCEPTED', 'PACKED_DISPATCHED', 'DELIVERED', 'CONVERTED'].includes(nextStatus) ? (raw?.updatedAt || nowIso) : ''),
+          packedDispatchedAt: norm.packedDispatchedAt || prev.packedDispatchedAt || (['PACKED_DISPATCHED', 'DELIVERED', 'CONVERTED'].includes(nextStatus) ? (raw?.updatedAt || nowIso) : ''),
+          deliveredAt: norm.deliveredAt || prev.deliveredAt || (['DELIVERED', 'CONVERTED'].includes(nextStatus) ? (raw?.updatedAt || nowIso) : ''),
+          cancelledAt: norm.cancelledAt || prev.cancelledAt || (nextStatus === 'CANCELLED' ? (raw?.updatedAt || nowIso) : ''),
+          items: hasRemoteItems ? norm.items : prev.items,
+          itemsCount: hasRemoteItems ? norm.itemsCount : prev.itemsCount,
+          total: hasRemoteTotal ? norm.total : prev.total,
+          subtotal: hasRemoteTotal && norm.subtotal > 0 ? norm.subtotal : prev.subtotal,
+        };
+
+        if (
+          updated.status !== prev.status ||
+          updated.invoiceNumber !== prev.invoiceNumber ||
+          updated.paymentReceived !== prev.paymentReceived
+        ) {
+          changed = true;
+        }
+        map.set(remNum, updated);
+      }
+
+      if (changed) {
+        state.pastOrders = Array.from(map.values()).sort(
+          (a, b) => new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime()
         );
+        saveCustomerLocalState();
       }
-      state.pastOrders = Array.from(map.values()).sort((a, b) => new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime());
-      saveCustomerLocalState();
+      return changed;
     }
 
     function renderOrdersList() {
@@ -2244,7 +2387,7 @@
             </div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
-            <div style="font-weight:900;font-size:14.5px;">₹${Number(ord.total || 0).toLocaleString('en-IN')}</div>
+            <div style="font-weight:900;font-size:14.5px;">${fmtStoreMoney(ord.total || 0)}</div>
             <div style="font-size:11px;color:var(--brand);font-weight:700;">View Details →</div>
           </div>
         `;
@@ -2270,20 +2413,20 @@
             <tr>
               <td><strong>${escapeHtml(it.name || it.item_name || 'Item')}</strong><div style="font-size:11px;color:var(--muted);">${escapeHtml(it.unit || '1 pc')}</div></td>
               <td>${Number(it.qty || 1)}</td>
-              <td>₹${Number(it.price || it.rate || 0).toLocaleString('en-IN')}</td>
-              <td><strong>₹${Number(it.amt || it.amount || (Number(it.price || 0) * Number(it.qty || 1))).toLocaleString('en-IN')}</strong></td>
+              <td>${fmtStoreMoney(it.price || it.rate || 0)}</td>
+              <td><strong>${fmtStoreMoney(it.amt || it.amount || (Number(it.price || 0) * Number(it.qty || 1)))}</strong></td>
             </tr>
           `).join('')
         : '<tr><td colspan="4" style="color:var(--muted);">Item breakdown unavailable</td></tr>';
 
-      const trackerStepIdx =
-        meta.status === 'DELIVERED' || meta.status === 'CONVERTED'
-          ? 3
-          : meta.status === 'PACKED_DISPATCHED'
-            ? 2
-            : meta.status === 'ACCEPTED'
-              ? 1
-              : 0;
+      const isFullyCompleted = meta.status === 'DELIVERED' || meta.status === 'CONVERTED';
+      const trackerStepIdx = isFullyCompleted
+        ? 3
+        : meta.status === 'PACKED_DISPATCHED'
+          ? 2
+          : meta.status === 'ACCEPTED'
+            ? 1
+            : 0;
       const fmtStepTime = (iso) => {
         if (!iso) return '';
         try { return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; }
@@ -2297,7 +2440,7 @@
               { label: '3. Packed & Dispatched', ts: fmtStepTime(ord.packedDispatchedAt) },
               { label: '4. Delivered & Paid', ts: fmtStepTime(ord.deliveredAt) },
             ].map((stepObj, idx) => {
-              const cls = idx < trackerStepIdx ? 'done' : idx === trackerStepIdx ? 'current' : '';
+              const cls = isFullyCompleted || idx < trackerStepIdx ? 'done' : idx === trackerStepIdx ? 'current' : '';
               return `<div class="tracker-step ${cls}">
                 <div class="tracker-bar"></div>
                 <span class="tracker-label">${stepObj.label}</span>
@@ -2341,10 +2484,10 @@
         </div>
 
         <div class="totals-box">
-          <div class="total-line"><span>Subtotal</span><strong>₹${Number(ord.subtotal || ord.total).toLocaleString('en-IN')}</strong></div>
-          ${ord.gstIncluded > 0 ? `<div class="total-line" style="color:var(--muted);font-size:11.5px;"><span>Tax / GST Component (Incl.)</span><span>₹${Number(ord.gstIncluded).toLocaleString('en-IN')}</span></div>` : ''}
-          <div class="total-line"><span>Delivery Charge</span><strong>${ord.deliveryFee > 0 ? '₹' + Number(ord.deliveryFee).toLocaleString('en-IN') : 'FREE'}</strong></div>
-          <div class="total-line total-grand"><span>Grand Total</span><strong>₹${Number(ord.total || 0).toLocaleString('en-IN')}</strong></div>
+          <div class="total-line"><span>Subtotal</span><strong>${fmtStoreMoney(ord.subtotal || ord.total)}</strong></div>
+          ${ord.gstIncluded > 0 ? `<div class="total-line" style="color:var(--muted);font-size:11.5px;"><span>Tax / GST Component (Incl.)</span><span>${fmtStoreMoney(ord.gstIncluded)}</span></div>` : ''}
+          <div class="total-line"><span>Delivery Charge</span><strong>${ord.deliveryFee > 0 ? fmtStoreMoney(ord.deliveryFee) : 'FREE'}</strong></div>
+          <div class="total-line total-grand"><span>Grand Total</span><strong>${fmtStoreMoney(ord.total || 0)}</strong></div>
         </div>
 
         ${cancelFooter}
@@ -2415,10 +2558,10 @@
       }
     }
 
-    async function refreshRemoteCustomerOrders() {
-      const remote = await fetchRemoteCustomerOrders();
+    async function pollMyOrders(allowAppend = false) {
+      const remote = await fetchRemoteCustomerOrders(allowAppend ? 'history' : 'poll');
       if (remote.length > 0) {
-        mergeOrders(remote);
+        mergeOrders(remote, allowAppend);
         const dlg = document.getElementById('ordersDialog');
         if (!dlg?.open) return;
         if (document.getElementById('ordersListSection').style.display !== 'none') {
@@ -2427,6 +2570,10 @@
           openOrderDetails(state.activeOrderDetailCode);
         }
       }
+    }
+
+    async function refreshRemoteCustomerOrders() {
+      await pollMyOrders(false);
     }
 
     function stopOrdersPolling() {
@@ -2443,12 +2590,12 @@
       document.getElementById('ordersDialog').showModal();
       const loadEl = document.getElementById('ordersLoadingState');
       loadEl.style.display = 'block';
-      await refreshRemoteCustomerOrders();
+      await pollMyOrders(state.pastOrders.length === 0);
       loadEl.style.display = 'none';
       if (state.ordersPollTimer) clearInterval(state.ordersPollTimer);
       state.ordersPollTimer = setInterval(() => {
         if (document.getElementById('ordersDialog')?.open) {
-          void refreshRemoteCustomerOrders();
+          void pollMyOrders(false);
         } else {
           stopOrdersPolling();
         }
@@ -2585,6 +2732,9 @@
             acceptCod: true,
             acceptDelivery: allowDelivery,
             acceptPickup: allowPickup,
+            currencySymbol: s[20] || '₹',
+            currency: s[21] || 'INR',
+            numberSystem: s[22] || 'indian',
             isLive: true,
           },
           items: raw.i.map((row) => ({
@@ -2941,8 +3091,8 @@
         </button>
         <div class="card-footer">
           <div class="price-col">
-            <span class="price-now">₹${price.toLocaleString('en-IN')}</span>
-            ${mrp > price ? `<span class="price-mrp">₹${mrp.toLocaleString('en-IN')}</span>` : ''}
+            <span class="price-now">${fmtStoreMoney(price)}</span>
+            ${mrp > price ? `<span class="price-mrp">${fmtStoreMoney(mrp)}</span>` : ''}
           </div>
           <div class="qty-control">
             ${qty > 0 ? `
@@ -3036,8 +3186,8 @@
           <div style="font-size:16.5px;font-weight:900;position:relative;z-index:1;">${escapeHtml(item.name)}</div>
         </div>
         <div style="display:flex;align-items:baseline;gap:8px;margin:10px 0;">
-          <span style="font-size:22px;font-weight:900;">₹${price.toLocaleString('en-IN')}</span>
-          ${mrp > price ? `<span class="price-mrp" style="font-size:14px;">MRP ₹${mrp.toLocaleString('en-IN')}</span>` : ''}
+          <span style="font-size:22px;font-weight:900;">${fmtStoreMoney(price)}</span>
+          ${mrp > price ? `<span class="price-mrp" style="font-size:14px;">MRP ${fmtStoreMoney(mrp)}</span>` : ''}
           ${pct > 0 ? `<span class="gst-tag">Save ${pct}%</span>` : ''}
         </div>
         <p style="font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.5;">
@@ -3093,7 +3243,7 @@
       if (count > 0 && !dlgOpen) {
         bar.style.display = 'flex';
         document.getElementById('floatCartItems').textContent = `${count} item${count > 1 ? 's' : ''} added`;
-        document.getElementById('floatCartTotal').textContent = `₹${total.toLocaleString('en-IN')}`;
+        document.getElementById('floatCartTotal').textContent = fmtStoreMoney(total);
       } else {
         bar.style.display = 'none';
       }
@@ -3354,7 +3504,7 @@
         freeBar.style.display = 'block';
         freeBar.textContent = subtotal >= freeAbove
           ? '🎉 FREE Delivery unlocked on this order!'
-          : `🚚 Add ₹${Math.round(freeAbove - subtotal)} more for FREE delivery`;
+          : `🚚 Add ${fmtStoreMoney(Math.round(freeAbove - subtotal))} more for FREE delivery`;
       } else {
         freeBar.style.display = 'none';
       }
@@ -3370,14 +3520,14 @@
           row.innerHTML = `
             <div style="min-width:0;flex:1;">
               <div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(l.name)}</div>
-              <div style="font-size:11.5px;color:var(--muted);">₹${l.price.toLocaleString('en-IN')} / ${escapeHtml(l.unit)}</div>
+              <div style="font-size:11.5px;color:var(--muted);">${fmtStoreMoney(l.price)} / ${escapeHtml(l.unit)}</div>
             </div>
             <div class="mini-stepper">
               <button type="button" data-dact="dec" aria-label="Remove one">−</button>
               <span>${l.qty}</span>
               <button type="button" data-dact="inc" aria-label="Add one">+</button>
             </div>
-            <div style="font-weight:900;min-width:60px;text-align:right;">₹${l.amt.toLocaleString('en-IN')}</div>
+            <div style="font-weight:900;min-width:60px;text-align:right;">${fmtStoreMoney(l.amt)}</div>
           `;
           row.querySelector('[data-dact="dec"]').onclick = () => updateQty(l.id, -1);
           row.querySelector('[data-dact="inc"]').onclick = () => updateQty(l.id, 1);
@@ -3386,11 +3536,11 @@
       }
 
       document.getElementById('totalsBox').innerHTML = `
-        <div class="total-line"><span>Items Subtotal</span><strong>₹${subtotal.toLocaleString('en-IN')}</strong></div>
-        ${includedGst > 0 ? `<div class="total-line" style="color:var(--muted);font-size:11.5px;"><span>Tax / GST Component (Incl.)</span><span>₹${includedGst.toLocaleString('en-IN')}</span></div>` : ''}
-        ${totalSavings > 0 ? `<div class="total-line" style="color:var(--emerald);"><span>Total Savings on MRP</span><strong>− ₹${totalSavings.toLocaleString('en-IN')}</strong></div>` : ''}
-        <div class="total-line"><span>${state.fulfillment === 'PICKUP' ? 'Store Pickup' : 'Delivery Charge'}</span><strong>${deliveryFee === 0 ? 'FREE' : '₹' + deliveryFee.toLocaleString('en-IN')}</strong></div>
-        <div class="total-line total-grand"><span>Grand Total (COD)</span><strong>₹${total.toLocaleString('en-IN')}</strong></div>
+        <div class="total-line"><span>Items Subtotal</span><strong>${fmtStoreMoney(subtotal)}</strong></div>
+        ${includedGst > 0 ? `<div class="total-line" style="color:var(--muted);font-size:11.5px;"><span>Tax / GST Component (Incl.)</span><span>${fmtStoreMoney(includedGst)}</span></div>` : ''}
+        ${totalSavings > 0 ? `<div class="total-line" style="color:var(--emerald);"><span>Total Savings on MRP</span><strong>− ${fmtStoreMoney(totalSavings)}</strong></div>` : ''}
+        <div class="total-line"><span>${state.fulfillment === 'PICKUP' ? 'Store Pickup' : 'Delivery Charge'}</span><strong>${deliveryFee === 0 ? 'FREE' : fmtStoreMoney(deliveryFee)}</strong></div>
+        <div class="total-line total-grand"><span>Grand Total (COD)</span><strong>${fmtStoreMoney(total)}</strong></div>
       `;
     }
 
@@ -3477,7 +3627,7 @@
       }
       const minAmt = Number(s.minOrderAmount || s.minOrder || 0);
       if (minAmt > 0 && subtotal < minAmt) {
-        errEl.textContent = `Minimum order amount for this store is ₹${minAmt.toLocaleString('en-IN')}.`;
+        errEl.textContent = `Minimum order amount for this store is ${fmtStoreMoney(minAmt)}.`;
         errEl.style.display = 'block';
         return null;
       }
@@ -3535,9 +3685,9 @@
 
       document.getElementById('confirmedSummaryBox').innerHTML = `
         <div style="font-weight:900;margin-bottom:4px;">Items Summary (${orderRecord.items.length})</div>
-        ${orderRecord.items.map((l) => `<div class="total-line"><span>${escapeHtml(l.name)} × ${l.qty}</span><strong>₹${l.amt.toLocaleString('en-IN')}</strong></div>`).join('')}
-        ${orderRecord.deliveryFee > 0 ? `<div class="total-line"><span>Delivery</span><strong>₹${orderRecord.deliveryFee.toLocaleString('en-IN')}</strong></div>` : ''}
-        <div class="total-line total-grand"><span>Total (Cash on Delivery)</span><strong>₹${orderRecord.total.toLocaleString('en-IN')}</strong></div>
+        ${orderRecord.items.map((l) => `<div class="total-line"><span>${escapeHtml(l.name)} × ${l.qty}</span><strong>${fmtStoreMoney(l.amt)}</strong></div>`).join('')}
+        ${orderRecord.deliveryFee > 0 ? `<div class="total-line"><span>Delivery</span><strong>${fmtStoreMoney(orderRecord.deliveryFee)}</strong></div>` : ''}
+        <div class="total-line total-grand"><span>Total (Cash on Delivery)</span><strong>${fmtStoreMoney(orderRecord.total)}</strong></div>
       `;
 
       const waOptBtn = document.getElementById('sendOrderWhatsappOptBtn');
@@ -3552,9 +3702,9 @@
           orderRecord.deliveryAddress ? `Address: ${orderRecord.deliveryAddress}` : '',
           '',
           '*Items:*',
-          ...orderRecord.items.map((l, idx) => `${idx + 1}. ${l.name} × ${l.qty} = ₹${Number(l.amt || 0).toLocaleString('en-IN')}`),
+          ...orderRecord.items.map((l, idx) => `${idx + 1}. ${l.name} × ${l.qty} = ${fmtStoreMoney(l.amt || 0)}`),
           '',
-          `*Grand Total (COD): ₹${Number(orderRecord.total || 0).toLocaleString('en-IN')}*`,
+          `*Grand Total (COD): ${fmtStoreMoney(orderRecord.total || 0)}*`,
         ].filter(Boolean).join('\n');
         waOptBtn.href = `https://wa.me/${sellerWaDigits}?text=${encodeURIComponent(waLines)}`;
         waOptBtn.style.display = 'inline-flex';
@@ -3587,7 +3737,10 @@
       if (!state.profile.customerKey) {
         state.profile.customerKey = `phone:${orderRecord.customerPhone}`;
       }
-      state.pastOrders.unshift(orderRecord);
+      state.pastOrders = [
+        orderRecord,
+        ...state.pastOrders.filter((o) => extractNormalizedOrderNumber(o) !== extractNormalizedOrderNumber(orderRecord)),
+      ];
       saveCustomerLocalState();
       void syncProfileToRelay(state.profile);
 
@@ -3655,7 +3808,8 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) throw new Error(data.error || `Order relay error (${res.status})`);
-        showConfirmationScreen(normalizeOrderRecord({ ...orderPayload, orderId: data.id || orderCode, storeId: resolvedStoreId }));
+        const confNorm = normalizeOrderRecord({ ...orderPayload, orderId: data.id || orderCode, storeId: resolvedStoreId });
+        if (confNorm) showConfirmationScreen(confNorm);
       } catch (err) {
         errEl.textContent = 'Could not submit order (' + (err.message || 'Network error') + '). Please retry.';
         errEl.style.display = 'block';
@@ -3685,7 +3839,7 @@
       matches.forEach((m) => {
         const row = document.createElement('div');
         row.className = 'ac-item';
-        row.innerHTML = `<div><strong>${escapeHtml(m.name)}</strong><div style="font-size:11px;color:var(--muted);">${escapeHtml(m.category || 'General')} • ${escapeHtml(m.unit || '1 pc')}</div></div><strong>₹${Number(m.price).toLocaleString('en-IN')}</strong>`;
+        row.innerHTML = `<div><strong>${escapeHtml(m.name)}</strong><div style="font-size:11px;color:var(--muted);">${escapeHtml(m.category || 'General')} • ${escapeHtml(m.unit || '1 pc')}</div></div><strong>${fmtStoreMoney(m.price)}</strong>`;
         row.onclick = () => { acDrop.style.display = 'none'; openQuickView(m); };
         acDrop.appendChild(row);
       });

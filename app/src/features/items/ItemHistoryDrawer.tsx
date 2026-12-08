@@ -21,6 +21,7 @@ import {
 import { Item } from '../../types/item';
 import { useItemStore } from '../../store/item.store';
 import { useUIStore } from '../../store/ui.store';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface ItemHistoryDrawerProps {
   item: Item | null;
@@ -334,11 +335,11 @@ export const ItemHistoryDrawer: React.FC<ItemHistoryDrawerProps> = ({ item, isOp
                           {txn.quantity} {item.base_unit_name || ''}
                         </span>
                         <span className="text-[10px] text-muted-foreground font-normal ml-1">
-                          @ ₹{Number(txn.priceperunit || 0).toFixed(2)}
+                          @ {getActiveCurrencySymbol()}{Number(txn.priceperunit || 0).toFixed(2)}
                         </span>
                       </div>
                       <div className="font-mono text-[11px] font-bold text-foreground mt-0.5">
-                        Total: ₹{Number(txn.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        Total: {getActiveCurrencySymbol()}{Number(txn.total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </div>
                     </div>
                   </div>

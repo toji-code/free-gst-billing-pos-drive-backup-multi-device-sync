@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Search, User, Plus, X, ChevronDown, Check } from 'lucide-react';
 import { Party } from '../../types/party';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 interface PartySearchSelectProps {
   parties: Party[];
@@ -210,14 +211,14 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
                     <div className="text-right shrink-0">
                       {bal > 0 ? (
                         <span className="inline-flex items-center gap-0.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                          ₹ {bal.toLocaleString('en-IN', { minimumFractionDigits: 2 })} ↓
+                          {getActiveCurrencySymbol()} {bal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↓
                         </span>
                       ) : bal < 0 ? (
                         <span className="inline-flex items-center gap-0.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                          ₹ {Math.abs(bal).toLocaleString('en-IN', { minimumFractionDigits: 2 })} ↑
+                          {getActiveCurrencySymbol()} {Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↑
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-400 font-medium">₹ 0.00</span>
+                        <span className="text-xs text-slate-400 font-medium">{getActiveCurrencySymbol()} 0.00</span>
                       )}
                     </div>
                   </button>

@@ -553,6 +553,9 @@ export class OnlineStoreRepository {
     let fallbackPhone = '';
     let firmGstin = '';
     let firmAddress = '';
+    let currencySymbol = '₹';
+    let currencyCode = 'INR';
+    let numberSystem: 'indian' | 'international' = 'indian';
     try {
       const firm = conn
         .prepare('SELECT firm_phone, firm_gstin_number, firm_address FROM kb_firms LIMIT 1')
@@ -564,6 +567,34 @@ export class OnlineStoreRepository {
       firmAddress = String(firm?.firm_address || '').trim();
     } catch {
       // ignore if table not initialized
+    }
+    try {
+      const curRows = conn
+        .prepare(
+          `SELECT setting_key, setting_value FROM kb_settings
+           WHERE setting_key IN ('app_currency_symbol', 'currency_base_code', 'app_number_system')`
+        )
+        .all() as Array<{ setting_key: string; setting_value: string }>;
+      const curMap = new Map(curRows.map((r) => [r.setting_key, r.setting_value]));
+      const rawSym = String(curMap.get('app_currency_symbol') || '').trim();
+      const rawCode = String(curMap.get('currency_base_code') || 'INR').trim().toUpperCase();
+      const symMap: Record<string, string> = {
+        INR: '₹',
+        USD: '$',
+        EUR: '€',
+        GBP: '£',
+        AED: 'د.إ',
+        SGD: 'S$',
+      };
+      currencyCode = rawCode || 'INR';
+      currencySymbol = rawSym || symMap[currencyCode] || '₹';
+      if (curMap.get('app_number_system') === 'international') {
+        numberSystem = 'international';
+      } else if (currencyCode !== 'INR' && !curMap.get('app_number_system')) {
+        numberSystem = 'international';
+      }
+    } catch {
+      // ignore if kb_settings unavailable
     }
     const effectiveWhatsapp = String(cfg.whatsapp_number || fallbackPhone || '').trim();
 
@@ -624,6 +655,9 @@ export class OnlineStoreRepository {
         deliveryCharge: cfg.delivery_charge,
         freeDeliveryAbove: cfg.free_delivery_above,
         googleClientId: STOREFRONT_GOOGLE_WEB_CLIENT_ID,
+        currency: currencyCode,
+        currencySymbol,
+        numberSystem,
         isLive: cfg.is_live,
       },
       items: mappedItems,
@@ -662,6 +696,9 @@ export class OnlineStoreRepository {
         s.gstin || '',
         s.acceptDelivery !== false ? 1 : 0,
         s.acceptPickup !== false ? 1 : 0,
+        s.currencySymbol || '₹',
+        s.currency || 'INR',
+        s.numberSystem || 'indian',
       ],
       i: items.map((it: any) => [
         it.id,

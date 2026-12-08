@@ -16,6 +16,7 @@ import { CalendarDatePicker } from './CalendarDatePicker';
 import { Button } from '../ui/button';
 import { toLocalYMD } from '../../utils/date';
 import { ModernSelect } from './ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 const SALE_TYPES = new Set([1, 21, 24, 27, 30, 83, 101]);
 const PURCHASE_TYPES = new Set([2, 23, 28]);
@@ -325,7 +326,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
               <div className="sm:col-span-7">
-                <label className="block font-semibold mb-1">Amount (₹) *</label>
+                <label className="block font-semibold mb-1">Amount ({getActiveCurrencySymbol()}) *</label>
                 <input
                   type="number"
                   step="0.01"
@@ -393,7 +394,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
                             }}
                           />
                           <span className="font-mono font-bold">{inv.txn_ref_number_char}</span>
-                          <span className="text-[10px] text-muted-foreground">Due: ₹{inv.txn_balance_amount.toFixed(2)}</span>
+                          <span className="text-[10px] text-muted-foreground">Due: {getActiveCurrencySymbol()}{inv.txn_balance_amount.toFixed(2)}</span>
                         </label>
                         <input
                           type="number"
@@ -514,7 +515,7 @@ export const GlobalTransactionEditorModal: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold mb-1">Amount (₹) *</label>
+                <label className="block font-semibold mb-1">Amount ({getActiveCurrencySymbol()}) *</label>
                 <input
                   type="number"
                   step="0.01"

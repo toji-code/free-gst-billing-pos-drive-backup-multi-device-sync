@@ -26,6 +26,7 @@ import { useUIStore } from '../../store/ui.store';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button, cn } from '../../components/ui/button';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 export const DataPortabilityView: React.FC = () => {
   const {
@@ -435,8 +436,8 @@ export const DataPortabilityView: React.FC = () => {
                         {/* 3. Stock Valuation */}
                         <tr className="hover:bg-secondary/20">
                           <td className="py-2.5 px-3 font-semibold text-foreground">Stock Valuation Balance</td>
-                          <td className="py-2.5 px-3 font-mono">₹{String(importResult.reconciliation.audits.stockValuation.sourceValue)}</td>
-                          <td className="py-2.5 px-3 font-mono">₹{String(importResult.reconciliation.audits.stockValuation.targetValue)}</td>
+                          <td className="py-2.5 px-3 font-mono">{getActiveCurrencySymbol()}{String(importResult.reconciliation.audits.stockValuation.sourceValue)}</td>
+                          <td className="py-2.5 px-3 font-mono">{getActiveCurrencySymbol()}{String(importResult.reconciliation.audits.stockValuation.targetValue)}</td>
                           <td className="py-2.5 px-3">
                             {importResult.reconciliation.audits.stockValuation.passed ? (
                               <span className="text-emerald-500 font-semibold flex items-center gap-1">
@@ -671,7 +672,7 @@ export const DataPortabilityView: React.FC = () => {
                               </td>
                               <td className="p-2 text-muted-foreground">
                                 {activeExcelEntity === 'items'
-                                  ? `₹${row.data.salePrice || 0} | Unit: ${row.data.unit || 'PCS'} | Tax: ${row.data.taxRate || 0}%`
+                                  ? `${getActiveCurrencySymbol()}${row.data.salePrice || 0} | Unit: ${row.data.unit || 'PCS'} | Tax: ${row.data.taxRate || 0}%`
                                   : `Type: ${row.data.nameType === 2 ? 'Supplier' : 'Customer'} | ${row.data.phone || 'No Phone'} | ${row.data.gstin || 'Unregistered'}`}
                               </td>
                               <td className="p-2">

@@ -34,6 +34,7 @@ import { exportReportToExcel } from '../../utils/export-utils';
 import { toLocalYMD } from '../../utils/date';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
 
 type CashSortCol = 'type' | 'ref' | 'party' | 'date' | 'inflow' | 'outflow' | 'balance';
 
@@ -207,11 +208,11 @@ export const CashInHandView: React.FC = () => {
           { label: 'Entry Date', value: entry.entry_date },
           {
             label: isIn ? 'Cash In (+)' : 'Cash Out (-)',
-            value: `₹${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${amt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Drawer Balance After',
-            value: `₹${entry.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${entry.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
         ],
         columns: [
@@ -219,7 +220,7 @@ export const CashInHandView: React.FC = () => {
           { key: 'ref', label: 'Voucher Ref', isMono: true },
           { key: 'type', label: 'Voucher Type' },
           { key: 'desc', label: 'Party / Narration / Reason' },
-          { key: 'amount', label: 'Amount (₹)', align: 'right', isCurrency: true },
+          { key: 'amount', label: `Amount (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
         ],
         rows: [
           {
@@ -227,7 +228,7 @@ export const CashInHandView: React.FC = () => {
             ref: entry.ref_number,
             type: entry.type_label,
             desc: entry.party_or_desc,
-            amount: `${isIn ? '+' : '-'}₹${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            amount: `${isIn ? '+' : '-'}${getActiveCurrencySymbol()}${amt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
         ],
       },
@@ -244,13 +245,13 @@ export const CashInHandView: React.FC = () => {
       date: entry.entry_date,
       amount: amt,
       defaultPartyName: entry.party_or_desc,
-      defaultMessage: `${entry.type_label} (${entry.ref_number})\nDate: ${entry.entry_date}\nAmount: ${isIn ? '+' : '-'}₹${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\nDetails: ${entry.party_or_desc}`,
+      defaultMessage: `${entry.type_label} (${entry.ref_number})\nDate: ${entry.entry_date}\nAmount: ${isIn ? '+' : '-'}${getActiveCurrencySymbol()}${amt.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}\nDetails: ${entry.party_or_desc}`,
     });
   };
 
   const handleDeleteEntry = async (entry: AccountStatementEntry) => {
     if (entry.adj_id) {
-      if (!window.confirm(`Delete Cash Adjustment ${entry.ref_number} (₹${(entry.deposit_amount || entry.withdrawal_amount).toLocaleString('en-IN')})?`)) {
+      if (!window.confirm(`Delete Cash Adjustment ${entry.ref_number} (${getActiveCurrencySymbol()}${(entry.deposit_amount || entry.withdrawal_amount).toLocaleString(getBaseCurrencyMeta().locale)})?`)) {
         return;
       }
       await deleteCashAdjustment(entry.adj_id);
@@ -367,9 +368,9 @@ export const CashInHandView: React.FC = () => {
           Type: r.type_label,
           'Reference ID': r.ref_number,
           'Party / Description': r.party_or_desc,
-          'Cash In (+₹)': r.deposit_amount,
-          'Cash Out (-₹)': r.withdrawal_amount,
-          'Running Balance (₹)': r.running_balance,
+          [`Cash In (+${getActiveCurrencySymbol()})`]: r.deposit_amount,
+          [`Cash Out (-${getActiveCurrencySymbol()})`]: r.withdrawal_amount,
+          [`Running Balance (${getActiveCurrencySymbol()})`]: r.running_balance,
         })),
       },
     ]);
@@ -384,19 +385,19 @@ export const CashInHandView: React.FC = () => {
         summaryCards: [
           {
             label: 'Current Drawer Balance',
-            value: `₹${cashBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${cashBalance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Cash Inflow (Period)',
-            value: `₹${totalInflow.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${totalInflow.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Cash Outflow (Period)',
-            value: `₹${totalOutflow.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${totalOutflow.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
           {
             label: 'Net Cash Flow',
-            value: `₹${netCashFlow.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            value: `${getActiveCurrencySymbol()}${netCashFlow.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
           },
         ],
         columns: [
@@ -404,8 +405,8 @@ export const CashInHandView: React.FC = () => {
           { key: 'type', label: 'Type' },
           { key: 'ref', label: 'Reference ID', isMono: true },
           { key: 'party', label: 'Party / Description' },
-          { key: 'amount', label: 'Cash Flow (₹)', align: 'right', isCurrency: true },
-          { key: 'balance', label: 'Running Bal (₹)', align: 'right', isCurrency: true },
+          { key: 'amount', label: `Cash Flow (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+          { key: 'balance', label: `Running Bal (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
         ],
         rows: sortedItems.map((r) => ({
           date: r.entry_date,
@@ -414,9 +415,9 @@ export const CashInHandView: React.FC = () => {
           party: r.party_or_desc,
           amount:
             r.deposit_amount > 0
-              ? `+₹${r.deposit_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
-              : `-₹${r.withdrawal_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-          balance: `₹${r.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+              ? `+${getActiveCurrencySymbol()}${r.deposit_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
+              : `-${getActiveCurrencySymbol()}${r.withdrawal_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+          balance: `${getActiveCurrencySymbol()}${r.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
         })),
       },
     });
@@ -501,10 +502,10 @@ export const CashInHandView: React.FC = () => {
               cashBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'
             }`}
           >
-            ₹{cashBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {getActiveCurrencySymbol()}{cashBalance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-[11.5px] text-muted-foreground mt-1 tabular-nums">
-            Account Opening: ₹{(accountStatement?.openingBalance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            Account Opening: {getActiveCurrencySymbol()}{(accountStatement?.openingBalance ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
         </div>
 
@@ -514,7 +515,7 @@ export const CashInHandView: React.FC = () => {
             <ArrowDownLeft className="w-4 h-4 text-emerald-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-emerald-600 dark:text-emerald-400">
-            +₹{totalInflow.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            +{getActiveCurrencySymbol()}{totalInflow.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-[11.5px] text-muted-foreground mt-1 tabular-nums">
             {periodStats.inCount} cash inflow {periodStats.inCount === 1 ? 'entry' : 'entries'}
@@ -527,7 +528,7 @@ export const CashInHandView: React.FC = () => {
             <ArrowUpRight className="w-4 h-4 text-rose-500" />
           </div>
           <div className="text-[22px] font-bold tracking-tight tabular-nums mt-1.5 text-rose-500">
-            -₹{totalOutflow.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            -{getActiveCurrencySymbol()}{totalOutflow.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-[11px] text-muted-foreground mt-1">
             {periodStats.outCount} cash outflow {periodStats.outCount === 1 ? 'entry' : 'entries'}
@@ -544,10 +545,10 @@ export const CashInHandView: React.FC = () => {
               netCashFlow >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-rose-500'
             }`}
           >
-            {netCashFlow >= 0 ? '+' : ''}₹{netCashFlow.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {netCashFlow >= 0 ? '+' : ''}{getActiveCurrencySymbol()}{netCashFlow.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-[11px] text-muted-foreground mt-1 font-mono">
-            Period Opening: ₹{periodStats.periodOpeningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            Period Opening: {getActiveCurrencySymbol()}{periodStats.periodOpeningBalance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
         </div>
       </div>
@@ -562,48 +563,48 @@ export const CashInHandView: React.FC = () => {
             <span className="text-muted-foreground">
               Opening Cash:{' '}
               <strong className="font-mono text-foreground">
-                ₹{(cashSummary.openingCash || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()}{(cashSummary.openingCash || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </strong>
             </span>
             <span className="text-emerald-600 dark:text-emerald-400">
               + Cash Sales/POS:{' '}
               <strong className="font-mono">
-                ₹{(cashSummary.totalCashSalesAndPos || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashSalesAndPos || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </strong>
             </span>
             <span className="text-emerald-600 dark:text-emerald-400">
               + Cash Payment-In:{' '}
               <strong className="font-mono">
-                ₹{(cashSummary.totalCashPaymentIn || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashPaymentIn || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </strong>
             </span>
             <span className="text-emerald-600 dark:text-emerald-400">
               + Cash Adj(+):{' '}
               <strong className="font-mono">
-                ₹{(cashSummary.totalCashAdjustmentsIn || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashAdjustmentsIn || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </strong>
             </span>
             <span className="text-rose-500">
               − Purchases/Exp:{' '}
               <strong className="font-mono">
-                ₹{(cashSummary.totalCashPurchasesAndExpenses || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashPurchasesAndExpenses || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </strong>
             </span>
             <span className="text-rose-500">
               − Payment-Out:{' '}
               <strong className="font-mono">
-                ₹{(cashSummary.totalCashPaymentOut || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashPaymentOut || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </strong>
             </span>
             <span className="text-rose-500">
               − Cash Adj(-):{' '}
               <strong className="font-mono">
-                ₹{(cashSummary.totalCashAdjustmentsOut || 0).toLocaleString('en-IN')}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashAdjustmentsOut || 0).toLocaleString(getBaseCurrencyMeta().locale)}
               </strong>
             </span>
           </div>
           <span className="font-mono font-black text-xs text-foreground">
-            = ₹{cashBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            = {getActiveCurrencySymbol()}{cashBalance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </span>
         </div>
       )}
@@ -685,9 +686,9 @@ export const CashInHandView: React.FC = () => {
                 <SortableTh label="Reference ID" sortKey="ref" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Party / Description" sortKey="party" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
-                <SortableTh label="Cash In (+₹)" sortKey="inflow" sortState={sortState} onSort={toggleSort} align="right" />
-                <SortableTh label="Cash Out (-₹)" sortKey="outflow" sortState={sortState} onSort={toggleSort} align="right" />
-                <SortableTh label="Running Balance (₹)" sortKey="balance" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Cash In (+${getActiveCurrencySymbol()})`} sortKey="inflow" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Cash Out (-${getActiveCurrencySymbol()})`} sortKey="outflow" sortState={sortState} onSort={toggleSort} align="right" />
+                <SortableTh label={`Running Balance (${getActiveCurrencySymbol()})`} sortKey="balance" sortState={sortState} onSort={toggleSort} align="right" />
                 <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -729,12 +730,12 @@ export const CashInHandView: React.FC = () => {
                       <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap">{entry.entry_date}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
                         {entry.deposit_amount > 0
-                          ? `+₹${entry.deposit_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                          ? `+${getActiveCurrencySymbol()}${entry.deposit_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
                           : '—'}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-500">
                         {entry.withdrawal_amount > 0
-                          ? `-₹${entry.withdrawal_amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                          ? `-${getActiveCurrencySymbol()}${entry.withdrawal_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
                           : '—'}
                       </td>
                       <td
@@ -742,7 +743,7 @@ export const CashInHandView: React.FC = () => {
                           entry.running_balance >= 0 ? 'text-foreground' : 'text-rose-500'
                         }`}
                       >
-                        ₹{entry.running_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {getActiveCurrencySymbol()}{entry.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                       </td>
                       <td
                         className="py-2.5 px-4 text-right"
@@ -815,7 +816,7 @@ export const CashInHandView: React.FC = () => {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Amount (₹) *</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Amount ({getActiveCurrencySymbol()}) *</label>
                   <input
                     required
                     type="number"
@@ -894,14 +895,14 @@ export const CashInHandView: React.FC = () => {
                     .filter((a) => a.account_id > 1)
                     .map((a) => (
                       <option key={a.account_id} value={a.account_id}>
-                        {a.account_name} (₹{a.current_balance.toLocaleString('en-IN')})
+                        {a.account_name} ({getActiveCurrencySymbol()}{a.current_balance.toLocaleString(getBaseCurrencyMeta().locale)})
                       </option>
                     ))}
                 </ModernSelect>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-muted-foreground mb-1">Amount (₹) *</label>
+                  <label className="block font-semibold text-muted-foreground mb-1">Amount ({getActiveCurrencySymbol()}) *</label>
                   <input
                     required
                     type="number"

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Package, Plus } from 'lucide-react';
 import { Item } from '../../types/item';
 import { cn } from '../ui/button';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 export function filterItemsForDropdown(items: Item[], query: string): Item[] {
   const q = (query || '').trim().toLowerCase();
@@ -151,7 +152,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                     isHighlighted ? 'text-blue-50' : 'text-slate-600 dark:text-slate-300'
                   )}
                 >
-                  ₹{(item.item_mrp || 0).toFixed(2)}
+                  {getActiveCurrencySymbol()}{(item.item_mrp || 0).toFixed(2)}
                 </div>
 
                 {/* 3. Sale Price */}
@@ -165,7 +166,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                         : 'text-slate-700 dark:text-slate-200'
                   )}
                 >
-                  ₹{(item.item_sale_unit_price || 0).toFixed(2)}
+                  {getActiveCurrencySymbol()}{(item.item_sale_unit_price || 0).toFixed(2)}
                 </div>
 
                 {/* 4. Purchase Price */}
@@ -179,7 +180,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                         : 'text-slate-600 dark:text-slate-300'
                   )}
                 >
-                  ₹{(item.item_purchase_unit_price || 0).toFixed(2)}
+                  {getActiveCurrencySymbol()}{(item.item_purchase_unit_price || 0).toFixed(2)}
                 </div>
 
                 {/* 5. Stock */}

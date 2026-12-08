@@ -6,6 +6,7 @@ import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Building2, Check, UserPlus } from 'lucide-react';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 export const AddEditPartyModal: React.FC = () => {
   const { isAddEditModalOpen, editingParty, closeModal, saveParty, groups, loadGroups, isLoading, error } =
@@ -330,7 +331,7 @@ export const AddEditPartyModal: React.FC = () => {
             </span>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <Input
-                label="Opening Balance (₹)"
+                label={`Opening Balance (${getActiveCurrencySymbol()})`}
                 type="number"
                 min="0"
                 step="0.01"
@@ -371,7 +372,7 @@ export const AddEditPartyModal: React.FC = () => {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-medium text-muted-foreground">Credit Limit (₹)</label>
+                  <label className="text-xs font-medium text-muted-foreground">Credit Limit ({getActiveCurrencySymbol()})</label>
                   <label className="flex items-center gap-1 cursor-pointer text-[11px] text-muted-foreground">
                     <input
                       type="checkbox"

@@ -6,6 +6,7 @@ import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { usePOSStore } from '../../store/pos.store';
 import { useAuthStore } from '../../store/auth.store';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 export const POSShiftModal: React.FC = () => {
   const { isShiftModalOpen, toggleShiftModal, shift, openShift, recordShiftMovement, closeShift } =
@@ -55,7 +56,7 @@ export const POSShiftModal: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
                 <label className="text-xs font-bold text-foreground block mb-1">
-                  Opening Cash Float (₹)
+                  Opening Cash Float ({getActiveCurrencySymbol()})
                 </label>
                 <Input
                   type="number"
@@ -88,11 +89,11 @@ export const POSShiftModal: React.FC = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div>
                     <span className="text-muted-foreground block">Expected Cash</span>
-                    <strong className="font-mono">₹{shift.lastClosedZReport.expectedCash.toFixed(2)}</strong>
+                    <strong className="font-mono">{getActiveCurrencySymbol()}{shift.lastClosedZReport.expectedCash.toFixed(2)}</strong>
                   </div>
                   <div>
                     <span className="text-muted-foreground block">Counted Cash</span>
-                    <strong className="font-mono">₹{shift.lastClosedZReport.countedCash.toFixed(2)}</strong>
+                    <strong className="font-mono">{getActiveCurrencySymbol()}{shift.lastClosedZReport.countedCash.toFixed(2)}</strong>
                   </div>
                   <div>
                     <span className="text-muted-foreground block">Variance</span>
@@ -103,7 +104,7 @@ export const POSShiftModal: React.FC = () => {
                           : 'text-amber-600'
                       }`}
                     >
-                      {shift.lastClosedZReport.variance >= 0 ? '+' : ''}₹
+                      {shift.lastClosedZReport.variance >= 0 ? '+' : ''}{getActiveCurrencySymbol()}
                       {shift.lastClosedZReport.variance.toFixed(2)}
                     </strong>
                   </div>
@@ -133,30 +134,30 @@ export const POSShiftModal: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
               <div className="p-2.5 rounded-lg border border-border bg-secondary/20">
                 <span className="text-[10px] text-muted-foreground block">Opening Float</span>
-                <span className="text-sm font-bold font-mono">₹{shift.openingFloat.toFixed(0)}</span>
+                <span className="text-sm font-bold font-mono">{getActiveCurrencySymbol()}{shift.openingFloat.toFixed(0)}</span>
               </div>
               <div className="p-2.5 rounded-lg border border-border bg-secondary/20">
                 <span className="text-[10px] text-muted-foreground block">Cash Sales</span>
                 <span className="text-sm font-bold font-mono text-emerald-600">
-                  +₹{shift.cashSalesTotal.toFixed(0)}
+                  +{getActiveCurrencySymbol()}{shift.cashSalesTotal.toFixed(0)}
                 </span>
               </div>
               <div className="p-2.5 rounded-lg border border-border bg-secondary/20">
                 <span className="text-[10px] text-muted-foreground block">UPI / QR Sales</span>
                 <span className="text-sm font-bold font-mono text-blue-600">
-                  ₹{shift.upiSalesTotal.toFixed(0)}
+                  {getActiveCurrencySymbol()}{shift.upiSalesTotal.toFixed(0)}
                 </span>
               </div>
               <div className="p-2.5 rounded-lg border border-border bg-secondary/20">
                 <span className="text-[10px] text-muted-foreground block">Card / Credit</span>
                 <span className="text-sm font-bold font-mono">
-                  ₹{(shift.cardSalesTotal + shift.creditSalesTotal).toFixed(0)}
+                  {getActiveCurrencySymbol()}{(shift.cardSalesTotal + shift.creditSalesTotal).toFixed(0)}
                 </span>
               </div>
               <div className="p-2.5 rounded-lg border border-primary/40 bg-primary/10">
                 <span className="text-[10px] text-primary font-bold block">Drawer Expected</span>
                 <span className="text-sm font-extrabold font-mono text-primary">
-                  ₹{expectedDrawerCash.toFixed(2)}
+                  {getActiveCurrencySymbol()}{expectedDrawerCash.toFixed(2)}
                 </span>
               </div>
             </div>
@@ -188,7 +189,7 @@ export const POSShiftModal: React.FC = () => {
                 <Input
                   type="number"
                   min={1}
-                  placeholder="Amount ₹"
+                  placeholder={`Amount ${getActiveCurrencySymbol()}`}
                   value={movementAmount}
                   onChange={(e) => setMovementAmount(e.target.value)}
                   className="sm:col-span-3 h-8 text-xs font-mono"
@@ -228,14 +229,14 @@ export const POSShiftModal: React.FC = () => {
                         </strong>{' '}
                         • {m.reason}
                       </span>
-                      <span className="font-mono font-bold">₹{m.amount.toFixed(2)}</span>
+                      <span className="font-mono font-bold">{getActiveCurrencySymbol()}{m.amount.toFixed(2)}</span>
                     </div>
                   ))}
                 </div>
               )}
               <div className="text-[11px] text-muted-foreground flex justify-between pt-1 border-t border-border/50">
-                <span>Additions: +₹{cashIns.toFixed(2)}</span>
-                <span>Drops: -₹{cashDrops.toFixed(2)}</span>
+                <span>Additions: +{getActiveCurrencySymbol()}{cashIns.toFixed(2)}</span>
+                <span>Drops: -{getActiveCurrencySymbol()}{cashDrops.toFixed(2)}</span>
               </div>
             </div>
 
@@ -245,7 +246,7 @@ export const POSShiftModal: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
                 <div>
                   <label className="text-[11px] text-muted-foreground block mb-1">
-                    Physical Counted Cash in Drawer (₹)
+                    Physical Counted Cash in Drawer ({getActiveCurrencySymbol()})
                   </label>
                   <Input
                     type="number"

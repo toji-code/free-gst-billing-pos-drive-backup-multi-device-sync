@@ -28,6 +28,7 @@ import { PrintPreviewTarget } from '../../types/print';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { Button } from '../../components/ui/button';
 import { ModernFilterSelect } from '../../components/common/ModernFilterSelect';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 export const BatchSerialTrackerView: React.FC = () => {
   const {
@@ -549,8 +550,8 @@ export const BatchSerialTrackerView: React.FC = () => {
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono">₹{(b.mrp || 0).toFixed(2)}</td>
-                      <td className="py-2.5 px-4 text-right font-mono">₹{(b.purchase_price || 0).toFixed(2)}</td>
+                      <td className="py-2.5 px-4 text-right font-mono">{getActiveCurrencySymbol()}{(b.mrp || 0).toFixed(2)}</td>
+                      <td className="py-2.5 px-4 text-right font-mono">{getActiveCurrencySymbol()}{(b.purchase_price || 0).toFixed(2)}</td>
                       <td className="py-2.5 px-4 text-right font-mono font-bold text-foreground">{b.available_qty}</td>
                     </tr>
                   ))

@@ -12,6 +12,7 @@ import {
   resolveEffectiveUpi,
 } from '../../utils/print-calculations';
 import { formatVoucherDateTimePrint } from '../../utils/date';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 
 interface ThermalReceiptTemplateProps {
   kind: 'sale' | 'purchase';
@@ -228,23 +229,23 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
 
         <div className={`flex justify-between text-[12.5px] pt-1 border-t border-black ${headerBold}`}>
           <span>NET TOTAL</span>
-          <span>₹{formatINR(grandTotal)}</span>
+          <span>{getActiveCurrencySymbol()}{formatINR(grandTotal)}</span>
         </div>
 
         <div className="flex justify-between text-[9.5px]">
           <span>{isSale ? 'Received' : 'Paid'}</span>
-          <span>₹{formatINR(paidAmount)}</span>
+          <span>{getActiveCurrencySymbol()}{formatINR(paidAmount)}</span>
         </div>
         {balanceDue > 0 && (
           <div className={`flex justify-between text-[10px] ${headerBold}`}>
             <span>Balance Due</span>
-            <span>₹{formatINR(balanceDue)}</span>
+            <span>{getActiveCurrencySymbol()}{formatINR(balanceDue)}</span>
           </div>
         )}
 
         {config.thermalShowYouSaved && totalMrpSavings > 0 && (
           <div className={`text-center border border-dashed border-black py-0.5 mt-1 text-[10px] ${headerBold}`}>
-            *** YOU SAVED ₹{formatINR(totalMrpSavings)} ON MRP ***
+            *** YOU SAVED {getActiveCurrencySymbol()}{formatINR(totalMrpSavings)} ON MRP ***
           </div>
         )}
 
@@ -252,8 +253,8 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
           previousPartyBalance !== undefined &&
           previousPartyBalance !== 0 && (
             <div className="text-[9px] pt-0.5 border-t border-dotted border-black flex justify-between">
-              <span>Prev Bal: ₹{formatINR(previousPartyBalance)}</span>
-              <span>Net Bal: ₹{formatINR(previousPartyBalance + balanceDue)}</span>
+              <span>Prev Bal: {getActiveCurrencySymbol()}{formatINR(previousPartyBalance)}</span>
+              <span>Net Bal: {getActiveCurrencySymbol()}{formatINR(previousPartyBalance + balanceDue)}</span>
             </div>
           )}
       </div>
@@ -273,7 +274,7 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
             </div>
           )}
           <div className={`text-[9px] mt-0.5 ${headerBold}`}>
-            SCAN & PAY {balanceDue > 0 ? `₹${formatINR(balanceDue)}` : 'VIA UPI'}
+            SCAN & PAY {balanceDue > 0 ? `${getActiveCurrencySymbol()}${formatINR(balanceDue)}` : 'VIA UPI'}
           </div>
           <div className="text-[8.5px] truncate">{resolvedUpi.upiId}</div>
         </div>
