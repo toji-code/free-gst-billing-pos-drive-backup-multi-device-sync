@@ -46,6 +46,7 @@ export const PageAnalyticsView: React.FC = () => {
   );
   const [chartMode, setChartMode] = useState<ChartMode>('spline');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<ContextAnalyticsResult | null>(null);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
 
@@ -58,9 +59,25 @@ export const PageAnalyticsView: React.FC = () => {
   const sourceRoute = pageAnalyticsContext?.sourceRoute || 'dashboard';
   const sourceLabel = pageAnalyticsContext?.sourceLabel || 'Dashboard';
 
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (e.defaultPrevented || printTarget) return;
+      const ui = useUIStore.getState();
+      if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setCurrentRoute(sourceRoute);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [printTarget, setCurrentRoute, sourceRoute]);
+
   const loadAnalytics = async () => {
     if (!window.api?.getContextAnalytics) return;
     setLoading(true);
+    setError(null);
     try {
       const res = await window.api.getContextAnalytics({
         module,
@@ -70,9 +87,14 @@ export const PageAnalyticsView: React.FC = () => {
       });
       if (res.success && res.data) {
         setData(res.data);
+      } else {
+        setData(null);
+        setError(res.error || 'Failed to load analytics data for this module.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load context analytics:', err);
+      setData(null);
+      setError(err?.message || 'Unexpected error while loading analytics.');
     } finally {
       setLoading(false);
     }
@@ -147,30 +169,30 @@ export const PageAnalyticsView: React.FC = () => {
         iconClassName="bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20"
         title={pageAnalyticsContext?.title || data?.title || 'Context Business Analytics'}
         subtitle={pageAnalyticsContext?.subtitle || data?.subtitle || 'Real-time operational analytics & period breakdown'}
+        leftAction={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setCurrentRoute(sourceRoute)}
+            className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to {sourceLabel}</span>
+          </Button>
+        }
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrentRoute(sourceRoute)}
-              className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to {sourceLabel}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void loadAnalytics()}
-              disabled={loading}
-              className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void loadAnalytics()}
+            disabled={loading}
+            className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </Button>
         }
       />
 
@@ -232,6 +254,21 @@ export const PageAnalyticsView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 flex items-center justify-between gap-3 text-xs text-rose-700 dark:text-rose-300">
+          <span className="font-medium">{error}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void loadAnalytics()}
+            className="h-7 px-2.5 text-[11px] font-semibold border-rose-500/30 hover:bg-rose-500/15"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
 
       {/* 4 Contextual KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">

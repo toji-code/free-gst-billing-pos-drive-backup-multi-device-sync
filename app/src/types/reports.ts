@@ -932,7 +932,20 @@ export type AnalyticsModuleId =
   | 'LOANS'
   | 'FIXED_ASSETS'
   | 'ACCOUNTING'
-  | 'BROADCASTING';
+  | 'BROADCASTING'
+  | 'COMPANY_REVENUE'
+  | 'COMPANY_PROFIT'
+  | 'COMPANY_AR_AP'
+  | 'COMPANY_LIQUIDITY'
+  | 'COMPANY_GST'
+  | 'COMPANY_PAYMENT_MIX'
+  | 'COMPANY_TOP_CUSTOMERS'
+  | 'COMPANY_TOP_PRODUCTS'
+  | 'COMPANY_SALES_DYNAMICS'
+  | 'COMPANY_DEAD_STOCK'
+  | 'COMPANY_CUSTOMER_RFM'
+  | 'COMPANY_AGEING'
+  | 'COMPANY_CASHFLOW';
 
 export interface ContextAnalyticsKpi {
   label: string;

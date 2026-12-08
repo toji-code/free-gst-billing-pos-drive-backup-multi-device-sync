@@ -2,14 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArrowUpRight,
   BarChart3,
-  Calendar,
   CheckCircle2,
   Clock,
   Cloud,
   Database,
   Download,
-  ExternalLink,
   FileSpreadsheet,
   HardDrive,
   IndianRupee,
@@ -18,7 +17,6 @@ import {
   Package,
   Printer,
   RefreshCw,
-  Search,
   Send,
   ShieldCheck,
   TrendingUp,
@@ -27,7 +25,6 @@ import {
   Warehouse,
   Wifi,
   Wrench,
-  X,
 } from 'lucide-react';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -35,12 +32,13 @@ import { Badge } from '../../components/ui/badge';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import {
   CompanyAnalyticsDrilldownKey,
-  CompanyAnalyticsDrilldownResult,
   CompanyHubAnalytics,
   CompanyHubAnalyticsPeriod,
 } from '../../types/company-hub';
+import { AnalyticsModuleId } from '../../types/reports';
 import { useUIStore } from '../../store/ui.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
+import { toLocalYMD } from '../../utils/date';
 
 const formatINR = (amount: number): string =>
   new Intl.NumberFormat('en-IN', {
@@ -67,7 +65,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
   companyName,
   onNotify,
 }) => {
-  const { setCurrentRoute } = useUIStore();
+  const { setCurrentRoute, openPageAnalytics, setCompanyHubTargetTab } = useUIStore();
   const openWhatsAppShare = useWhatsAppShareStore((s) => s.openWhatsAppShare);
   const [period, setPeriod] = useState<CompanyHubAnalyticsPeriod>('this_fy');
   const [customStart, setCustomStart] = useState<string>(() => {
@@ -82,54 +80,118 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
   const [healingBusy, setHealingBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
 
-  // Interactive Drill-Down Modal state
-  const [drilldownLoading, setDrilldownLoading] = useState(false);
-  const [drilldownData, setDrilldownData] = useState<CompanyAnalyticsDrilldownResult | null>(null);
-  const [drilldownSearch, setDrilldownSearch] = useState('');
+  const openAnalyticsPage = useCallback(
+    (metricKey: CompanyAnalyticsDrilldownKey, monthKey?: string) => {
+      const configMap: Record<
+        CompanyAnalyticsDrilldownKey,
+        { module: AnalyticsModuleId; title: string; subtitle: string }
+      > = {
+        gross_revenue: {
+          module: 'COMPANY_REVENUE',
+          title: 'Gross Sales & POS Revenue Analytics',
+          subtitle: 'Combined Sale Invoice + POS Terminal billing velocity, collections, and top buyers',
+        },
+        net_profit: {
+          module: 'COMPANY_PROFIT',
+          title: 'Profitability & Net Margin Analytics',
+          subtitle: 'Net revenue after returns, estimated COGS, operating expenses, and net profit margin',
+        },
+        receivables_payables: {
+          module: 'COMPANY_AR_AP',
+          title: 'Receivables vs Payables Analytics',
+          subtitle: 'Net working credit exposure across customer dues (AR) and supplier obligations (AP)',
+        },
+        cash_bank_liquidity: {
+          module: 'COMPANY_LIQUIDITY',
+          title: 'Cash, Bank & Liquidity Analytics',
+          subtitle: 'Combined cash drawer & bank account balances with period inflow/outflow tracking',
+        },
+        inventory_valuation: {
+          module: 'ITEMS',
+          title: 'Inventory Valuation & SKU Analytics',
+          subtitle: 'Closing stock cost valuation, category split, reorder alerts, and period item velocity',
+        },
+        gst_liability: {
+          module: 'COMPANY_GST',
+          title: 'GST Liability & B2B / B2C Tax Analytics',
+          subtitle: 'Output GST collected vs Purchase Input Tax Credit (ITC) and compliance breakdown',
+        },
+        monthly_trend: {
+          module: 'COMPANY_REVENUE',
+          title: monthKey ? `Monthly Revenue & Billing (${monthKey})` : 'Monthly Revenue Trend Analytics',
+          subtitle: 'Itemized invoices, POS counter sales, collections, and buyer distribution',
+        },
+        payment_mix: {
+          module: 'COMPANY_PAYMENT_MIX',
+          title: 'Payment Mode Breakdown Analytics',
+          subtitle: 'Settlement preferences across Cash, UPI, Bank Transfer, Card, and Credit billing',
+        },
+        top_customers: {
+          module: 'COMPANY_TOP_CUSTOMERS',
+          title: 'Top Customers Leaderboard Analytics',
+          subtitle: 'Top buying customers, bill counts, and collectible receivables',
+        },
+        top_products: {
+          module: 'COMPANY_TOP_PRODUCTS',
+          title: 'Top Items by Margin & Profit Analytics',
+          subtitle: 'Live product revenue vs purchase-cost COGS and gross profit margin per SKU',
+        },
+        warehouse_stock: {
+          module: 'WAREHOUSES',
+          title: 'Godowns & Stock Health Analytics',
+          subtitle: 'Multi-store stock distribution, godown valuation, and inter-warehouse transfers',
+        },
+        sales_dynamics: {
+          module: 'COMPANY_SALES_DYNAMICS',
+          title: 'Sales Dynamics, Peak Days & Margin Leakage',
+          subtitle: 'Weekday sales cadence, invoice discounts granted, and credit note return impact',
+        },
+        dead_stock: {
+          module: 'COMPANY_DEAD_STOCK',
+          title: 'Inventory ABC & 60+ Day Dead Stock Analytics',
+          subtitle: 'Capital locked in slow-moving or unsold SKUs with zero sales in the past 60 days',
+        },
+        customer_rfm: {
+          module: 'COMPANY_CUSTOMER_RFM',
+          title: 'Customer RFM Retention & Churn Radar',
+          subtitle: 'Customer recency, VIP champions, and 45+ day win-back opportunities',
+        },
+        ageing_overdue: {
+          module: 'COMPANY_AGEING',
+          title: 'Receivables Ageing & Overdue Recovery Analytics',
+          subtitle: 'Customer balance ageing across 0-30, 31-60, 61-90, and 90+ day buckets',
+        },
+        expenses_cashflow: {
+          module: 'COMPANY_CASHFLOW',
+          title: 'Operating Cash Flow & Expense Burn Analytics',
+          subtitle: 'Cash inflows, supplier payouts, operating expenses, and net operating cash runway',
+        },
+      };
 
-  const openDrilldown = useCallback(
-    async (metricKey: CompanyAnalyticsDrilldownKey, filterParam?: string) => {
-      setDrilldownLoading(true);
-      setDrilldownSearch('');
-      setDrilldownData({
-        metricKey,
-        title: 'Loading Breakdown...',
-        subtitle: 'Querying live SQLite ledger...',
-        columns: [],
-        rows: [],
-      });
-      try {
-        const res = await window.api?.getCompanyHubDrilldown?.(
-          metricKey,
-          period,
-          period === 'custom' ? customStart : undefined,
-          period === 'custom' ? customEnd : undefined,
-          filterParam
-        );
-        if (res?.success && res.drilldown) {
-          setDrilldownData(res.drilldown);
-        } else {
-          setDrilldownData(null);
-          onNotify?.(res?.error || 'Could not load breakdown details', true);
-        }
-      } catch (err: any) {
-        setDrilldownData(null);
-        onNotify?.(err?.message || 'Error loading drill-down data', true);
-      } finally {
-        setDrilldownLoading(false);
+      const target = configMap[metricKey];
+      let dateFrom = analytics?.startDate || (period === 'custom' ? customStart : undefined);
+      let dateTo = analytics?.endDate || (period === 'custom' ? customEnd : undefined);
+
+      if (monthKey && /^\d{4}-\d{2}$/.test(monthKey)) {
+        const [yr, mo] = monthKey.split('-').map(Number);
+        const lastDay = toLocalYMD(new Date(yr, mo, 0));
+        dateFrom = `${monthKey}-01`;
+        dateTo = lastDay;
       }
-    },
-    [period, customStart, customEnd, onNotify]
-  );
 
-  useEffect(() => {
-    if (!drilldownData) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrilldownData(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [drilldownData]);
+      setCompanyHubTargetTab('health');
+      openPageAnalytics({
+        module: target.module,
+        title: target.title,
+        subtitle: target.subtitle,
+        sourceRoute: 'my-company',
+        sourceLabel: 'Business Analytics',
+        dateFrom,
+        dateTo,
+      });
+    },
+    [analytics?.endDate, analytics?.startDate, customEnd, customStart, openPageAnalytics, period, setCompanyHubTargetTab]
+  );
 
   const loadAnalytics = useCallback(
     async (targetPeriod: CompanyHubAnalyticsPeriod, sDate?: string, eDate?: string) => {
@@ -365,12 +427,14 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
       {k && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Card
-            onClick={() => void openDrilldown('gross_revenue')}
-            className="p-4 bg-card border-border hover:border-blue-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-1.5 group"
+            onClick={() => openAnalyticsPage('gross_revenue')}
+            className="p-4 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-blue-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-2 group"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Gross Sales &amp; POS Revenue</span>
-              <IndianRupee className="w-4 h-4 text-blue-600" />
+              <span className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                <IndianRupee className="w-3.5 h-3.5" />
+              </span>
             </div>
             <div className="text-2xl font-black text-foreground tabular-nums">
               {formatINR(k.grossRevenue)}
@@ -383,18 +447,21 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                 <span className="text-blue-600 font-semibold">POS: {formatINR(k.posRevenue)}</span>
               )}
             </div>
-            <div className="text-[10px] font-semibold text-blue-600 pt-1 group-hover:underline">
-              View Detailed Breakdown →
+            <div className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 pt-1 inline-flex items-center gap-1 group-hover:underline">
+              <span>Open Full Analytics</span>
+              <ArrowUpRight className="w-3 h-3" />
             </div>
           </Card>
 
           <Card
-            onClick={() => void openDrilldown('net_profit')}
-            className="p-4 bg-card border-border hover:border-emerald-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-1.5 group"
+            onClick={() => openAnalyticsPage('net_profit')}
+            className="p-4 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-emerald-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-2 group"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Estimated Net Profit</span>
-              <TrendingUp className="w-4 h-4 text-emerald-600" />
+              <span className="h-7 w-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <TrendingUp className="w-3.5 h-3.5" />
+              </span>
             </div>
             <div
               className={`text-2xl font-black tabular-nums ${
@@ -407,18 +474,21 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
               <span>Margin: {k.netMarginPercent.toFixed(1)}%</span>
               <span>Exp: {formatINR(k.expenses)}</span>
             </div>
-            <div className="text-[10px] font-semibold text-emerald-600 pt-1 group-hover:underline">
-              View Detailed Breakdown →
+            <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 pt-1 inline-flex items-center gap-1 group-hover:underline">
+              <span>Open Full Analytics</span>
+              <ArrowUpRight className="w-3 h-3" />
             </div>
           </Card>
 
           <Card
-            onClick={() => void openDrilldown('receivables_payables')}
-            className="p-4 bg-card border-border hover:border-amber-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-1.5 group"
+            onClick={() => openAnalyticsPage('receivables_payables')}
+            className="p-4 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-amber-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-2 group"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Receivables vs Payables</span>
-              <Users className="w-4 h-4 text-amber-600" />
+              <span className="h-7 w-7 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Users className="w-3.5 h-3.5" />
+              </span>
             </div>
             <div className="text-lg font-black text-foreground tabular-nums flex items-baseline gap-2">
               <span className="text-emerald-600">{formatINR(k.receivables)}</span>
@@ -428,18 +498,21 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
             <div className="text-[11px] text-muted-foreground">
               Net Working Position: {formatINR(k.receivables - k.payables)}
             </div>
-            <div className="text-[10px] font-semibold text-amber-600 pt-1 group-hover:underline">
-              View Detailed Breakdown →
+            <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 pt-1 inline-flex items-center gap-1 group-hover:underline">
+              <span>Open Full Analytics</span>
+              <ArrowUpRight className="w-3 h-3" />
             </div>
           </Card>
 
           <Card
-            onClick={() => void openDrilldown('cash_bank_liquidity')}
-            className="p-4 bg-card border-border hover:border-cyan-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-1.5 group"
+            onClick={() => openAnalyticsPage('cash_bank_liquidity')}
+            className="p-4 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-cyan-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-2 group"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Cash &amp; Bank Liquidity</span>
-              <Wallet className="w-4 h-4 text-cyan-600" />
+              <span className="h-7 w-7 rounded-lg bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+                <Wallet className="w-3.5 h-3.5" />
+              </span>
             </div>
             <div className="text-2xl font-black text-foreground tabular-nums">
               {formatINR(k.totalLiquidity)}
@@ -448,18 +521,21 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
               <span>Cash: {formatINR(k.cashInHand)}</span>
               <span>Bank: {formatINR(k.bankBalance)}</span>
             </div>
-            <div className="text-[10px] font-semibold text-cyan-600 pt-1 group-hover:underline">
-              View Detailed Breakdown →
+            <div className="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 pt-1 inline-flex items-center gap-1 group-hover:underline">
+              <span>Open Full Analytics</span>
+              <ArrowUpRight className="w-3 h-3" />
             </div>
           </Card>
 
           <Card
-            onClick={() => void openDrilldown('inventory_valuation')}
-            className="p-4 bg-card border-border hover:border-purple-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-1.5 group"
+            onClick={() => openAnalyticsPage('inventory_valuation')}
+            className="p-4 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-purple-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-2 group"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Inventory Valuation</span>
-              <Package className="w-4 h-4 text-purple-600" />
+              <span className="h-7 w-7 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                <Package className="w-3.5 h-3.5" />
+              </span>
             </div>
             <div className="text-2xl font-black text-foreground tabular-nums">
               {formatINR(k.inventoryValuation)}
@@ -470,18 +546,21 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                 {k.lowStockItems} low stock
               </span>
             </div>
-            <div className="text-[10px] font-semibold text-purple-600 pt-1 group-hover:underline">
-              View Detailed Breakdown →
+            <div className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 pt-1 inline-flex items-center gap-1 group-hover:underline">
+              <span>Open Full Analytics</span>
+              <ArrowUpRight className="w-3 h-3" />
             </div>
           </Card>
 
           <Card
-            onClick={() => void openDrilldown('gst_liability')}
-            className="p-4 bg-card border-border hover:border-indigo-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-1.5 group"
+            onClick={() => openAnalyticsPage('gst_liability')}
+            className="p-4 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-indigo-500/60 hover:shadow-md transition-all cursor-pointer shadow-xs space-y-2 group"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Net GST Liability</span>
-              <Layers className="w-4 h-4 text-indigo-600" />
+              <span className="h-7 w-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <Layers className="w-3.5 h-3.5" />
+              </span>
             </div>
             <div className="text-2xl font-black text-foreground tabular-nums">
               {formatINR(k.netGstLiability)}
@@ -490,8 +569,9 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
               <span>Out: {formatINR(k.outputGst)}</span>
               <span>ITC: {formatINR(k.inputGst)}</span>
             </div>
-            <div className="text-[10px] font-semibold text-indigo-600 pt-1 group-hover:underline">
-              View Detailed Breakdown →
+            <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 pt-1 inline-flex items-center gap-1 group-hover:underline">
+              <span>Open Full Analytics</span>
+              <ArrowUpRight className="w-3 h-3" />
             </div>
           </Card>
         </div>
@@ -531,8 +611,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                       key={m.monthKey}
                       onMouseEnter={() => setHoveredMonth(m.monthKey)}
                       onMouseLeave={() => setHoveredMonth(null)}
-                      onClick={() => void openDrilldown('monthly_trend', m.monthKey)}
-                      title={`Click to view itemized ${m.label} vouchers`}
+                      onClick={() => openAnalyticsPage('monthly_trend', m.monthKey)}
+                      title={`Click to open full analytics for ${m.label}`}
                       className="flex flex-col items-center justify-end h-full group relative cursor-pointer"
                     >
                       {isHovered && (
@@ -563,13 +643,14 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </Card>
 
           <Card
-            onClick={() => void openDrilldown('payment_mix')}
+            onClick={() => openAnalyticsPage('payment_mix')}
             className="p-5 bg-card border-border hover:border-blue-500/50 transition-all cursor-pointer shadow-xs space-y-4 group"
           >
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-bold text-foreground">Payment Mode Breakdown</h3>
-              <span className="text-[10px] font-semibold text-primary group-hover:underline">
-                View Breakdown →
+              <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-1 group-hover:underline">
+                <span>Open Analytics</span>
+                <ArrowUpRight className="w-3 h-3" />
               </span>
             </div>
             {analytics.paymentMix.length === 0 ? (
@@ -613,7 +694,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
       {analytics && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card
-            onClick={() => void openDrilldown('top_customers')}
+            onClick={() => openAnalyticsPage('top_customers')}
             className="p-5 bg-card border-border hover:border-blue-500/50 transition-all cursor-pointer shadow-xs space-y-3 group"
           >
             <div className="flex items-center justify-between border-b border-border pb-2">
@@ -621,7 +702,10 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                 <Users className="w-4 h-4 text-blue-600" />
                 <span>Top 5 Customers</span>
               </h3>
-              <span className="text-[10px] font-semibold text-primary group-hover:underline">View All →</span>
+              <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-0.5 group-hover:underline">
+                <span>Open</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
             </div>
             {analytics.topCustomers.length === 0 ? (
               <p className="text-xs text-muted-foreground py-6 text-center">No customer invoices in period.</p>
@@ -648,7 +732,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </Card>
 
           <Card
-            onClick={() => void openDrilldown('top_products')}
+            onClick={() => openAnalyticsPage('top_products')}
             className="p-5 bg-card border-border hover:border-purple-500/50 transition-all cursor-pointer shadow-xs space-y-3 group"
           >
             <div className="flex items-center justify-between border-b border-border pb-2">
@@ -656,7 +740,10 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                 <Package className="w-4 h-4 text-purple-600" />
                 <span>Top 5 Items by Margin</span>
               </h3>
-              <span className="text-[10px] font-semibold text-purple-600 group-hover:underline">View All →</span>
+              <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 inline-flex items-center gap-0.5 group-hover:underline">
+                <span>Open</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
             </div>
             {analytics.topProducts.length === 0 ? (
               <p className="text-xs text-muted-foreground py-6 text-center">No item movement in period.</p>
@@ -687,7 +774,7 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </Card>
 
           <Card
-            onClick={() => void openDrilldown('warehouse_stock')}
+            onClick={() => openAnalyticsPage('warehouse_stock')}
             className="p-5 bg-card border-border hover:border-amber-500/50 transition-all cursor-pointer shadow-xs space-y-3 group"
           >
             <div className="flex items-center justify-between border-b border-border pb-2">
@@ -695,7 +782,10 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                 <Warehouse className="w-4 h-4 text-amber-600" />
                 <span>Godown Stock Health</span>
               </h3>
-              <span className="text-[10px] font-semibold text-amber-600 group-hover:underline">Inspect SKUs →</span>
+              <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 inline-flex items-center gap-0.5 group-hover:underline">
+                <span>Open</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
             </div>
             <div className="divide-y divide-border/60 text-xs">
               {analytics.warehouseHealth.map((w) => (
@@ -719,12 +809,12 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
         </div>
       )}
 
-      {/* Executive Ratios Strip (Clickable) */}
+      {/* Executive Ratios Strip (Clickable -> Opens Full Analytics Page) */}
       {k && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
           <Card
-            onClick={() => void openDrilldown('top_products')}
-            className="p-3 bg-card border-border hover:border-emerald-500/50 cursor-pointer shadow-xs transition-all"
+            onClick={() => openAnalyticsPage('top_products')}
+            className="p-3.5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-emerald-500/50 hover:shadow-sm cursor-pointer shadow-xs transition-all"
           >
             <div className="text-[10px] font-bold uppercase text-muted-foreground">Gross Margin</div>
             <div className="text-base font-black text-emerald-600 mt-0.5 tabular-nums">
@@ -733,8 +823,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
             <div className="text-[10px] text-muted-foreground">COGS {formatINR(k.cogs)}</div>
           </Card>
           <Card
-            onClick={() => void openDrilldown('expenses_cashflow')}
-            className="p-3 bg-card border-border hover:border-blue-500/50 cursor-pointer shadow-xs transition-all"
+            onClick={() => openAnalyticsPage('expenses_cashflow')}
+            className="p-3.5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-blue-500/50 hover:shadow-sm cursor-pointer shadow-xs transition-all"
           >
             <div className="text-[10px] font-bold uppercase text-muted-foreground">OpEx Ratio</div>
             <div className="text-base font-black text-foreground mt-0.5 tabular-nums">
@@ -743,8 +833,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
             <div className="text-[10px] text-muted-foreground">Expenses {formatINR(k.expenses)}</div>
           </Card>
           <Card
-            onClick={() => void openDrilldown('gross_revenue')}
-            className="p-3 bg-card border-border hover:border-blue-500/50 cursor-pointer shadow-xs transition-all"
+            onClick={() => openAnalyticsPage('gross_revenue')}
+            className="p-3.5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-blue-500/50 hover:shadow-sm cursor-pointer shadow-xs transition-all"
           >
             <div className="text-[10px] font-bold uppercase text-muted-foreground">Avg Order Value</div>
             <div className="text-base font-black text-blue-600 mt-0.5 tabular-nums">
@@ -753,8 +843,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
             <div className="text-[10px] text-muted-foreground">{k.invoiceCount} total bills</div>
           </Card>
           <Card
-            onClick={() => void openDrilldown('cash_bank_liquidity')}
-            className="p-3 bg-card border-border hover:border-cyan-500/50 cursor-pointer shadow-xs transition-all"
+            onClick={() => openAnalyticsPage('cash_bank_liquidity')}
+            className="p-3.5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-cyan-500/50 hover:shadow-sm cursor-pointer shadow-xs transition-all"
           >
             <div className="text-[10px] font-bold uppercase text-muted-foreground">Working Capital</div>
             <div className="text-base font-black text-foreground mt-0.5 tabular-nums">
@@ -763,8 +853,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
             <div className="text-[10px] text-muted-foreground">Cash + AR + Stock - AP</div>
           </Card>
           <Card
-            onClick={() => void openDrilldown('ageing_overdue')}
-            className="p-3 bg-card border-border hover:border-amber-500/50 cursor-pointer shadow-xs transition-all"
+            onClick={() => openAnalyticsPage('ageing_overdue')}
+            className="p-3.5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-amber-500/50 hover:shadow-sm cursor-pointer shadow-xs transition-all"
           >
             <div className="text-[10px] font-bold uppercase text-muted-foreground">DSO / DPO Cycle</div>
             <div className="text-base font-black text-foreground mt-0.5 tabular-nums">
@@ -773,8 +863,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
             <div className="text-[10px] text-muted-foreground">Collection vs Payables</div>
           </Card>
           <Card
-            onClick={() => void openDrilldown('expenses_cashflow')}
-            className="p-3 bg-card border-border hover:border-cyan-500/50 cursor-pointer shadow-xs transition-all"
+            onClick={() => openAnalyticsPage('expenses_cashflow')}
+            className="p-3.5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-cyan-500/50 hover:shadow-sm cursor-pointer shadow-xs transition-all"
           >
             <div className="text-[10px] font-bold uppercase text-muted-foreground">Cash Runway</div>
             <div className="text-base font-black text-cyan-600 mt-0.5 tabular-nums">
@@ -789,19 +879,19 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
       {analytics && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* 1. Peak Billing Hours, Weekday Pattern & Margin Leakage */}
-          <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+          <Card
+            onClick={() => openAnalyticsPage('sales_dynamics')}
+            className="p-5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-blue-500/50 transition-all cursor-pointer shadow-xs space-y-4 group"
+          >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <Clock className="w-4 h-4 text-blue-600" />
                 <span>Sales Dynamics, Peak Days &amp; Discount Leakage</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => void openDrilldown('sales_dynamics')}
-                className="text-[10px] font-semibold text-blue-600 hover:underline"
-              >
-                Inspect Discounts ({analytics.salesDynamics.returnRatePercent}% ret) →
-              </button>
+              <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 inline-flex items-center gap-1 group-hover:underline">
+                <span>Full Analysis ({analytics.salesDynamics.returnRatePercent}% ret)</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
@@ -852,7 +942,10 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </Card>
 
           {/* 2. Inventory ABC Classification & 60+ Day Dead Stock Alert */}
-          <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+          <Card
+            onClick={() => openAnalyticsPage('dead_stock')}
+            className="p-5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-purple-500/50 transition-all cursor-pointer shadow-xs space-y-4 group"
+          >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <Package className="w-4 h-4 text-purple-600" />
@@ -864,13 +957,10 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                     {analytics.inventoryIntelligence.deadStockCount} Dead SKUs ({formatINR(analytics.inventoryIntelligence.deadStockValue)})
                   </Badge>
                 )}
-                <button
-                  type="button"
-                  onClick={() => void openDrilldown('dead_stock')}
-                  className="text-[10px] font-semibold text-purple-600 hover:underline"
-                >
-                  Inspect All →
-                </button>
+                <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 inline-flex items-center gap-1 group-hover:underline">
+                  <span>Open Analytics</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </span>
               </div>
             </div>
 
@@ -919,19 +1009,19 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </Card>
 
           {/* 3. Customer RFM Retention & 1-Click Win-Back WhatsApp */}
-          <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+          <Card
+            onClick={() => openAnalyticsPage('customer_rfm')}
+            className="p-5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-emerald-500/50 transition-all cursor-pointer shadow-xs space-y-4 group"
+          >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <Users className="w-4 h-4 text-emerald-600" />
                 <span>Customer RFM &amp; Churn Radar</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => void openDrilldown('customer_rfm')}
-                className="text-[10px] font-semibold text-emerald-600 hover:underline"
-              >
-                Inspect Customers ({analytics.customerRfm.top5ConcentrationPercent}% Top-5) →
-              </button>
+              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 group-hover:underline">
+                <span>Full Analysis ({analytics.customerRfm.top5ConcentrationPercent}% Top-5)</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
             </div>
 
             <div className="grid grid-cols-4 gap-2 text-center text-xs">
@@ -973,7 +1063,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           openWhatsAppShare({
                             documentType: 'PARTY_REMINDER',
                             title: `Win-Back Offer — ${c.partyName}`,
@@ -981,8 +1072,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                             defaultPartyName: c.partyName,
                             defaultPhone: c.phone,
                             defaultMessage: `Hello ${c.partyName}, we miss you at ${companyName}! Enjoy a special welcome-back offer on your next order with us. Visit or reply on WhatsApp to order!`,
-                          })
-                        }
+                          });
+                        }}
                         className="h-7 text-[10px] gap-1 shrink-0 text-emerald-700 border-emerald-500/30"
                       >
                         <MessageSquare className="w-3 h-3" />
@@ -996,19 +1087,19 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </Card>
 
           {/* 4. Receivables & Payables Ageing + 1-Click UPI Reminder */}
-          <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+          <Card
+            onClick={() => openAnalyticsPage('ageing_overdue')}
+            className="p-5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-amber-500/50 transition-all cursor-pointer shadow-xs space-y-4 group"
+          >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <IndianRupee className="w-4 h-4 text-amber-600" />
                 <span>Receivables &amp; Payables Ageing</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => void openDrilldown('ageing_overdue')}
-                className="text-[10px] font-semibold text-amber-600 hover:underline"
-              >
-                Inspect Overdue ({analytics.ageingIntelligence.dsoDays}d DSO) →
-              </button>
+              <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1 group-hover:underline">
+                <span>Full Analysis ({analytics.ageingIntelligence.dsoDays}d DSO)</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
             </div>
 
             <div className="grid grid-cols-4 gap-2 text-xs">
@@ -1042,7 +1133,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           openWhatsAppShare({
                             documentType: 'PARTY_REMINDER',
                             title: `Payment Reminder — ${r.partyName}`,
@@ -1052,8 +1144,8 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
                             includeUpiQrOption: true,
                             upiAmount: r.amount,
                             defaultMessage: `Hello ${r.partyName}, friendly reminder regarding your outstanding balance of ${formatINR(r.amount)} (${r.ageDays} days) with ${companyName}. Please pay using the attached UPI QR or reply once settled. Thank you!`,
-                          })
-                        }
+                          });
+                        }}
                         className="h-7 text-[10px] gap-1 shrink-0 text-blue-700 border-blue-500/30"
                       >
                         <Send className="w-3 h-3" />
@@ -1067,19 +1159,19 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </Card>
 
           {/* 5. Cash Flow Waterfall & Expense Category Breakdown */}
-          <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+          <Card
+            onClick={() => openAnalyticsPage('expenses_cashflow')}
+            className="p-5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-cyan-500/50 transition-all cursor-pointer shadow-xs space-y-4 group"
+          >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <Wallet className="w-4 h-4 text-cyan-600" />
                 <span>Cash Flow &amp; Operating Expenses</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => void openDrilldown('expenses_cashflow')}
-                className="text-[10px] font-semibold text-cyan-600 hover:underline"
-              >
-                Inspect Vouchers ({formatINR(analytics.cashFlowIntelligence.dailyBurnRate)}/d) →
-              </button>
+              <span className="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 inline-flex items-center gap-1 group-hover:underline">
+                <span>Full Analysis ({formatINR(analytics.cashFlowIntelligence.dailyBurnRate)}/d)</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5 text-xs">
@@ -1132,19 +1224,19 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
           </Card>
 
           {/* 6. GST Output vs Input ITC & B2B/B2C Breakdown */}
-          <Card className="p-5 bg-card border-border shadow-xs space-y-4">
+          <Card
+            onClick={() => openAnalyticsPage('gst_liability')}
+            className="p-5 rounded-xl bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-indigo-500/50 transition-all cursor-pointer shadow-xs space-y-4 group"
+          >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <Layers className="w-4 h-4 text-indigo-600" />
                 <span>GST Liability &amp; B2B / B2C Tax Mix</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => void openDrilldown('gst_liability')}
-                className="text-[10px] font-semibold text-indigo-600 hover:underline"
-              >
-                Inspect GST Invoices ({analytics.taxCompliance.hsnSummaryCount} HSN) →
-              </button>
+              <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1 group-hover:underline">
+                <span>Full Analysis ({analytics.taxCompliance.hsnSummaryCount} HSN)</span>
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
@@ -1341,171 +1433,6 @@ export const CompanyAnalyticsEngine: React.FC<CompanyAnalyticsEngineProps> = ({
             )}
           </div>
         </Card>
-      )}
-
-      {/* Interactive Analytics Drill-Down Modal */}
-      {drilldownData && (
-        <div
-          onClick={() => setDrilldownData(null)}
-          className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-5xl max-h-[88vh] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
-          >
-            <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-4 shrink-0">
-              <div>
-                <h3 className="text-base font-bold text-foreground">{drilldownData.title}</h3>
-                <p className="text-xs text-muted-foreground mt-0.5">{drilldownData.subtitle}</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {drilldownData.totalSummaryValue && (
-                  <div className="px-3 py-1 rounded-lg bg-secondary/70 border border-border text-xs">
-                    <span className="text-muted-foreground mr-1.5">{drilldownData.totalSummaryLabel}:</span>
-                    <span className="font-mono font-bold text-foreground">
-                      {drilldownData.totalSummaryValue}
-                    </span>
-                  </div>
-                )}
-                {drilldownData.navigateRoute && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      const dest = drilldownData.navigateRoute!;
-                      setDrilldownData(null);
-                      setCurrentRoute(dest as any);
-                    }}
-                    className="h-8 text-xs gap-1"
-                  >
-                    <span>Open Module</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </Button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setDrilldownData(null)}
-                  className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground"
-                  aria-label="Close Drilldown"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="px-5 py-2.5 border-b border-border/60 bg-secondary/20 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <div className="relative flex-1 min-w-[200px] max-w-sm">
-                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={drilldownSearch}
-                  onChange={(e) => setDrilldownSearch(e.target.value)}
-                  placeholder="Filter rows inside breakdown..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40"
-                />
-              </div>
-              <span className="text-[11px] font-mono text-muted-foreground">
-                Showing{' '}
-                {drilldownData.rows.filter((r) =>
-                  !drilldownSearch.trim()
-                    ? true
-                    : r.cells.some((c) =>
-                        String(c).toLowerCase().includes(drilldownSearch.trim().toLowerCase())
-                      )
-                ).length}{' '}
-                / {drilldownData.rows.length} rows
-              </span>
-            </div>
-
-            <div className="flex-1 overflow-auto overscroll-contain p-4">
-              {drilldownLoading ? (
-                <div className="py-12 text-center text-xs text-muted-foreground flex flex-col items-center gap-2">
-                  <RefreshCw className="w-5 h-5 animate-spin text-primary" />
-                  <span>Loading itemized SQLite records...</span>
-                </div>
-              ) : drilldownData.rows.length === 0 ? (
-                <div className="py-12 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
-                  No itemized SQLite records found for the selected filter and period.
-                </div>
-              ) : (
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="sticky top-0 bg-secondary text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border">
-                    <tr>
-                      {drilldownData.columns.map((col) => (
-                        <th key={col} className="px-3 py-2.5 font-semibold whitespace-nowrap">
-                          {col}
-                        </th>
-                      ))}
-                      {drilldownData.supportsWhatsAppReminder && (
-                        <th className="px-3 py-2.5 font-semibold text-right">Action</th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {drilldownData.rows
-                      .filter((r) =>
-                        !drilldownSearch.trim()
-                          ? true
-                          : r.cells.some((c) =>
-                              String(c).toLowerCase().includes(drilldownSearch.trim().toLowerCase())
-                            )
-                      )
-                      .map((row) => (
-                        <tr key={row.id} className="hover:bg-secondary/30 transition-colors">
-                          {row.cells.map((cell, idx) => (
-                            <td
-                              key={`${row.id}_${idx}`}
-                              className={`px-3 py-2 whitespace-nowrap ${
-                                idx === row.cells.length - 1 ? 'font-mono font-bold' : ''
-                              } ${
-                                idx === row.cells.length - 1 && row.highlightTone === 'positive'
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : idx === row.cells.length - 1 && row.highlightTone === 'negative'
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : idx === row.cells.length - 1 && row.highlightTone === 'warning'
-                                      ? 'text-amber-600 dark:text-amber-400'
-                                      : 'text-foreground'
-                              }`}
-                            >
-                              {cell}
-                            </td>
-                          ))}
-                          {drilldownData.supportsWhatsAppReminder && (
-                            <td className="px-3 py-2 text-right">
-                              {row.partyId && (row.amountDue || 0) > 0 && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() =>
-                                    openWhatsAppShare({
-                                      documentType: 'PARTY_REMINDER',
-                                      title: `Payment Reminder — ${row.partyName}`,
-                                      defaultPartyId: row.partyId,
-                                      defaultPartyName: row.partyName || row.primary,
-                                      defaultPhone: row.phone,
-                                      includeUpiQrOption: true,
-                                      upiAmount: row.amountDue,
-                                      defaultMessage: `Hello ${row.partyName || row.primary}, reminder regarding your outstanding balance of ${formatINR(row.amountDue || 0)} with ${companyName}. Please settle at your convenience. Thank you!`,
-                                    })
-                                  }
-                                  className="h-7 text-[10px] gap-1 text-blue-600 border-blue-500/30"
-                                >
-                                  <Send className="w-3 h-3" />
-                                  <span>UPI Remind</span>
-                                </Button>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

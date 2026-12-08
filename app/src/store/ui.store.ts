@@ -27,6 +27,8 @@ interface UIState {
   sidebarCollapsed: boolean;
   sidebarCollapsedBeforeSettings: boolean | null;
   currentRoute: AppRoute;
+  previousRoute: AppRoute | null;
+  routeHistory: AppRoute[];
   analyticsMode: 'sales' | 'purchase';
   pageAnalyticsContext: PageAnalyticsContext | null;
   upiBankFilterId: number | null;
@@ -46,6 +48,7 @@ interface UIState {
   setCompanyHubTargetTab: (tab: 'profile' | 'health' | 'security' | 'social' | null) => void;
   setSettingsTargetTab: (tab: string | null) => void;
   setCurrentRoute: (route: AppRoute) => void;
+  goBack: (fallback?: AppRoute) => void;
   setAnalyticsMode: (mode: 'sales' | 'purchase') => void;
   openPageAnalytics: (ctx: PageAnalyticsContext) => void;
   setUpiBankFilterId: (bankId: number | null) => void;
@@ -103,6 +106,8 @@ export const useUIStore = create<UIState>((set) => ({
   sidebarCollapsed: false,
   sidebarCollapsedBeforeSettings: null,
   currentRoute: 'dashboard',
+  previousRoute: null,
+  routeHistory: ['dashboard'],
   analyticsMode: 'sales',
   pageAnalyticsContext: null,
   upiBankFilterId: null,
@@ -201,8 +206,54 @@ export const useUIStore = create<UIState>((set) => ({
         nextSavedBefore = null;
       }
 
+      const nextHistory =
+        state.currentRoute !== route
+          ? [...state.routeHistory.filter((_, idx) => idx < state.routeHistory.length), route].slice(-20)
+          : state.routeHistory;
+
       return {
         currentRoute: route,
+        previousRoute: state.currentRoute !== route ? state.currentRoute : state.previousRoute,
+        routeHistory: nextHistory,
+        sidebarCollapsed: nextCollapsed,
+        sidebarCollapsedBeforeSettings: nextSavedBefore,
+      };
+    });
+  },
+  goBack: (fallback: AppRoute = 'dashboard') => {
+    set((state) => {
+      const trimmed =
+        state.routeHistory.length > 1
+          ? state.routeHistory.slice(0, state.routeHistory.length - 1)
+          : [fallback];
+      const targetRoute = trimmed[trimmed.length - 1] || fallback;
+      const prevAfter = trimmed.length > 1 ? trimmed[trimmed.length - 2] : null;
+
+      const autoCollapsePref =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem('setting_settings_auto_collapse_sidebar')
+          : null;
+      const autoCollapseEnabled = autoCollapsePref !== '0';
+
+      let nextCollapsed = state.sidebarCollapsed;
+      let nextSavedBefore = state.sidebarCollapsedBeforeSettings;
+
+      if (targetRoute === 'settings' && state.currentRoute !== 'settings') {
+        nextSavedBefore = state.sidebarCollapsed;
+        if (autoCollapseEnabled) {
+          nextCollapsed = true;
+        }
+      } else if (state.currentRoute === 'settings' && targetRoute !== 'settings') {
+        if (autoCollapseEnabled) {
+          nextCollapsed = state.sidebarCollapsedBeforeSettings === true ? true : false;
+        }
+        nextSavedBefore = null;
+      }
+
+      return {
+        currentRoute: targetRoute,
+        previousRoute: prevAfter,
+        routeHistory: trimmed,
         sidebarCollapsed: nextCollapsed,
         sidebarCollapsedBeforeSettings: nextSavedBefore,
       };
@@ -215,7 +266,8 @@ export const useUIStore = create<UIState>((set) => ({
   },
   setUpiBankFilterId: (bankId: number | null) => set({ upiBankFilterId: bankId }),
   navigateToBusinessUpiForBank: (bankId: number | null) => {
-    set({ upiBankFilterId: bankId, currentRoute: 'banking-upi' });
+    set({ upiBankFilterId: bankId });
+    useUIStore.getState().setCurrentRoute('banking-upi');
   },
   setSearchOpen: (open: boolean) => set({ isSearchOpen: open }),
   setCompanyProfileModalOpen: (open: boolean) => set({ isCompanyProfileModalOpen: open }),

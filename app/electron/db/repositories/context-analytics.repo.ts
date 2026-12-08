@@ -576,7 +576,7 @@ export function buildContextAnalytics(
                 COALESCE(i.item_stock_quantity, 0) as stock_qty
          FROM kb_items i
          LEFT JOIN online_store_items osi ON i.item_id = osi.item_id
-         LEFT JOIN kb_categories c ON i.category_id = c.category_id
+         LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
          WHERE i.item_is_active = 1 AND COALESCE(i.is_deleted, 0) = 0`
       )
       .all() as any[];
@@ -723,20 +723,20 @@ export function buildContextAnalytics(
   if (module === 'ITEMS' || module === 'LOW_STOCK') {
     const lowFilter =
       module === 'LOW_STOCK'
-        ? ' AND COALESCE(i.item_stock_quantity, 0) <= COALESCE(i.item_min_stock, 0) AND COALESCE(i.item_min_stock, 0) > 0'
+        ? ' AND COALESCE(i.item_type, 1) = 1 AND COALESCE(i.item_stock_quantity, 0) <= COALESCE(i.item_min_stock_quantity, 0) AND COALESCE(i.item_min_stock_quantity, 0) > 0'
         : '';
     const items = conn
       .prepare(
         `SELECT i.item_id, i.item_name, COALESCE(c.category_name, 'General') as category_name,
                 COALESCE(i.item_stock_quantity, 0) as stock_qty,
-                COALESCE(i.item_min_stock, 0) as min_stock,
+                COALESCE(i.item_min_stock_quantity, 0) as min_stock,
                 COALESCE(i.item_purchase_unit_price, 0) as purchase_price,
                 COALESCE(i.item_sale_unit_price, 0) as sale_price,
-                COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
+                COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
                                    AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
                               THEN l.total_amount ELSE 0 END), 0.0) as period_sales
          FROM kb_items i
-         LEFT JOIN kb_categories c ON i.category_id = c.category_id
+         LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
          LEFT JOIN kb_lineitems l ON l.item_id = i.item_id
          LEFT JOIN kb_transactions t ON l.lineitem_txn_id = t.txn_id
          WHERE i.item_is_active = 1 AND COALESCE(i.is_deleted, 0) = 0 ${lowFilter}
@@ -1293,6 +1293,949 @@ export function buildContextAnalytics(
         type: l.account_type,
         debit: formatINR(Number(l.dr || 0)),
         credit: formatINR(Number(l.cr || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_REVENUE') {
+    const txns = conn
+      .prepare(
+        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) AS total_amt,
+                COALESCE(t.txn_cash_amount, 0) AS cash_amt,
+                COALESCE(t.txn_balance_amount, 0) AS bal_amt,
+                COALESCE(t.txn_tax_amount, 0) AS tax_amt,
+                COALESCE(n.full_name, CASE WHEN t.txn_type = 101 THEN 'POS Walk-in' ELSE 'Direct Customer' END) AS party_name
+         FROM kb_transactions t
+         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
+         WHERE t.txn_type IN (1, 101)
+           AND COALESCE(t.txn_status, 1) != 4
+           AND COALESCE(t.is_deleted, 0) = 0
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         ORDER BY t.txn_date DESC, t.txn_id DESC`
+      )
+      .all(sDate, eDate) as any[];
+
+    const prevRow = conn
+      .prepare(
+        `SELECT COALESCE(SUM(CASE WHEN txn_total_amount > 0 THEN txn_total_amount ELSE (COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) END), 0.0) as prev_total
+         FROM kb_transactions
+         WHERE txn_type IN (1, 101) AND COALESCE(txn_status, 1) != 4 AND COALESCE(is_deleted, 0) = 0
+           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
+      )
+      .get(prevStart, prevEnd) as any;
+
+    let totalRev = 0;
+    let totalCash = 0;
+    let invRev = 0;
+    let posRev = 0;
+    const byParty = new Map<string, number>();
+
+    for (const r of txns) {
+      const amt = Number(r.total_amt || 0);
+      const cash = Number(r.cash_amt || 0);
+      totalRev += amt;
+      totalCash += cash;
+      if (r.txn_type === 101) posRev += amt;
+      else invRev += amt;
+      addBucketPoint(bucketMap, isDaily, r.txn_date, amt, cash, 1);
+      const pName = String(r.party_name || 'Customer');
+      byParty.set(pName, (byParty.get(pName) || 0) + amt);
+    }
+    const growth = calcGrowth(totalRev, Number(prevRow?.prev_total || 0));
+    const aov = txns.length > 0 ? totalRev / txns.length : 0;
+    const sortedParties = Array.from(byParty.entries()).sort((a, b) => b[1] - a[1]);
+
+    return {
+      module,
+      title: 'Gross Sales & POS Revenue Analytics',
+      subtitle: 'Combined Sale Invoice + POS Terminal billing velocity, collections, and top customer contribution',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Gross Revenue', value: formatINR(totalRev), subLabel: `${growth >= 0 ? '+' : ''}${growth}% vs prior period`, growthPercent: growth, tone: 'primary' },
+        { label: 'Collected Inflow', value: formatINR(totalCash), subLabel: totalRev > 0 ? `${round2((totalCash / totalRev) * 100)}% collected` : 'No sales yet', tone: 'emerald' },
+        { label: 'POS vs Tax Invoices', value: formatINR(invRev), subLabel: `POS Counter: ${formatINR(posRev)}`, tone: 'violet' },
+        { label: 'Bills & Avg Order', value: formatNum(txns.length), subLabel: `AOV: ${formatINR(aov)}`, tone: 'amber' },
+      ],
+      trendTitle: 'Daily / Monthly Gross Revenue Trend',
+      trendSeries: buckets,
+      distributionTitle: 'Revenue Share by Top Customers',
+      distribution: buildPercentages(sortedParties.slice(0, 8).map(([name, val]) => ({ name, value: val }))),
+      tableTitle: 'Revenue Vouchers Register (Sales + POS)',
+      columns: [
+        { key: 'ref', label: 'Voucher #', isMono: true },
+        { key: 'channel', label: 'Channel' },
+        { key: 'date', label: 'Date', isMono: true },
+        { key: 'party', label: 'Customer / Ledger' },
+        { key: 'tax', label: 'GST (₹)', align: 'right', isCurrency: true },
+        { key: 'total', label: 'Total (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: txns.slice(0, 35).map((r) => ({
+        ref: r.txn_ref_number_char || `#${r.txn_id}`,
+        channel: r.txn_type === 101 ? 'POS Terminal' : 'Sale Invoice',
+        date: String(r.txn_date || '').slice(0, 10),
+        party: r.party_name,
+        tax: formatINR(Number(r.tax_amt || 0)),
+        total: formatINR(Number(r.total_amt || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_PROFIT') {
+    const txns = conn
+      .prepare(
+        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) AS total_amt,
+                COALESCE(n.full_name, COALESCE(t.txn_description, 'Ledger Voucher')) AS party_name
+         FROM kb_transactions t
+         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
+         WHERE t.txn_type IN (1, 101, 21, 2, 7)
+           AND COALESCE(t.txn_status, 1) != 4
+           AND COALESCE(t.is_deleted, 0) = 0
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         ORDER BY t.txn_date DESC, t.txn_id DESC`
+      )
+      .all(sDate, eDate) as any[];
+
+    const cogsRow = conn
+      .prepare(
+        `SELECT COALESCE(SUM(l.quantity * COALESCE(i.item_purchase_unit_price, 0)), 0.0) AS cogs
+         FROM kb_lineitems l
+         JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
+         LEFT JOIN kb_items i ON i.item_id = l.item_id
+         WHERE t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
+      )
+      .get(sDate, eDate) as any;
+
+    let grossSales = 0;
+    let returnsVal = 0;
+    let purchasesVal = 0;
+    let expensesVal = 0;
+
+    for (const r of txns) {
+      const amt = Number(r.total_amt || 0);
+      if (r.txn_type === 1 || r.txn_type === 101) {
+        grossSales += amt;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, amt, 0, 1);
+      } else if (r.txn_type === 21) {
+        returnsVal += amt;
+      } else if (r.txn_type === 2) {
+        purchasesVal += amt;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, 0, amt, 1);
+      } else if (r.txn_type === 7) {
+        expensesVal += amt;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, 0, amt, 1);
+      }
+    }
+    const netRev = Math.max(0, grossSales - returnsVal);
+    const cogs = Number(cogsRow?.cogs || 0);
+    const grossProfit = netRev - cogs;
+    const netProfit = grossProfit - expensesVal;
+    const marginPct = netRev > 0 ? round2((netProfit / netRev) * 100) : 0;
+
+    const typeLabel = (tp: number) =>
+      tp === 101 ? 'POS Sale' : tp === 1 ? 'Sale Inv' : tp === 21 ? 'Credit Note' : tp === 2 ? 'Purchase' : 'Expense';
+
+    return {
+      module,
+      title: 'Profitability & Net Margin Analytics',
+      subtitle: 'Net revenue after returns, estimated COGS, operating expenses, and net profit margin',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Estimated Net Profit', value: formatINR(netProfit), subLabel: `${marginPct}% net margin`, tone: netProfit >= 0 ? 'emerald' : 'rose' },
+        { label: 'Net Sales Revenue', value: formatINR(netRev), subLabel: `Returns deducted: ${formatINR(returnsVal)}`, tone: 'primary' },
+        { label: 'Estimated COGS', value: formatINR(cogs), subLabel: `Gross Profit: ${formatINR(grossProfit)}`, tone: 'violet' },
+        { label: 'Operating Expenses', value: formatINR(expensesVal), subLabel: `Purchases: ${formatINR(purchasesVal)}`, tone: 'amber' },
+      ],
+      trendTitle: 'Revenue vs Outgo Cash Trajectory',
+      trendSeries: buckets,
+      distributionTitle: 'Revenue Allocation (Profit vs COGS vs OpEx)',
+      distribution: buildPercentages([
+        { name: 'Net Profit (Positive)', value: Math.max(0, netProfit) },
+        { name: 'Cost of Goods (COGS)', value: Math.max(0, cogs) },
+        { name: 'Operating Expenses', value: Math.max(0, expensesVal) },
+        { name: 'Sale Returns / CN', value: Math.max(0, returnsVal) },
+      ]),
+      tableTitle: 'P&L Contributing Vouchers',
+      columns: [
+        { key: 'ref', label: 'Voucher #', isMono: true },
+        { key: 'type', label: 'Type' },
+        { key: 'date', label: 'Date', isMono: true },
+        { key: 'party', label: 'Party / Head' },
+        { key: 'amount', label: 'Amount (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: txns.slice(0, 35).map((r) => ({
+        ref: r.txn_ref_number_char || `#${r.txn_id}`,
+        type: typeLabel(r.txn_type),
+        date: String(r.txn_date || '').slice(0, 10),
+        party: r.party_name,
+        amount: formatINR(Number(r.total_amt || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_AR_AP') {
+    const parties = conn
+      .prepare(
+        `SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') as phone,
+                COALESCE(n.name_gstin_number, '') as gstin, COALESCE(n.amount, 0.0) as balance
+         FROM kb_names n
+         WHERE COALESCE(n.name_is_active, 1) = 1 AND COALESCE(n.is_deleted, 0) = 0 AND COALESCE(n.amount, 0) != 0
+         ORDER BY ABS(n.amount) DESC`
+      )
+      .all() as any[];
+
+    const periodFlow = conn
+      .prepare(
+        `SELECT txn_date, txn_type, COALESCE(txn_balance_amount, 0) as bal
+         FROM kb_transactions
+         WHERE txn_type IN (1, 2) AND COALESCE(txn_status, 1) != 4 AND COALESCE(is_deleted, 0) = 0
+           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
+      )
+      .all(sDate, eDate) as any[];
+
+    let totalAr = 0;
+    let totalAp = 0;
+    for (const p of parties) {
+      const b = Number(p.balance || 0);
+      if (b > 0) totalAr += b;
+      else totalAp += Math.abs(b);
+    }
+    for (const f of periodFlow) {
+      const b = Number(f.bal || 0);
+      if (f.txn_type === 1) addBucketPoint(bucketMap, isDaily, f.txn_date, b, 0, 1);
+      else addBucketPoint(bucketMap, isDaily, f.txn_date, 0, b, 1);
+    }
+
+    return {
+      module,
+      title: 'Receivables vs Payables Analytics',
+      subtitle: 'Net working credit exposure across customer dues (AR) and supplier obligations (AP)',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Total Receivables (AR)', value: formatINR(totalAr), subLabel: `${parties.filter((p) => Number(p.balance) > 0).length} customer(s)`, tone: 'emerald' },
+        { label: 'Total Payables (AP)', value: formatINR(totalAp), subLabel: `${parties.filter((p) => Number(p.balance) < 0).length} supplier(s)`, tone: 'rose' },
+        { label: 'Net Working Position', value: formatINR(totalAr - totalAp), subLabel: totalAr >= totalAp ? 'Net credit positive' : 'Net payable heavy', tone: 'primary' },
+        { label: 'Open Ledger Parties', value: formatNum(parties.length), subLabel: 'Active non-zero accounts', tone: 'amber' },
+      ],
+      trendTitle: 'Period Credit Sales vs Credit Purchases Added',
+      trendSeries: buckets,
+      distributionTitle: 'Largest Open Party Balances',
+      distribution: buildPercentages(parties.slice(0, 8).map((p) => ({ name: p.full_name, subLabel: Number(p.balance) > 0 ? 'Receivable' : 'Payable', value: Math.abs(Number(p.balance || 0)) }))),
+      tableTitle: 'Party Receivables & Payables Ledger',
+      columns: [
+        { key: 'party', label: 'Party Name' },
+        { key: 'phone', label: 'Phone', isMono: true },
+        { key: 'side', label: 'Position' },
+        { key: 'balance', label: 'Balance (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: parties.slice(0, 35).map((p) => ({
+        party: p.full_name,
+        phone: p.phone || '—',
+        side: Number(p.balance) > 0 ? 'Receivable (To Collect)' : 'Payable (To Pay)',
+        balance: formatINR(Math.abs(Number(p.balance || 0))),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_LIQUIDITY') {
+    const bankCols = conn.prepare(`PRAGMA table_info('kb_bank_accounts')`).all() as Array<{ name: string }>;
+    const hasAccName = bankCols.some((c) => c.name === 'account_name');
+    const hasUpi = bankCols.some((c) => c.name === 'upi_id');
+    const hasBankDel = bankCols.some((c) => c.name === 'is_deleted');
+    const accNameExpr = hasAccName ? `COALESCE(NULLIF(account_name, ''), account_display_name)` : `account_display_name`;
+    const upiExpr = hasUpi ? `COALESCE(upi_id, '')` : `''`;
+
+    const accounts = conn
+      .prepare(
+        `SELECT account_id, ${accNameExpr} as account_name, COALESCE(bank_name, '') as bank_name,
+                COALESCE(account_number, '') as account_number, COALESCE(ifsc_code, '') as ifsc_code,
+                ${upiExpr} as upi_id, COALESCE(account_type, 1) as account_type,
+                COALESCE(current_balance, 0) as current_balance
+         FROM kb_bank_accounts
+         WHERE COALESCE(is_active, 1) = 1 ${hasBankDel ? 'AND COALESCE(is_deleted, 0) = 0' : ''}
+         ORDER BY current_balance DESC`
+      )
+      .all() as any[];
+
+    const flows = conn
+      .prepare(
+        `SELECT txn_date, txn_type, COALESCE(txn_cash_amount, 0) as cash_amt
+         FROM kb_transactions
+         WHERE txn_type IN (1, 101, 3, 2, 4, 7) AND COALESCE(txn_status, 1) != 4 AND COALESCE(is_deleted, 0) = 0
+           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`
+      )
+      .all(sDate, eDate) as any[];
+
+    let cashBal = 0;
+    let bankBal = 0;
+    for (const a of accounts) {
+      const bal = Number(a.current_balance || 0);
+      if (a.account_id === 1 || a.account_type === 2) cashBal += bal;
+      else bankBal += bal;
+    }
+    for (const f of flows) {
+      const amt = Number(f.cash_amt || 0);
+      if (f.txn_type === 1 || f.txn_type === 101 || f.txn_type === 3) addBucketPoint(bucketMap, isDaily, f.txn_date, amt, 0, 1);
+      else addBucketPoint(bucketMap, isDaily, f.txn_date, 0, amt, 1);
+    }
+
+    return {
+      module,
+      title: 'Cash, Bank & Liquidity Analytics',
+      subtitle: 'Combined cash drawer & bank account balances with period inflow/outflow tracking',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Total Liquid Funds', value: formatINR(cashBal + bankBal), subLabel: `${accounts.length} active ledger(s)`, tone: 'primary' },
+        { label: 'Cash in Hand', value: formatINR(cashBal), subLabel: 'Physical counter cash', tone: 'emerald' },
+        { label: 'Bank Balances', value: formatINR(bankBal), subLabel: 'All bank accounts', tone: 'violet' },
+        { label: 'Net Treasury Share', value: cashBal + bankBal > 0 ? `${round2((bankBal / (cashBal + bankBal)) * 100)}% Bank` : '0% Bank', subLabel: 'Banking vs cash ratio', tone: 'slate' },
+      ],
+      trendTitle: 'Cash & Bank Inflow vs Outflow',
+      trendSeries: buckets,
+      distributionTitle: 'Liquidity Split Across Ledgers',
+      distribution: buildPercentages(accounts.map((a) => ({ name: a.account_name, subLabel: a.account_id === 1 ? 'Cash Drawer' : a.bank_name || 'Bank', value: Math.max(0, Number(a.current_balance || 0)) }))),
+      tableTitle: 'Active Cash & Bank Accounts',
+      columns: [
+        { key: 'account', label: 'Account / Drawer' },
+        { key: 'type', label: 'Type' },
+        { key: 'details', label: 'Account # / IFSC / UPI', isMono: true },
+        { key: 'balance', label: 'Current Balance (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: accounts.map((a) => ({
+        account: a.account_name,
+        type: a.account_id === 1 || a.account_type === 2 ? 'Cash Drawer' : 'Bank Account',
+        details: a.account_number || a.ifsc_code || a.upi_id || '—',
+        balance: formatINR(Number(a.current_balance || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_GST') {
+    const txns = conn
+      .prepare(
+        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                COALESCE(n.full_name, 'Retail Walk-in') as party_name,
+                COALESCE(n.name_gstin_number, '') as gstin,
+                COALESCE(t.txn_tax_amount, 0) as tax_amt,
+                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) as total_amt
+         FROM kb_transactions t
+         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
+         WHERE t.txn_type IN (1, 101, 21, 2, 23)
+           AND COALESCE(t.txn_status, 1) != 4
+           AND COALESCE(t.is_deleted, 0) = 0
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         ORDER BY t.txn_date DESC, t.txn_id DESC`
+      )
+      .all(sDate, eDate) as any[];
+
+    let outGst = 0;
+    let inItc = 0;
+    let b2bRev = 0;
+    let b2cRev = 0;
+    for (const r of txns) {
+      const tax = Number(r.tax_amt || 0);
+      const tot = Number(r.total_amt || 0);
+      if (r.txn_type === 1 || r.txn_type === 101) {
+        outGst += tax;
+        if (String(r.gstin || '').trim().length >= 15) b2bRev += tot;
+        else b2cRev += tot;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, tax, 0, 1);
+      } else if (r.txn_type === 21) {
+        inItc += tax;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, 0, tax, 1);
+      } else if (r.txn_type === 2) {
+        inItc += tax;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, 0, tax, 1);
+      } else if (r.txn_type === 23) {
+        outGst += tax;
+      }
+    }
+    const netGst = outGst - inItc;
+
+    return {
+      module,
+      title: 'GST Liability & B2B / B2C Tax Analytics',
+      subtitle: 'Output GST collected vs Purchase Input Tax Credit (ITC) and B2B/B2C compliance breakdown',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Net GST Payable', value: formatINR(Math.max(0, netGst)), subLabel: netGst < 0 ? `Excess ITC credit: ${formatINR(Math.abs(netGst))}` : 'Output minus eligible ITC', tone: 'primary' },
+        { label: 'Output GST Tax', value: formatINR(outGst), subLabel: 'Tax billed to buyers', tone: 'amber' },
+        { label: 'Input ITC Credit', value: formatINR(inItc), subLabel: 'Tax paid on purchases', tone: 'emerald' },
+        { label: 'B2B vs B2C Mix', value: formatINR(b2bRev), subLabel: `B2C Retail: ${formatINR(b2cRev)}`, tone: 'violet' },
+      ],
+      trendTitle: 'Output GST vs Input ITC Trend',
+      trendSeries: buckets,
+      distributionTitle: 'GST Supply Mix',
+      distribution: buildPercentages([
+        { name: 'B2B GSTIN Verified Sales', value: b2bRev },
+        { name: 'B2C Walk-in Sales', value: b2cRev },
+        { name: 'Purchase Input ITC', value: inItc },
+      ]),
+      tableTitle: 'Taxable Vouchers & GST Breakdown',
+      columns: [
+        { key: 'ref', label: 'Doc #', isMono: true },
+        { key: 'date', label: 'Date', isMono: true },
+        { key: 'party', label: 'Party' },
+        { key: 'gstin', label: 'GSTIN / Segment', isMono: true },
+        { key: 'side', label: 'Tax Side' },
+        { key: 'tax', label: 'GST (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: txns.filter((r) => Number(r.tax_amt || 0) !== 0).slice(0, 35).map((r) => ({
+        ref: r.txn_ref_number_char || `#${r.txn_id}`,
+        date: String(r.txn_date || '').slice(0, 10),
+        party: r.party_name,
+        gstin: r.gstin || 'B2C Retail',
+        side: r.txn_type === 2 || r.txn_type === 21 ? 'Input ITC' : 'Output GST',
+        tax: formatINR(Number(r.tax_amt || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_PAYMENT_MIX') {
+    const txns = conn
+      .prepare(
+        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                COALESCE(n.full_name, 'Walk-in Customer') as party_name,
+                COALESCE(pt.payment_type_name, 'Cash') as pay_mode,
+                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) as total_amt,
+                COALESCE(t.txn_cash_amount, 0) as paid_amt,
+                COALESCE(t.txn_balance_amount, 0) as bal_amt
+         FROM kb_transactions t
+         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
+         LEFT JOIN kb_paymentTypes pt ON pt.payment_type_id = t.txn_payment_type_id
+         WHERE t.txn_type IN (1, 101)
+           AND COALESCE(t.txn_status, 1) != 4
+           AND COALESCE(t.is_deleted, 0) = 0
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         ORDER BY t.txn_date DESC, t.txn_id DESC`
+      )
+      .all(sDate, eDate) as any[];
+
+    let totalPaid = 0;
+    let totalCredit = 0;
+    const byMode = new Map<string, { amount: number; count: number }>();
+
+    for (const r of txns) {
+      const paid = Number(r.paid_amt || 0);
+      const bal = Number(r.bal_amt || 0);
+      totalPaid += paid;
+      totalCredit += bal;
+      addBucketPoint(bucketMap, isDaily, r.txn_date, paid, bal, 1);
+
+      const modeKey = paid > 0 ? String(r.pay_mode || 'Cash') : 'Credit / Unpaid';
+      const cur = byMode.get(modeKey) || { amount: 0, count: 0 };
+      cur.amount += paid > 0 ? paid : bal;
+      cur.count += 1;
+      byMode.set(modeKey, cur);
+    }
+    const totalBilled = totalPaid + totalCredit;
+    const sortedModes = Array.from(byMode.entries()).sort((a, b) => b[1].amount - a[1].amount);
+
+    return {
+      module,
+      title: 'Payment Mode Breakdown Analytics',
+      subtitle: 'Settlement preferences across Cash, UPI, Bank Transfer, Card, and Credit billing',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Collected Settlements', value: formatINR(totalPaid), subLabel: totalBilled > 0 ? `${round2((totalPaid / totalBilled) * 100)}% upfront paid` : 'No collections', tone: 'emerald' },
+        { label: 'Credit / Unpaid Share', value: formatINR(totalCredit), subLabel: totalBilled > 0 ? `${round2((totalCredit / totalBilled) * 100)}% on credit` : 'No credit', tone: 'amber' },
+        { label: 'Top Payment Mode', value: sortedModes[0]?.[0] || 'Cash', subLabel: sortedModes[0] ? formatINR(sortedModes[0][1].amount) : 'No vouchers', tone: 'primary' },
+        { label: 'Total Sales Vouchers', value: formatNum(txns.length), subLabel: `${sortedModes.length} active mode(s)`, tone: 'violet' },
+      ],
+      trendTitle: 'Settled Receipts vs Credit Billed',
+      trendSeries: buckets,
+      distributionTitle: 'Collection Share by Payment Mode',
+      distribution: buildPercentages(sortedModes.map(([name, d]) => ({ name, subLabel: `${d.count} bill(s)`, value: d.amount }))),
+      tableTitle: 'Payment Collection Vouchers',
+      columns: [
+        { key: 'ref', label: 'Invoice #', isMono: true },
+        { key: 'date', label: 'Date', isMono: true },
+        { key: 'party', label: 'Customer' },
+        { key: 'mode', label: 'Mode' },
+        { key: 'paid', label: 'Settled (₹)', align: 'right', isCurrency: true },
+        { key: 'total', label: 'Bill Total (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: txns.slice(0, 35).map((r) => ({
+        ref: r.txn_ref_number_char || `#${r.txn_id}`,
+        date: String(r.txn_date || '').slice(0, 10),
+        party: r.party_name,
+        mode: Number(r.paid_amt || 0) > 0 ? r.pay_mode : 'Credit / Unpaid',
+        paid: formatINR(Number(r.paid_amt || 0)),
+        total: formatINR(Number(r.total_amt || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_TOP_CUSTOMERS' || module === 'COMPANY_CUSTOMER_RFM') {
+    const customers = conn
+      .prepare(
+        `SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') as phone,
+                COALESCE(n.amount, 0.0) as balance,
+                COUNT(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
+                                AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?) THEN t.txn_id END) as period_bills,
+                COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
+                                AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+                           THEN (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) ELSE 0 END), 0.0) as period_sales,
+                COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
+                           THEN (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) ELSE 0 END), 0.0) as lifetime_sales,
+                MAX(CASE WHEN t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0 THEN SUBSTR(t.txn_date, 1, 10) END) as last_order
+         FROM kb_names n
+         LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id
+         WHERE COALESCE(n.name_is_active, 1) = 1 AND COALESCE(n.is_deleted, 0) = 0 AND n.name_type IN (1, 3)
+         GROUP BY n.name_id
+         HAVING lifetime_sales > 0 OR balance > 0
+         ORDER BY period_sales DESC, lifetime_sales DESC`
+      )
+      .all(sDate, eDate, sDate, eDate) as any[];
+
+    const nowMs = Date.now();
+    let totalPeriod = 0;
+    let champions = 0;
+    let loyal = 0;
+    let atRisk = 0;
+    let newer = 0;
+
+    const enriched = customers.map((c) => {
+      const days = c.last_order ? Math.max(0, Math.floor((nowMs - new Date(c.last_order).getTime()) / 86400000)) : 999;
+      totalPeriod += Number(c.period_sales || 0);
+      let segment = 'Loyal';
+      if (days >= 45) {
+        segment = 'At Risk (45d+)';
+        atRisk += 1;
+      } else if (Number(c.period_bills || 0) >= 3) {
+        segment = 'Champion';
+        champions += 1;
+      } else if (days <= 15 && Number(c.period_bills || 0) <= 1) {
+        segment = 'New';
+        newer += 1;
+      } else {
+        loyal += 1;
+      }
+      return { ...c, days, segment };
+    });
+
+    const isRfm = module === 'COMPANY_CUSTOMER_RFM';
+    const ordered = isRfm ? [...enriched].sort((a, b) => b.days - a.days) : enriched;
+    const top5Sum = enriched.slice(0, 5).reduce((s, c) => s + Number(c.period_sales || 0), 0);
+    const concentration = totalPeriod > 0 ? round2((top5Sum / totalPeriod) * 100) : 0;
+
+    return {
+      module,
+      title: isRfm ? 'Customer RFM Retention & Churn Radar' : 'Top Customers Leaderboard Analytics',
+      subtitle: isRfm ? 'Customer recency, VIP champions, and 45+ day win-back opportunities' : 'Top buying customers, bill counts, and collectible receivables',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Active Buyer Base', value: formatNum(customers.length), subLabel: `${champions} VIP champion(s)`, tone: 'primary' },
+        { label: isRfm ? 'At-Risk (45+ Days)' : 'Period Buyer Revenue', value: isRfm ? formatNum(atRisk) : formatINR(totalPeriod), subLabel: isRfm ? 'Ready for win-back WhatsApp' : `Top-5 share: ${concentration}%`, tone: isRfm ? 'rose' : 'emerald' },
+        { label: 'Top-5 Concentration', value: `${concentration}%`, subLabel: 'Revenue from top 5 buyers', tone: 'amber' },
+        { label: 'Loyal & New Buyers', value: formatNum(loyal + newer), subLabel: `${newer} new • ${loyal} steady`, tone: 'violet' },
+      ],
+      trendTitle: 'Top Customers by Revenue',
+      trendSeries: enriched.slice(0, 10).map((c) => ({
+        key: String(c.name_id),
+        label: String(c.full_name).slice(0, 14),
+        value: round2(Number(c.period_sales || 0) || Number(c.lifetime_sales || 0)),
+        count: Number(c.period_bills || 0),
+      })),
+      distributionTitle: isRfm ? 'Customer RFM Segments' : 'Revenue Share by Customer',
+      distribution: isRfm
+        ? buildPercentages([
+            { name: 'Champions', value: champions },
+            { name: 'Loyal Repeat', value: loyal },
+            { name: 'New Buyers', value: newer },
+            { name: 'At Risk (45d+)', value: atRisk },
+          ])
+        : buildPercentages(enriched.slice(0, 8).map((c) => ({ name: c.full_name, value: Number(c.period_sales || 0) || Number(c.lifetime_sales || 0) }))),
+      tableTitle: isRfm ? 'Customer Recency & Win-Back Table' : 'Customer Sales Leaderboard',
+      columns: [
+        { key: 'customer', label: 'Customer Name' },
+        { key: 'segment', label: 'Segment' },
+        { key: 'bills', label: 'Bills', align: 'right', isMono: true },
+        { key: 'lastOrder', label: 'Last Order', isMono: true },
+        { key: 'sales', label: 'Total Sales (₹)', align: 'right', isCurrency: true },
+        { key: 'due', label: 'Open Due (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: ordered.slice(0, 35).map((c) => ({
+        customer: c.full_name,
+        segment: c.segment,
+        bills: Number(c.period_bills || 0),
+        lastOrder: c.last_order ? `${c.last_order} (${c.days}d)` : '—',
+        sales: formatINR(Number(isRfm ? c.lifetime_sales : c.period_sales) || 0),
+        due: formatINR(Number(c.balance || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_TOP_PRODUCTS') {
+    const items = conn
+      .prepare(
+        `SELECT l.item_id, COALESCE(i.item_name, 'Item #' || l.item_id) AS item_name,
+                COALESCE(SUM(l.quantity), 0) AS qty_sold,
+                COALESCE(SUM(l.total_amount), 0) AS revenue,
+                COALESCE(SUM(l.quantity * COALESCE(i.item_purchase_unit_price, 0)), 0) AS cost_est
+         FROM kb_lineitems l
+         JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
+         LEFT JOIN kb_items i ON i.item_id = l.item_id
+         WHERE t.txn_type IN (1, 101)
+           AND COALESCE(t.txn_status, 1) != 4
+           AND COALESCE(t.is_deleted, 0) = 0
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         GROUP BY l.item_id
+         ORDER BY (revenue - cost_est) DESC, revenue DESC`
+      )
+      .all(sDate, eDate) as any[];
+
+    let totalRev = 0;
+    let totalCost = 0;
+    let totalUnits = 0;
+    for (const p of items) {
+      totalRev += Number(p.revenue || 0);
+      totalCost += Number(p.cost_est || 0);
+      totalUnits += Number(p.qty_sold || 0);
+    }
+    const totalProfit = totalRev - totalCost;
+    const avgMargin = totalRev > 0 ? round2((totalProfit / totalRev) * 100) : 0;
+
+    return {
+      module,
+      title: 'Top Items by Margin & Profit Analytics',
+      subtitle: 'Live product revenue vs estimated purchase-cost COGS and gross profit margin per SKU',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Total Gross Margin', value: formatINR(totalProfit), subLabel: `${avgMargin}% blended margin`, tone: 'emerald' },
+        { label: 'Product Revenue', value: formatINR(totalRev), subLabel: `${formatNum(items.length)} SKUs sold`, tone: 'primary' },
+        { label: 'Estimated Cost (COGS)', value: formatINR(totalCost), subLabel: 'Baseline purchase valuation', tone: 'slate' },
+        { label: 'Units Dispatched', value: formatNum(round2(totalUnits)), subLabel: 'Total sold quantity', tone: 'violet' },
+      ],
+      trendTitle: 'Top Items by Estimated Profit',
+      trendSeries: items.slice(0, 10).map((p) => ({
+        key: String(p.item_id),
+        label: String(p.item_name).slice(0, 14),
+        value: round2(Number(p.revenue || 0) - Number(p.cost_est || 0)),
+      })),
+      distributionTitle: 'Margin Contribution by Top Products',
+      distribution: buildPercentages(items.slice(0, 8).map((p) => ({ name: p.item_name, subLabel: `${round2(Number(p.qty_sold || 0))} units`, value: Math.max(0, Number(p.revenue || 0) - Number(p.cost_est || 0)) }))),
+      tableTitle: 'Product Margin Leaderboard',
+      columns: [
+        { key: 'item', label: 'Product / Item' },
+        { key: 'qty', label: 'Qty Sold', align: 'right', isMono: true },
+        { key: 'revenue', label: 'Revenue (₹)', align: 'right', isCurrency: true },
+        { key: 'cost', label: 'Est. COGS (₹)', align: 'right', isCurrency: true },
+        { key: 'profit', label: 'Est. Profit (₹)', align: 'right', isCurrency: true },
+        { key: 'margin', label: 'Margin %', align: 'right', isMono: true },
+      ],
+      rows: items.slice(0, 35).map((p) => {
+        const profit = Number(p.revenue || 0) - Number(p.cost_est || 0);
+        const margin = Number(p.revenue || 0) > 0 ? `${round2((profit / Number(p.revenue)) * 100)}%` : '0%';
+        return {
+          item: p.item_name,
+          qty: round2(Number(p.qty_sold || 0)),
+          revenue: formatINR(Number(p.revenue || 0)),
+          cost: formatINR(Number(p.cost_est || 0)),
+          profit: formatINR(profit),
+          margin,
+        };
+      }),
+    };
+  }
+
+  if (module === 'COMPANY_SALES_DYNAMICS') {
+    const txns = conn
+      .prepare(
+        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                COALESCE(n.full_name, 'Walk-in / Cash') AS party_name,
+                COALESCE(t.txn_discount_amount, 0) AS disc_amt,
+                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) AS total_amt
+         FROM kb_transactions t
+         LEFT JOIN kb_names n ON n.name_id = t.txn_name_id
+         WHERE COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0
+           AND t.txn_type IN (1, 101, 21)
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         ORDER BY t.txn_date DESC, t.txn_id DESC`
+      )
+      .all(sDate, eDate) as any[];
+
+    let grossSales = 0;
+    let totalDisc = 0;
+    let totalReturns = 0;
+    const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const byDay = new Map<string, number>();
+
+    for (const r of txns) {
+      const amt = Number(r.total_amt || 0);
+      const disc = Number(r.disc_amt || 0);
+      if (r.txn_type === 21) {
+        totalReturns += amt;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, 0, amt, 1);
+      } else {
+        grossSales += amt;
+        totalDisc += disc;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, amt, disc, 1);
+        const dt = new Date(String(r.txn_date || '').slice(0, 10));
+        if (!Number.isNaN(dt.getTime())) {
+          const wd = weekdayNames[dt.getUTCDay()] || 'Mon';
+          byDay.set(wd, (byDay.get(wd) || 0) + amt);
+        }
+      }
+    }
+    const discPct = grossSales + totalDisc > 0 ? round2((totalDisc / (grossSales + totalDisc)) * 100) : 0;
+    const retPct = grossSales > 0 ? round2((totalReturns / grossSales) * 100) : 0;
+    const leakedRows = txns.filter((r) => Number(r.disc_amt || 0) > 0 || r.txn_type === 21);
+
+    return {
+      module,
+      title: 'Sales Dynamics, Peak Days & Margin Leakage',
+      subtitle: 'Weekday sales cadence, invoice discounts granted, and credit note return impact',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Gross Sales Billed', value: formatINR(grossSales), subLabel: `${txns.filter((r) => r.txn_type !== 21).length} sales bill(s)`, tone: 'primary' },
+        { label: 'Discounts Granted', value: formatINR(totalDisc), subLabel: `${discPct}% discount rate`, tone: 'amber' },
+        { label: 'Sale Returns (CN)', value: formatINR(totalReturns), subLabel: `${retPct}% return rate`, tone: 'rose' },
+        { label: 'Peak Trading Day', value: Array.from(byDay.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || 'N/A', subLabel: 'Highest revenue weekday', tone: 'emerald' },
+      ],
+      trendTitle: 'Daily Sales vs Discount Leakage',
+      trendSeries: buckets,
+      distributionTitle: 'Revenue Share by Weekday',
+      distribution: buildPercentages(weekdayNames.map((wd) => ({ name: wd, value: byDay.get(wd) || 0 })).filter((x) => x.value > 0)),
+      tableTitle: 'Discounted Bills & Return Vouchers',
+      columns: [
+        { key: 'ref', label: 'Voucher #', isMono: true },
+        { key: 'type', label: 'Type' },
+        { key: 'date', label: 'Date', isMono: true },
+        { key: 'party', label: 'Customer' },
+        { key: 'discount', label: 'Discount (₹)', align: 'right', isCurrency: true },
+        { key: 'total', label: 'Net Total (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: (leakedRows.length > 0 ? leakedRows : txns).slice(0, 35).map((r) => ({
+        ref: r.txn_ref_number_char || `#${r.txn_id}`,
+        type: r.txn_type === 21 ? 'Credit Note' : r.txn_type === 101 ? 'POS Sale' : 'Sale Invoice',
+        date: String(r.txn_date || '').slice(0, 10),
+        party: r.party_name,
+        discount: formatINR(Number(r.disc_amt || 0)),
+        total: formatINR(Number(r.total_amt || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_DEAD_STOCK') {
+    const items = conn
+      .prepare(
+        `SELECT i.item_id, i.item_name, COALESCE(c.category_name, 'General') as category_name,
+                COALESCE(i.item_stock_quantity, 0) as qty,
+                COALESCE(i.item_purchase_unit_price, 0) as purchase_price,
+                (COALESCE(i.item_stock_quantity, 0) * COALESCE(i.item_purchase_unit_price, 0)) as stock_val,
+                (SELECT MAX(DATE(SUBSTR(t.txn_date, 1, 10)))
+                 FROM kb_lineitems l
+                 JOIN kb_transactions t ON t.txn_id = l.lineitem_txn_id
+                 WHERE l.item_id = i.item_id AND t.txn_type IN (1, 101) AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0) as last_sold
+         FROM kb_items i
+         LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
+         WHERE i.item_is_active = 1 AND COALESCE(i.is_deleted, 0) = 0 AND COALESCE(i.item_type, 1) = 1
+           AND COALESCE(i.item_stock_quantity, 0) > 0
+         ORDER BY stock_val DESC`
+      )
+      .all() as any[];
+
+    const cutoff = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+    const deadItems = items.filter((it) => !it.last_sold || it.last_sold < cutoff);
+    const deadVal = deadItems.reduce((s, it) => s + Number(it.stock_val || 0), 0);
+    const totalVal = items.reduce((s, it) => s + Number(it.stock_val || 0), 0);
+    const byCat = new Map<string, number>();
+    for (const it of deadItems) {
+      byCat.set(it.category_name, (byCat.get(it.category_name) || 0) + Number(it.stock_val || 0));
+    }
+
+    return {
+      module,
+      title: 'Inventory ABC & 60+ Day Dead Stock Analytics',
+      subtitle: 'Capital locked in slow-moving or unsold SKUs with zero sales in the past 60 days',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Dead / Slow SKUs', value: formatNum(deadItems.length), subLabel: 'No sales in 60+ days', tone: 'amber' },
+        { label: 'Locked Dead Capital', value: formatINR(deadVal), subLabel: totalVal > 0 ? `${round2((deadVal / totalVal) * 100)}% of stock value` : 'No stock', tone: 'rose' },
+        { label: 'Healthy Moving SKUs', value: formatNum(items.length - deadItems.length), subLabel: 'Sold within 60 days', tone: 'emerald' },
+        { label: 'Total Stock Valuation', value: formatINR(totalVal), subLabel: 'Across active physical SKUs', tone: 'primary' },
+      ],
+      trendTitle: 'Top Capital Locked in Dead Stock',
+      trendSeries: (deadItems.length > 0 ? deadItems : items).slice(0, 10).map((it) => ({
+        key: String(it.item_id),
+        label: String(it.item_name).slice(0, 14),
+        value: round2(Number(it.stock_val || 0)),
+      })),
+      distributionTitle: 'Locked Dead Stock by Category',
+      distribution: buildPercentages(Array.from(byCat.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, val]) => ({ name, value: val }))),
+      tableTitle: '60+ Day Slow / Dead Stock Register',
+      columns: [
+        { key: 'item', label: 'Item Name' },
+        { key: 'category', label: 'Category' },
+        { key: 'qty', label: 'Stock Qty', align: 'right', isMono: true },
+        { key: 'lastSold', label: 'Last Sold Date', isMono: true },
+        { key: 'value', label: 'Locked Value (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: (deadItems.length > 0 ? deadItems : items).slice(0, 35).map((it) => ({
+        item: it.item_name,
+        category: it.category_name,
+        qty: round2(Number(it.qty || 0)),
+        lastSold: it.last_sold || 'Never sold',
+        value: formatINR(Number(it.stock_val || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_AGEING') {
+    const parties = conn
+      .prepare(
+        `SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') as phone,
+                COALESCE(n.amount, 0.0) as due_amt,
+                (SELECT MAX(DATE(SUBSTR(t.txn_date, 1, 10)))
+                 FROM kb_transactions t
+                 WHERE t.txn_name_id = n.name_id AND COALESCE(t.txn_status, 1) != 4 AND COALESCE(t.is_deleted, 0) = 0 AND t.txn_balance_amount > 0) as last_due_date
+         FROM kb_names n
+         WHERE COALESCE(n.name_is_active, 1) = 1 AND COALESCE(n.is_deleted, 0) = 0 AND n.amount > 0
+         ORDER BY n.amount DESC`
+      )
+      .all() as any[];
+
+    const nowMs = Date.now();
+    const bucketTotals: Record<string, number> = { '0-30d': 0, '31-60d': 0, '61-90d': 0, '90d+': 0 };
+    let totalRec = 0;
+    let criticalOverdue = 0;
+
+    const enriched = parties.map((p) => {
+      const amt = Number(p.due_amt || 0);
+      const age = p.last_due_date ? Math.max(0, Math.floor((nowMs - new Date(p.last_due_date).getTime()) / 86400000)) : 0;
+      const bucket = age <= 30 ? '0-30d' : age <= 60 ? '31-60d' : age <= 90 ? '61-90d' : '90d+';
+      bucketTotals[bucket] += amt;
+      totalRec += amt;
+      if (age > 30) criticalOverdue += amt;
+      return { ...p, age, bucket };
+    });
+
+    return {
+      module,
+      title: 'Receivables Ageing & Overdue Recovery Analytics',
+      subtitle: 'Customer balance ageing across 0-30, 31-60, 61-90, and 90+ day delinquency buckets',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Total Receivables', value: formatINR(totalRec), subLabel: `${enriched.length} customer(s) owing`, tone: 'primary' },
+        { label: 'Overdue (31+ Days)', value: formatINR(criticalOverdue), subLabel: totalRec > 0 ? `${round2((criticalOverdue / totalRec) * 100)}% aged >30d` : 'All current', tone: 'rose' },
+        { label: 'Severe 90+ Days', value: formatINR(bucketTotals['90d+']), subLabel: 'Immediate collection focus', tone: 'amber' },
+        { label: 'Current (0-30 Days)', value: formatINR(bucketTotals['0-30d']), subLabel: 'Within normal terms', tone: 'emerald' },
+      ],
+      trendTitle: 'Receivables Exposure by Ageing Bracket',
+      trendSeries: Object.entries(bucketTotals).map(([label, value]) => ({
+        key: label,
+        label,
+        value: round2(value),
+      })),
+      distributionTitle: 'Ageing Bracket Distribution',
+      distribution: buildPercentages(Object.entries(bucketTotals).map(([name, value]) => ({ name: `${name} Bucket`, value }))),
+      tableTitle: 'Overdue Receivables Ageing Schedule',
+      columns: [
+        { key: 'party', label: 'Customer Name' },
+        { key: 'phone', label: 'Phone', isMono: true },
+        { key: 'bucket', label: 'Age Bracket' },
+        { key: 'age', label: 'Age (Days)', align: 'right', isMono: true },
+        { key: 'due', label: 'Outstanding (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: enriched.slice(0, 35).map((r) => ({
+        party: r.full_name,
+        phone: r.phone || '—',
+        bucket: r.bucket,
+        age: `${r.age}d`,
+        due: formatINR(Number(r.due_amt || 0)),
+      })),
+    };
+  }
+
+  if (module === 'COMPANY_CASHFLOW') {
+    const rows = conn
+      .prepare(
+        `SELECT t.txn_id, t.txn_type, t.txn_date, t.txn_ref_number_char,
+                COALESCE(c.category_name, COALESCE(n.full_name, COALESCE(t.txn_description, 'General'))) as head_name,
+                COALESCE(pt.payment_type_name, 'Cash') as pay_mode,
+                (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) END) as total_amt,
+                COALESCE(t.txn_cash_amount, 0) as cash_amt
+         FROM kb_transactions t
+         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
+         LEFT JOIN kb_expense_categories c ON t.expense_category_id = c.category_id
+         LEFT JOIN kb_paymentTypes pt ON pt.payment_type_id = t.txn_payment_type_id
+         WHERE t.txn_type IN (1, 101, 3, 2, 4, 7)
+           AND COALESCE(t.txn_status, 1) != 4
+           AND COALESCE(t.is_deleted, 0) = 0
+           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+         ORDER BY t.txn_date DESC, t.txn_id DESC`
+      )
+      .all(sDate, eDate) as any[];
+
+    let inflow = 0;
+    let outflow = 0;
+    let expensesOnly = 0;
+    const byExpenseHead = new Map<string, number>();
+
+    for (const r of rows) {
+      const cash = r.txn_type === 7 ? Number(r.total_amt || 0) : Number(r.cash_amt || 0);
+      if (r.txn_type === 1 || r.txn_type === 101 || r.txn_type === 3) {
+        inflow += cash;
+        addBucketPoint(bucketMap, isDaily, r.txn_date, cash, 0, 1);
+      } else {
+        outflow += cash;
+        if (r.txn_type === 7) {
+          expensesOnly += cash;
+          byExpenseHead.set(r.head_name, (byExpenseHead.get(r.head_name) || 0) + cash);
+        }
+        addBucketPoint(bucketMap, isDaily, r.txn_date, 0, cash, 1);
+      }
+    }
+    const netCf = inflow - outflow;
+    const cfType = (tp: number) =>
+      tp === 3 ? 'Payment-In' : tp === 4 ? 'Payment-Out' : tp === 7 ? 'Expense' : tp === 2 ? 'Purchase Paid' : tp === 101 ? 'POS Receipt' : 'Sale Receipt';
+
+    return {
+      module,
+      title: 'Operating Cash Flow & Expense Burn Analytics',
+      subtitle: 'Cash inflows, supplier payouts, operating expenses, and net operating cash runway',
+      startDate: sDate,
+      endDate: eDate,
+      kpis: [
+        { label: 'Operating Inflow', value: formatINR(inflow), subLabel: 'Cash & receipts collected', tone: 'emerald' },
+        { label: 'Operating Outflow', value: formatINR(outflow), subLabel: `Operating OpEx: ${formatINR(expensesOnly)}`, tone: 'rose' },
+        { label: 'Net Operating Flow', value: formatINR(netCf), subLabel: netCf >= 0 ? 'Cash flow positive' : 'Net cash burn', tone: netCf >= 0 ? 'primary' : 'amber' },
+        { label: 'Cash Flow Vouchers', value: formatNum(rows.length), subLabel: `${byExpenseHead.size} expense category(ies)`, tone: 'violet' },
+      ],
+      trendTitle: 'Daily Cash Inflow vs Outflow',
+      trendSeries: buckets,
+      distributionTitle: 'Operating Expenses by Category',
+      distribution: buildPercentages(Array.from(byExpenseHead.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, val]) => ({ name, value: val }))),
+      tableTitle: 'Cash Flow & Expense Vouchers',
+      columns: [
+        { key: 'ref', label: 'Voucher #', isMono: true },
+        { key: 'type', label: 'Flow Type' },
+        { key: 'date', label: 'Date', isMono: true },
+        { key: 'head', label: 'Party / Expense Head' },
+        { key: 'mode', label: 'Mode' },
+        { key: 'amount', label: 'Cash Impact (₹)', align: 'right', isCurrency: true },
+      ],
+      rows: rows.filter((r) => (r.txn_type === 7 ? Number(r.total_amt || 0) : Number(r.cash_amt || 0)) > 0).slice(0, 35).map((r) => ({
+        ref: r.txn_ref_number_char || `#${r.txn_id}`,
+        type: cfType(r.txn_type),
+        date: String(r.txn_date || '').slice(0, 10),
+        head: r.head_name,
+        mode: r.pay_mode,
+        amount: formatINR(r.txn_type === 7 ? Number(r.total_amt || 0) : Number(r.cash_amt || 0)),
       })),
     };
   }

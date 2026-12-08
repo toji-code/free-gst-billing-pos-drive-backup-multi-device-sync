@@ -8,6 +8,8 @@ export interface StandardPageHeaderProps {
   icon: React.ReactNode;
   title: string;
   subtitle: string;
+  /** Optional left-aligned button rendered before the icon & title (e.g. Back button on analytics views) */
+  leftAction?: React.ReactNode;
   /** Tailwind classes for the 40x40 icon slot, e.g. 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' */
   iconClassName?: string;
   /** Right-aligned primary CTA or action strip (use h-9 px-4 rounded-lg text-[13px] font-semibold) */
@@ -26,6 +28,7 @@ export const StandardPageHeader: React.FC<StandardPageHeaderProps> = ({
   icon,
   title,
   subtitle,
+  leftAction,
   iconClassName = 'bg-primary/10 text-primary border border-primary/15',
   actions,
   badge,
@@ -39,6 +42,12 @@ export const StandardPageHeader: React.FC<StandardPageHeaderProps> = ({
       )}
     >
       <div className="flex items-center gap-3.5 min-w-0 flex-1">
+        {leftAction ? (
+          <div className="flex items-center gap-3 shrink-0">
+            {leftAction}
+            <div className="h-6 w-px bg-border/80" />
+          </div>
+        ) : null}
         <div
           className={cx(
             'h-10 w-10 rounded-xl flex items-center justify-center shrink-0',

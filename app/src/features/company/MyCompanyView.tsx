@@ -92,7 +92,7 @@ const INDIAN_STATES = [
 ];
 
 export const MyCompanyView: React.FC = () => {
-  const { companyHubTargetTab, setCompanyHubTargetTab, setCurrentRoute } = useUIStore();
+  const { companyHubTargetTab, setCompanyHubTargetTab, setCurrentRoute, goBack } = useUIStore();
   const openQrLightbox = useQrLightboxStore((s) => s.openQrLightbox);
   const {
     companies,
@@ -184,6 +184,42 @@ export const MyCompanyView: React.FC = () => {
   const [switchBusy, setSwitchBusy] = useState(false);
 
   const [isCredModalOpen, setIsCredModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== 'health') return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (e.defaultPrevented) return;
+      if (
+        isEditMode ||
+        staffModalOpen ||
+        switchPinPromptUser ||
+        isCredModalOpen ||
+        switchCompanyModalOpen ||
+        logoLightboxOpen ||
+        useQrLightboxStore.getState().target !== null
+      ) {
+        return;
+      }
+      const ui = useUIStore.getState();
+      if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      goBack('dashboard');
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [
+    activeTab,
+    goBack,
+    isCredModalOpen,
+    isEditMode,
+    logoLightboxOpen,
+    staffModalOpen,
+    switchCompanyModalOpen,
+    switchPinPromptUser,
+  ]);
 
   const notify = useCallback((msg: string, isError = false) => {
     setToast({ msg, isError });
@@ -680,156 +716,166 @@ export const MyCompanyView: React.FC = () => {
 
   const logoShapeClass =
     logoShape === 'circle'
-      ? 'w-16 h-16 rounded-full'
+      ? 'w-14 h-14 rounded-full'
       : logoShape === 'banner'
-        ? 'w-28 h-16 rounded-xl'
-        : 'w-16 h-16 rounded-2xl';
+        ? 'w-20 h-12 rounded-xl'
+        : 'w-14 h-14 rounded-xl';
 
   return (
-    <div className="space-y-5 text-foreground select-none">
-      {/* Executive Header Card */}
-      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card p-5 shadow-xs space-y-4">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
-            <button
-              type="button"
-              onClick={() => setLogoLightboxOpen(true)}
-              title="Click to preview, resize, replace or download Company Logo"
-              className={`${logoShapeClass} border border-border bg-secondary/40 flex items-center justify-center overflow-hidden shrink-0 hover:ring-2 hover:ring-primary/50 transition-all cursor-pointer`}
-            >
-              {logoPreview ? (
-                <img
-                  src={logoPreview}
-                  alt={companyDisplayName}
-                  className="w-full h-full object-contain p-1.5"
-                />
-              ) : (
-                <span className="text-xl font-black text-primary">
-                  {companyInitials || 'BG'}
-                </span>
-              )}
-            </button>
+    <div className="space-y-4 text-foreground select-none">
+      {/* Executive Standard Header Card */}
+      <header className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[76px]">
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => setLogoLightboxOpen(true)}
+            title="Click to preview, resize, replace or download Company Logo"
+            className={`${logoShapeClass} border border-slate-200/90 dark:border-border bg-slate-50/80 dark:bg-secondary/40 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs hover:ring-2 hover:ring-primary/40 transition-all cursor-pointer`}
+          >
+            {logoPreview ? (
+              <img
+                src={logoPreview}
+                alt={companyDisplayName}
+                className="w-full h-full object-contain p-1"
+              />
+            ) : (
+              <span className="text-lg font-black text-primary">
+                {companyInitials || 'BG'}
+              </span>
+            )}
+          </button>
 
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug truncate">
-                  {companyDisplayName}
-                </h1>
-                {formData.firm_gstin_number ? (
-                  <button
-                    type="button"
-                    onClick={handleCopyGstin}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-mono font-bold hover:bg-emerald-500/15"
-                    title="Copy GSTIN"
-                  >
-                    <span>GSTIN: {formData.firm_gstin_number}</span>
-                    {copiedGstin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  </button>
-                ) : (
-                  <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-500/30">
-                    Unregistered / Composition
-                  </Badge>
-                )}
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug truncate">
+                {companyDisplayName}
+              </h1>
+              {formData.firm_gstin_number ? (
+                <button
+                  type="button"
+                  onClick={handleCopyGstin}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[11px] font-mono font-semibold hover:bg-emerald-500/15 transition-colors"
+                  title="Copy GSTIN"
+                >
+                  <span>GSTIN: {formData.firm_gstin_number}</span>
+                  {copiedGstin ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                </button>
+              ) : (
                 <Badge
                   variant="outline"
-                  className="text-[10px] font-mono bg-blue-500/10 text-blue-600 border-blue-500/30"
+                  className="text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25 px-2 py-0.5"
                 >
-                  {activeCompany?.fiscalYearLabel || 'FY 2026-27'}
+                  Unregistered / Composition
                 </Badge>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setActiveTab('profile');
-                setIsEditMode(true);
-              }}
-              className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold gap-1.5 h-8"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Edit Business Profile</span>
-            </Button>
-            {isOwner && (
-              <Button
-                type="button"
-                size="sm"
+              )}
+              <Badge
                 variant="outline"
-                onClick={() => setSwitchCompanyModalOpen(true)}
-                className="text-xs font-semibold gap-1.5 h-8"
+                className="text-[11px] font-mono font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25 px-2 py-0.5"
               >
-                <ArrowRightLeft className="w-3.5 h-3.5 text-primary" />
-                <span>Switch Company</span>
-              </Button>
-            )}
+                {activeCompany?.fiscalYearLabel || 'FY 2026-27'}
+              </Badge>
+            </div>
+            <p className="text-[12.5px] font-normal text-slate-500 dark:text-muted-foreground leading-normal truncate">
+              {[
+                BUSINESS_TYPES[formData.firm_business_type ?? 1] || 'Retail',
+                formData.firm_business_category || 'General Trade',
+                formData.firm_state,
+              ]
+                .filter(Boolean)
+                .join(' • ')}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setActiveTab('profile');
+              setIsEditMode(true);
+            }}
+            className="h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold gap-1.5 shadow-xs"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+            <span>Edit Business Profile</span>
+          </Button>
+          {isOwner && (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={handleExportBusinessCardPng}
-              className="text-xs font-semibold gap-1.5 h-8"
+              onClick={() => setSwitchCompanyModalOpen(true)}
+              className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Export Business Card</span>
+              <ArrowRightLeft className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Switch Company</span>
             </Button>
-          </div>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleExportBusinessCardPng}
+            className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Export Card</span>
+          </Button>
         </div>
+      </header>
 
-        {/* Full-Width Evenly Distributed 4-Tab Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 w-full bg-secondary/70 p-1.5 rounded-xl border border-border text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => setActiveTab('profile')}
-            className={`w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg whitespace-nowrap transition-all ${
-              activeTab === 'profile'
-                ? 'bg-blue-600 text-white shadow-xs font-bold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5 shrink-0" />
-            <span>Profile Overview</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('health')}
-            className={`w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg whitespace-nowrap transition-all ${
-              activeTab === 'health'
-                ? 'bg-blue-600 text-white shadow-xs font-bold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-            <span>Business Analytics</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('security')}
-            className={`w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg whitespace-nowrap transition-all ${
-              activeTab === 'security'
-                ? 'bg-blue-600 text-white shadow-xs font-bold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>Accounts &amp; Security</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('social')}
-            className={`w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg whitespace-nowrap transition-all ${
-              activeTab === 'social'
-                ? 'bg-blue-600 text-white shadow-xs font-bold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Share2 className="w-3.5 h-3.5 shrink-0" />
-            <span>Social &amp; Channels</span>
-          </button>
-        </div>
-      </Card>
+      {/* Modern Segmented Navigation Bar */}
+      <nav className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 w-full bg-slate-100/90 dark:bg-secondary/60 p-1 rounded-xl border border-slate-200/80 dark:border-border shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setActiveTab('profile')}
+          className={`h-9 px-3.5 rounded-lg text-[13px] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
+            activeTab === 'profile'
+              ? 'bg-white dark:bg-card text-blue-600 dark:text-blue-400 font-semibold shadow-xs ring-1 ring-slate-200/80 dark:ring-border'
+              : 'text-slate-600 dark:text-muted-foreground font-medium hover:text-slate-900 dark:hover:text-foreground hover:bg-white/50 dark:hover:bg-card/40'
+          }`}
+        >
+          <Building2 className="w-4 h-4 shrink-0" />
+          <span>Profile Overview</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('health')}
+          className={`h-9 px-3.5 rounded-lg text-[13px] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
+            activeTab === 'health'
+              ? 'bg-white dark:bg-card text-blue-600 dark:text-blue-400 font-semibold shadow-xs ring-1 ring-slate-200/80 dark:ring-border'
+              : 'text-slate-600 dark:text-muted-foreground font-medium hover:text-slate-900 dark:hover:text-foreground hover:bg-white/50 dark:hover:bg-card/40'
+          }`}
+        >
+          <BarChart3 className="w-4 h-4 shrink-0" />
+          <span>Business Analytics</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('security')}
+          className={`h-9 px-3.5 rounded-lg text-[13px] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
+            activeTab === 'security'
+              ? 'bg-white dark:bg-card text-blue-600 dark:text-blue-400 font-semibold shadow-xs ring-1 ring-slate-200/80 dark:ring-border'
+              : 'text-slate-600 dark:text-muted-foreground font-medium hover:text-slate-900 dark:hover:text-foreground hover:bg-white/50 dark:hover:bg-card/40'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          <span>Accounts &amp; Security</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('social')}
+          className={`h-9 px-3.5 rounded-lg text-[13px] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
+            activeTab === 'social'
+              ? 'bg-white dark:bg-card text-blue-600 dark:text-blue-400 font-semibold shadow-xs ring-1 ring-slate-200/80 dark:ring-border'
+              : 'text-slate-600 dark:text-muted-foreground font-medium hover:text-slate-900 dark:hover:text-foreground hover:bg-white/50 dark:hover:bg-card/40'
+          }`}
+        >
+          <Share2 className="w-4 h-4 shrink-0" />
+          <span>Social &amp; Channels</span>
+        </button>
+      </nav>
 
       {toast && (
         <div
@@ -852,42 +898,52 @@ export const MyCompanyView: React.FC = () => {
           TAB 1: SYMMETRIC PROFILE OVERVIEW + INTERACTIVE LOGO & QR LIGHTBOXES
       ========================================================================= */}
       {activeTab === 'profile' && !isEditMode && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Symmetric 2-Column 4-Card Layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
             {/* CARD 1: Core Business Identity & Statutory */}
-            <Card className="p-5 bg-card border-border shadow-xs flex flex-col justify-between gap-4">
+            <Card className="p-5 rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs hover:border-slate-300/90 dark:hover:border-slate-700 transition-colors flex flex-col justify-between gap-4">
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-border pb-2.5">
-                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-blue-600" />
-                    <span>Core Business Identity &amp; Statutory</span>
-                  </h3>
+                <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/40 flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-foreground truncate">
+                        Core Business Identity &amp; Statutory
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        Entity registration, GSTIN, PAN &amp; trade classification
+                      </p>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setIsEditMode(true)}
-                    className="text-xs font-semibold text-primary hover:underline"
+                    className="h-7 px-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-[11px] font-semibold text-foreground inline-flex items-center gap-1 shrink-0 transition-colors"
                   >
-                    Edit
+                    <Edit3 className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                    <span>Edit</span>
                   </button>
                 </div>
 
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 p-3 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
                   <button
                     type="button"
                     onClick={() => setLogoLightboxOpen(true)}
-                    className={`${logoShapeClass} border border-border bg-secondary/40 flex items-center justify-center overflow-hidden shrink-0 hover:ring-2 hover:ring-primary/50 cursor-pointer`}
+                    className={`${logoShapeClass} border border-slate-200/90 dark:border-border bg-white dark:bg-card flex items-center justify-center overflow-hidden shrink-0 shadow-2xs hover:ring-2 hover:ring-primary/40 cursor-pointer transition-all`}
                     title="Click to inspect / customize Company Logo"
                   >
                     {logoPreview ? (
-                      <img src={logoPreview} alt="Logo" className="w-full h-full object-contain p-1.5" />
+                      <img src={logoPreview} alt="Logo" className="w-full h-full object-contain p-1" />
                     ) : (
-                      <ImageIcon className="w-7 h-7 text-muted-foreground/50" />
+                      <ImageIcon className="w-6 h-6 text-muted-foreground/50" />
                     )}
                   </button>
                   <div className="min-w-0 space-y-1 text-xs">
                     <div className="font-bold text-sm text-foreground truncate">{companyDisplayName}</div>
-                    <div className="text-muted-foreground">
+                    <div className="text-muted-foreground truncate">
                       Legal Entity:{' '}
                       <span className="font-semibold text-foreground">
                         {formData.extended?.legal_name || companyDisplayName}
@@ -896,35 +952,35 @@ export const MyCompanyView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setLogoLightboxOpen(true)}
-                      className="text-[11px] font-semibold text-primary hover:underline"
+                      className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
                     >
                       Customize Logo Shape / Replace →
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 text-xs pt-1">
-                  <div className="p-2.5 rounded-lg bg-secondary/35 border border-border">
-                    <div className="text-[10px] font-bold uppercase text-muted-foreground">GSTIN</div>
-                    <div className="font-mono font-bold text-foreground mt-0.5 truncate">
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">GSTIN</div>
+                    <div className="font-mono font-semibold text-[13px] text-foreground mt-0.5 truncate">
                       {formData.firm_gstin_number || 'Unregistered'}
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-secondary/35 border border-border">
-                    <div className="text-[10px] font-bold uppercase text-muted-foreground">PAN Number</div>
-                    <div className="font-mono font-bold text-foreground mt-0.5">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">PAN Number</div>
+                    <div className="font-mono font-semibold text-[13px] text-foreground mt-0.5 truncate">
                       {formData.extended?.pan_number || 'Not set'}
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-secondary/35 border border-border">
-                    <div className="text-[10px] font-bold uppercase text-muted-foreground">State &amp; Code</div>
-                    <div className="font-semibold text-foreground mt-0.5 truncate">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">State &amp; Code</div>
+                    <div className="font-semibold text-[13px] text-foreground mt-0.5 truncate">
                       {formData.firm_state}
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-secondary/35 border border-border">
-                    <div className="text-[10px] font-bold uppercase text-muted-foreground">Category</div>
-                    <div className="font-semibold text-foreground mt-0.5 truncate">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Category</div>
+                    <div className="font-semibold text-[13px] text-foreground mt-0.5 truncate">
                       {BUSINESS_TYPES[formData.firm_business_type ?? 1] || 'Retail'} •{' '}
                       {formData.firm_business_category || 'General'}
                     </div>
@@ -934,66 +990,76 @@ export const MyCompanyView: React.FC = () => {
             </Card>
 
             {/* CARD 2: Contact, Office, Web & Digital vCard QR */}
-            <Card className="p-5 bg-card border-border shadow-xs flex flex-col justify-between gap-4">
+            <Card className="p-5 rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs hover:border-slate-300/90 dark:hover:border-slate-700 transition-colors flex flex-col justify-between gap-4">
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-border pb-2.5">
-                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-blue-600" />
-                    <span>Contact, Office &amp; Business Card QR</span>
-                  </h3>
+                <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/40 flex items-center justify-center shrink-0">
+                      <MapPin className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-foreground truncate">
+                        Contact, Office &amp; Digital vCard QR
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        Phone, email, registered address &amp; instant contact QR
+                      </p>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setIsEditMode(true)}
-                    className="text-xs font-semibold text-primary hover:underline"
+                    className="h-7 px-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-[11px] font-semibold text-foreground inline-flex items-center gap-1 shrink-0 transition-colors"
                   >
-                    Edit
+                    <Edit3 className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                    <span>Edit</span>
                   </button>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs flex-1 min-w-0">
-                    <div>
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                <div className="flex flex-col sm:flex-row items-stretch justify-between gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs flex-1 min-w-0">
+                    <div className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                         <Phone className="w-3 h-3" /> Phone
                       </div>
-                      <div className="font-mono font-semibold text-foreground mt-0.5">
+                      <div className="font-mono font-semibold text-[13px] text-foreground mt-0.5 truncate">
                         {formData.firm_phone || 'Not set'}
                       </div>
                       {formData.extended?.secondary_phone && (
-                        <div className="text-[10px] font-mono text-muted-foreground">
+                        <div className="text-[10px] font-mono text-muted-foreground truncate">
                           Alt: {formData.extended.secondary_phone}
                         </div>
                       )}
                     </div>
-                    <div>
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground">Official Email</div>
-                      <div className="font-semibold text-foreground break-all mt-0.5">
+                    <div className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Official Email</div>
+                      <div className="font-semibold text-[13px] text-foreground truncate mt-0.5" title={formData.firm_email || ''}>
                         {formData.firm_email || 'Not set'}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                    <div className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
                         <Globe className="w-3 h-3" /> Website
                       </div>
-                      <div className="font-semibold text-foreground break-all mt-0.5">
+                      <div className="font-semibold text-[13px] text-foreground truncate mt-0.5">
                         {formData.extended?.website || 'Not configured'}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground">City &amp; PIN</div>
-                      <div className="font-semibold text-foreground mt-0.5">
+                    <div className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">City &amp; PIN</div>
+                      <div className="font-semibold text-[13px] text-foreground mt-0.5 truncate">
                         {[formData.extended?.city, formData.firm_pincode].filter(Boolean).join(' — ') || 'Not set'}
                       </div>
                     </div>
-                    <div className="sm:col-span-2 p-2.5 rounded-lg bg-secondary/35 border border-border">
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground">Registered Address</div>
-                      <div className="text-foreground whitespace-pre-line mt-0.5">
+                    <div className="sm:col-span-2 px-3.5 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Registered Address</div>
+                      <div className="text-[12.5px] text-foreground whitespace-pre-line mt-0.5 leading-relaxed">
                         {formData.firm_address || 'Add your registered business address in Edit mode.'}
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-2.5 rounded-xl bg-secondary/30 border border-border flex flex-col items-center shrink-0 mx-auto sm:mx-0">
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-border shadow-2xs flex flex-col items-center justify-center shrink-0 mx-auto sm:mx-0">
                     <InteractiveQrCode
                       value={vCardPayload}
                       title={`${companyDisplayName} — Digital vCard`}
@@ -1003,66 +1069,79 @@ export const MyCompanyView: React.FC = () => {
                       fileName={`${companyDisplayName.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-vcard-qr.png`}
                       size={112}
                     />
-                    <span className="text-[10px] font-semibold text-primary mt-1">Scan Digital Card</span>
+                    <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 mt-1.5">
+                      Scan Digital Card
+                    </span>
                   </div>
                 </div>
               </div>
             </Card>
 
             {/* CARD 3: Bank & UPI Settlement Desk */}
-            <Card className="p-5 bg-card border-border shadow-xs flex flex-col justify-between gap-4">
+            <Card className="p-5 rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs hover:border-slate-300/90 dark:hover:border-slate-700 transition-colors flex flex-col justify-between gap-4">
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-border pb-2.5">
-                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <CreditCard className="w-4 h-4 text-emerald-600" />
-                    <span>Bank &amp; UPI Settlement Desk</span>
-                  </h3>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] font-mono">
-                      {linkedBankLedgers.length} Bank{linkedBankLedgers.length === 1 ? '' : 's'}
-                    </Badge>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentRoute('banking-banks')}
-                      className="text-[11px] font-semibold text-primary hover:underline"
-                    >
-                      Manage in Cash &amp; Bank →
-                    </button>
+                <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-8 w-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 flex items-center justify-center shrink-0">
+                      <CreditCard className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-foreground truncate">
+                          Bank &amp; UPI Settlement Desk
+                        </h3>
+                        <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0">
+                          {linkedBankLedgers.length} Bank{linkedBankLedgers.length === 1 ? '' : 's'}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        Primary invoice settlement account &amp; instant UPI QR collection
+                      </p>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentRoute('banking-banks')}
+                    className="h-7 px-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-[11px] font-semibold text-blue-600 dark:text-blue-400 shrink-0 transition-colors"
+                  >
+                    Cash &amp; Bank →
+                  </button>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row items-stretch justify-between gap-4">
                   <div className="space-y-2.5 text-xs flex-1 min-w-0">
-                    <div>
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground">Bank Name</div>
-                      <div className="font-semibold text-foreground">{displayedBankName || 'Not set'}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground">Account Number</div>
-                      <div className="flex items-center gap-2 font-mono font-semibold text-foreground">
-                        <span>{maskedAccount(displayedBankAccNo)}</span>
-                        {displayedBankAccNo && (
-                          <button
-                            type="button"
-                            onClick={() => setShowFullAccountNo((v) => !v)}
-                            className="text-muted-foreground hover:text-foreground"
-                            title={showFullAccountNo ? 'Mask' : 'Reveal'}
-                          >
-                            {showFullAccountNo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                        )}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Bank Name</div>
+                        <div className="font-semibold text-[13px] text-foreground mt-0.5 truncate">
+                          {displayedBankName || 'Not set'}
+                        </div>
                       </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <div className="text-[10px] font-bold uppercase text-muted-foreground">IFSC Code</div>
-                        <div className="font-mono font-semibold text-foreground">
+                      <div className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Account Number</div>
+                        <div className="flex items-center gap-1.5 font-mono font-semibold text-[13px] text-foreground mt-0.5">
+                          <span className="truncate">{maskedAccount(displayedBankAccNo)}</span>
+                          {displayedBankAccNo && (
+                            <button
+                              type="button"
+                              onClick={() => setShowFullAccountNo((v) => !v)}
+                              className="text-muted-foreground hover:text-foreground shrink-0"
+                              title={showFullAccountNo ? 'Mask' : 'Reveal'}
+                            >
+                              {showFullAccountNo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">IFSC Code</div>
+                        <div className="font-mono font-semibold text-[13px] text-foreground mt-0.5 truncate">
                           {displayedBankIfsc || '—'}
                         </div>
                       </div>
-                      <div>
-                        <div className="text-[10px] font-bold uppercase text-muted-foreground">Business UPI ID</div>
-                        <div className="font-mono font-semibold text-blue-600 truncate">
+                      <div className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Business UPI ID</div>
+                        <div className="font-mono font-semibold text-[13px] text-blue-600 dark:text-blue-400 mt-0.5 truncate">
                           {effectiveUpiId || 'Not set'}
                         </div>
                       </div>
@@ -1070,7 +1149,7 @@ export const MyCompanyView: React.FC = () => {
 
                     {linkedBankLedgers.length > 0 && (
                       <div className="pt-1.5 border-t border-border/60 space-y-1.5">
-                        <div className="text-[10px] font-bold uppercase text-muted-foreground">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                           Active Bank Ledgers (Synced from Cash &amp; Bank)
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -1087,7 +1166,7 @@ export const MyCompanyView: React.FC = () => {
                                 title="Set as Primary Invoice Bank & Sync UPI/Account Details"
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
                                   isPrimary
-                                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-bold'
+                                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-semibold'
                                     : 'bg-secondary/40 border-border text-foreground hover:bg-secondary'
                                 }`}
                               >
@@ -1098,7 +1177,7 @@ export const MyCompanyView: React.FC = () => {
                                 {isPrimary ? (
                                   <span className="text-[9px] uppercase font-bold">Primary</span>
                                 ) : (
-                                  <span className="text-[9px] text-primary">Set Primary</span>
+                                  <span className="text-[9px] text-blue-600 dark:text-blue-400">Set Primary</span>
                                 )}
                               </button>
                             );
@@ -1107,7 +1186,7 @@ export const MyCompanyView: React.FC = () => {
                       </div>
                     )}
 
-                    <label className="inline-flex items-center gap-2 pt-1 cursor-pointer text-[11px] font-medium text-foreground">
+                    <label className="inline-flex items-center gap-2 pt-1 cursor-pointer text-[11.5px] font-medium text-foreground">
                       <input
                         type="checkbox"
                         checked={showUpiOnInvoices}
@@ -1118,7 +1197,7 @@ export const MyCompanyView: React.FC = () => {
                     </label>
                   </div>
 
-                  <div className="p-2.5 rounded-xl bg-secondary/35 border border-border flex flex-col items-center justify-center shrink-0 min-w-[140px] mx-auto sm:mx-0">
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-border shadow-2xs flex flex-col items-center justify-center shrink-0 min-w-[144px] mx-auto sm:mx-0">
                     {upiQrDataUrl ? (
                       <>
                         <InteractiveQrCode
@@ -1130,14 +1209,14 @@ export const MyCompanyView: React.FC = () => {
                           fileName={`${companyDisplayName.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-upi-qr.png`}
                           size={112}
                         />
-                        <span className="text-[10px] font-semibold text-emerald-600 mt-1">
+                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 mt-1.5">
                           Click QR to Enlarge
                         </span>
                       </>
                     ) : (
-                      <div className="py-5 px-3 text-center space-y-1">
-                        <QrCode className="w-8 h-8 mx-auto text-muted-foreground/60" />
-                        <div className="text-[10px] text-muted-foreground">Add UPI ID to generate QR</div>
+                      <div className="py-5 px-3 text-center space-y-1.5">
+                        <QrCode className="w-8 h-8 mx-auto text-muted-foreground/50" />
+                        <div className="text-[11px] font-medium text-muted-foreground">Add UPI ID to generate QR</div>
                       </div>
                     )}
                   </div>
@@ -1146,39 +1225,48 @@ export const MyCompanyView: React.FC = () => {
             </Card>
 
             {/* CARD 4: Invoice Branding, Signatory & Custom Metadata Fields */}
-            <Card className="p-5 bg-card border-border shadow-xs flex flex-col justify-between gap-4">
+            <Card className="p-5 rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs hover:border-slate-300/90 dark:hover:border-slate-700 transition-colors flex flex-col justify-between gap-4">
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-border pb-2.5">
-                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-purple-600" />
-                    <span>Invoice Branding, Signatory &amp; Custom Fields</span>
-                  </h3>
+                <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-8 w-8 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200/60 dark:border-purple-800/40 flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-foreground truncate">
+                        Invoice Branding, Signatory &amp; Custom Fields
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        Document series prefixes, authorized stamp &amp; statutory badges
+                      </p>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setEditingCustomFields((v) => !v)}
-                    className="text-xs font-semibold text-primary hover:underline"
+                    className="h-7 px-2.5 rounded-lg border border-border/80 bg-secondary/40 hover:bg-secondary text-[11px] font-semibold text-foreground shrink-0 transition-colors"
                   >
                     {editingCustomFields ? 'Close Editor' : 'Customize Fields'}
                   </button>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row items-stretch justify-between gap-4">
                   <div className="grid grid-cols-2 gap-3 text-xs flex-1 w-full">
-                    <div className="p-2.5 rounded-lg bg-secondary/35 border border-border">
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground">Invoice Prefix</div>
-                      <div className="font-mono font-bold text-foreground mt-0.5">
+                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75 flex flex-col justify-center">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Invoice Prefix</div>
+                      <div className="font-mono font-bold text-sm text-foreground mt-0.5">
                         {formData.firm_invoice_prefix || 'INV'}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-secondary/35 border border-border">
-                      <div className="text-[10px] font-bold uppercase text-muted-foreground">Tax Prefix</div>
-                      <div className="font-mono font-bold text-foreground mt-0.5">
+                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75 flex flex-col justify-center">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Tax Prefix</div>
+                      <div className="font-mono font-bold text-sm text-foreground mt-0.5">
                         {formData.firm_tax_invoice_prefix || 'TAX'}
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-2.5 rounded-xl bg-secondary/30 border border-border flex flex-col items-center justify-center min-w-[155px] min-h-[90px] mx-auto sm:mx-0">
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-border shadow-2xs flex flex-col items-center justify-center min-w-[160px] min-h-[92px] mx-auto sm:mx-0">
                     {signaturePreview ? (
                       <button
                         type="button"
@@ -1190,7 +1278,7 @@ export const MyCompanyView: React.FC = () => {
                             fileName: 'authorized-signature.png',
                           })
                         }
-                        className="cursor-pointer hover:opacity-85"
+                        className="cursor-pointer hover:opacity-85 transition-opacity"
                         title="Click to enlarge signature"
                       >
                         <img
@@ -1200,9 +1288,9 @@ export const MyCompanyView: React.FC = () => {
                         />
                       </button>
                     ) : (
-                      <label className="text-center text-muted-foreground cursor-pointer hover:text-primary">
+                      <label className="text-center text-muted-foreground cursor-pointer hover:text-primary transition-colors">
                         <PenTool className="w-5 h-5 mx-auto mb-1 opacity-60" />
-                        <span className="text-[10px] font-semibold">Upload Signature</span>
+                        <span className="text-[11px] font-semibold">Upload Signature</span>
                         <input type="file" accept="image/*" onChange={handleSignatureUpload} className="hidden" />
                       </label>
                     )}
@@ -1233,7 +1321,7 @@ export const MyCompanyView: React.FC = () => {
                             setCustomFields(next);
                           }}
                           placeholder="Field label"
-                          className="w-36 bg-secondary/40 border border-border rounded p-1.5 text-xs font-semibold"
+                          className="w-36 bg-secondary/40 border border-border rounded-lg px-2.5 py-1.5 text-xs font-semibold"
                         />
                         <input
                           type="text"
@@ -1244,7 +1332,7 @@ export const MyCompanyView: React.FC = () => {
                             setCustomFields(next);
                           }}
                           placeholder="Value (e.g. UDYAM-KA-...)"
-                          className="flex-1 bg-secondary/40 border border-border rounded p-1.5 text-xs"
+                          className="flex-1 bg-secondary/40 border border-border rounded-lg px-2.5 py-1.5 text-xs"
                         />
                       </div>
                     ))}
@@ -1252,18 +1340,18 @@ export const MyCompanyView: React.FC = () => {
                       <Button size="sm" variant="outline" onClick={() => setEditingCustomFields(false)} className="h-7 text-[11px]">
                         Cancel
                       </Button>
-                      <Button size="sm" onClick={() => void handleSaveCustomFields()} className="h-7 text-[11px] bg-primary text-white">
+                      <Button size="sm" onClick={() => void handleSaveCustomFields()} className="h-7 text-[11px] bg-blue-600 hover:bg-blue-700 text-white">
                         Save Metadata
                       </Button>
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-border/60 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-border/60 text-xs">
                     {customFields
                       .filter((f) => f.visible)
                       .map((cf) => (
-                        <div key={cf.id} className="p-2 rounded-lg bg-secondary/25 border border-border">
-                          <div className="text-[10px] font-bold uppercase text-muted-foreground truncate">
+                        <div key={cf.id} className="px-3 py-2 rounded-xl bg-slate-50/85 dark:bg-secondary/30 border border-slate-200/75 dark:border-border/75">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">
                             {cf.label}
                           </div>
                           <div className="font-mono font-semibold text-foreground truncate mt-0.5">

@@ -2154,23 +2154,6 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             actions={
               <div className="flex flex-wrap items-center gap-2">
                 <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    useUIStore.getState().openPageAnalytics({
-                      module: 'ONLINE_CATALOG',
-                      title: 'Online Store Catalog Analytics',
-                      subtitle: 'Published SKU readiness, store pricing, and category distribution',
-                      sourceRoute: 'online-store-inventory',
-                      sourceLabel: 'Online Store Inventory',
-                    })
-                  }
-                  className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
-                >
-                  <BarChart3 className="w-4 h-4 text-blue-600" />
-                  <span>Analytics</span>
-                </Button>
-                <Button
                   disabled={busyAction !== null}
                   onClick={() => void handlePublishStore('Catalog synced to live storefront')}
                   className="h-9 px-4 rounded-lg text-[13px] font-semibold shadow-xs"

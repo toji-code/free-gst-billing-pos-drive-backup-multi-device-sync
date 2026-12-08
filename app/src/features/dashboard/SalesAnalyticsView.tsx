@@ -42,7 +42,7 @@ type ChartMode = 'spline' | 'bar' | 'pie';
 type ItemTab = 'top' | 'profit' | 'slow';
 
 export const SalesAnalyticsView: React.FC = () => {
-  const { setCurrentRoute, analyticsMode, setAnalyticsMode, openPageAnalytics } = useUIStore();
+  const { setCurrentRoute, goBack, previousRoute, analyticsMode, setAnalyticsMode, openPageAnalytics } = useUIStore();
   const { activeCompany } = useCompanyStore();
   const isPurchaseMode = analyticsMode === 'purchase';
 
@@ -83,6 +83,21 @@ export const SalesAnalyticsView: React.FC = () => {
   useEffect(() => {
     fetchAnalytics(startDate, endDate, analyticsMode);
   }, [startDate, endDate, analyticsMode]);
+
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (e.defaultPrevented) return;
+      const ui = useUIStore.getState();
+      if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      goBack('dashboard');
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [goBack]);
 
   // Quick Date Filter Handlers (timezone-safe local dates)
   const handleQuickFilter = (type: 'today' | 'this_week' | 'this_month' | 'last_month' | 'this_quarter' | 'half_year' | 'this_year') => {
@@ -189,11 +204,11 @@ export const SalesAnalyticsView: React.FC = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setCurrentRoute('dashboard')}
+            onClick={() => goBack('dashboard')}
             className="gap-2 text-muted-foreground hover:text-foreground font-semibold"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Dashboard</span>
+            <span>{previousRoute === 'my-company' ? 'Business Analytics' : 'Dashboard'}</span>
           </Button>
 
           <div className="h-4 w-px bg-border" />

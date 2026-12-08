@@ -46,7 +46,6 @@ interface ActiveWidgets {
   netGstLiability: boolean;
   cashFlowSummary: boolean;
   openEstimates: boolean;
-  openSaleOrders: boolean;
   openChallans: boolean;
   saleReturns: boolean;
   openPurchaseOrders: boolean;
@@ -69,7 +68,6 @@ const DEFAULT_WIDGETS: ActiveWidgets = {
   netGstLiability: false,
   cashFlowSummary: false,
   openEstimates: false,
-  openSaleOrders: false,
   openChallans: false,
   saleReturns: false,
   openPurchaseOrders: false,
@@ -258,21 +256,6 @@ const WIDGET_CATALOG: WidgetDef[] = [
     getSubtext: (m) => `${m?.openEstimatesCount || 0} active quotes`,
   },
   {
-    key: 'openSaleOrders',
-    category: 'Sales & Profitability',
-    title: 'Open Sale Orders',
-    description: 'Confirmed orders awaiting invoicing',
-    badgeText: 'As of Now',
-    route: 'sales-orders',
-    analyticsModule: 'SALE_ORDERS',
-    borderClass: 'border-purple-400 dark:border-purple-600',
-    iconBgClass: 'bg-purple-100 text-purple-600 dark:bg-purple-950/70 dark:text-purple-400',
-    titleColorClass: 'text-purple-700 dark:text-purple-300',
-    icon: ShoppingCart,
-    getValue: (m) => `₹ ${(m?.openSaleOrdersValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`,
-    getSubtext: (m) => `${m?.openSaleOrdersCount || 0} pending orders`,
-  },
-  {
     key: 'openChallans',
     category: 'Sales & Profitability',
     title: 'Delivery Challans',
@@ -396,7 +379,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
 
 export const DashboardView: React.FC = () => {
   const { activeCompany } = useCompanyStore();
-  const { setCurrentRoute, openEditableTransaction, openPageAnalytics } = useUIStore();
+  const { setCurrentRoute, goBack, previousRoute, openEditableTransaction, openPageAnalytics } = useUIStore();
   const { metrics, loadMetrics } = useDashboardStore();
   const [recentFilter, setRecentFilter] = useState<'ALL' | 'SALES' | 'PURCHASE' | 'PAYMENT' | 'EXPENSE'>('ALL');
 
@@ -448,6 +431,29 @@ export const DashboardView: React.FC = () => {
     window.addEventListener('bgs:data-changed', handler);
     return () => window.removeEventListener('bgs:data-changed', handler);
   }, [loadMetrics]);
+
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      if (e.defaultPrevented) return;
+      if (isWidgetDrawerOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsWidgetDrawerOpen(false);
+        return;
+      }
+      const ui = useUIStore.getState();
+      if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (previousRoute && previousRoute !== 'dashboard') {
+        e.preventDefault();
+        e.stopPropagation();
+        goBack('dashboard');
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [goBack, isWidgetDrawerOpen, previousRoute]);
 
   // Real-time cubic Bezier spline area chart (salesSplinePath) with makeCurvePath
   // Supported periods: 'This Week', 'This Month', 'Last Month', 'This Quarter', 'Half Year', 'This Year'
@@ -809,15 +815,15 @@ export const DashboardView: React.FC = () => {
         {/* Pending Orders & Delivery Challans */}
         <div className="lg:col-span-4 bg-card border border-border/90 rounded-xl p-5 shadow-xs flex flex-col justify-between">
           <h3 className="text-xs font-bold text-foreground uppercase tracking-wider mb-3">
-            Pending Orders & Challans
+            Online Orders &amp; Challans
           </h3>
           <div className="space-y-3">
             <div
               onClick={() =>
                 openPageAnalytics({
-                  module: 'SALE_ORDERS',
-                  title: 'Open Sale Orders Analytics',
-                  subtitle: 'Confirmed customer orders awaiting billing or dispatch',
+                  module: 'ONLINE_ORDERS',
+                  title: 'Online Store Orders Analytics',
+                  subtitle: 'Website & WhatsApp storefront demand, fulfillment funnel, and customer orders',
                   sourceRoute: 'dashboard',
                   sourceLabel: 'Dashboard',
                 })
@@ -827,14 +833,14 @@ export const DashboardView: React.FC = () => {
               <div className="flex items-center gap-2.5">
                 <ShoppingCart className="w-4 h-4 text-primary" />
                 <div>
-                  <div className="text-xs font-semibold text-foreground">Open Sale Orders</div>
+                  <div className="text-xs font-semibold text-foreground">Online Store Orders</div>
                   <div className="text-[10px] text-muted-foreground">
-                    {metrics?.openSaleOrdersCount || 0} Orders pending
+                    {metrics?.onlineOrdersCount || 0} orders • {metrics?.onlineOrdersPendingCount || 0} pending
                   </div>
                 </div>
               </div>
               <div className="font-mono font-bold text-xs text-foreground">
-                ₹ {(metrics?.openSaleOrdersValue || 0).toLocaleString('en-IN')}
+                ₹ {(metrics?.onlineOrdersRevenue || 0).toLocaleString('en-IN')}
               </div>
             </div>
 

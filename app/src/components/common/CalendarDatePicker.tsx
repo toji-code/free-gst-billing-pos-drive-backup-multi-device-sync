@@ -159,6 +159,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         setIsOpen(false);
       }
     };
