@@ -92,7 +92,7 @@ export const LeftSidebar: React.FC = () => {
   const appSettings = useAppSettingsStore((s) => s.settings);
 
   const asideRef = useRef<HTMLElement | null>(null);
-  const navScrollRef = useRef<HTMLDivElement | null>(null);
+  const navScrollRef = useRef<HTMLElement | null>(null);
   const enableEstimate = appSettings.txn_enable_estimate !== '0';
   const enableOrders = appSettings.txn_enable_orders !== '0';
   const enableChallan = appSettings.txn_enable_delivery_challan !== '0';
@@ -872,8 +872,7 @@ export const LeftSidebar: React.FC = () => {
               }
             }}
             className={cn(
-              'w-full flex items-center justify-between px-3 rounded-lg text-sm font-bold tracking-tight transition-all text-left group relative',
-              longMenuMode === 'multiline' && !sidebarCollapsed ? 'py-2.5' : 'py-2',
+              'w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left group relative',
               currentRoute === 'online-store-orders' ||
                 currentRoute === 'online-store-designer' ||
                 currentRoute === 'online-store-inventory' ||
@@ -968,8 +967,7 @@ export const LeftSidebar: React.FC = () => {
               }
             }}
             className={cn(
-              'w-full flex items-center justify-between px-3 rounded-lg text-sm font-bold tracking-tight transition-all text-left group',
-              longMenuMode === 'multiline' && !sidebarCollapsed ? 'py-2.5' : 'py-2',
+              'w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left group',
               currentRoute === 'marketing' ||
                 currentRoute === 'marketing-whatsapp' ||
                 currentRoute === 'marketing-poster-studio' ||
@@ -1140,8 +1138,7 @@ export const LeftSidebar: React.FC = () => {
               }
             }}
             className={cn(
-              'w-full flex items-center justify-between px-3 rounded-lg text-sm font-bold tracking-tight transition-all text-left group',
-              longMenuMode === 'multiline' && !sidebarCollapsed ? 'py-2.5' : 'py-2',
+              'w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left group',
               currentRoute === 'sync-multi-pc' ||
                 currentRoute === 'sync-backup' ||
                 currentRoute === 'sync-manage-users' ||
@@ -1251,9 +1248,9 @@ export const LeftSidebar: React.FC = () => {
       )}
     >
       {/* Navigation Links */}
-      <div
+      <nav
         ref={navScrollRef}
-        className="flex flex-col py-2 pb-4 px-2 gap-0.5 overflow-y-auto flex-1"
+        className="flex flex-col py-1.5 pb-1.5 px-2 space-y-0.5 overflow-y-auto flex-1 min-h-0"
       >
         {/* Open Anything Search Box (Ctrl+F / Ctrl+K) */}
         {!sidebarCollapsed ? (
@@ -1262,7 +1259,7 @@ export const LeftSidebar: React.FC = () => {
               e.stopPropagation();
               setSearchOpen(true);
             }}
-            className="w-full mb-1.5 px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-800 border border-slate-700/60 text-slate-400 hover:text-slate-200 text-xs flex items-center gap-2 transition-all shadow-inner text-left"
+            className="w-full mb-1 px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-800 border border-slate-700/60 text-slate-400 hover:text-slate-200 text-xs flex items-center gap-2 transition-all shadow-inner text-left shrink-0"
             title="Open Anything (Ctrl+F / Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -1274,36 +1271,37 @@ export const LeftSidebar: React.FC = () => {
               e.stopPropagation();
               setSearchOpen(true);
             }}
-            className="w-full mb-1.5 p-2 rounded-lg bg-slate-800/90 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+            className="w-full mb-1 p-2 rounded-lg bg-slate-800/90 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors shrink-0"
             title="Open Anything (Ctrl+F / Ctrl+K)"
           >
             <Search className="w-4 h-4" />
           </button>
         )}
 
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col space-y-0.5">
           {sidebarOrder.map((sectionId) => (
             <React.Fragment key={sectionId}>{sectionNodes[sectionId]}</React.Fragment>
           ))}
         </div>
-      </div>
+      </nav>
 
-      {/* Bottom Footer Area: My Company strictly at the very bottom (Owner Only clickable) */}
-      <div className="p-2 border-t border-slate-800 space-y-1.5 mt-auto">
+      {/* Bottom Footer Area: My Company flush directly above Collapse Menu */}
+      <div className="border-t border-white/10 px-2.5 py-2 flex flex-col gap-1.5 shrink-0">
         {canAccessRoute('my-company') ? (
-          <div
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               navigate('my-company');
             }}
             className={cn(
-              'w-full flex items-center justify-between p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/90 transition-colors cursor-pointer text-left text-xs group',
+              'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/90 transition-colors cursor-pointer text-left text-xs group',
               currentRoute === 'my-company' && 'bg-slate-800 text-white'
             )}
             title="My Company (Click to View/Edit Profile & Security)"
           >
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-6 h-6 rounded bg-primary/25 text-primary flex items-center justify-center font-bold text-xs shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-7 w-7 rounded bg-primary/25 text-primary flex items-center justify-center font-bold text-xs shrink-0">
                 {activeCompany?.name ? activeCompany.name.charAt(0).toUpperCase() : 'B'}
               </div>
               {!sidebarCollapsed && (() => {
@@ -1311,9 +1309,11 @@ export const LeftSidebar: React.FC = () => {
                 const SidebarSyncIcon =
                   syncKind === 'CLOUD_SYNCED' ? Cloud : syncKind === 'LAN_SYNCED' ? Wifi : Database;
                 return (
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-semibold text-white truncate">{activeCompany?.name || 'My Company'}</span>
-                    <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-slate-400 truncate">
+                  <div className="flex flex-col min-w-0 leading-tight">
+                    <span className="font-semibold text-white truncate">
+                      {activeCompany?.name || 'My Company'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 truncate">
                       <SidebarSyncIcon className="w-2.5 h-2.5 shrink-0" />
                       <span>{getCompanySyncLabel(syncKind)}</span>
                     </span>
@@ -1322,15 +1322,15 @@ export const LeftSidebar: React.FC = () => {
               })()}
             </div>
             {!sidebarCollapsed && (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-white transition-colors" />
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-white transition-colors shrink-0" />
             )}
-          </div>
+          </button>
         ) : (
           <div
-            className="w-full flex items-center gap-2.5 p-2 rounded-lg text-slate-400 text-left text-xs opacity-75"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 text-left text-xs opacity-75"
             title="Company profile locked for non-Owner role"
           >
-            <div className="w-6 h-6 rounded bg-slate-800 text-slate-300 flex items-center justify-center font-bold text-xs shrink-0">
+            <div className="h-7 w-7 rounded bg-slate-800 text-slate-300 flex items-center justify-center font-bold text-xs shrink-0">
               <Lock className="w-3 h-3" />
             </div>
             {!sidebarCollapsed && (
@@ -1341,11 +1341,12 @@ export const LeftSidebar: React.FC = () => {
 
         {/* Collapse Toggle */}
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             toggleSidebar();
           }}
-          className="w-full flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors text-xs"
+          className="w-full h-8 px-3 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors text-xs"
           title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
         >
           {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
