@@ -939,21 +939,43 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
   const [fxSyncStatus, setFxSyncStatus] = useState<string | null>(null);
   const [fxSyncing, setFxSyncing] = useState(false);
 
+  const rawRatesJson = getVal('currency_rates_json', '');
+  const baseCode = String(getVal('currency_base_code', 'INR')).trim().toUpperCase();
+  const baseSymbol = getActiveCurrencySymbol();
+
   const currencies = useMemo<ForeignCurrencyConfig[]>(() => {
     try {
-      const parsed = JSON.parse(getVal('currency_rates_json', '[]'));
+      const parsed = JSON.parse(rawRatesJson || '[]');
       return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_FOREIGN_CURRENCIES;
     } catch {
       return DEFAULT_FOREIGN_CURRENCIES;
     }
-  }, [getVal]);
+  }, [rawRatesJson]);
+
+  const visibleForeignCurrencies = useMemo(
+    () => currencies.filter((c) => String(c.code || '').trim().toUpperCase() !== baseCode),
+    [currencies, baseCode]
+  );
 
   const persistCurrencies = (next: ForeignCurrencyConfig[]) => {
     void setSetting('currency_rates_json', JSON.stringify(next));
   };
 
-  const baseCode = String(getVal('currency_base_code', 'INR')).toUpperCase();
-  const baseSymbol = getActiveCurrencySymbol();
+  useEffect(() => {
+    const trimmed = String(rawRatesJson || '').trim();
+    let isEmptyOrInvalid = !trimmed || trimmed === '[]';
+    if (!isEmptyOrInvalid) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (!Array.isArray(parsed) || parsed.length === 0) isEmptyOrInvalid = true;
+      } catch {
+        isEmptyOrInvalid = true;
+      }
+    }
+    if (isEmptyOrInvalid) {
+      void setSetting('currency_rates_json', JSON.stringify(DEFAULT_FOREIGN_CURRENCIES));
+    }
+  }, [rawRatesJson, setSetting]);
 
   const handleFetchLiveRates = async () => {
     setFxSyncing(true);
@@ -965,7 +987,9 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
       const rates = json?.rates || {};
       let updatedCount = 0;
       const next = currencies.map((c) => {
-        const perBase = Number(rates[c.code.toUpperCase()]);
+        const codeUpper = c.code.toUpperCase();
+        if (codeUpper === baseCode) return c;
+        const perBase = Number(rates[codeUpper]);
         if (perBase > 0) {
           updatedCount++;
           const rateToBase = Math.round((1 / perBase) * 10000) / 10000;
@@ -974,7 +998,11 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
         return c;
       });
       persistCurrencies(next);
-      setFxSyncStatus(`Updated ${updatedCount} live exchange rate(s) against 1 ${baseCode}.`);
+      setFxSyncStatus(
+        updatedCount > 0
+          ? `Updated ${updatedCount} live exchange rate(s) against 1 ${baseCode} at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
+          : `No matching FX rates returned for ${baseCode}. Manual rates remain active.`
+      );
     } catch {
       setFxSyncStatus('Could not reach live FX feed right now — manual rates below remain active.');
     } finally {
@@ -986,7 +1014,11 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
     const code = newCode.trim().toUpperCase();
     const rate = parseFloat(newRate);
     if (!code || !newName.trim() || !Number.isFinite(rate) || rate <= 0) return;
-    if (currencies.some((c) => c.code === code)) return;
+    if (code === baseCode) {
+      setFxSyncStatus(`${code} is already your Base Functional Currency and does not need an FX rate.`);
+      return;
+    }
+    if (currencies.some((c) => c.code.toUpperCase() === code)) return;
     persistCurrencies([
       ...currencies,
       {
@@ -1002,6 +1034,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
     setNewName('');
     setNewSymbol('');
     setNewRate('');
+    setFxSyncStatus(`Added foreign currency ${code} (1 ${code} = ${rate} ${baseCode}).`);
   };
 
   return (
@@ -1043,7 +1076,12 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
 
         <SettingToggleRow
           checked={getBool('currency_multi_enabled', false)}
-          onChange={(v) => void setSetting('currency_multi_enabled', v)}
+          onChange={(v) => {
+            void setSetting('currency_multi_enabled', v);
+            if (v && (!rawRatesJson || rawRatesJson.trim() === '' || rawRatesJson.trim() === '[]')) {
+              void setSetting('currency_rates_json', JSON.stringify(DEFAULT_FOREIGN_CURRENCIES));
+            }
+          }}
           label="Enable Multi-Currency Billing"
           description="Activates foreign currency switcher buttons & live conversion across vouchers"
           highlight={highlightKey === 'currency_multi_enabled'}
@@ -1112,7 +1150,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {currencies.map((c, idx) => (
+                {visibleForeignCurrencies.map((c) => (
                   <tr key={c.code} className="hover:bg-secondary/20">
                     <td className="p-2.5 font-mono font-bold text-foreground">{c.code}</td>
                     <td className="p-2.5 font-medium">{c.name}</td>
@@ -1126,8 +1164,8 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
                         onChange={(e) => {
                           const rate = parseFloat(e.target.value);
                           if (!Number.isFinite(rate)) return;
-                          const next = currencies.map((item, i) =>
-                            i === idx ? { ...item, rateToInr: rate } : item
+                          const next = currencies.map((item) =>
+                            item.code === c.code ? { ...item, rateToInr: rate } : item
                           );
                           persistCurrencies(next);
                         }}
@@ -1140,8 +1178,8 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
                         <SettingToggleSwitch
                           checked={c.isActive !== false}
                           onChange={(checked) => {
-                            const next = currencies.map((item, i) =>
-                              i === idx ? { ...item, isActive: checked } : item
+                            const next = currencies.map((item) =>
+                              item.code === c.code ? { ...item, isActive: checked } : item
                             );
                             persistCurrencies(next);
                           }}
@@ -1152,7 +1190,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
                     <td className="p-2.5 text-right">
                       <button
                         type="button"
-                        onClick={() => persistCurrencies(currencies.filter((_, i) => i !== idx))}
+                        onClick={() => persistCurrencies(currencies.filter((item) => item.code !== c.code))}
                         className="p-1 text-rose-500 hover:bg-rose-500/10 rounded"
                         title="Remove currency"
                       >

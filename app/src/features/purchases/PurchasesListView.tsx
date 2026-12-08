@@ -57,7 +57,13 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
-import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import {
+  getActiveCurrencySymbol,
+  getBaseCurrencyMeta,
+  getDualCurrencyCellDisplay,
+  resolveTransactionCurrencyMeta,
+  useActiveCurrencySymbol,
+} from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
@@ -92,7 +98,8 @@ export const PurchasesListView: React.FC = () => {
 
   const initialSnap = useMemo(() => getInitialRouteSnapshot(), []);
   const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
-  const defaultPurchasePeriod = useAppSettingsStore((s) => s.settings.default_period_purchase);
+  const appSettings = useAppSettingsStore((s) => s.settings);
+  const defaultPurchasePeriod = appSettings.default_period_purchase;
   const [statusFilter, setStatusFilter] = useState<number | null>(
     () => (initialSnapFilters?.statusFilter as number | null | undefined) ?? null
   );
@@ -699,7 +706,11 @@ export const PurchasesListView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                sortedAndFilteredTxns.map((txn, rowIdx) => (
+                sortedAndFilteredTxns.map((txn, rowIdx) => {
+                  const fxMeta = resolveTransactionCurrencyMeta(txn, appSettings);
+                  const totalDisp = getDualCurrencyCellDisplay(txn.txn_total_amount, fxMeta, txn.txn_foreign_total);
+                  const balDisp = getDualCurrencyCellDisplay(txn.txn_balance_amount, fxMeta);
+                  return (
                   <tr
                     key={txn.txn_id}
                     data-row-id={txn.txn_id}
@@ -753,16 +764,35 @@ export const PurchasesListView: React.FC = () => {
                         <span>{txn.store_name || 'Main Warehouse'}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold text-foreground">
-                      {getActiveCurrencySymbol()}{txn.txn_total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <td className="py-3 px-4 text-right font-mono font-bold text-foreground tabular-nums">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <span>{totalDisp.primaryText}</span>
+                        {totalDisp.badgeCode && (
+                          <span className="px-1.5 py-0.5 rounded bg-blue-500/12 text-blue-600 dark:text-blue-400 border border-blue-500/25 text-[10px] font-sans font-bold">
+                            {totalDisp.badgeCode}
+                          </span>
+                        )}
+                      </div>
+                      {totalDisp.subText && (
+                        <div className="text-[10.5px] font-normal text-muted-foreground mt-0.5 tabular-nums">
+                          {totalDisp.subText}
+                        </div>
+                      )}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold">
+                    <td className="py-3 px-4 text-right font-mono font-bold tabular-nums">
                       {txn.txn_balance_amount > 0 ? (
-                        <span className="text-rose-600">
-                          {getActiveCurrencySymbol()}{txn.txn_balance_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </span>
+                        <div className="text-rose-600">
+                          <div>{balDisp.primaryText}</div>
+                          {balDisp.subText && (
+                            <div className="text-[10.5px] font-normal text-muted-foreground mt-0.5">
+                              {balDisp.subText}
+                            </div>
+                          )}
+                        </div>
                       ) : (
-                        <span className="text-emerald-600">{getActiveCurrencySymbol()}0.00</span>
+                        <span className="text-emerald-600">
+                          {fxMeta.isForeign && fxMeta.displayMode !== 'base_only' ? `${fxMeta.symbol}0.00` : `${getActiveCurrencySymbol()}0.00`}
+                        </span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-center">
@@ -862,7 +892,8 @@ export const PurchasesListView: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

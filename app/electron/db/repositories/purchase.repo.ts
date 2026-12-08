@@ -187,7 +187,8 @@ export class PurchaseRepository {
           txn_cess_amount, txn_ref_number_char, txn_status, txn_reverse_charge, txn_itc_applicable,
           supplier_invoice_number, supplier_invoice_date, store_id, txn_place_of_supply,
           txn_round_off_amount, txn_payment_type_id, txn_additional_charges_json, txn_notes, txn_terms,
-          converted_from_txn_id, txn_description
+          converted_from_txn_id, txn_description,
+          txn_currency_code, txn_exchange_rate, txn_foreign_total
         ) VALUES (
           ?, 1, ?, ?, ?, ?,
           ?, 1, ?, ?, ?,
@@ -195,9 +196,15 @@ export class PurchaseRepository {
           ?, ?, ?, ?, ?,
           ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
-          ?, ?
+          ?, ?,
+          ?, ?, ?
         )
       `);
+
+      const normalizedCurrencyCode = String(input.txn_currency_code || '').trim().toUpperCase();
+      const normalizedExchangeRate =
+        Number(input.txn_exchange_rate) > 0 ? Number(input.txn_exchange_rate) : 1;
+      const normalizedForeignTotal = Number(input.txn_foreign_total || 0);
 
       const txnRes = insertTxnStmt.run(
         input.txn_name_id || null,
@@ -229,7 +236,10 @@ export class PurchaseRepository {
         input.txn_notes || '',
         input.txn_terms || '',
         input.converted_from_txn_id || null,
-        `Purchase ${refNumber}`
+        `Purchase ${refNumber}`,
+        normalizedCurrencyCode,
+        normalizedExchangeRate,
+        normalizedForeignTotal
       );
 
       const txnId = txnRes.lastInsertRowid;
@@ -767,6 +777,11 @@ export class PurchaseRepository {
             ? 1
             : null;
 
+      const normalizedCurrencyCode = String(input.txn_currency_code || '').trim().toUpperCase();
+      const normalizedExchangeRate =
+        Number(input.txn_exchange_rate) > 0 ? Number(input.txn_exchange_rate) : 1;
+      const normalizedForeignTotal = Number(input.txn_foreign_total || 0);
+
       conn
         .prepare(`
           UPDATE kb_transactions SET
@@ -777,6 +792,7 @@ export class PurchaseRepository {
             txn_itc_applicable = ?, supplier_invoice_number = ?, supplier_invoice_date = ?,
             store_id = ?, txn_place_of_supply = ?, txn_round_off_amount = ?, txn_payment_type_id = ?,
             txn_additional_charges_json = ?, txn_notes = ?, txn_terms = ?,
+            txn_currency_code = ?, txn_exchange_rate = ?, txn_foreign_total = ?,
             txn_date_modified = CURRENT_TIMESTAMP
           WHERE txn_id = ?
         `)
@@ -808,6 +824,9 @@ export class PurchaseRepository {
           JSON.stringify(calc.additionalCharges),
           input.txn_notes || '',
           input.txn_terms || '',
+          normalizedCurrencyCode,
+          normalizedExchangeRate,
+          normalizedForeignTotal,
           txnId
         );
 
@@ -1076,6 +1095,9 @@ export class PurchaseRepository {
       txn_notes: row.txn_notes,
       txn_terms: row.txn_terms,
       converted_from_txn_id: row.converted_from_txn_id,
+      txn_currency_code: row.txn_currency_code || '',
+      txn_exchange_rate: Number(row.txn_exchange_rate) > 0 ? Number(row.txn_exchange_rate) : 1,
+      txn_foreign_total: Number(row.txn_foreign_total || 0),
       additional_charges: additionalCharges,
       line_items: lineItems,
     };

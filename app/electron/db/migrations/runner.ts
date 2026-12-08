@@ -762,6 +762,24 @@ export class MigrationRunner {
       console.log('[Migration] 026_online_store_lifecycle applied successfully.');
     }
 
+    // 27. Check if 027_multi_currency_billing is applied
+    const applied027 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('027_multi_currency_billing');
+
+    if (!applied027) {
+      console.log('[Migration] Applying 027_multi_currency_billing...');
+      this.db.transaction(() => {
+        this.ensureColumn('kb_transactions', 'txn_currency_code', "VARCHAR(8) DEFAULT ''");
+        this.ensureColumn('kb_transactions', 'txn_exchange_rate', 'REAL DEFAULT 1.0');
+        this.ensureColumn('kb_transactions', 'txn_foreign_total', 'REAL DEFAULT 0.0');
+      });
+      this.db
+        .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
+        .run('027_multi_currency_billing');
+      console.log('[Migration] 027_multi_currency_billing applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

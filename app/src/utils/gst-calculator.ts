@@ -273,34 +273,19 @@ export function calculateInvoice(input: InvoiceCalculationInput): InvoiceCalcula
 }
 
 /**
- * Converts numbers to words using the active base currency unit/subunit names.
+ * Converts numbers to words using explicit currency unit/subunit names & numbering system.
  */
-export function numberToWordsINR(amount: number): string {
-  let unitName = 'Rupees';
-  let subUnitName = 'Paise';
-  let useInternational = false;
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const sym = localStorage.getItem('setting_app_currency_symbol') || '₹';
-      const code = (localStorage.getItem('setting_currency_base_code') || '').toUpperCase();
-      useInternational = localStorage.getItem('setting_app_number_system') === 'international';
-      if (sym === '$' || code === 'USD' || code === 'SGD') {
-        unitName = 'Dollars';
-        subUnitName = 'Cents';
-      } else if (sym === '€' || code === 'EUR') {
-        unitName = 'Euros';
-        subUnitName = 'Cents';
-      } else if (sym === '£' || code === 'GBP') {
-        unitName = 'Pounds';
-        subUnitName = 'Pence';
-      } else if (sym === 'د.إ' || code === 'AED') {
-        unitName = 'Dirhams';
-        subUnitName = 'Fils';
-      }
-    }
-  } catch {
-    // ignore storage errors
+export function numberToCurrencyWords(
+  amount: number,
+  options?: {
+    unitName?: string;
+    subUnitName?: string;
+    useInternational?: boolean;
   }
+): string {
+  const unitName = options?.unitName || 'Rupees';
+  const subUnitName = options?.subUnitName || 'Paise';
+  const useInternational = Boolean(options?.useInternational);
 
   if (!amount || isNaN(amount)) return `Zero ${unitName} Only`;
 
@@ -366,4 +351,37 @@ export function numberToWordsINR(amount: number): string {
   }
 
   return result + ' Only';
+}
+
+/**
+ * Converts numbers to words using the active base currency unit/subunit names.
+ */
+export function numberToWordsINR(amount: number): string {
+  let unitName = 'Rupees';
+  let subUnitName = 'Paise';
+  let useInternational = false;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const sym = localStorage.getItem('setting_app_currency_symbol') || '₹';
+      const code = (localStorage.getItem('setting_currency_base_code') || '').toUpperCase();
+      useInternational = localStorage.getItem('setting_app_number_system') === 'international';
+      if (sym === '$' || code === 'USD' || code === 'SGD') {
+        unitName = 'Dollars';
+        subUnitName = 'Cents';
+      } else if (sym === '€' || code === 'EUR') {
+        unitName = 'Euros';
+        subUnitName = 'Cents';
+      } else if (sym === '£' || code === 'GBP') {
+        unitName = 'Pounds';
+        subUnitName = 'Pence';
+      } else if (sym === 'د.إ' || code === 'AED') {
+        unitName = 'Dirhams';
+        subUnitName = 'Fils';
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return numberToCurrencyWords(amount, { unitName, subUnitName, useInternational });
 }

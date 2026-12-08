@@ -12,7 +12,12 @@ import {
   resolveEffectiveUpi,
 } from '../../utils/print-calculations';
 import { formatVoucherDateTimePrint } from '../../utils/date';
-import { formatQty, getActiveCurrencySymbol } from '../../utils/currency';
+import {
+  formatQty,
+  getActiveCurrencySymbol,
+  resolveTransactionCurrencyMeta,
+  stripCurrencyTag,
+} from '../../utils/currency';
 import { useAppSettingsStore } from '../../store/settings.store';
 
 interface ThermalReceiptTemplateProps {
@@ -37,6 +42,22 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
   overrideTheme,
 }) => {
   const appSettings = useAppSettingsStore((s) => s.settings);
+  const fxMeta = resolveTransactionCurrencyMeta(transaction, appSettings);
+  const useForeignDocCurrency = fxMeta.isForeign && fxMeta.displayMode !== 'base_only';
+  const docSymbol = useForeignDocCurrency ? fxMeta.symbol : getActiveCurrencySymbol(appSettings);
+  const toDocAmount = (baseVal: number | undefined | null): number => {
+    const n = Number(baseVal) || 0;
+    return useForeignDocCurrency && fxMeta.rateToBase > 0 ? n / fxMeta.rateToBase : n;
+  };
+  const fmtDoc = (baseVal: number | undefined | null): string => {
+    const conv = toDocAmount(baseVal);
+    return useForeignDocCurrency
+      ? conv.toLocaleString(fxMeta.locale, {
+          minimumFractionDigits: fxMeta.decimals,
+          maximumFractionDigits: fxMeta.decimals,
+        })
+      : formatINR(conv);
+  };
   const includeInvoiceTime = Boolean(config.showInvoiceTime) && appSettings.txn_header_add_time !== '0';
   const theme = overrideTheme || config.thermalTheme;
   const widthMode = overrideWidth || config.thermalPageSize;
@@ -55,6 +76,17 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
   const paidAmount = Number(transaction.txn_cash_amount) || 0;
   const balanceDue = Number(transaction.txn_balance_amount) || 0;
   const grandTotal = Number(transaction.txn_total_amount) || 0;
+  const docGrandTotal =
+    useForeignDocCurrency && Number(transaction.txn_foreign_total) > 0
+      ? Number(transaction.txn_foreign_total)
+      : toDocAmount(grandTotal);
+  const fmtDocGrandTotal = useForeignDocCurrency
+    ? docGrandTotal.toLocaleString(fxMeta.locale, {
+        minimumFractionDigits: fxMeta.decimals,
+        maximumFractionDigits: fxMeta.decimals,
+      })
+    : formatINR(grandTotal);
+  const cleanNotesText = stripCurrencyTag(transaction.txn_notes);
 
   const { totalMrpSavings } = computeMrpSavings(lineItems, transaction.txn_discount_amount);
   const subTotalTaxable = lineItems.reduce(
@@ -196,11 +228,11 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
                   </span>
                   {!isCompact && (
                     <span className="w-12 text-right shrink-0">
-                      {Number(item.priceperunit || 0).toFixed(0)}
+                      {toDocAmount(item.priceperunit).toFixed(useForeignDocCurrency ? fxMeta.decimals : 0)}
                     </span>
                   )}
                   <span className="w-14 text-right font-bold shrink-0">
-                    {formatINR(item.total_amount)}
+                    {fmtDoc(item.total_amount)}
                   </span>
                 </div>
                 {isDetailed && metaParts.length > 0 && (
@@ -218,40 +250,47 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
       <div className="py-1.5 border-b border-dashed border-black space-y-0.5">
         <div className="flex justify-between text-[9.5px]">
           <span>Items: {lineItems.length} (Qty: {formatQty(totalQty, { settings: appSettings })})</span>
-          <span>SubTotal: {formatINR(subTotalTaxable)}</span>
+          <span>SubTotal: {docSymbol}{fmtDoc(subTotalTaxable)}</span>
         </div>
         {config.thermalShowTax && (Number(transaction.txn_tax_amount) || 0) > 0 && (
           <div className="flex justify-between text-[9.5px]">
             <span>GST Total</span>
-            <span>{formatINR(transaction.txn_tax_amount)}</span>
+            <span>{docSymbol}{fmtDoc(transaction.txn_tax_amount)}</span>
           </div>
         )}
         {config.thermalShowDiscount && (Number(transaction.txn_discount_amount) || 0) > 0 && (
           <div className="flex justify-between text-[9.5px]">
             <span>Discount</span>
-            <span>-{formatINR(transaction.txn_discount_amount)}</span>
+            <span>-{docSymbol}{fmtDoc(transaction.txn_discount_amount)}</span>
           </div>
         )}
 
         <div className={`flex justify-between text-[12.5px] pt-1 border-t border-black ${headerBold}`}>
           <span>NET TOTAL</span>
-          <span>{getActiveCurrencySymbol()}{formatINR(grandTotal)}</span>
+          <span>{docSymbol}{fmtDocGrandTotal}</span>
         </div>
+
+        {useForeignDocCurrency && fxMeta.displayMode === 'dual_currency' && (
+          <div className="text-[8.5px] pt-1 mt-0.5 border-t border-dotted border-black flex justify-between">
+            <span>Rate: 1 {fxMeta.code} = {fxMeta.baseSymbol}{fxMeta.rateToBase.toFixed(2)}</span>
+            <span className={headerBold}>Base: {fxMeta.baseSymbol}{formatINR(grandTotal)}</span>
+          </div>
+        )}
 
         <div className="flex justify-between text-[9.5px]">
           <span>{isSale ? 'Received' : 'Paid'}</span>
-          <span>{getActiveCurrencySymbol()}{formatINR(paidAmount)}</span>
+          <span>{docSymbol}{fmtDoc(paidAmount)}</span>
         </div>
         {balanceDue > 0 && (
           <div className={`flex justify-between text-[10px] ${headerBold}`}>
             <span>Balance Due</span>
-            <span>{getActiveCurrencySymbol()}{formatINR(balanceDue)}</span>
+            <span>{docSymbol}{fmtDoc(balanceDue)}</span>
           </div>
         )}
 
         {config.thermalShowYouSaved && totalMrpSavings > 0 && (
           <div className={`text-center border border-dashed border-black py-0.5 mt-1 text-[10px] ${headerBold}`}>
-            *** YOU SAVED {getActiveCurrencySymbol()}{formatINR(totalMrpSavings)} ON MRP ***
+            *** YOU SAVED {docSymbol}{fmtDoc(totalMrpSavings)} ON MRP ***
           </div>
         )}
 
@@ -306,8 +345,8 @@ export const ThermalReceiptTemplate: React.FC<ThermalReceiptTemplateProps> = ({
 
       {/* Description / Terms / Footer */}
       <div className="pt-1.5 text-center space-y-1 text-[9px]">
-        {config.thermalShowDescription && transaction.txn_notes && (
-          <p className="text-left">Note: {transaction.txn_notes}</p>
+        {config.thermalShowDescription && cleanNotesText && (
+          <p className="text-left">Note: {cleanNotesText}</p>
         )}
         {config.thermalShowTerms && (transaction.txn_terms || config.defaultTerms) && (
           <p className="text-[8.5px]">T&C: {transaction.txn_terms || config.defaultTerms}</p>

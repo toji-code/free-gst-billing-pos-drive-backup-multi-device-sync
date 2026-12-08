@@ -46,7 +46,12 @@ import { generateQrDataUrl, generateUpiUrl } from '../../utils/upi-qr';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
 import { buildPrintableHtmlDocument, resolveEffectiveUpi } from '../../utils/print-calculations';
 import { CurrencySelectorPill } from '../../components/common/CurrencySelectorPill';
-import { formatMultiCurrencyValue, getBaseCurrencyMeta, getActiveCurrencySymbol } from '../../utils/currency';
+import {
+  formatAmountInMeta,
+  getActiveCurrenciesList,
+  getBaseCurrencyMeta,
+  getActiveCurrencySymbol,
+} from '../../utils/currency';
 import { Item } from '../../types/item';
 import { Party } from '../../types/party';
 import { Modal } from '../../components/ui/modal';
@@ -425,7 +430,19 @@ export const POSBillingView: React.FC = () => {
       return;
     }
     const effectivePrint = andPrint || autoPrintOnCheckout;
-    const txn = await completePOSCheckout({ openReceipt: effectivePrint });
+    const baseMeta = getBaseCurrencyMeta(posSettings);
+    const fxCfg = getActiveCurrenciesList(posSettings).find(
+      (c) => c.code.toUpperCase() === selectedCurrencyCode.toUpperCase()
+    );
+    const isForeignFx =
+      posSettings.currency_multi_enabled === '1' &&
+      posSettings.currency_enable_pos === '1' &&
+      Boolean(fxCfg && fxCfg.code.toUpperCase() !== baseMeta.code.toUpperCase());
+    const txn = await completePOSCheckout({
+      openReceipt: effectivePrint,
+      currencyCode: isForeignFx ? fxCfg!.code : undefined,
+      exchangeRate: isForeignFx ? fxCfg!.rateToInr : undefined,
+    });
     if (txn) {
       const txnMsgMasterOn = localStorage.getItem('setting_txn_msg_master_enabled') === '1';
       const posTriggerOn = localStorage.getItem('setting_msg_trigger_pos_receipt') === '1';
@@ -1540,18 +1557,28 @@ export const POSBillingView: React.FC = () => {
                 <span className="text-2xl font-black font-mono text-primary leading-none">
                   {getActiveCurrencySymbol()}{totals.grandTotal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
-                {posSettings.currency_multi_enabled === '1' &&
-                  posSettings.currency_enable_pos === '1' &&
-                  selectedCurrencyCode.toUpperCase() !== getBaseCurrencyMeta(posSettings).code.toUpperCase() && (
-                    <span className="block text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400 mt-0.5">
-                      {formatMultiCurrencyValue(totals.grandTotal, posSettings, selectedCurrencyCode)}
+                {(() => {
+                  if (posSettings.currency_multi_enabled !== '1' || posSettings.currency_enable_pos !== '1') {
+                    return null;
+                  }
+                  const baseMeta = getBaseCurrencyMeta(posSettings);
+                  const fxCfg = getActiveCurrenciesList(posSettings).find(
+                    (c) => c.code.toUpperCase() === selectedCurrencyCode.toUpperCase()
+                  );
+                  if (!fxCfg || fxCfg.code.toUpperCase() === baseMeta.code.toUpperCase()) return null;
+                  const fxVal = fxCfg.rateToInr > 0 ? totals.grandTotal / fxCfg.rateToInr : totals.grandTotal;
+                  return (
+                    <span className="block text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400 mt-0.5 tabular-nums">
+                      {formatAmountInMeta(fxVal, { symbol: fxCfg.symbol, decimals: fxCfg.decimals ?? baseMeta.decimals, locale: 'en-US' })} • Base {formatAmountInMeta(totals.grandTotal, baseMeta)}
                     </span>
-                  )}
+                  );
+                })()}
               </div>
             </div>
 
             {posSettings.currency_multi_enabled === '1' && posSettings.currency_enable_pos === '1' && (
-              <div className="flex items-center justify-end">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-muted-foreground">FX Payable Display</span>
                 <CurrencySelectorPill
                   scope="pos"
                   selectedCode={selectedCurrencyCode}

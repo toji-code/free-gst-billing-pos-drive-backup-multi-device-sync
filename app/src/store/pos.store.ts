@@ -8,7 +8,12 @@ import {
 } from '../types/transaction';
 import { calculateInvoice, calculateLineItem, round2 } from '../utils/gst-calculator';
 import { useAppSettingsStore } from './settings.store';
-import { getActiveCurrencySymbol } from '../utils/currency';
+import {
+  buildCurrencyNoteTag,
+  getActiveCurrenciesList,
+  getActiveCurrencySymbol,
+  getBaseCurrencyMeta,
+} from '../utils/currency';
 
 export type POSTenderMode = 'cash' | 'upi' | 'card' | 'credit' | 'split';
 
@@ -333,7 +338,11 @@ export interface POSState {
   // Checkout
   closeReceiptModal: () => void;
   dismissPostCheckoutBanner: () => void;
-  completePOSCheckout: (options?: { openReceipt?: boolean }) => Promise<SalesTransaction | null>;
+  completePOSCheckout: (options?: {
+    openReceipt?: boolean;
+    currencyCode?: string;
+    exchangeRate?: number;
+  }) => Promise<SalesTransaction | null>;
 
   // Derived totals
   getTotals: () => {
@@ -1147,6 +1156,24 @@ export const usePOSStore = create<POSState>((set, get) => ({
       finalNotes = finalNotes ? `${finalNotes} | ${splitNote}` : splitNote;
     }
 
+    const appSettings = useAppSettingsStore.getState().settings;
+    const baseMeta = getBaseCurrencyMeta(appSettings);
+    const reqCurrencyCode = String(options?.currencyCode || '').trim().toUpperCase();
+    const activeFx =
+      reqCurrencyCode && reqCurrencyCode !== baseMeta.code.toUpperCase()
+        ? getActiveCurrenciesList(appSettings).find((c) => c.code.toUpperCase() === reqCurrencyCode)
+        : undefined;
+    const isForeignPos = Boolean(activeFx && appSettings.currency_multi_enabled === '1' && appSettings.currency_enable_pos === '1');
+    const fxRate =
+      isForeignPos && options?.exchangeRate && options.exchangeRate > 0
+        ? options.exchangeRate
+        : Number(activeFx?.rateToInr || 1);
+    const fxTotal = isForeignPos && fxRate > 0 ? round2(totals.grandTotal / fxRate) : 0;
+    if (isForeignPos && activeFx) {
+      const fxTag = buildCurrencyNoteTag(activeFx.code, activeFx.symbol, fxRate, totals.grandTotal, baseMeta.code, fxTotal);
+      finalNotes = [finalNotes, fxTag].filter(Boolean).join('\n');
+    }
+
     const payload: CreateSalesTransactionInput = {
       txn_type: TXN_TYPE_SALE_INVOICE,
       txn_sub_type: TXN_SUB_TYPE_POS,
@@ -1167,6 +1194,9 @@ export const usePOSStore = create<POSState>((set, get) => ({
           : [],
       txn_notes: finalNotes,
       auto_round_off: true,
+      txn_currency_code: isForeignPos && activeFx ? activeFx.code : '',
+      txn_exchange_rate: isForeignPos ? fxRate : 1,
+      txn_foreign_total: isForeignPos ? fxTotal : 0,
       line_items: cartItems.map((ci) => ({
         item_id: ci.item_id,
         item_name: ci.item_name,

@@ -20,7 +20,7 @@ import {
 } from '../../types/purchase';
 import { CompanyMeta } from '../../types/company';
 import { BankAccount } from '../../types/banking';
-import { numberToWordsINR } from '../../utils/gst-calculator';
+import { numberToCurrencyWords, numberToWordsINR } from '../../utils/gst-calculator';
 import { generateQrDataUrl, generateUpiUrl } from '../../utils/upi-qr';
 import {
   buildHsnSummary,
@@ -30,7 +30,13 @@ import {
   resolveEffectiveUpi,
 } from '../../utils/print-calculations';
 import { formatDisplayDate, formatVoucherDateTimePrint } from '../../utils/date';
-import { formatQty, getActiveCurrencySymbol } from '../../utils/currency';
+import {
+  formatQty,
+  getActiveCurrencySymbol,
+  getCurrencyUnitNames,
+  resolveTransactionCurrencyMeta,
+  stripCurrencyTag,
+} from '../../utils/currency';
 import { useAppSettingsStore } from '../../store/settings.store';
 
 interface RegularInvoiceTemplateProps {
@@ -130,6 +136,37 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
     0
   );
   const appSettings = useAppSettingsStore((s) => s.settings);
+  const fxMeta = resolveTransactionCurrencyMeta(transaction, appSettings);
+  const useForeignDocCurrency = fxMeta.isForeign && fxMeta.displayMode !== 'base_only';
+  const docSymbol = useForeignDocCurrency ? fxMeta.symbol : getActiveCurrencySymbol(appSettings);
+  const toDocAmount = (baseVal: number | undefined | null): number => {
+    const n = Number(baseVal) || 0;
+    return useForeignDocCurrency && fxMeta.rateToBase > 0 ? n / fxMeta.rateToBase : n;
+  };
+  const fmtDoc = (baseVal: number | undefined | null): string => {
+    const conv = toDocAmount(baseVal);
+    return useForeignDocCurrency
+      ? conv.toLocaleString(fxMeta.locale, {
+          minimumFractionDigits: fxMeta.decimals,
+          maximumFractionDigits: fxMeta.decimals,
+        })
+      : formatINR(conv);
+  };
+  const docGrandTotal =
+    useForeignDocCurrency && Number(transaction.txn_foreign_total) > 0
+      ? Number(transaction.txn_foreign_total)
+      : toDocAmount(grandTotal);
+  const fmtDocGrandTotal = useForeignDocCurrency
+    ? docGrandTotal.toLocaleString(fxMeta.locale, {
+        minimumFractionDigits: fxMeta.decimals,
+        maximumFractionDigits: fxMeta.decimals,
+      })
+    : formatINR(grandTotal);
+  const cleanNotesText = stripCurrencyTag(transaction.txn_notes);
+  const amountInWordsText = useForeignDocCurrency
+    ? numberToCurrencyWords(docGrandTotal, getCurrencyUnitNames(fxMeta.code))
+    : numberToWordsINR(grandTotal);
+
   const includeInvoiceTime = Boolean(config.showInvoiceTime) && appSettings.txn_header_add_time !== '0';
   const totalQty = lineItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
   const totalFreeQty = lineItems.reduce(
@@ -721,7 +758,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               </th>
             )}
             <th className="py-1.5 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-              Amount ({getActiveCurrencySymbol()})
+              Amount ({docSymbol})
             </th>
           </tr>
         </thead>
@@ -762,7 +799,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 )}
                 {config.colMrp && (
                   <td className="py-1.5 px-1.5 text-right font-mono text-slate-600 border-r" style={{ borderColor: borderCol }}>
-                    {Number(item.mrp) > 0 ? formatINR(item.mrp) : '—'}
+                    {Number(item.mrp) > 0 ? fmtDoc(item.mrp) : '—'}
                   </td>
                 )}
                 {config.colQty && (
@@ -781,11 +818,11 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                   </td>
                 )}
                 <td className="py-1.5 px-1.5 text-right font-mono border-r" style={{ borderColor: borderCol }}>
-                  {formatINR(item.priceperunit)}
+                  {fmtDoc(item.priceperunit)}
                 </td>
                 {config.colDiscount && (
                   <td className="py-1.5 px-1.5 text-right font-mono text-slate-600 border-r" style={{ borderColor: borderCol }}>
-                    {Number(item.discount_amount) > 0 ? formatINR(item.discount_amount) : '—'}
+                    {Number(item.discount_amount) > 0 ? fmtDoc(item.discount_amount) : '—'}
                   </td>
                 )}
                 {config.colTaxPercent && (
@@ -795,11 +832,11 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 )}
                 {config.colTaxAmount && (
                   <td className="py-1.5 px-1.5 text-right font-mono border-r" style={{ borderColor: borderCol }}>
-                    {formatINR(item.lineitem_tax_amount)}
+                    {fmtDoc(item.lineitem_tax_amount)}
                   </td>
                 )}
                 <td className="py-1.5 px-2 text-right font-mono font-bold border-r" style={{ borderColor: borderCol }}>
-                  {formatINR(item.total_amount)}
+                  {fmtDoc(item.total_amount)}
                 </td>
               </tr>
             );
@@ -846,11 +883,11 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
             {config.colTaxPercent && <td className="border-r" style={{ borderColor: borderCol }} />}
             {config.colTaxAmount && (
               <td className="py-1.5 px-1.5 text-right font-mono border-r" style={{ borderColor: borderCol }}>
-                {formatINR(transaction.txn_tax_amount)}
+                {fmtDoc(transaction.txn_tax_amount)}
               </td>
             )}
             <td className="py-1.5 px-2 text-right font-mono border-r" style={{ borderColor: borderCol }}>
-              {formatINR(grandTotal)}
+              {fmtDocGrandTotal}
             </td>
           </tr>
         </tbody>
@@ -866,7 +903,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 Invoice Amount In Words
               </span>
               <span className="font-semibold text-slate-900">
-                {numberToWordsINR(grandTotal)}
+                {amountInWordsText}
               </span>
             </div>
           )}
@@ -936,7 +973,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
           <div className="p-2 space-y-1 font-mono text-[10.5px]">
             <div className="flex justify-between">
               <span className="font-sans text-slate-600">Taxable Value</span>
-              <span>{getActiveCurrencySymbol()}{formatINR(subTotalTaxable)}</span>
+              <span>{docSymbol}{fmtDoc(subTotalTaxable)}</span>
             </div>
 
             {config.showTaxBreakup && (
@@ -944,24 +981,24 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                 {isInterState ? (
                   <div className="flex justify-between">
                     <span className="font-sans text-slate-600">IGST</span>
-                    <span>{getActiveCurrencySymbol()}{formatINR(transaction.txn_igst_amount)}</span>
+                    <span>{docSymbol}{fmtDoc(transaction.txn_igst_amount)}</span>
                   </div>
                 ) : (
                   <>
                     <div className="flex justify-between">
                       <span className="font-sans text-slate-600">CGST</span>
-                      <span>{getActiveCurrencySymbol()}{formatINR(transaction.txn_cgst_amount)}</span>
+                      <span>{docSymbol}{fmtDoc(transaction.txn_cgst_amount)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-sans text-slate-600">SGST</span>
-                      <span>{getActiveCurrencySymbol()}{formatINR(transaction.txn_sgst_amount)}</span>
+                      <span>{docSymbol}{fmtDoc(transaction.txn_sgst_amount)}</span>
                     </div>
                   </>
                 )}
                 {(Number(transaction.txn_cess_amount) || 0) > 0 && (
                   <div className="flex justify-between">
                     <span className="font-sans text-slate-600">Cess</span>
-                    <span>{getActiveCurrencySymbol()}{formatINR(transaction.txn_cess_amount)}</span>
+                    <span>{docSymbol}{fmtDoc(transaction.txn_cess_amount)}</span>
                   </div>
                 )}
               </>
@@ -970,21 +1007,21 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
             {(transaction.additional_charges || []).map((ch, idx) => (
               <div key={idx} className="flex justify-between">
                 <span className="font-sans text-slate-600">{ch.name}</span>
-                <span>{getActiveCurrencySymbol()}{formatINR(ch.totalAmount)}</span>
+                <span>{docSymbol}{fmtDoc(ch.totalAmount)}</span>
               </div>
             ))}
 
             {(Number(transaction.txn_discount_amount) || 0) > 0 && (
               <div className="flex justify-between text-emerald-700">
                 <span className="font-sans">Bill Discount</span>
-                <span>-{getActiveCurrencySymbol()}{formatINR(transaction.txn_discount_amount)}</span>
+                <span>-{docSymbol}{fmtDoc(transaction.txn_discount_amount)}</span>
               </div>
             )}
 
             {Math.abs(Number(transaction.txn_round_off_amount) || 0) > 0.001 && (
               <div className="flex justify-between text-slate-500">
                 <span className="font-sans">Round Off</span>
-                <span>{formatINR(transaction.txn_round_off_amount)}</span>
+                <span>{fmtDoc(transaction.txn_round_off_amount)}</span>
               </div>
             )}
           </div>
@@ -998,19 +1035,33 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
             }}
           >
             <span>GRAND TOTAL</span>
-            <span className="font-mono">{getActiveCurrencySymbol()}{formatINR(grandTotal)}</span>
+            <span className="font-mono">{docSymbol}{fmtDocGrandTotal}</span>
           </div>
+
+          {useForeignDocCurrency && fxMeta.displayMode === 'dual_currency' && (
+            <div
+              className="px-2.5 py-1.5 border-t text-[9.5px] flex flex-wrap items-center justify-between gap-2"
+              style={{ borderColor: borderCol, backgroundColor: isMono ? '#ffffff' : '#f8fafc' }}
+            >
+              <span className="font-semibold text-slate-600">
+                Exchange Rate: 1 {fxMeta.code} = {fxMeta.baseSymbol}{fxMeta.rateToBase.toFixed(2)} {fxMeta.baseCode}
+              </span>
+              <span className="font-mono font-bold text-slate-900">
+                Base Equivalent: {fxMeta.baseSymbol}{formatINR(grandTotal)}
+              </span>
+            </div>
+          )}
 
           {config.showReceivedBalance && (
             <div className="px-2.5 py-1.5 border-t space-y-0.5 text-[10.5px] font-mono bg-white" style={{ borderColor: borderCol }}>
               <div className="flex justify-between">
                 <span className="font-sans text-slate-600">{isSale ? 'Received' : 'Paid'}</span>
-                <span className="font-semibold text-emerald-700">{getActiveCurrencySymbol()}{formatINR(paidAmount)}</span>
+                <span className="font-semibold text-emerald-700">{docSymbol}{fmtDoc(paidAmount)}</span>
               </div>
               <div className="flex justify-between font-bold">
                 <span className="font-sans text-slate-800">Balance Due</span>
                 <span style={{ color: balanceDue > 0 ? '#b91c1c' : '#047857' }}>
-                  {getActiveCurrencySymbol()}{formatINR(balanceDue)}
+                  {docSymbol}{fmtDoc(balanceDue)}
                 </span>
               </div>
             </div>
@@ -1026,7 +1077,7 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
               }}
             >
               <span>You Saved (on MRP / Disc.)</span>
-              <span className="font-mono">{getActiveCurrencySymbol()}{formatINR(totalMrpSavings)}</span>
+              <span className="font-mono">{docSymbol}{fmtDoc(totalMrpSavings)}</span>
             </div>
           )}
         </div>
@@ -1061,24 +1112,24 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
                     {row.hsn} <span className="text-slate-500">({row.taxRate}%)</span>
                   </td>
                   <td className="py-1 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-                    {getActiveCurrencySymbol()}{formatINR(row.taxableValue)}
+                    {docSymbol}{fmtDoc(row.taxableValue)}
                   </td>
                   {isInterState ? (
                     <td className="py-1 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-                      {getActiveCurrencySymbol()}{formatINR(row.igstAmount)}
+                      {docSymbol}{fmtDoc(row.igstAmount)}
                     </td>
                   ) : (
                     <>
                       <td className="py-1 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-                        {getActiveCurrencySymbol()}{formatINR(row.cgstAmount)}
+                        {docSymbol}{fmtDoc(row.cgstAmount)}
                       </td>
                       <td className="py-1 px-2 text-right border-r" style={{ borderColor: borderCol }}>
-                        {getActiveCurrencySymbol()}{formatINR(row.sgstAmount)}
+                        {docSymbol}{fmtDoc(row.sgstAmount)}
                       </td>
                     </>
                   )}
                   <td className="py-1 px-2 text-right font-bold border-r" style={{ borderColor: borderCol }}>
-                    {getActiveCurrencySymbol()}{formatINR(row.totalTaxAmount)}
+                    {docSymbol}{fmtDoc(row.totalTaxAmount)}
                   </td>
                 </tr>
               ))}
@@ -1090,10 +1141,10 @@ export const RegularInvoiceTemplate: React.FC<RegularInvoiceTemplateProps> = ({
       {/* FOOTER: TERMS, DESCRIPTION & SIGNATURES */}
       <div className="grid grid-cols-12 gap-3 pt-2 border-t items-end" style={{ borderColor: borderCol }}>
         <div className="col-span-7 space-y-1.5 text-[9.5px] text-slate-600">
-          {config.showDescription && (transaction.txn_notes || saleTxn?.txn_description) && (
+          {config.showDescription && (cleanNotesText || saleTxn?.txn_description) && (
             <div>
               <span className="font-bold text-slate-800">Notes / Description: </span>
-              <span>{transaction.txn_notes || saleTxn?.txn_description}</span>
+              <span>{cleanNotesText || saleTxn?.txn_description}</span>
             </div>
           )}
           {config.showTerms && (transaction.txn_terms || config.defaultTerms) && (

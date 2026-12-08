@@ -36,7 +36,17 @@ import { useEmailShareStore } from '../../store/email-share.store';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { normalizeRole } from '../../utils/role-permissions';
 import { CurrencySelectorPill } from '../../components/common/CurrencySelectorPill';
-import { buildCurrencyNoteTag, extractCurrencyCodeFromNote, formatMultiCurrencyValue, formatQty, getActiveCurrenciesList, getBaseCurrencyMeta, stripCurrencyTag, getActiveCurrencySymbol } from '../../utils/currency';
+import {
+  buildCurrencyNoteTag,
+  extractCurrencyCodeFromNote,
+  extractCurrencyTagMeta,
+  formatAmountInMeta,
+  formatQty,
+  getActiveCurrenciesList,
+  getBaseCurrencyMeta,
+  stripCurrencyTag,
+  getActiveCurrencySymbol,
+} from '../../utils/currency';
 import { getPreferredMsgChannel, renderTxnMessageTemplate, shouldAutoTriggerTxnMessage, type MessageTriggerKey } from '../../utils/messaging';
 import { buildInvoiceAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import {
@@ -54,6 +64,7 @@ import { GST_STATE_MAP, Party } from '../../types/party';
 import {
   calculateInvoice,
   LineItemInput,
+  round2,
 } from '../../utils/gst-calculator';
 import { Item } from '../../types/item';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
@@ -272,10 +283,63 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
   const [calcInput, setCalcInput] = useState('');
-  const [selectedCurrencyCode, setSelectedCurrencyCode] = useState<string>(
-    () =>
+  const [selectedCurrencyCode, setSelectedCurrencyCode] = useState<string>(() => {
+    const initSettings = useAppSettingsStore.getState().settings;
+    return (
+      String(editingTxn?.txn_currency_code || '').trim().toUpperCase() ||
       extractCurrencyCodeFromNote(editingTxn?.txn_notes) ||
-      String(useAppSettingsStore.getState().settings.currency_base_code || 'INR')
+      getBaseCurrencyMeta(initSettings).code
+    );
+  });
+  const [exchangeRate, setExchangeRate] = useState<number>(() => {
+    const initSettings = useAppSettingsStore.getState().settings;
+    const baseCode = getBaseCurrencyMeta(initSettings).code.toUpperCase();
+    const code = (
+      String(editingTxn?.txn_currency_code || '').trim().toUpperCase() ||
+      extractCurrencyCodeFromNote(editingTxn?.txn_notes) ||
+      baseCode
+    );
+    if (!code || code === baseCode) return 1;
+    if (editingTxn?.txn_exchange_rate && editingTxn.txn_exchange_rate > 0) {
+      return editingTxn.txn_exchange_rate;
+    }
+    const tagRate = extractCurrencyTagMeta(editingTxn?.txn_notes).rate;
+    if (tagRate && tagRate > 0) return tagRate;
+    const cfg = getActiveCurrenciesList(initSettings).find((c) => c.code.toUpperCase() === code);
+    return Number(cfg?.rateToInr || 1);
+  });
+
+  const baseCurrencyMeta = useMemo(() => getBaseCurrencyMeta(appSettings), [appSettings]);
+  const activeFxCurrencies = useMemo(() => getActiveCurrenciesList(appSettings), [appSettings]);
+  const selectedFxConfig = useMemo(
+    () =>
+      activeFxCurrencies.find(
+        (c) => c.code.toUpperCase() === selectedCurrencyCode.toUpperCase()
+      ),
+    [activeFxCurrencies, selectedCurrencyCode]
+  );
+  const isForeignCurrency =
+    appSettings.currency_multi_enabled === '1' &&
+    appSettings.currency_enable_sales !== '0' &&
+    Boolean(selectedFxConfig) &&
+    selectedCurrencyCode.toUpperCase() !== baseCurrencyMeta.code.toUpperCase();
+  const activeExchangeRate = isForeignCurrency
+    ? exchangeRate > 0
+      ? exchangeRate
+      : Number(selectedFxConfig?.rateToInr || 1)
+    : 1;
+  const activeCurrencySymbol = isForeignCurrency
+    ? selectedFxConfig?.symbol || selectedCurrencyCode
+    : baseCurrencyMeta.symbol;
+  const activeDisplayMeta = useMemo(
+    () => ({
+      symbol: activeCurrencySymbol,
+      decimals: isForeignCurrency
+        ? selectedFxConfig?.decimals ?? baseCurrencyMeta.decimals
+        : baseCurrencyMeta.decimals,
+      locale: isForeignCurrency ? 'en-US' : baseCurrencyMeta.locale,
+    }),
+    [activeCurrencySymbol, baseCurrencyMeta.decimals, baseCurrencyMeta.locale, isForeignCurrency, selectedFxConfig?.decimals]
   );
 
   // Active Draft Reference
@@ -288,6 +352,39 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     setDrafts((prev) =>
       prev.map((d) => (d.id === activeDraftId ? updater(d) : d))
     );
+  };
+
+  const handleCurrencyCodeChange = (nextCodeRaw: string) => {
+    const nextCode = (nextCodeRaw || baseCurrencyMeta.code).toUpperCase();
+    const prevRate = isForeignCurrency ? activeExchangeRate : 1;
+    const nextCfg = activeFxCurrencies.find((c) => c.code.toUpperCase() === nextCode);
+    const nextIsForeign = Boolean(nextCfg && nextCode !== baseCurrencyMeta.code.toUpperCase());
+    const nextRate = nextIsForeign ? Math.max(0.0001, Number(nextCfg?.rateToInr || 1)) : 1;
+
+    if (prevRate > 0 && nextRate > 0 && Math.abs(prevRate - nextRate) > 1e-6) {
+      const factor = prevRate / nextRate;
+      updateActiveDraft((prev) => {
+        const nextReceivedNum = parseFloat(prev.amountReceived) || 0;
+        const nextShipNum = parseFloat(prev.shippingCharge) || 0;
+        const nextPackNum = parseFloat(prev.packagingCharge) || 0;
+        const nextDiscNum = parseFloat(prev.billDiscountAmount) || 0;
+        return {
+          ...prev,
+          lineItems: prev.lineItems.map((li) => ({
+            ...li,
+            priceperunit: li.priceperunit ? round2(li.priceperunit * factor) : 0,
+            discount_amount: li.discount_amount ? round2(li.discount_amount * factor) : 0,
+          })),
+          shippingCharge: nextShipNum > 0 ? String(round2(nextShipNum * factor)) : prev.shippingCharge,
+          packagingCharge: nextPackNum > 0 ? String(round2(nextPackNum * factor)) : prev.packagingCharge,
+          billDiscountAmount: nextDiscNum > 0 ? String(round2(nextDiscNum * factor)) : prev.billDiscountAmount,
+          amountReceived: nextReceivedNum > 0 ? String(round2(nextReceivedNum * factor)) : prev.amountReceived,
+        };
+      });
+    }
+
+    setSelectedCurrencyCode(nextCode);
+    setExchangeRate(nextRate);
   };
 
   // Initial load
@@ -325,6 +422,29 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   // Hydrate original transaction values when editing an existing sale bill/order/estimate
   useEffect(() => {
     if (!editingTxn) return;
+    const settingsSnap = useAppSettingsStore.getState().settings;
+    const baseCode = getBaseCurrencyMeta(settingsSnap).code.toUpperCase();
+    const tagMeta = extractCurrencyTagMeta(editingTxn.txn_notes);
+    const savedCode = (
+      String(editingTxn.txn_currency_code || '').trim().toUpperCase() ||
+      tagMeta.code ||
+      baseCode
+    );
+    const savedFxCfg = getActiveCurrenciesList(settingsSnap).find(
+      (c) => c.code.toUpperCase() === savedCode
+    );
+    const savedIsForeign = Boolean(savedCode && savedCode !== baseCode && savedFxCfg);
+    const savedRate = savedIsForeign
+      ? Number(editingTxn.txn_exchange_rate) > 0
+        ? Number(editingTxn.txn_exchange_rate)
+        : tagMeta.rate && tagMeta.rate > 0
+          ? tagMeta.rate
+          : Number(savedFxCfg?.rateToInr || 1)
+      : 1;
+    setSelectedCurrencyCode(savedIsForeign ? savedCode : baseCode);
+    setExchangeRate(savedRate);
+    const divisor = savedIsForeign && savedRate > 0 ? savedRate : 1;
+
     const mappedLines: CreateLineItemInput[] =
       editingTxn.line_items && editingTxn.line_items.length > 0
         ? editingTxn.line_items.map((li) => ({
@@ -332,9 +452,9 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
             item_name: li.item_name || '',
             quantity: li.quantity || 1,
             lineitem_free_quantity: li.lineitem_free_quantity || 0,
-            priceperunit: li.priceperunit || 0,
+            priceperunit: li.priceperunit ? round2(li.priceperunit / divisor) : 0,
             discount_percent: li.discount_percent || 0,
-            discount_amount: li.discount_amount || 0,
+            discount_amount: li.discount_amount ? round2(li.discount_amount / divisor) : 0,
             tax_rate: li.tax_rate || 0,
             lineitem_tax_id: li.lineitem_tax_id || 1,
             lineitem_tax_type: (li.lineitem_tax_type === 2 ? 2 : 1) as 1 | 2,
@@ -348,6 +468,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
           }))
         : [createDefaultLine()];
 
+    const cleanNotes = stripCurrencyTag(editingTxn.txn_notes || '');
     const isPaidFull = editingTxn.txn_balance_amount <= 0.001 && editingTxn.txn_cash_amount > 0;
     const editDraft: DraftSaleInvoice = {
       id: `edit-${editingTxn.txn_id}`,
@@ -372,13 +493,17 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       shippingCharge: '0',
       packagingCharge: '0',
       billDiscountPercent: String(editingTxn.txn_discount_percent || 0),
-      billDiscountAmount: String(editingTxn.txn_discount_amount || 0),
+      billDiscountAmount: String(
+        editingTxn.txn_discount_amount ? round2(editingTxn.txn_discount_amount / divisor) : 0
+      ),
       autoRoundOff: true,
-      amountReceived: String(editingTxn.txn_cash_amount || 0),
+      amountReceived: String(
+        editingTxn.txn_cash_amount ? round2(editingTxn.txn_cash_amount / divisor) : 0
+      ),
       isMarkedAsPaid: isPaidFull,
-      notes: editingTxn.txn_notes || '',
+      notes: cleanNotes,
       terms: editingTxn.txn_terms || 'Thank you for your business!',
-      hasDescription: Boolean(editingTxn.txn_notes),
+      hasDescription: Boolean(cleanNotes),
       hasTerms: Boolean(editingTxn.txn_terms),
       attachments: [],
     };
@@ -634,12 +759,17 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
           return { ...prev, lineItems: updated };
         }
       }
+      const baseUnitPrice = item.item_sale_unit_price || item.item_mrp || 0;
+      const convertedUnitPrice =
+        isForeignCurrency && activeExchangeRate > 0
+          ? round2(baseUnitPrice / activeExchangeRate)
+          : baseUnitPrice;
       updated[idx] = {
         ...updated[idx],
         item_name: item.item_name,
         item_id: itemId,
         hsn_sac_code: item.item_hsn_sac_code || '',
-        priceperunit: item.item_sale_unit_price || item.item_mrp || 0,
+        priceperunit: convertedUnitPrice,
         mrp: item.item_mrp || 0,
         tax_rate: rate,
         lineitem_tax_id: item.item_tax_id || 1,
@@ -1168,6 +1298,19 @@ Thank you for your business!`;
 
     setIsSubmitting(true);
 
+    const fxFactor = isForeignCurrency ? activeExchangeRate : 1;
+    const baseFinalTotal = isForeignCurrency
+      ? round2(calculationResult.finalTotal * fxFactor)
+      : calculationResult.finalTotal;
+    const baseReceivedAmount = activeDraft.isMarkedAsPaid
+      ? baseFinalTotal
+      : round2((parseFloat(activeDraft.amountReceived) || 0) * fxFactor);
+    const convertedLines = validLines.map((li) => ({
+      ...li,
+      priceperunit: isForeignCurrency ? round2((li.priceperunit || 0) * fxFactor) : li.priceperunit,
+      discount_amount: isForeignCurrency && li.discount_amount ? round2(li.discount_amount * fxFactor) : li.discount_amount,
+    }));
+
     const payload: CreateSalesTransactionInput = {
       txn_type: editingTxn ? editingTxn.txn_type : docType,
       txn_sub_type: 1,
@@ -1183,30 +1326,22 @@ Thank you for your business!`;
       txn_place_of_supply: activeDraft.placeOfSupply,
       txn_reverse_charge: activeDraft.reverseCharge,
       txn_payment_type_id: activeDraft.paymentTypeId,
-      amount_received: activeDraft.isMarkedAsPaid
-        ? calculationResult.finalTotal
-        : parseFloat(activeDraft.amountReceived) || 0,
+      amount_received: baseReceivedAmount,
       bill_discount_percent: parseFloat(activeDraft.billDiscountPercent) || 0,
-      bill_discount_amount: parseFloat(activeDraft.billDiscountAmount) || 0,
-      auto_round_off: activeDraft.autoRoundOff,
+      bill_discount_amount: round2((parseFloat(activeDraft.billDiscountAmount) || 0) * fxFactor),
+      auto_round_off: isForeignCurrency ? false : activeDraft.autoRoundOff,
       additional_charges: [],
       txn_notes: (() => {
         const baseNotes = stripCurrencyTag(activeDraft.notes);
-        const baseMeta = getBaseCurrencyMeta(appSettings);
-        const fxMeta = getActiveCurrenciesList(appSettings).find(
-          (c) => c.code.toUpperCase() === selectedCurrencyCode.toUpperCase()
-        );
         const tag =
-          appSettings.currency_multi_enabled === '1' &&
-          appSettings.currency_enable_sales !== '0' &&
-          fxMeta &&
-          fxMeta.code.toUpperCase() !== baseMeta.code.toUpperCase()
+          isForeignCurrency && selectedFxConfig
             ? buildCurrencyNoteTag(
-                fxMeta.code,
-                fxMeta.symbol,
-                fxMeta.rateToInr,
-                calculationResult.finalTotal,
-                baseMeta.code
+                selectedFxConfig.code,
+                selectedFxConfig.symbol,
+                fxFactor,
+                baseFinalTotal,
+                baseCurrencyMeta.code,
+                round2(calculationResult.finalTotal)
               )
             : '';
         return [baseNotes, tag].filter(Boolean).join('\n');
@@ -1214,7 +1349,10 @@ Thank you for your business!`;
       txn_terms: activeDraft.terms,
       store_id: activeDraft.storeId || 1,
       salesman_id: activeDraft.salesmanId || null,
-      line_items: validLines,
+      txn_currency_code: isForeignCurrency && selectedFxConfig ? selectedFxConfig.code : '',
+      txn_exchange_rate: isForeignCurrency ? fxFactor : 1,
+      txn_foreign_total: isForeignCurrency ? round2(calculationResult.finalTotal) : 0,
+      line_items: convertedLines,
     };
 
     const savedTxn = editingTxn
@@ -1398,8 +1536,10 @@ Thank you for your business!`;
             <CurrencySelectorPill
               scope="sales"
               selectedCode={selectedCurrencyCode}
-              onChangeCode={setSelectedCurrencyCode}
-              amountInBase={calculationResult.finalTotal}
+              onChangeCode={handleCurrencyCodeChange}
+              amountInBase={round2(calculationResult.finalTotal * activeExchangeRate)}
+              exchangeRate={activeExchangeRate}
+              onChangeExchangeRate={setExchangeRate}
             />
           </div>
         </div>
@@ -1730,7 +1870,7 @@ Thank you for your business!`;
                   <th className="py-3 px-2 w-28 text-center border-r border-slate-200 dark:border-slate-700">UNIT</th>
                   <th className="py-3 px-2.5 w-40 text-right border-r border-slate-200 dark:border-slate-700">
                     <div className="flex items-center justify-between gap-1">
-                      <span>PRICE/UNIT</span>
+                      <span>PRICE/UNIT ({activeCurrencySymbol})</span>
                       <ModernSelect
                         value={activeDraft.priceIncludesTax ? 'with' : 'without'}
                         onChange={(e) =>
@@ -1762,7 +1902,7 @@ Thank you for your business!`;
                       <span>AMOUNT</span>
                     </div>
                   </th>
-                  <th className="py-3 px-3 w-32 text-right">AMOUNT</th>
+                  <th className="py-3 px-3 w-32 text-right">AMOUNT ({activeCurrencySymbol})</th>
                   <th className="py-3 px-1 w-9 text-center"></th>
                 </tr>
               </thead>
@@ -1981,10 +2121,10 @@ Thank you for your business!`;
               {totalFreeQty > 0 && (
                 <span className="text-emerald-600 dark:text-emerald-400 font-bold">Free: {formatQty(totalFreeQty, { settings: appSettings })}</span>
               )}
-              <span className="text-slate-600 dark:text-slate-400">Disc: {getActiveCurrencySymbol()}{totalDiscount.toFixed(2)}</span>
-              <span className="text-slate-600 dark:text-slate-400">Tax: {getActiveCurrencySymbol()}{totalTax.toFixed(2)}</span>
+              <span className="text-slate-600 dark:text-slate-400">Disc: {activeCurrencySymbol}{totalDiscount.toFixed(2)}</span>
+              <span className="text-slate-600 dark:text-slate-400">Tax: {activeCurrencySymbol}{totalTax.toFixed(2)}</span>
               <span className="font-bold text-base text-blue-600 dark:text-blue-400">
-                {getActiveCurrencySymbol()}{calculationResult.finalTotal.toFixed(2)}
+                {activeCurrencySymbol}{calculationResult.finalTotal.toFixed(2)}
               </span>
             </div>
           </div>
@@ -2206,11 +2346,18 @@ Thank you for your business!`;
                 </span>
               </button>
 
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-bold text-slate-600 dark:text-slate-300">Total</span>
-                <div className="min-w-[148px] h-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 flex items-center justify-end font-mono text-xl font-extrabold text-slate-900 dark:text-white">
-                  {getActiveCurrencySymbol()}{calculationResult.finalTotal.toLocaleString(getBaseCurrencyMeta().locale, { maximumFractionDigits: 2 })}
+              <div className="flex flex-col items-end gap-1">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-bold text-slate-600 dark:text-slate-300">Total</span>
+                  <div className="min-w-[148px] h-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 flex items-center justify-end font-mono text-xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                    {formatAmountInMeta(calculationResult.finalTotal, activeDisplayMeta)}
+                  </div>
                 </div>
+                {isForeignCurrency && (
+                  <div className="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/60 px-2.5 py-0.5 rounded-md tabular-nums">
+                    Base Ledger: {formatAmountInMeta(round2(calculationResult.finalTotal * activeExchangeRate), baseCurrencyMeta)} (@ {activeExchangeRate.toFixed(2)})
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2246,7 +2393,7 @@ Thank you for your business!`;
 
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-slate-400">
-                  {getActiveCurrencySymbol()}
+                  {activeCurrencySymbol}
                 </span>
                 <input
                   type="number"
@@ -2270,19 +2417,17 @@ Thank you for your business!`;
               <span className="text-sm font-bold text-slate-800 dark:text-slate-200">Balance Due</span>
               <div className="text-right">
                 <span
-                  className={`font-mono text-lg font-extrabold block leading-tight ${
+                  className={`font-mono text-lg font-extrabold block leading-tight tabular-nums ${
                     calculationResult.balanceDue > 0 ? 'text-rose-600' : 'text-emerald-600'
                   }`}
                 >
-                  {getActiveCurrencySymbol()}{calculationResult.balanceDue.toFixed(2)}
+                  {formatAmountInMeta(calculationResult.balanceDue, activeDisplayMeta)}
                 </span>
-                {appSettings.currency_multi_enabled === '1' &&
-                  appSettings.currency_enable_sales !== '0' &&
-                  selectedCurrencyCode.toUpperCase() !== getBaseCurrencyMeta(appSettings).code.toUpperCase() && (
-                    <span className="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400">
-                      {formatMultiCurrencyValue(calculationResult.balanceDue, appSettings, selectedCurrencyCode)}
-                    </span>
-                  )}
+                {isForeignCurrency && (
+                  <span className="text-[11px] font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+                    Base Equivalent: {formatAmountInMeta(round2(calculationResult.balanceDue * activeExchangeRate), baseCurrencyMeta)}
+                  </span>
+                )}
               </div>
             </div>
           </div>

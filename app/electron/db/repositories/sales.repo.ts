@@ -170,16 +170,23 @@ export class SalesRepository {
           txn_discount_amount, txn_tax_amount, txn_cgst_amount, txn_sgst_amount, txn_igst_amount,
           txn_cess_amount, txn_ref_number_char, txn_status, txn_reverse_charge, txn_place_of_supply,
           txn_round_off_amount, txn_payment_type_id, txn_additional_charges_json, txn_notes, txn_terms,
-          converted_from_txn_id, is_online_order, online_order_id, txn_description
+          converted_from_txn_id, is_online_order, online_order_id, txn_description,
+          txn_currency_code, txn_exchange_rate, txn_foreign_total
         ) VALUES (
           ?, 1, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
-          ?, ?, ?, ?
+          ?, ?, ?, ?,
+          ?, ?, ?
         )
       `);
+
+      const normalizedCurrencyCode = String(input.txn_currency_code || '').trim().toUpperCase();
+      const normalizedExchangeRate =
+        Number(input.txn_exchange_rate) > 0 ? Number(input.txn_exchange_rate) : 1;
+      const normalizedForeignTotal = Number(input.txn_foreign_total || 0);
 
       const res = insertTxnStmt.run(
         input.txn_name_id || null,
@@ -212,7 +219,10 @@ export class SalesRepository {
         input.converted_from_txn_id || null,
         input.is_online_order ? 1 : 0,
         input.online_order_id ?? null,
-        input.customer_name ? `Customer: ${input.customer_name}` : ''
+        input.customer_name ? `Customer: ${input.customer_name}` : '',
+        normalizedCurrencyCode,
+        normalizedExchangeRate,
+        normalizedForeignTotal
       );
 
       const txnId = res.lastInsertRowid;
@@ -596,6 +606,11 @@ export class SalesRepository {
             ? 1
             : null;
 
+      const normalizedCurrencyCode = String(input.txn_currency_code || '').trim().toUpperCase();
+      const normalizedExchangeRate =
+        Number(input.txn_exchange_rate) > 0 ? Number(input.txn_exchange_rate) : 1;
+      const normalizedForeignTotal = Number(input.txn_foreign_total || 0);
+
       conn
         .prepare(`
           UPDATE kb_transactions SET
@@ -605,7 +620,8 @@ export class SalesRepository {
             txn_cess_amount = ?, txn_ref_number_char = ?, txn_status = ?, txn_reverse_charge = ?,
             txn_place_of_supply = ?, txn_round_off_amount = ?, txn_payment_type_id = ?,
             txn_additional_charges_json = ?, txn_notes = ?, txn_terms = ?,
-            txn_description = ?, txn_date_modified = CURRENT_TIMESTAMP
+            txn_description = ?, txn_currency_code = ?, txn_exchange_rate = ?, txn_foreign_total = ?,
+            txn_date_modified = CURRENT_TIMESTAMP
           WHERE txn_id = ?
         `)
         .run(
@@ -635,6 +651,9 @@ export class SalesRepository {
           input.txn_notes || '',
           input.txn_terms || '',
           input.customer_name ? `Customer: ${input.customer_name}` : '',
+          normalizedCurrencyCode,
+          normalizedExchangeRate,
+          normalizedForeignTotal,
           txnId
         );
 
@@ -961,6 +980,9 @@ export class SalesRepository {
       txn_terms: row.txn_terms || '',
       converted_from_txn_id: row.converted_from_txn_id,
       converted_from_ref_number: row.converted_from_ref_number,
+      txn_currency_code: row.txn_currency_code || '',
+      txn_exchange_rate: Number(row.txn_exchange_rate) > 0 ? Number(row.txn_exchange_rate) : 1,
+      txn_foreign_total: Number(row.txn_foreign_total || 0),
       additional_charges: additionalCharges,
       line_items: lines.map((l) => ({
         lineitem_id: l.lineitem_id,
@@ -1126,6 +1148,9 @@ export class SalesRepository {
         online_order_id: row.online_order_id ?? null,
         online_order_code: row.online_order_code || '',
         online_order_status: row.online_order_status || '',
+        txn_currency_code: row.txn_currency_code || '',
+        txn_exchange_rate: Number(row.txn_exchange_rate) > 0 ? Number(row.txn_exchange_rate) : 1,
+        txn_foreign_total: Number(row.txn_foreign_total || 0),
         additional_charges: additionalCharges,
         line_items: [], // Left empty for list performance; load in getById
       };

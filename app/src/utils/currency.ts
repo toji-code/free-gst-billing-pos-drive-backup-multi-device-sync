@@ -43,7 +43,31 @@ export function parseForeignCurrencies(rawJson?: string): ForeignCurrencyConfig[
 }
 
 export function getActiveCurrenciesList(settings: SettingsMap): ForeignCurrencyConfig[] {
-  return parseForeignCurrencies(settings.currency_rates_json).filter((c) => c.isActive !== false);
+  const baseCode = getBaseCurrencyMeta(settings).code.toUpperCase();
+  return parseForeignCurrencies(settings.currency_rates_json).filter(
+    (c) => c.isActive !== false && String(c.code || '').trim().toUpperCase() !== baseCode
+  );
+}
+
+export function getCurrencyUnitNames(code?: string): {
+  unitName: string;
+  subUnitName: string;
+  useInternational: boolean;
+} {
+  const upper = String(code || '').trim().toUpperCase();
+  const matched = BASE_CURRENCY_OPTIONS.find((b) => b.code === upper);
+  if (matched) {
+    return {
+      unitName: matched.unitName,
+      subUnitName: matched.subUnitName,
+      useInternational: matched.numberSystem === 'international',
+    };
+  }
+  return {
+    unitName: upper || 'Units',
+    subUnitName: 'Cents',
+    useInternational: true,
+  };
 }
 
 export function getBaseCurrencyMeta(settingsInput?: SettingsMap): {
@@ -232,6 +256,30 @@ export function extractCurrencyCodeFromNote(notes?: string): string | null {
   return match ? match[1].toUpperCase() : null;
 }
 
+export function extractCurrencyTagMeta(notes?: string): {
+  code: string | null;
+  rate: number | null;
+  fxTotal: number | null;
+} {
+  const str = String(notes || '');
+  const fullMatch = str.match(/\[Currency:\s*([A-Z]{3})\s+[^\d]*([\d,]+(?:\.\d+)?)\s*@\s*1\s*[A-Z]{3}\s*=\s*([\d.]+)\s+[A-Z]{3}\]/i);
+  if (fullMatch) {
+    const code = fullMatch[1].toUpperCase();
+    const fxTotal = parseFloat(fullMatch[2].replace(/,/g, ''));
+    const rate = parseFloat(fullMatch[3]);
+    return {
+      code,
+      rate: Number.isFinite(rate) && rate > 0 ? rate : null,
+      fxTotal: Number.isFinite(fxTotal) && fxTotal >= 0 ? fxTotal : null,
+    };
+  }
+  return {
+    code: extractCurrencyCodeFromNote(str),
+    rate: null,
+    fxTotal: null,
+  };
+}
+
 export function stripCurrencyTag(notes?: string): string {
   return String(notes || '').replace(CURRENCY_NOTE_REGEX, '').trim();
 }
@@ -241,11 +289,173 @@ export function buildCurrencyNoteTag(
   symbol: string,
   rateToBase: number,
   baseTotal: number,
-  baseCode: string
+  baseCode: string,
+  explicitForeignTotal?: number
 ): string {
   if (!currencyCode || currencyCode.toUpperCase() === baseCode.toUpperCase() || rateToBase <= 0) {
     return '';
   }
-  const fxTotal = (baseTotal / rateToBase).toFixed(2);
+  const fxTotal = (
+    explicitForeignTotal !== undefined && Number.isFinite(explicitForeignTotal) && explicitForeignTotal >= 0
+      ? explicitForeignTotal
+      : baseTotal / rateToBase
+  ).toFixed(2);
   return `[Currency: ${currencyCode} ${symbol}${fxTotal} @ 1 ${currencyCode} = ${rateToBase.toFixed(2)} ${baseCode}]`;
+}
+
+export interface TransactionCurrencyMeta {
+  isForeign: boolean;
+  code: string;
+  symbol: string;
+  decimals: number;
+  locale: string;
+  rateToBase: number;
+  baseCode: string;
+  baseSymbol: string;
+  baseDecimals: number;
+  baseLocale: string;
+  displayMode: string;
+  fxTotal: number;
+}
+
+export function resolveTransactionCurrencyMeta(
+  txn: {
+    txn_currency_code?: string | null;
+    txn_exchange_rate?: number | null;
+    txn_foreign_total?: number | null;
+    txn_total_amount?: number | null;
+    txn_notes?: string | null;
+  },
+  settingsInput?: SettingsMap
+): TransactionCurrencyMeta {
+  const settings = settingsInput ?? useAppSettingsStore.getState().settings;
+  const base = getBaseCurrencyMeta(settings);
+  const tagMeta = extractCurrencyTagMeta(txn.txn_notes || undefined);
+  const rawCode = String(txn.txn_currency_code || tagMeta.code || '').trim().toUpperCase();
+  const isForeign = Boolean(rawCode && rawCode !== base.code.toUpperCase());
+
+  if (!isForeign) {
+    return {
+      isForeign: false,
+      code: base.code,
+      symbol: base.symbol,
+      decimals: base.decimals,
+      locale: base.locale,
+      rateToBase: 1,
+      baseCode: base.code,
+      baseSymbol: base.symbol,
+      baseDecimals: base.decimals,
+      baseLocale: base.locale,
+      displayMode: settings.currency_display_mode || 'dual_currency',
+      fxTotal: Number(txn.txn_total_amount || 0),
+    };
+  }
+
+  const list = parseForeignCurrencies(settings.currency_rates_json);
+  const configured = list.find((c) => c.code.toUpperCase() === rawCode);
+  const known = BASE_CURRENCY_OPTIONS.find((b) => b.code === rawCode);
+  const explicitRate = Number(txn.txn_exchange_rate || 0);
+  const rateToBase =
+    explicitRate > 0
+      ? explicitRate
+      : tagMeta.rate && tagMeta.rate > 0
+        ? tagMeta.rate
+        : Number(configured?.rateToInr || 1);
+  const symbol = configured?.symbol || known?.symbol || `${rawCode} `;
+  const decimals = configured?.decimals ?? base.decimals;
+  const baseTotal = Number(txn.txn_total_amount || 0);
+  const explicitFxTotal = Number(txn.txn_foreign_total || 0);
+  const fxTotal =
+    explicitFxTotal > 0
+      ? explicitFxTotal
+      : tagMeta.fxTotal !== null && tagMeta.fxTotal > 0
+        ? tagMeta.fxTotal
+        : rateToBase > 0
+          ? Math.round((baseTotal / rateToBase) * 100) / 100
+          : baseTotal;
+
+  return {
+    isForeign: true,
+    code: rawCode,
+    symbol,
+    decimals,
+    locale: 'en-US',
+    rateToBase: rateToBase > 0 ? rateToBase : 1,
+    baseCode: base.code,
+    baseSymbol: base.symbol,
+    baseDecimals: base.decimals,
+    baseLocale: base.locale,
+    displayMode: settings.currency_display_mode || 'dual_currency',
+    fxTotal,
+  };
+}
+
+export function formatAmountInMeta(
+  amount: number | undefined | null,
+  meta: { symbol: string; decimals: number; locale: string }
+): string {
+  const num = Number(amount || 0);
+  return `${meta.symbol}${num.toLocaleString(meta.locale, {
+    minimumFractionDigits: meta.decimals,
+    maximumFractionDigits: meta.decimals,
+  })}`;
+}
+
+export interface DualCurrencyCellDisplay {
+  isForeign: boolean;
+  code: string;
+  primaryText: string;
+  subText: string | null;
+  badgeCode: string | null;
+}
+
+export function getDualCurrencyCellDisplay(
+  baseAmount: number | undefined | null,
+  meta: TransactionCurrencyMeta,
+  explicitForeignAmount?: number | null
+): DualCurrencyCellDisplay {
+  const numBase = Number(baseAmount || 0);
+  const baseFormatted = formatAmountInMeta(numBase, {
+    symbol: meta.baseSymbol,
+    decimals: meta.baseDecimals,
+    locale: meta.baseLocale,
+  });
+
+  if (!meta.isForeign || meta.displayMode === 'base_only') {
+    return {
+      isForeign: false,
+      code: meta.baseCode,
+      primaryText: baseFormatted,
+      subText: null,
+      badgeCode: null,
+    };
+  }
+
+  const fxVal =
+    explicitForeignAmount !== undefined &&
+    explicitForeignAmount !== null &&
+    Number(explicitForeignAmount) > 0
+      ? Number(explicitForeignAmount)
+      : meta.rateToBase > 0
+        ? Math.round((numBase / meta.rateToBase) * 100) / 100
+        : numBase;
+  const fxFormatted = formatAmountInMeta(fxVal, meta);
+
+  if (meta.displayMode === 'foreign_primary') {
+    return {
+      isForeign: true,
+      code: meta.code,
+      primaryText: fxFormatted,
+      subText: null,
+      badgeCode: meta.code,
+    };
+  }
+
+  return {
+    isForeign: true,
+    code: meta.code,
+    primaryText: fxFormatted,
+    subText: `≈ ${baseFormatted} (@ ${Number(meta.rateToBase.toFixed(2))})`,
+    badgeCode: null,
+  };
 }
