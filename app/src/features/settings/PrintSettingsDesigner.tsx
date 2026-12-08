@@ -336,7 +336,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                   : 'border-border bg-background text-muted-foreground hover:text-foreground'
               }`}
             >
-              Direct Print Directly
+              Silent Direct Print
             </button>
           </div>
         </div>
@@ -421,7 +421,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                       <select
                         value={config.defaultRegularPrinter}
                         onChange={(e) => updateConfig({ defaultRegularPrinter: e.target.value })}
-                        className="w-full h-8 px-2 rounded-md border border-border bg-background text-foreground"
+                        className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
                       >
                         <option value="">Always Ask / System Default</option>
                         {printers.map((p) => (
@@ -442,7 +442,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                           onChange={(e) =>
                             updateConfig({ paperSize: e.target.value as PaperSizeRegular })
                           }
-                          className="w-full h-8 px-2 rounded-md border border-border bg-background"
+                          className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
                         >
                           <option value="A4">A4 (210 x 297 mm)</option>
                           <option value="A5">A5 (148 x 210 mm)</option>
@@ -458,7 +458,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                           onChange={(e) =>
                             updateConfig({ orientation: e.target.value as 'portrait' | 'landscape' })
                           }
-                          className="w-full h-8 px-2 rounded-md border border-border bg-background"
+                          className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
                         >
                           <option value="portrait">Portrait</option>
                           <option value="landscape">Landscape</option>
@@ -471,7 +471,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                         <select
                           value={config.textSizeScale}
                           onChange={(e) => updateConfig({ textSizeScale: e.target.value as any })}
-                          className="w-full h-8 px-2 rounded-md border border-border bg-background"
+                          className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
                         >
                           <option value="small">Compact (Small)</option>
                           <option value="medium">Balanced (Medium)</option>
@@ -485,7 +485,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                         <select
                           value={config.copies}
                           onChange={(e) => updateConfig({ copies: Number(e.target.value) })}
-                          className="w-full h-8 px-2 rounded-md border border-border bg-background"
+                          className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
                         >
                           <option value={1}>1 Copy</option>
                           <option value={2}>2 Copies (Orig + Dup)</option>
@@ -542,7 +542,7 @@ export const PrintSettingsDesigner: React.FC = () => {
 
                     {toggle(
                       'directSilentPrint',
-                      'Direct Print Directly (Skip BGS Print Preview)',
+                      'Silent Direct Print (Skip Preview Dialog)',
                       'Print immediately on Print / Save & Print across POS & all Sales pages'
                     )}
                   </div>
@@ -922,7 +922,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                 <select
                   value={config.thermalPrinterName}
                   onChange={(e) => updateConfig({ thermalPrinterName: e.target.value })}
-                  className="w-full h-8 px-2 rounded-md border border-border bg-background"
+                  className="w-full h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
                 >
                   <option value="">System Default / Prompt</option>
                   {printers.map((p) => (
@@ -944,7 +944,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                   onChange={(e) =>
                     updateConfig({ thermalExtraLines: Math.max(0, Number(e.target.value) || 0) })
                   }
-                  className="w-full h-8 px-2 rounded border border-border bg-background font-mono"
+                  className="w-full h-9 px-3 text-[13px] font-mono rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-slate-800 dark:text-foreground"
                 />
               </div>
             </div>
@@ -1067,7 +1067,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                   : 'border-border bg-background text-muted-foreground hover:text-foreground'
               }`}
             >
-              Direct Print Directly
+              Silent Direct Print
             </button>
           </div>
         </div>

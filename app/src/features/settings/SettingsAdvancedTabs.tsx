@@ -25,6 +25,13 @@ import { Badge } from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
 import { SettingToggleRow } from './SettingsCoreTabs';
+import {
+  SETTINGS_ACTION_BTN_CLASS,
+  SETTINGS_INPUT_CLASS,
+  SETTINGS_SELECT_CLASS,
+  SETTINGS_TEXTAREA_CLASS,
+  SettingToggleSwitch,
+} from './SettingsPrimitives';
 import { DEFAULT_FOREIGN_CURRENCIES, useAppSettingsStore } from '../../store/settings.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
@@ -155,10 +162,10 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
   const hasEmail = Boolean(googleStatus.isConnected || googleStatus.smtpConfigured);
 
   return (
-    <div className="space-y-5 max-w-6xl">
-      {/* Phase 38 Master Kill-Switch for All Post-Invoice / Transaction Messages */}
+    <div className="space-y-5">
+      {/* Master Kill-Switch for All Post-Invoice / Transaction Messages */}
       <Card
-        className={`border-2 transition-all ${
+        className={`rounded-xl border-2 shadow-xs transition-all ${
           masterMsgEnabled
             ? 'border-emerald-500/40 bg-emerald-500/5'
             : 'border-rose-500/40 bg-rose-500/5'
@@ -339,11 +346,11 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
 
         {/* Triggers & Per-Document Templates */}
         <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-4 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2">
+          <CardContent className="p-5 space-y-4">
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3">
               Automated / Prompted Event Triggers
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
               {[
                 { key: 'msg_trigger_sale_invoice', label: 'Sale Invoice Created', def: true },
                 { key: 'msg_trigger_pos_receipt', label: 'POS Receipt Completed', def: false },
@@ -353,22 +360,21 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
                 { key: 'msg_trigger_challan', label: 'Delivery Challan Dispatched', def: true },
                 { key: 'msg_trigger_overdue_reminder', label: 'Overdue Receivable Reminder', def: true },
               ].map((t) => (
-                <label key={t.key} className="flex items-center gap-2 cursor-pointer py-1">
-                  <input
-                    type="checkbox"
-                    checked={getBool(t.key, t.def)}
-                    onChange={(e) => void setSetting(t.key, e.target.checked)}
-                    className="rounded border-border text-primary"
-                  />
-                  <span className="font-medium text-foreground">{t.label}</span>
-                </label>
+                <SettingToggleRow
+                  key={t.key}
+                  checked={getBool(t.key, t.def)}
+                  onChange={(v) => void setSetting(t.key, v)}
+                  label={t.label}
+                />
               ))}
             </div>
 
-            <div className="pt-3 border-t border-border space-y-3">
+            <div className="pt-3 border-t border-slate-100 dark:border-border space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-foreground">Per-Document Editable Template</span>
-                <div className="flex flex-wrap gap-1">
+                <span className="text-[13.5px] font-medium text-slate-900 dark:text-foreground">
+                  Per-Document Editable Template
+                </span>
+                <div className="inline-flex flex-wrap rounded-lg bg-slate-100 dark:bg-slate-800 p-1 gap-1">
                   {[
                     { key: 'msg_tpl_sale' as const, label: 'Sale Invoice' },
                     { key: 'msg_tpl_payment_in' as const, label: 'Payment-In' },
@@ -379,10 +385,10 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
                       key={tab.key}
                       type="button"
                       onClick={() => setActiveTemplateTab(tab.key)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                      className={`h-7 px-3 rounded-md text-[12px] font-semibold transition-all ${
                         activeTemplateTab === tab.key
-                          ? 'bg-primary text-primary-foreground'
-                          : 'bg-secondary text-muted-foreground hover:text-foreground'
+                          ? 'bg-white dark:bg-card text-slate-900 dark:text-foreground shadow-xs'
+                          : 'text-slate-600 dark:text-muted-foreground hover:text-slate-900 dark:hover:text-foreground'
                       }`}
                     >
                       {tab.label}
@@ -396,7 +402,7 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
                 rows={5}
                 value={activeTemplateText}
                 onChange={(e) => void setSetting(activeTemplateTab, e.target.value)}
-                className="w-full p-3 text-xs border border-border rounded-lg bg-background font-sans leading-relaxed"
+                className={`${SETTINGS_TEXTAREA_CLASS} p-3 font-sans leading-relaxed`}
               />
 
               <div className="space-y-1.5">
@@ -482,13 +488,15 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
   const previewWidth = Math.min(420, Math.max(260, getNum('store_live_phone_preview_width', 310)));
 
   return (
-    <div className="space-y-5 max-w-6xl text-xs">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         {/* Card 1: WhatsApp Top Bar, Startup & Failover */}
-        <Card className="border-border shadow-sm bg-card">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-3">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-emerald-600" />
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-emerald-600 flex items-center justify-center shrink-0">
+                <MessageSquare className="w-4 h-4" />
+              </span>
               WhatsApp Session &amp; Failover Controls
             </h3>
 
@@ -520,7 +528,7 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
                 size="sm"
                 variant="outline"
                 onClick={() => setCurrentRoute('marketing-whatsapp')}
-                className="h-8 text-xs gap-1.5"
+                className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
               >
                 <QrCode className="w-3.5 h-3.5 text-emerald-600" />
                 Open WhatsApp Connect Studio →
@@ -530,10 +538,12 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
         </Card>
 
         {/* Card 2: Online Store Phone Preview & Operations */}
-        <Card className="border-border shadow-sm bg-card">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-3.5">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Store className="w-4 h-4 text-indigo-600" />
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-indigo-600 flex items-center justify-center shrink-0">
+                <Store className="w-4 h-4" />
+              </span>
               Online Store Display &amp; Auto-Sync Preferences
             </h3>
 
@@ -563,7 +573,7 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
                 <select
                   value={getVal('store_default_orders_date_filter', 'ALL')}
                   onChange={(e) => void setSetting('store_default_orders_date_filter', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background text-foreground"
+                  className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
                   <option value="ALL">All Orders (Default)</option>
                   <option value="TODAY">Today Only</option>
@@ -572,11 +582,13 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
                 </select>
               </div>
               <div>
-                <label className="text-[11px] font-semibold block mb-1">Order Relay Auto-Sync Interval</label>
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                  Order Relay Auto-Sync Interval
+                </label>
                 <select
                   value={getVal('store_auto_sync_interval_sec', '15')}
                   onChange={(e) => void setSetting('store_auto_sync_interval_sec', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background text-foreground"
+                  className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
                   <option value="15">Every 15 Seconds (Fastest)</option>
                   <option value="30">Every 30 Seconds</option>
@@ -598,7 +610,7 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
                 size="sm"
                 variant="outline"
                 onClick={() => setCurrentRoute('online-store-designer')}
-                className="h-8 text-xs gap-1.5"
+                className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
               >
                 <Megaphone className="w-3.5 h-3.5 text-indigo-600" />
                 Open Online Store Setup →
@@ -616,12 +628,14 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
   const isHi = (k: string) => highlightKey === k;
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
-        <Card className="border-border shadow-sm bg-card">
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-3">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Users className="w-4 h-4 text-primary" />
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </span>
               Party Fields &amp; Validation
             </h3>
 
@@ -661,14 +675,14 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
           </CardContent>
         </Card>
 
-        <Card className="border-border shadow-sm bg-card">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-4">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2">
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3">
               Credit Control &amp; Receivables
             </h3>
 
             <div>
-              <label className="text-[11px] font-semibold block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Default Party Credit Limit (₹) (0 = Unlimited)
               </label>
               <Input
@@ -676,12 +690,12 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                 min={0}
                 value={getVal('party_default_credit_limit', '0')}
                 onChange={(e) => void setSetting('party_default_credit_limit', e.target.value)}
-                className="h-8 text-xs font-mono"
+                className={`${SETTINGS_INPUT_CLASS} font-mono`}
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Default Credit Period (Days)
               </label>
               <Input
@@ -689,18 +703,18 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                 min={0}
                 value={getVal('party_default_credit_days', '15')}
                 onChange={(e) => void setSetting('party_default_credit_days', e.target.value)}
-                className="h-8 text-xs font-mono"
+                className={`${SETTINGS_INPUT_CLASS} font-mono`}
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Credit Limit Enforcement Action
               </label>
               <select
                 value={getVal('party_credit_limit_action', 'warn')}
                 onChange={(e) => void setSetting('party_credit_limit_action', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
                 <option value="warn">Warn Biller on Exceeding Credit Limit</option>
                 <option value="block">Strictly Block Credit Sale Until Cleared</option>
@@ -714,7 +728,7 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
             />
 
             <div>
-              <label className="text-[11px] font-semibold block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Reminder Frequency (Days Overdue)
               </label>
               <Input
@@ -722,15 +736,15 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                 min={1}
                 value={getVal('party_reminder_overdue_days', '7')}
                 onChange={(e) => void setSetting('party_reminder_overdue_days', e.target.value)}
-                className="h-8 text-xs font-mono"
+                className={`${SETTINGS_INPUT_CLASS} font-mono`}
               />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-border shadow-sm bg-card">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-4">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2">
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3">
               Customer Loyalty &amp; Rewards Engine
             </h3>
 
@@ -743,7 +757,7 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
             />
 
             <div>
-              <label className="text-[11px] font-semibold block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Earn Rate — Spend Required per 1 Point (₹)
               </label>
               <Input
@@ -751,12 +765,12 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                 min={1}
                 value={getVal('party_loyalty_spend_per_point', '100')}
                 onChange={(e) => void setSetting('party_loyalty_spend_per_point', e.target.value)}
-                className="h-8 text-xs font-mono"
+                className={`${SETTINGS_INPUT_CLASS} font-mono`}
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Redemption Value per 1 Point (₹ Discount)
               </label>
               <Input
@@ -765,12 +779,12 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                 min={0.1}
                 value={getVal('party_loyalty_rupees_per_point', '1')}
                 onChange={(e) => void setSetting('party_loyalty_rupees_per_point', e.target.value)}
-                className="h-8 text-xs font-mono"
+                className={`${SETTINGS_INPUT_CLASS} font-mono`}
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Minimum Points Required to Redeem
               </label>
               <Input
@@ -778,7 +792,7 @@ export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                 min={0}
                 value={getVal('party_loyalty_min_redeem', '50')}
                 onChange={(e) => void setSetting('party_loyalty_min_redeem', e.target.value)}
-                className="h-8 text-xs font-mono"
+                className={`${SETTINGS_INPUT_CLASS} font-mono`}
               />
             </div>
           </CardContent>
@@ -798,12 +812,14 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
   }, [stores.length, loadStores]);
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
-        <Card className="border-border shadow-sm bg-card">
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-2.5">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Package className="w-4 h-4 text-primary" />
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                <Package className="w-4 h-4" />
+              </span>
               Catalog &amp; Pricing Controls
             </h3>
 
@@ -842,19 +858,31 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
           </CardContent>
         </Card>
 
-        <Card className="border-border shadow-sm bg-card">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-3">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Warehouse className="w-4 h-4 text-primary" />
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                <Warehouse className="w-4 h-4" />
+              </span>
               Stock, Warehouse &amp; Tracking Rules
             </h3>
 
+            <SettingToggleRow
+              checked={getBool('app_godowns_enabled', true)}
+              onChange={(val) => void setSetting('app_godowns_enabled', val)}
+              label="Multi-Warehouse & Godown Transfers"
+              description="Track inventory per warehouse and manage inter-godown stock transfers"
+              highlight={isHi('app_godowns_enabled')}
+            />
+
             <div>
-              <label className="text-[11px] font-semibold block mb-1">Negative Stock Behavior</label>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                Negative Stock Behavior
+              </label>
               <select
                 value={getVal('item_negative_stock_behavior', 'warn')}
                 onChange={(e) => void setSetting('item_negative_stock_behavior', e.target.value)}
-                className={`w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background ${
+                className={`${SETTINGS_SELECT_CLASS} w-full ${
                   isHi('item_negative_stock_behavior') ? 'ring-2 ring-amber-400' : ''
                 }`}
               >
@@ -866,11 +894,13 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-semibold block mb-1">Default Primary Warehouse</label>
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                  Default Primary Warehouse
+                </label>
                 <select
                   value={getVal('app_default_warehouse_id', '1')}
                   onChange={(e) => void setSetting('app_default_warehouse_id', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background"
+                  className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
                   {stores.length === 0 ? (
                     <option value="1">Main Warehouse / Store</option>
@@ -888,7 +918,7 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
                 <select
                   value={getVal('item_valuation_method', 'weighted_avg')}
                   onChange={(e) => void setSetting('item_valuation_method', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background"
+                  className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
                   <option value="weighted_avg">Weighted Average Cost</option>
                   <option value="fifo">FIFO (First-In, First-Out)</option>
@@ -904,13 +934,15 @@ export const ItemInventorySettingsTab: React.FC<AdvProps> = ({ highlightKey }) =
                 label="Batch & Expiry Tracking"
               />
               <div>
-                <label className="text-[11px] font-semibold block mb-1">Expiry Alert Lead Time (Days)</label>
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                  Expiry Alert Lead Time (Days)
+                </label>
                 <Input
                   type="number"
                   min={1}
                   value={getVal('item_expiry_lead_days', '30')}
                   onChange={(e) => void setSetting('item_expiry_lead_days', e.target.value)}
-                  className="h-8 text-xs font-mono"
+                  className={`${SETTINGS_INPUT_CLASS} font-mono`}
                 />
               </div>
             </div>
@@ -954,12 +986,14 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
   );
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-        <Card className="border-border shadow-sm bg-card">
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-4">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-primary" />
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3 flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                <BookOpen className="w-4 h-4" />
+              </span>
               Financial Year &amp; CA Book Locking
             </h3>
 
@@ -1061,7 +1095,7 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                           void setSetting('fy_start_month', String(nextM));
                           void setSetting('acc_fiscal_year_start_month', String(nextM));
                         }}
-                        className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
+                        className={`${SETTINGS_SELECT_CLASS} w-full`}
                       >
                         {MONTHS.map((name, idx) => (
                           <option key={name} value={String(idx + 1)}>
@@ -1071,11 +1105,13 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                       </select>
                     </div>
                     <div>
-                      <label className="text-[11px] font-semibold block mb-1">Custom Start Day</label>
+                      <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                        Custom Start Day
+                      </label>
                       <select
                         value={String(fyD)}
                         onChange={(e) => void setSetting('fy_start_day', e.target.value)}
-                        className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background font-mono"
+                        className={`${SETTINGS_SELECT_CLASS} w-full font-mono`}
                       >
                         {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                           <option key={d} value={String(d)}>
@@ -1125,9 +1161,9 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
           </CardContent>
         </Card>
 
-        <Card className="border-border shadow-sm bg-card">
+        <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
           <CardContent className="p-5 space-y-3">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2">
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground border-b border-slate-100 dark:border-border pb-3">
               Double-Entry &amp; Voucher Controls
             </h3>
 
@@ -1163,7 +1199,7 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                 <select
                   value={getVal('acc_default_cash_account_id', '1')}
                   onChange={(e) => void setSetting('acc_default_cash_account_id', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background"
+                  className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
                   {cashLedgers.length === 0 ? (
                     <option value="1">Cash in Hand</option>
@@ -1177,11 +1213,13 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
                 </select>
               </div>
               <div>
-                <label className="text-[11px] font-semibold block mb-1">Default Bank Account</label>
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                  Default Bank Account
+                </label>
                 <select
                   value={getVal('acc_default_bank_account_id', '1')}
                   onChange={(e) => void setSetting('acc_default_bank_account_id', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background"
+                  className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
                   {bankAccounts.length === 0 ? (
                     <option value="1">Primary Bank Account</option>
@@ -1285,20 +1323,20 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
   };
 
   return (
-    <div className="space-y-5 max-w-5xl text-xs">
-      <Card className="border-border shadow-sm bg-card">
+    <div className="space-y-5">
+      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
         <CardContent className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-border pb-3">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
                 <Globe className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-foreground">
+                <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground">
                   Multi-Currency Billing &amp; Functional Currency Control
                 </h3>
-                <p className="text-[11px] text-muted-foreground">
-                  Choose your Base Functional Currency, toggle foreign currency conversion on bills/POS, and customize where currency switch buttons appear.
+                <p className="text-[12.5px] text-slate-500 dark:text-muted-foreground">
+                  Choose your Base Functional Currency, toggle foreign currency conversion on bills/POS, and customize where currency switchers appear.
                 </p>
               </div>
             </div>
@@ -1309,11 +1347,11 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
                 variant="outline"
                 disabled={fxSyncing}
                 onClick={() => void handleFetchLiveRates()}
-                className="h-7 text-[11px]"
+                className={SETTINGS_ACTION_BTN_CLASS}
               >
                 {fxSyncing ? 'Updating Rates...' : 'Fetch Live Rates'}
               </Button>
-              <Badge variant="outline" className="text-[11px]">
+              <Badge variant="outline" className="h-9 px-3 rounded-lg text-[12px] font-semibold">
                 Base: {baseCode} ({getVal('app_currency_symbol', '₹')})
               </Badge>
             </div>
@@ -1333,7 +1371,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
               <select
                 value={baseCode}
                 onChange={(e) => handleBaseCurrencyChange(e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
                 {BASE_CURRENCY_OPTIONS.map((opt) => (
                   <option key={opt.code} value={opt.code}>
@@ -1344,13 +1382,13 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Foreign Currency Display Style
               </label>
               <select
                 value={getVal('currency_display_mode', 'dual_currency')}
                 onChange={(e) => void setSetting('currency_display_mode', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
                 <option value="dual_currency">Dual Currency — $100.00 (₹8,450.00)</option>
                 <option value="foreign_primary">Foreign Currency Primary — $100.00</option>
@@ -1456,17 +1494,18 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
                     </td>
                     <td className="p-2.5 text-center font-mono">{c.decimals}</td>
                     <td className="p-2.5 text-center">
-                      <input
-                        type="checkbox"
-                        checked={c.isActive !== false}
-                        onChange={(e) => {
-                          const next = currencies.map((item, i) =>
-                            i === idx ? { ...item, isActive: e.target.checked } : item
-                          );
-                          persistCurrencies(next);
-                        }}
-                        className="rounded border-border text-primary"
-                      />
+                      <div className="flex justify-center">
+                        <SettingToggleSwitch
+                          checked={c.isActive !== false}
+                          onChange={(checked) => {
+                            const next = currencies.map((item, i) =>
+                              i === idx ? { ...item, isActive: checked } : item
+                            );
+                            persistCurrencies(next);
+                          }}
+                          ariaLabel={`Toggle ${c.code}`}
+                        />
+                      </div>
                     </td>
                     <td className="p-2.5 text-right">
                       <button
@@ -1489,19 +1528,19 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
               value={newCode}
               onChange={(e) => setNewCode(e.target.value.toUpperCase().slice(0, 4))}
               placeholder="Code (JPY)"
-              className="h-8 w-24 text-xs font-mono"
+              className={`${SETTINGS_INPUT_CLASS} w-24 font-mono`}
             />
             <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Currency Name (Japanese Yen)"
-              className="h-8 flex-1 min-w-[160px] text-xs"
+              className={`${SETTINGS_INPUT_CLASS} flex-1 min-w-[160px]`}
             />
             <Input
               value={newSymbol}
               onChange={(e) => setNewSymbol(e.target.value)}
               placeholder="Symbol (¥)"
-              className="h-8 w-24 text-xs font-mono"
+              className={`${SETTINGS_INPUT_CLASS} w-24 font-mono`}
             />
             <Input
               type="number"
@@ -1509,9 +1548,9 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = () => {
               value={newRate}
               onChange={(e) => setNewRate(e.target.value)}
               placeholder="Rate ₹"
-              className="h-8 w-28 text-xs font-mono"
+              className={`${SETTINGS_INPUT_CLASS} w-28 font-mono`}
             />
-            <Button type="button" size="sm" onClick={handleAddCurrency} className="h-8 gap-1 text-xs">
+            <Button type="button" size="sm" onClick={handleAddCurrency} className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}>
               <Plus className="w-3.5 h-3.5" />
               Add Currency
             </Button>
@@ -1597,12 +1636,14 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
   };
 
   return (
-    <div className="space-y-5 max-w-5xl text-xs">
-      <Card className="border-border shadow-sm bg-card">
+    <div className="space-y-5">
+      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
         <CardContent className="p-5 space-y-3">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Keyboard className="w-4 h-4 text-primary" />
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-border pb-3">
+            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                <Keyboard className="w-4 h-4" />
+              </span>
               Hotkey &amp; Exit Navigation Preferences
             </h3>
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
@@ -1666,7 +1707,7 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
               <select
                 value={selectedActionId}
                 onChange={(e) => setSelectedActionId(e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
                 {CUSTOMIZABLE_SHORTCUT_ACTIONS.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -1677,7 +1718,7 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
             </div>
 
             <div className="md:col-span-3">
-              <label className="text-[11px] font-semibold text-foreground block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Record Key Combination
               </label>
               <input
@@ -1697,23 +1738,23 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
                     setShortcutFeedback(null);
                   }
                 }}
-                className={`w-full h-8 px-2.5 text-xs font-mono font-bold border rounded-md cursor-pointer focus:outline-none ${
+                className={`${SETTINGS_INPUT_CLASS} w-full font-mono font-bold cursor-pointer ${
                   isRecordingKey
-                    ? 'border-primary ring-2 ring-primary/30 bg-primary/5 text-primary'
-                    : 'border-border bg-background text-foreground'
+                    ? 'border-blue-500 ring-2 ring-blue-500/25 bg-blue-50/40 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400'
+                    : ''
                 }`}
               />
             </div>
 
             <div className="md:col-span-3">
-              <label className="text-[11px] font-semibold text-foreground block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Optional Note / Label
               </label>
               <Input
                 value={customNote}
                 onChange={(e) => setCustomNote(e.target.value)}
                 placeholder="e.g. Fast Cash Sale"
-                className="h-8 text-xs"
+                className={SETTINGS_INPUT_CLASS}
               />
             </div>
 
@@ -1722,7 +1763,7 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
                 type="button"
                 size="sm"
                 onClick={handleAddCustomBinding}
-                className="w-full h-8 text-xs font-bold gap-1"
+                className={`${SETTINGS_ACTION_BTN_CLASS} w-full gap-1.5`}
               >
                 <Plus className="w-3.5 h-3.5" /> Add Key
               </Button>
@@ -1749,16 +1790,15 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
                     className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-background/60"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <input
-                        type="checkbox"
+                      <SettingToggleSwitch
                         checked={b.enabled !== false}
-                        onChange={(e) => {
+                        onChange={(checked) => {
                           const next = customBindings.map((item) =>
-                            item.id === b.id ? { ...item, enabled: e.target.checked } : item
+                            item.id === b.id ? { ...item, enabled: checked } : item
                           );
                           persistBindings(next);
                         }}
-                        className="rounded border-border text-primary cursor-pointer"
+                        ariaLabel={`Enable shortcut ${b.combo}`}
                       />
                       <div className="min-w-0">
                         <div className="font-semibold text-foreground truncate">

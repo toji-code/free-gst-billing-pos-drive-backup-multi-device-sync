@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   BookOpen,
   Check,
   ChevronRight,
@@ -78,7 +77,7 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className
 
 export const SettingsView: React.FC = () => {
   const { activeCompany } = useCompanyStore();
-  const { setCurrentRoute, settingsTargetTab, setSettingsTargetTab } = useUIStore();
+  const { settingsTargetTab, setSettingsTargetTab } = useUIStore();
   const { loadTaxCodes } = useTaxStore();
   const { loadUnits, loadCategories } = useItemStore();
   const { loadUsers } = useAuthStore();
@@ -86,7 +85,6 @@ export const SettingsView: React.FC = () => {
     loadAllSettings,
     loaded,
     isSaving,
-    lastSavedAt,
     resetKeysToDefaults,
     exportSettingsProfileJson,
     importSettingsProfileJson,
@@ -259,30 +257,16 @@ export const SettingsView: React.FC = () => {
         icon={<Sliders className="h-5 w-5" />}
         iconClassName="bg-primary/10 text-primary border border-primary/20"
         title="Settings & System Preferences"
-        subtitle={`${activeCategoryMeta.subtitle} — changes take effect immediately across billing, POS, inventory, and accounting.`}
-        badge={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {activeCompany?.name && (
-              <Badge variant="outline" className="text-[11px] font-semibold">
-                {activeCompany.name}
-              </Badge>
-            )}
-            {activeCompany?.fiscalYearLabel && (
-              <Badge variant="success" className="text-[10.5px]">
-                {activeCompany.fiscalYearLabel}
-              </Badge>
-            )}
-          </div>
-        }
+        subtitle="Configure workspace appearance, billing rules, taxes, printing, and security"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
-              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search 95+ settings..."
-                className="h-9 pl-8 pr-7 text-[13px]"
+                placeholder="Search for a setting..."
+                className="h-9 w-full pl-8 pr-7 rounded-lg text-[13px] border-slate-200 dark:border-border"
               />
               {searchQuery && (
                 <button
@@ -300,17 +284,7 @@ export const SettingsView: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 px-3 rounded-lg text-[13px] gap-1.5 font-semibold"
-              onClick={() => setCurrentRoute('dashboard')}
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-9 px-3 rounded-lg text-[13px] gap-1.5 font-semibold"
+              className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-border text-[13px] gap-1.5 font-semibold"
               onClick={handleExportProfile}
             >
               <Download className="h-3.5 w-3.5" /> Export
@@ -320,7 +294,7 @@ export const SettingsView: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 px-3 rounded-lg text-[13px] gap-1.5 font-semibold"
+              className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-border text-[13px] gap-1.5 font-semibold"
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload className="h-3.5 w-3.5" /> Import
@@ -331,7 +305,7 @@ export const SettingsView: React.FC = () => {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-9 px-3 rounded-lg text-[13px] gap-1.5 font-semibold"
+                className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-border text-[13px] gap-1.5 font-semibold"
                 onClick={handleResetActiveTab}
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Reset Tab
@@ -340,7 +314,7 @@ export const SettingsView: React.FC = () => {
 
             <Badge
               variant={isSaving || !loaded ? 'outline' : 'success'}
-              className="h-9 px-3 text-[11.5px] font-semibold gap-1.5 rounded-lg"
+              className="h-9 px-3 text-[12.5px] font-semibold gap-1.5 rounded-lg"
             >
               {isSaving || !loaded ? (
                 <>
@@ -348,7 +322,7 @@ export const SettingsView: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <Check className="h-3.5 w-3.5" /> Saved
+                  <Check className="h-3.5 w-3.5" /> All Changes Saved
                 </>
               )}
             </Badge>
@@ -357,7 +331,7 @@ export const SettingsView: React.FC = () => {
       />
 
       {bannerMessage && (
-        <div className="px-3.5 py-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-medium flex items-center justify-between">
+        <div className="px-4 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[13px] font-medium flex items-center justify-between">
           <span>{bannerMessage}</span>
           <button
             type="button"
@@ -369,43 +343,41 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {/* Split Workspace: 12-Tab Rail + Content / Global Search */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <Card className="lg:col-span-3 xl:col-span-3 border-border/80 overflow-hidden">
-          <CardContent className="p-2 space-y-1">
-            {SETTINGS_CATEGORIES.map((cat) => {
-              const Icon = CATEGORY_ICONS[cat.id];
-              const isActive = !searchQuery.trim() && activeCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveCategory(cat.id);
-                    setSearchQuery('');
-                  }}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-left text-xs font-semibold transition-all ${
-                    isActive
-                      ? 'bg-primary text-primary-foreground shadow-sm'
-                      : 'text-foreground/85 hover:bg-secondary/70 hover:text-foreground'
+      {/* Split Workspace: 14-Category Rail + Content / Global Search */}
+      <div className="flex flex-col lg:flex-row gap-5 items-start">
+        <aside className="w-full lg:w-60 shrink-0 rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card p-2 shadow-xs space-y-1">
+          {SETTINGS_CATEGORIES.map((cat) => {
+            const Icon = CATEGORY_ICONS[cat.id];
+            const isActive = !searchQuery.trim() && activeCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setActiveCategory(cat.id);
+                  setSearchQuery('');
+                }}
+                className={`w-full h-9 flex items-center justify-between gap-2 px-3 rounded-lg text-left text-[13px] font-semibold transition-all ${
+                  isActive
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-slate-700 dark:text-foreground/85 hover:bg-slate-100 dark:hover:bg-secondary/70 hover:text-slate-900 dark:hover:text-foreground'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{cat.label}</span>
+                </span>
+                <ChevronRight
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                    isActive ? 'opacity-100 translate-x-0.5' : 'opacity-40'
                   }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{cat.label}</span>
-                  </span>
-                  <ChevronRight
-                    className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                      isActive ? 'opacity-100 translate-x-0.5' : 'opacity-40'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </CardContent>
-        </Card>
+                />
+              </button>
+            );
+          })}
+        </aside>
 
-        <div className="lg:col-span-9 xl:col-span-9 min-w-0">
+        <div className="flex-1 min-w-0 w-full">
           {searchQuery.trim() ? (
             <Card className="border-border/80">
               <CardContent className="p-5 space-y-4">

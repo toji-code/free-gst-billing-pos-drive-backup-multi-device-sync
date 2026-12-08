@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import {
   Barcode,
   Building2,
+  Calendar,
+  CheckCircle2,
   CreditCard,
   FileSpreadsheet,
+  GitBranch,
   Percent,
   Plus,
   Printer,
@@ -15,49 +18,27 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
-import { Input } from '../../components/ui/input';
 import { ACCENT_PALETTES, useAppSettingsStore } from '../../store/settings.store';
-import { SidebarSizeOption, TextSizeOption, useUIStore } from '../../store/ui.store';
+import { TextSizeOption, useUIStore } from '../../store/ui.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useTaxStore } from '../../store/tax.store';
 import { usePrintStore } from '../../store/print.store';
 import { PaperSizeThermal, THERMAL_THEMES, ThermalThemeId } from '../../types/print';
+import {
+  SETTINGS_ACTION_BTN_CLASS,
+  SETTINGS_INPUT_CLASS,
+  SETTINGS_SELECT_CLASS,
+  SETTINGS_TEXTAREA_CLASS,
+  SettingRow,
+  SettingSegmentedGroup,
+  SettingToggleRow,
+  SettingToggleSwitch,
+  SettingsSectionCard,
+} from './SettingsPrimitives';
 
-export const SettingToggleRow: React.FC<{
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  label: string;
-  description?: string;
-  highlight?: boolean;
-}> = ({ checked, onChange, label, description, highlight }) => (
-  <div
-    onClick={() => onChange(!checked)}
-    className={`flex items-start justify-between gap-3 cursor-pointer py-2 px-2.5 rounded-lg transition-colors select-none group ${
-      highlight ? 'ring-2 ring-amber-400/70 bg-amber-500/10' : 'hover:bg-secondary/40'
-    }`}
-  >
-    <div className="flex-1 pr-2">
-      <div className="font-semibold text-xs text-foreground group-hover:text-primary transition-colors">
-        {label}
-      </div>
-      {description && <div className="text-[11px] text-muted-foreground mt-0.5">{description}</div>}
-    </div>
-    <div
-      className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-        checked ? 'bg-primary' : 'bg-slate-300 dark:bg-slate-700'
-      }`}
-    >
-      <span
-        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition duration-200 ease-in-out ${
-          checked ? 'translate-x-4' : 'translate-x-0'
-        }`}
-      />
-    </div>
-  </div>
-);
+export { SettingToggleRow };
 
 interface CoreTabsProps {
   highlightKey?: string | null;
@@ -65,311 +46,250 @@ interface CoreTabsProps {
 
 export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) => {
   const { getBool, getVal, setSetting } = useAppSettingsStore();
-  const { textSize, setTextSize, sidebarSize, setSidebarSize, setCurrentRoute } = useUIStore();
+  const { setTextSize, setCurrentRoute } = useUIStore();
   const { activeCompany } = useCompanyStore();
 
   const isHi = (k: string) => highlightKey === k;
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
         {/* Appearance & Ergonomics */}
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-4">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-primary" />
-              Appearance &amp; Ergonomics
-            </h3>
+        <SettingsSectionCard
+          icon={<Sparkles className="w-4 h-4" />}
+          title="Appearance & Theme"
+          description="Control desktop color theme, accent palette, interface typography, and zoom scale"
+        >
+          <SettingRow
+            label="Desktop Theme Mode"
+            description="Switch workspace between Light, Dark, or follow System settings"
+            highlight={isHi('app_theme_mode')}
+          >
+            <SettingSegmentedGroup
+              value={getVal('app_theme_mode', 'light')}
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+                { value: 'system', label: 'System' },
+              ]}
+              onChange={(val) => void setSetting('app_theme_mode', val)}
+            />
+          </SettingRow>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground block">Desktop Theme Mode</label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {[
-                  { id: 'light', label: 'Light' },
-                  { id: 'dark', label: 'Dark' },
-                  { id: 'system', label: 'System Auto' },
-                ].map((opt) => (
+          <div className="py-2.5 border-b border-slate-100/80 dark:border-border/60 space-y-2">
+            <div className="text-[13.5px] font-medium text-slate-900 dark:text-foreground">
+              Brand Accent Color Palette
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {ACCENT_PALETTES.map((pal) => {
+                const active = getVal('app_accent_palette', 'royal_blue') === pal.id;
+                return (
                   <button
-                    key={opt.id}
+                    key={pal.id}
                     type="button"
-                    onClick={() => void setSetting('app_theme_mode', opt.id)}
-                    className={`py-1.5 px-2 rounded-md border text-xs font-semibold transition-all ${
-                      getVal('app_theme_mode', 'light') === opt.id
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'border-border hover:bg-secondary text-foreground'
+                    onClick={() => void setSetting('app_accent_palette', pal.id)}
+                    className={`h-9 px-2.5 rounded-lg border text-[12px] font-semibold flex items-center gap-2 transition-all ${
+                      active
+                        ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300'
+                        : 'border-slate-200 dark:border-border hover:bg-slate-50 dark:hover:bg-secondary text-slate-700 dark:text-foreground'
+                    }`}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full shrink-0"
+                      style={{ backgroundColor: pal.swatchHex }}
+                    />
+                    <span className="truncate">{pal.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="py-2.5 border-b border-slate-100/80 dark:border-border/60 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13.5px] font-medium text-slate-900 dark:text-foreground">
+                Global Typography Scale
+              </span>
+              <span className="text-[12px] font-semibold text-blue-600 dark:text-blue-400">
+                {getVal('app_font_scale_pct', '112.5')}%
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[
+                { pct: '95', label: '95%', size: 'compact' as TextSizeOption },
+                { pct: '100', label: '100%', size: 'comfortable' as TextSizeOption },
+                { pct: '112.5', label: '112.5% ★', size: 'comfortable' as TextSizeOption },
+                { pct: '125', label: '125%', size: 'large' as TextSizeOption },
+                { pct: '135', label: '135%', size: 'extra-large' as TextSizeOption },
+              ].map((opt) => {
+                const active = getVal('app_font_scale_pct', '112.5') === opt.pct;
+                return (
+                  <button
+                    key={opt.pct}
+                    type="button"
+                    onClick={() => {
+                      setTextSize(opt.size);
+                      void setSetting('app_font_scale_pct', opt.pct);
+                      void setSetting('app_text_size', opt.size);
+                    }}
+                    className={`h-8 px-1 text-[11px] rounded-lg border font-semibold transition-colors ${
+                      active
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'border-slate-200 dark:border-border hover:bg-slate-50 dark:hover:bg-secondary text-slate-700 dark:text-foreground'
                     }`}
                   >
                     {opt.label}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground block">Brand Accent Color Palette</label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {ACCENT_PALETTES.map((pal) => {
-                  const active = getVal('app_accent_palette', 'royal_blue') === pal.id;
-                  return (
-                    <button
-                      key={pal.id}
-                      type="button"
-                      onClick={() => void setSetting('app_accent_palette', pal.id)}
-                      className={`px-2 py-1.5 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 transition-all ${
-                        active
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border hover:bg-secondary text-foreground'
-                      }`}
-                    >
-                      <span
-                        className="w-3 h-3 rounded-full shrink-0"
-                        style={{ backgroundColor: pal.swatchHex }}
-                      />
-                      <span className="truncate">{pal.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Global Typography Scale ({getVal('app_font_scale_pct', '112.5')}%)
-              </label>
-              <div className="grid grid-cols-5 gap-1 mb-2">
-                {[
-                  { pct: '95', label: '95%', size: 'compact' as TextSizeOption },
-                  { pct: '100', label: '100%', size: 'comfortable' as TextSizeOption },
-                  { pct: '112.5', label: '112.5% ★', size: 'comfortable' as TextSizeOption },
-                  { pct: '125', label: '125%', size: 'large' as TextSizeOption },
-                  { pct: '135', label: '135%', size: 'extra-large' as TextSizeOption },
-                ].map((opt) => {
-                  const active = getVal('app_font_scale_pct', '112.5') === opt.pct;
-                  return (
-                    <button
-                      key={opt.pct}
-                      type="button"
-                      onClick={() => {
-                        setTextSize(opt.size);
-                        void setSetting('app_font_scale_pct', opt.pct);
-                        void setSetting('app_text_size', opt.size);
-                      }}
-                      className={`py-1 px-1 text-[10px] rounded-md border font-bold transition-colors ${
-                        active
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'border-border hover:bg-secondary text-foreground'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <input
-                type="range"
-                min={90}
-                max={135}
-                step={2.5}
-                value={parseFloat(getVal('app_font_scale_pct', '112.5')) || 112.5}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  void setSetting('app_font_scale_pct', val);
-                }}
-                className="w-full accent-primary cursor-pointer"
-              />
-              <div className="flex justify-between text-[10px] text-muted-foreground">
-                <span>Compact 90%</span>
-                <span className="font-semibold text-primary">Default 112.5% (Senior-Friendly)</span>
-                <span>Max 135%</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="min-w-0">
-                <label className="text-xs font-semibold text-foreground block mb-1">App Font Family</label>
-                <select
-                  value={getVal('app_font_family', 'inter')}
-                  onChange={(e) => void setSetting('app_font_family', e.target.value)}
-                  className="w-full min-w-0 truncate h-9 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-                >
-                  <option value="inter">Inter (Modern UI)</option>
-                  <option value="jakarta">Plus Jakarta Sans</option>
-                  <option value="roboto">Roboto (Classic)</option>
-                  <option value="system">System UI Default</option>
-                  <option value="mono">JetBrains Mono (Data)</option>
-                </select>
-              </div>
-              <div className="min-w-0">
-                <label className="text-xs font-semibold text-foreground block mb-1">Table Row Density</label>
-                <select
-                  value={getVal('app_table_density', 'comfortable')}
-                  onChange={(e) => void setSetting('app_table_density', e.target.value)}
-                  className="w-full min-w-0 truncate h-9 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-                >
-                  <option value="comfortable">Comfortable (Spacious)</option>
-                  <option value="compact">Compact (High Density)</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Sidebar Navigation Text Size ({getVal('app_sidebar_font_px', '15.5')}px)
-              </label>
-              <select
-                value={getVal('app_sidebar_font_px', '15.5')}
-                onChange={(e) => {
-                  const px = e.target.value;
-                  void setSetting('app_sidebar_font_px', px);
-                  const nextSb: SidebarSizeOption =
-                    px === '13' ? 'standard' : px === '17' ? 'extra-large' : 'large';
-                  setSidebarSize(nextSb);
-                  void setSetting('app_sidebar_size', nextSb);
-                }}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-              >
-                <option value="13">Compact (13px)</option>
-                <option value="14">Standard (14px)</option>
-                <option value="15.5">Large Default (15.5px — Senior Friendly)</option>
-                <option value="17">Extra Large (17px)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1.5">Screen Zoom Scale</label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {['90%', '100%', '110%', '120%'].map((scale) => (
-                  <button
-                    key={scale}
-                    type="button"
-                    onClick={() => void setSetting('app_screen_scale', scale)}
-                    className={`py-1 text-xs rounded-md border transition-colors ${
-                      getVal('app_screen_scale', '100%') === scale
-                        ? 'bg-primary text-primary-foreground border-primary font-bold'
-                        : 'border-border hover:bg-secondary text-foreground'
-                    }`}
-                  >
-                    {scale}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">Sidebar Width &amp; Density</label>
-              <select
-                value={sidebarSize}
-                onChange={(e) => {
-                  const next = e.target.value as SidebarSizeOption;
-                  setSidebarSize(next);
-                  void setSetting('app_sidebar_size', next);
-                }}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-              >
-                <option value="standard">Compact Icons (Standard)</option>
-                <option value="large">Comfortable (Default)</option>
-                <option value="extra-large">Large Wide Menu</option>
-              </select>
-            </div>
-
-            <SettingToggleRow
-              checked={getBool('app_keep_sidebar_expanded', false)}
-              onChange={(val) => void setSetting('app_keep_sidebar_expanded', val)}
-              label="Keep Left Sidebar Sub-Menus Expanded"
-              description="Keep Sale, Purchase, Cash & Bank, and Inventory expanded on startup"
-              highlight={isHi('app_keep_sidebar_expanded')}
+            <input
+              type="range"
+              min={90}
+              max={135}
+              step={2.5}
+              value={parseFloat(getVal('app_font_scale_pct', '112.5')) || 112.5}
+              onChange={(e) => void setSetting('app_font_scale_pct', e.target.value)}
+              className="w-full accent-blue-600 cursor-pointer"
             />
+            <div className="flex justify-between text-[11px] text-slate-500 dark:text-muted-foreground">
+              <span>Compact 90%</span>
+              <span>Recommended 112.5%</span>
+              <span>Max 135%</span>
+            </div>
+          </div>
 
-            <SettingToggleRow
-              checked={getBool('settings_auto_collapse_sidebar', true)}
-              onChange={(val) => void setSetting('settings_auto_collapse_sidebar', val)}
-              label="Auto-Collapse Sidebar When Opening Settings"
-              description="Give Settings maximum screen room automatically whenever Settings opens"
-              highlight={isHi('settings_auto_collapse_sidebar')}
+          <SettingRow
+            label="Interface Font Family"
+            description="Typography applied across billing, tables, and financial reports"
+            highlight={isHi('app_font_family')}
+          >
+            <select
+              value={getVal('app_font_family', 'inter')}
+              onChange={(e) => void setSetting('app_font_family', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} w-48`}
+            >
+              <option value="inter">Inter (Modern UI)</option>
+              <option value="jakarta">Plus Jakarta Sans</option>
+              <option value="roboto">Roboto (Classic)</option>
+              <option value="system">System UI Default</option>
+              <option value="mono">JetBrains Mono</option>
+            </select>
+          </SettingRow>
+
+          <SettingRow
+            label="Table Row Density"
+            description="Adjust table padding across invoices, ledgers, and stock lists"
+            highlight={isHi('app_table_density')}
+          >
+            <SettingSegmentedGroup
+              value={getVal('app_table_density', 'comfortable')}
+              options={[
+                { value: 'comfortable', label: 'Comfortable' },
+                { value: 'compact', label: 'Compact' },
+              ]}
+              onChange={(val) => void setSetting('app_table_density', val)}
             />
+          </SettingRow>
 
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Long Sidebar Menu Labels Mode
-              </label>
-              <select
-                value={getVal('sidebar_long_menu_mode', 'multiline')}
-                onChange={(e) => void setSetting('sidebar_long_menu_mode', e.target.value)}
-                className={`w-full h-8 px-2.5 text-xs border rounded-md bg-background text-foreground ${
-                  isHi('sidebar_long_menu_mode') ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-border'
-                }`}
-              >
-                <option value="multiline">Multi-Line Expanded (Default — Zero Truncation)</option>
-                <option value="marquee">Single-Line Hover Auto-Scroll Marquee</option>
-                <option value="compact">Single-Line Compact</option>
-              </select>
-            </div>
+          <SettingRow
+            label="Display Zoom Scale"
+            description="Global viewport zoom multiplier across windows"
+          >
+            <SettingSegmentedGroup
+              value={getVal('app_screen_scale', '100%')}
+              options={[
+                { value: '90%', label: '90%' },
+                { value: '100%', label: '100%' },
+                { value: '110%', label: '110%' },
+                { value: '120%', label: '120%' },
+              ]}
+              onChange={(val) => void setSetting('app_screen_scale', val)}
+            />
+          </SettingRow>
 
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Default Startup Landing Page
-              </label>
-              <select
-                value={getVal('app_startup_page', 'dashboard')}
-                onChange={(e) => void setSetting('app_startup_page', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-              >
-                <option value="dashboard">Home Dashboard</option>
-                <option value="pos">High-Speed POS Terminal</option>
-                <option value="sales">Sale Invoices</option>
-                <option value="accounting">Accounting Day Book</option>
-              </select>
-            </div>
-          </CardContent>
-        </Card>
+          <SettingRow
+            label="Default Startup Landing Page"
+            description="Initial workspace opened upon app launch"
+          >
+            <select
+              value={getVal('app_startup_page', 'dashboard')}
+              onChange={(e) => void setSetting('app_startup_page', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} w-48`}
+            >
+              <option value="dashboard">Home Dashboard</option>
+              <option value="pos">High-Speed POS Terminal</option>
+              <option value="sales">Sale Invoices</option>
+              <option value="accounting">Accounting Day Book</option>
+            </select>
+          </SettingRow>
+        </SettingsSectionCard>
 
-        {/* Regional & Formatting */}
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-4">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-primary" />
-              Regional &amp; Number Formatting
-            </h3>
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Number Formatting System
-              </label>
+        {/* Regional & Formatting + Data Safeguards */}
+        <div className="space-y-5">
+          <SettingsSectionCard
+            icon={<Sliders className="w-4 h-4" />}
+            title="Regional & Number Formatting"
+            description="Currency symbol, decimal precision, date display format, and business preset"
+          >
+            <SettingRow
+              label="Number Formatting System"
+              description="Comma grouping used across dashboards and financial reports"
+            >
               <select
                 value={getVal('app_number_system', 'indian')}
                 onChange={(e) => void setSetting('app_number_system', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
+                className={`${SETTINGS_SELECT_CLASS} w-56`}
               >
                 <option value="indian">Indian Lakhs / Crores (₹12,34,567.00)</option>
                 <option value="international">International Millions (₹1,234,567.00)</option>
               </select>
-            </div>
+            </SettingRow>
 
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Date Display Format
-              </label>
+            <SettingRow
+              label="Date Display Format"
+              description="Preferred date format in vouchers, registers, and filters"
+              highlight={isHi('app_date_format')}
+            >
               <select
                 value={getVal('app_date_format', 'DD-MM-YYYY')}
                 onChange={(e) => void setSetting('app_date_format', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
+                className={`${SETTINGS_SELECT_CLASS} w-56`}
               >
                 <option value="DD-MM-YYYY">DD-MM-YYYY (03-12-2026)</option>
                 <option value="DD/MM/YYYY">DD/MM/YYYY (03/12/2026)</option>
                 <option value="YYYY-MM-DD">YYYY-MM-DD (2026-12-03)</option>
                 <option value="DD MMM YYYY">DD MMM YYYY (03 Dec 2026)</option>
               </select>
-            </div>
+            </SettingRow>
 
-            <div className="grid grid-cols-2 gap-3">
+            <SettingRow
+              label="Base Business Currency Symbol"
+              description="Primary voucher currency shown alongside amounts"
+              highlight={isHi('app_currency_symbol')}
+            >
+              <select
+                value={getVal('app_currency_symbol', '₹')}
+                onChange={(e) => void setSetting('app_currency_symbol', e.target.value)}
+                className={`${SETTINGS_SELECT_CLASS} w-56`}
+              >
+                <option value="₹">₹ — Indian Rupee (INR)</option>
+                <option value="$">$ — US Dollar (USD)</option>
+                <option value="€">€ — Euro (EUR)</option>
+                <option value="£">£ — British Pound (GBP)</option>
+                <option value="د.إ">د.إ — UAE Dirham (AED)</option>
+              </select>
+            </SettingRow>
+
+            <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100/80 dark:border-border/60">
               <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
                   Amount Decimals
                 </label>
                 <select
                   value={getVal('app_amount_decimals', '2')}
                   onChange={(e) => void setSetting('app_amount_decimals', e.target.value)}
-                  className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
+                  className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
                   <option value="0">0 (₹1,250)</option>
                   <option value="2">2 (₹1,250.00)</option>
@@ -377,13 +297,13 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
                 </select>
               </div>
               <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
                   Quantity Decimals
                 </label>
                 <select
                   value={getVal('app_qty_decimals', '2')}
                   onChange={(e) => void setSetting('app_qty_decimals', e.target.value)}
-                  className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
+                  className={`${SETTINGS_SELECT_CLASS} w-full`}
                 >
                   <option value="0">0 (5 PCS)</option>
                   <option value="2">2 (5.25 KG)</option>
@@ -392,201 +312,114 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
               </div>
             </div>
 
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Base Business Currency Symbol
-              </label>
+            <SettingRow
+              label="Business Industry Preset"
+              description="Tailor default billing and catalog metadata for your sector"
+              highlight={isHi('app_industry_preset')}
+            >
               <select
-                value={getVal('app_currency_symbol', '₹')}
-                onChange={(e) => void setSetting('app_currency_symbol', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
+                value={getVal('app_industry_preset', 'retail')}
+                onChange={(e) => void setSetting('app_industry_preset', e.target.value)}
+                className={`${SETTINGS_SELECT_CLASS} w-56`}
               >
-                <option value="₹">₹ — Indian Rupee (INR)</option>
-                <option value="$">$ — US Dollar (USD)</option>
-                <option value="€">€ — Euro (EUR)</option>
-                <option value="£">£ — British Pound (GBP)</option>
-                <option value="د.إ">د.إ — UAE Dirham (AED)</option>
+                <option value="retail">General Retail &amp; Superstore</option>
+                <option value="wholesale">Wholesale &amp; B2B Distribution</option>
+                <option value="services">Professional Services &amp; Agency</option>
+                <option value="pharmacy">Pharmacy / Medical Store</option>
+                <option value="restaurant">Restaurant / Cafe / F&amp;B</option>
               </select>
-            </div>
+            </SettingRow>
+          </SettingsSectionCard>
 
-            <div className="pt-2 border-t border-border space-y-2">
-              <div className="text-xs font-bold text-foreground">Enabled Sales Workflow Modules</div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {[
-                  { key: 'txn_enable_estimate', label: 'Estimates / Quotes' },
-                  { key: 'txn_enable_proforma', label: 'Proforma Invoices' },
-                  { key: 'txn_enable_orders', label: 'Sale & Pur. Orders' },
-                  { key: 'txn_enable_delivery_challan', label: 'Delivery Challans' },
-                ].map((m) => (
-                  <label key={m.key} className="flex items-center gap-2 cursor-pointer py-1">
-                    <input
-                      type="checkbox"
-                      checked={getBool(m.key, true)}
-                      onChange={(e) => void setSetting(m.key, e.target.checked)}
-                      className="rounded border-border text-primary"
-                    />
-                    <span className="text-[11px] font-medium text-foreground">{m.label}</span>
-                  </label>
-                ))}
+          <SettingsSectionCard
+            icon={<Shield className="w-4 h-4" />}
+            title="Business Profile & Data Safeguards"
+            description="Active company identity, automatic exit backups, and forensic audit logging"
+          >
+            <div className="p-3.5 rounded-lg border border-slate-200/80 dark:border-border bg-slate-50/70 dark:bg-secondary/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span className="text-[13.5px] font-semibold text-slate-900 dark:text-foreground truncate">
+                    {activeCompany?.name || 'My Company'}
+                  </span>
+                  <Badge variant="success" className="text-[10px]">
+                    ACTIVE
+                  </Badge>
+                </div>
+                <p className="text-[12px] text-slate-500 dark:text-muted-foreground">
+                  State: {activeCompany?.state || 'GST Registered'}
+                  {activeCompany?.gstin ? ` · GSTIN: ${activeCompany.gstin}` : ''}
+                </p>
               </div>
-            </div>
-
-            <div className="pt-2 border-t border-border space-y-2">
-              <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
-                  Business Industry Preset
-                </label>
-                <select
-                  value={getVal('app_industry_preset', 'retail')}
-                  onChange={(e) => void setSetting('app_industry_preset', e.target.value)}
-                  className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-                >
-                  <option value="retail">General Retail &amp; Superstore</option>
-                  <option value="wholesale">Wholesale &amp; B2B Distribution</option>
-                  <option value="services">Professional Services &amp; Agency</option>
-                  <option value="pharmacy">Pharmacy / Medical Store</option>
-                  <option value="restaurant">Restaurant / Cafe / F&amp;B</option>
-                </select>
-              </div>
-              <div className="text-xs font-bold text-foreground pt-1">Left Sidebar Section Visibility</div>
-              <div className="grid grid-cols-2 gap-1.5 text-xs">
-                {[
-                  { key: 'sidebar_show_online_store', label: 'Online Store' },
-                  { key: 'sidebar_show_marketing', label: 'Marketing & Broadcast' },
-                  { key: 'sidebar_show_accounting', label: 'Accounting' },
-                  { key: 'sidebar_show_reports', label: 'Reports Suite' },
-                  { key: 'sidebar_show_utilities', label: 'Utilities Hub' },
-                  { key: 'sidebar_show_manufacturing', label: 'Manufacturing BOM' },
-                ].map((m) => (
-                  <label key={m.key} className="flex items-center gap-2 cursor-pointer py-0.5">
-                    <input
-                      type="checkbox"
-                      checked={getBool(m.key, true)}
-                      onChange={(e) => void setSetting(m.key, e.target.checked)}
-                      className="rounded border-border text-primary"
-                    />
-                    <span className="text-[11px] font-medium text-foreground">{m.label}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Business & Security */}
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-4">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Shield className="w-4 h-4 text-primary" />
-              Business Entities &amp; Data Safeguards
-            </h3>
-
-            <div className="p-3 bg-secondary/40 rounded-lg border border-border text-xs space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-foreground flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-primary" />
-                  {activeCompany?.name || 'My Company'}
-                </span>
-                <Badge variant="default" className="text-[10px]">
-                  ACTIVE
-                </Badge>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                State: {activeCompany?.state || 'GST Registered'}
-              </p>
-              {activeCompany?.gstin && (
-                <p className="text-[10px] font-mono text-muted-foreground">GSTIN: {activeCompany.gstin}</p>
-              )}
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 onClick={() => setCurrentRoute('my-company')}
-                className="h-7 w-full text-[11px] mt-1"
+                className={SETTINGS_ACTION_BTN_CLASS}
               >
-                Open My Company Profile →
+                Edit Company Profile →
               </Button>
             </div>
-
-            <SettingToggleRow
-              checked={getBool('app_multi_firm_enabled', true)}
-              onChange={(val) => void setSetting('app_multi_firm_enabled', val)}
-              label="Multi-Firm Support"
-              description="Operate multiple businesses and archived fiscal books"
-            />
-
-            <SettingToggleRow
-              checked={getBool('app_godowns_enabled', true)}
-              onChange={(val) => void setSetting('app_godowns_enabled', val)}
-              label="Multi-Warehouse & Godown Transfers"
-              description="Track inventory per warehouse & inter-godown stock transfers"
-            />
 
             <SettingToggleRow
               checked={getBool('app_auto_backup', true)}
               onChange={(val) => void setSetting('app_auto_backup', val)}
               label="Auto-Backup on App Exit"
-              description="Create automatic local SQLite recovery snapshot upon exit"
+              description="Create automatic local SQLite recovery snapshot upon closing"
+              highlight={isHi('app_auto_backup')}
             />
 
             <SettingToggleRow
               checked={getBool('app_audit_trail', true)}
               onChange={(val) => void setSetting('app_audit_trail', val)}
               label="Statutory MCA Audit Trail"
-              description="Record forensic user/timestamp audit trail for every mutation"
+              description="Record immutable user & timestamp audit history for every mutation"
+              highlight={isHi('app_audit_trail')}
             />
-          </CardContent>
-        </Card>
+          </SettingsSectionCard>
+        </div>
       </div>
 
       {/* Default Analytics & Module Date/Time Period Filters */}
-      <Card
-        className={`border-border shadow-sm bg-card ${
-          isHi('default_period_home') ? 'ring-2 ring-amber-400/70' : ''
-        }`}
+      <SettingsSectionCard
+        icon={<Calendar className="w-4 h-4" />}
+        title="Default Time Period Filters Across Pages"
+        description="Choose the default timeframe pre-selected when opening Analytics, Sales, Purchases, Reports, and Accounting"
+        className={isHi('default_period_home') ? 'ring-2 ring-amber-400/70' : ''}
       >
-        <CardContent className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">
-                Default Time Period Filters Across Pages
-              </h3>
-              <p className="text-[11px] text-muted-foreground">
-                Choose the default date range loaded automatically on Home Analytics, Sales, Purchases, Reports &amp; Accounting.
-              </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {[
+            { key: 'default_period_home', label: 'Home Analytics', fallback: 'this_month', extra: false },
+            { key: 'default_period_sales', label: 'Sale Pages', fallback: 'this_month', extra: false },
+            { key: 'default_period_purchase', label: 'Purchase Pages', fallback: 'this_month', extra: false },
+            { key: 'default_period_reports', label: 'Reports Suite', fallback: 'this_month', extra: true },
+            { key: 'default_period_accounting', label: 'Accounting Books', fallback: 'this_year', extra: false },
+          ].map((item) => (
+            <div key={item.key}>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                {item.label}
+              </label>
+              <select
+                value={getVal(item.key, item.fallback)}
+                onChange={(e) => void setSetting(item.key, e.target.value)}
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
+              >
+                <option value="today">Today</option>
+                <option value="this_week">This Week</option>
+                <option value="this_month">This Month</option>
+                <option value="last_month">Last Month</option>
+                <option value="this_quarter">This Quarter</option>
+                <option value="half_year">Half Year (6 Months)</option>
+                <option value="this_year">This Year</option>
+                {item.extra && <option value="this_fy">This Financial Year</option>}
+                {item.extra && <option value="all_time">All Time</option>}
+              </select>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {[
-              { key: 'default_period_home', label: 'Home Analytics', fallback: 'this_month', extra: false },
-              { key: 'default_period_sales', label: 'Sale Pages', fallback: 'this_month', extra: false },
-              { key: 'default_period_purchase', label: 'Purchase Pages', fallback: 'this_month', extra: false },
-              { key: 'default_period_reports', label: 'Reports Suite', fallback: 'this_month', extra: true },
-              { key: 'default_period_accounting', label: 'Accounting Books', fallback: 'this_year', extra: false },
-            ].map((item) => (
-              <div key={item.key}>
-                <label className="text-xs font-semibold text-foreground block mb-1">{item.label}</label>
-                <select
-                  value={getVal(item.key, item.fallback)}
-                  onChange={(e) => void setSetting(item.key, e.target.value)}
-                  className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground"
-                >
-                  <option value="today">Today</option>
-                  <option value="this_week">This Week</option>
-                  <option value="this_month">This Month</option>
-                  <option value="last_month">Last Month</option>
-                  <option value="this_quarter">This Quarter</option>
-                  <option value="half_year">Half Year (6 Months)</option>
-                  <option value="this_year">This Year</option>
-                  {item.extra && <option value="this_fy">This Financial Year</option>}
-                  {item.extra && <option value="all_time">All Time</option>}
-                </select>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+          ))}
+        </div>
+      </SettingsSectionCard>
     </div>
   );
 };
@@ -611,275 +444,295 @@ export const TransactionSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
   };
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <div className="space-y-5">
+      {/* Relocated Sales Workflow Modules Card */}
+      <SettingsSectionCard
+        icon={<GitBranch className="w-4 h-4" />}
+        title="Enabled Sales Workflow Modules"
+        description="Toggle which pre-sale, quotation, order, and dispatch vouchers appear in your sales workflow"
+        className={isHi('txn_enable_estimate') ? 'ring-2 ring-amber-400/70' : ''}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+          <SettingToggleRow
+            checked={getBool('txn_enable_estimate', true)}
+            onChange={(v) => void setSetting('txn_enable_estimate', v)}
+            label="Estimates & Quotations"
+            description="Create non-posting price quotes convertible into invoices"
+            highlight={isHi('txn_enable_estimate')}
+          />
+          <SettingToggleRow
+            checked={getBool('txn_enable_proforma', true)}
+            onChange={(v) => void setSetting('txn_enable_proforma', v)}
+            label="Proforma Invoices"
+            description="Issue advance billing proformas prior to GST tax invoicing"
+          />
+          <SettingToggleRow
+            checked={getBool('txn_enable_orders', true)}
+            onChange={(v) => void setSetting('txn_enable_orders', v)}
+            label="Sale & Purchase Orders"
+            description="Track open customer and supplier commitments with fulfillment status"
+          />
+          <SettingToggleRow
+            checked={getBool('txn_enable_delivery_challan', true)}
+            onChange={(v) => void setSetting('txn_enable_delivery_challan', v)}
+            label="Delivery Challans"
+            description="Dispatch goods with returnable or non-returnable challans"
+          />
+        </div>
+      </SettingsSectionCard>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
         {/* Column 1: Invoice & Bill Behavior */}
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-2.5 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2">
-              Invoice &amp; Bill Behavior
-            </h3>
+        <SettingsSectionCard
+          icon={<Receipt className="w-4 h-4" />}
+          title="Invoice & Bill Behavior"
+          description="Voucher numbering, default modes, and entry validation rules"
+        >
+          <SettingToggleRow
+            checked={getBool('txn_header_invoice_no', true)}
+            onChange={(v) => void setSetting('txn_header_invoice_no', v)}
+            label="Auto-Generate Voucher Numbers"
+            highlight={isHi('txn_header_invoice_no')}
+          />
+          <SettingToggleRow
+            checked={getBool('txn_reset_seq_yearly', false)}
+            onChange={(v) => void setSetting('txn_reset_seq_yearly', v)}
+            label="Reset Sequence Yearly (April 1st)"
+            description="Restart counter numbering cleanly each new FY"
+          />
+          <SettingToggleRow
+            checked={getBool('txn_cash_sale_default', false)}
+            onChange={(v) => void setSetting('txn_cash_sale_default', v)}
+            label="Default to Walk-in / Cash Sale"
+            description="Pre-select Cash Sale instead of blank customer picker"
+          />
+          <SettingToggleRow
+            checked={getBool('autoFocusItemsAfterParty', true)}
+            onChange={(v) => void setSetting('autoFocusItemsAfterParty', v)}
+            label="Jump Cursor to Items After Party"
+            description="Skip phone & address fields when customer is selected"
+          />
+          <SettingToggleRow
+            checked={getBool('confirmCloseVoucher', true)}
+            onChange={(v) => void setSetting('confirmCloseVoucher', v)}
+            label="Confirm Before Closing Unsaved Form"
+          />
+          <SettingToggleRow
+            checked={getBool('txn_allow_zero_value', false)}
+            onChange={(v) => void setSetting('txn_allow_zero_value', v)}
+            label="Allow Zero-Value / Sample Invoices"
+          />
+          <SettingToggleRow
+            checked={getBool('txn_merge_duplicate_items', false)}
+            onChange={(v) => void setSetting('txn_merge_duplicate_items', v)}
+            label="Merge Duplicate Items Automatically"
+            description="Increment existing line quantity when same item is picked twice"
+          />
+          <SettingToggleRow
+            checked={getBool('txn_mandatory_phone_credit', false)}
+            onChange={(v) => void setSetting('txn_mandatory_phone_credit', v)}
+            label="Mandatory Phone on Credit Bills"
+            description="Require customer mobile before saving unpaid balance"
+          />
 
-            <SettingToggleRow
-              checked={getBool('txn_header_invoice_no', true)}
-              onChange={(v) => void setSetting('txn_header_invoice_no', v)}
-              label="Auto-Generate Voucher Numbers"
-              highlight={isHi('txn_header_invoice_no')}
-            />
-            <SettingToggleRow
-              checked={getBool('txn_reset_seq_yearly', false)}
-              onChange={(v) => void setSetting('txn_reset_seq_yearly', v)}
-              label="Reset Voucher Sequence Yearly (April 1st)"
-              description="Automatically restart counter numbering each new FY"
-            />
-            <SettingToggleRow
-              checked={getBool('txn_cash_sale_default', false)}
-              onChange={(v) => void setSetting('txn_cash_sale_default', v)}
-              label="Default to Walk-in / Cash Sale Party"
-              description="Pre-select Cash Sale instead of blank customer picker"
-            />
-            <SettingToggleRow
-              checked={getBool('autoFocusItemsAfterParty', true)}
-              onChange={(v) => void setSetting('autoFocusItemsAfterParty', v)}
-              label="Jump Cursor Directly to Items After Party"
-              description="Skip phone & address fields when customer is selected"
-            />
-            <SettingToggleRow
-              checked={getBool('confirmCloseVoucher', true)}
-              onChange={(v) => void setSetting('confirmCloseVoucher', v)}
-              label="Confirm Before Closing Unsaved Form"
-            />
-            <SettingToggleRow
-              checked={getBool('txn_allow_zero_value', false)}
-              onChange={(v) => void setSetting('txn_allow_zero_value', v)}
-              label="Allow Zero-Value / Free Sample Invoices"
-            />
-            <SettingToggleRow
-              checked={getBool('txn_merge_duplicate_items', false)}
-              onChange={(v) => void setSetting('txn_merge_duplicate_items', v)}
-              label="Merge Duplicate Items Automatically"
-              description="Increment existing line quantity when same item is picked twice"
-            />
-            <SettingToggleRow
-              checked={getBool('txn_block_negative_stock', false)}
-              onChange={(v) => {
-                void setSetting('txn_block_negative_stock', v);
-                void setSetting('item_negative_stock_behavior', v ? 'block' : 'warn');
-              }}
-              label="Block Negative Stock on Invoices"
-              description="Prevent billing when warehouse qty falls below zero"
-            />
-            <SettingToggleRow
-              checked={getBool('txn_mandatory_phone_credit', false)}
-              onChange={(v) => void setSetting('txn_mandatory_phone_credit', v)}
-              label="Mandatory Phone on Credit / Unpaid Bills"
-              description="Require customer WhatsApp/mobile before saving unpaid balance"
-            />
-
-            <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-border">
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Default Payment Mode</label>
-                <select
-                  value={getVal('txn_default_payment_mode', 'CASH')}
-                  onChange={(e) => void setSetting('txn_default_payment_mode', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background"
-                >
-                  <option value="CASH">Cash</option>
-                  <option value="UPI">UPI</option>
-                  <option value="BANK">Bank Transfer</option>
-                  <option value="CREDIT">Credit / Unpaid</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Default Due Days</label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={365}
-                  value={getVal('txn_default_due_days', '0')}
-                  onChange={(e) => void setSetting('txn_default_due_days', e.target.value)}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Column 2: Optional Fields & Table Columns */}
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-2 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2">
-              Optional Billing Fields &amp; Columns
-            </h3>
-
-            {[
-              { key: 'txn_po_details', label: 'Show Customer PO Number & Date', def: true },
-              { key: 'txn_eway_bill', label: 'Show E-Way Bill & Transport Details', def: true },
-              { key: 'txn_show_shipping_address', label: 'Show Delivery / Shipping Address', def: true },
-              { key: 'txn_show_salesman', label: 'Show Salesman / Executive Selector', def: true },
-              { key: 'txn_show_mrp_column', label: 'Show Item MRP Column', def: true },
-              { key: 'txn_show_discount_column', label: 'Show Item Discount (% & ₹)', def: true },
-              { key: 'txn_item_free_qty', label: 'Show Free Quantity (Buy X Get Y)', def: false },
-              { key: 'txn_show_last_sale_price', label: 'Show Last 5 Sale Prices Tooltip', def: true },
-              { key: 'txn_item_show_profit', label: 'Show Live Profit Margin Badge', def: true },
-              { key: 'txn_show_purchase_price', label: 'Display Purchase Price Reference', def: true },
-              { key: 'txn_header_add_time', label: 'Add Timestamp on Transactions', def: true },
-            ].map((item) => (
-              <SettingToggleRow
-                key={item.key}
-                checked={getBool(item.key, item.def)}
-                onChange={(v) => void setSetting(item.key, v)}
-                label={item.label}
-                highlight={isHi(item.key)}
-              />
-            ))}
-          </CardContent>
-        </Card>
-
-        {/* Column 3: Rounding, Billing Mode & Terms */}
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2">
-              Rounding, Mode &amp; Default Terms
-            </h3>
-
-            <SettingToggleRow
-              checked={getBool('txn_round_off', true)}
-              onChange={(v) => void setSetting('txn_round_off', v)}
-              label="Auto Round-Off Grand Total"
-              highlight={isHi('txn_round_off')}
-            />
-
+          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-border">
             <div>
-              <label className="text-[11px] font-semibold block mb-1">Round-Off Method</label>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
+                Default Payment Mode
+              </label>
               <select
-                value={getVal('txn_round_off_method', 'nearest_1')}
-                onChange={(e) => void setSetting('txn_round_off_method', e.target.value)}
-                disabled={!getBool('txn_round_off', true)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background disabled:opacity-50"
+                value={getVal('txn_default_payment_mode', 'CASH')}
+                onChange={(e) => void setSetting('txn_default_payment_mode', e.target.value)}
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
-                <option value="nearest_1">Nearest ₹1.00</option>
-                <option value="ceil_1">Round Up (Ceil ₹1.00)</option>
-                <option value="floor_1">Round Down (Floor ₹1.00)</option>
-                <option value="nearest_050">Nearest ₹0.50</option>
-                <option value="nearest_5">Nearest ₹5.00</option>
+                <option value="CASH">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="BANK">Bank Transfer</option>
+                <option value="CREDIT">Credit / Unpaid</option>
               </select>
             </div>
+            <div>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
+                Default Due Days
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={365}
+                value={getVal('txn_default_due_days', '0')}
+                onChange={(e) => void setSetting('txn_default_due_days', e.target.value)}
+                className={`${SETTINGS_INPUT_CLASS} w-full font-mono`}
+              />
+            </div>
+          </div>
+        </SettingsSectionCard>
 
+        {/* Column 2: Optional Fields & Table Columns */}
+        <SettingsSectionCard
+          icon={<Sliders className="w-4 h-4" />}
+          title="Optional Fields & Columns"
+          description="Control extra metadata fields and grid columns inside vouchers"
+        >
+          {[
+            { key: 'txn_po_details', label: 'Show Customer PO Number & Date', def: true },
+            { key: 'txn_eway_bill', label: 'Show E-Way Bill & Transport Details', def: true },
+            { key: 'txn_show_shipping_address', label: 'Show Delivery / Shipping Address', def: true },
+            { key: 'txn_show_salesman', label: 'Show Salesman / Executive Selector', def: true },
+            { key: 'txn_show_mrp_column', label: 'Show Item MRP Column', def: true },
+            { key: 'txn_show_discount_column', label: 'Show Item Discount (% & ₹)', def: true },
+            { key: 'txn_item_free_qty', label: 'Show Free Quantity (Buy X Get Y)', def: false },
+            { key: 'txn_show_last_sale_price', label: 'Show Last 5 Sale Prices Tooltip', def: true },
+            { key: 'txn_item_show_profit', label: 'Show Live Profit Margin Badge', def: true },
+            { key: 'txn_show_purchase_price', label: 'Display Purchase Price Reference', def: true },
+            { key: 'txn_header_add_time', label: 'Add Timestamp on Transactions', def: true },
+          ].map((item) => (
             <SettingToggleRow
-              checked={getBool('txn_item_tax_inclusive', true)}
-              onChange={(v) => void setSetting('txn_item_tax_inclusive', v)}
-              label="Allow Tax Inclusive / Exclusive Toggle"
+              key={item.key}
+              checked={getBool(item.key, item.def)}
+              onChange={(v) => void setSetting(item.key, v)}
+              label={item.label}
+              highlight={isHi(item.key)}
             />
+          ))}
+        </SettingsSectionCard>
 
-            <div className="pt-2 border-t border-border">
-              <label className="text-[11px] font-semibold block mb-1">
+        {/* Column 3: Rounding, Billing Mode & Terms */}
+        <SettingsSectionCard
+          icon={<CheckCircle2 className="w-4 h-4" />}
+          title="Rounding & Default Terms"
+          description="Total round-off behavior and preset invoice/estimate footers"
+        >
+          <SettingToggleRow
+            checked={getBool('txn_round_off', true)}
+            onChange={(v) => void setSetting('txn_round_off', v)}
+            label="Auto Round-Off Grand Total"
+            highlight={isHi('txn_round_off')}
+          />
+
+          <SettingRow label="Round-Off Method">
+            <select
+              value={getVal('txn_round_off_method', 'nearest_1')}
+              onChange={(e) => void setSetting('txn_round_off_method', e.target.value)}
+              disabled={!getBool('txn_round_off', true)}
+              className={`${SETTINGS_SELECT_CLASS} w-44`}
+            >
+              <option value="nearest_1">Nearest ₹1.00</option>
+              <option value="ceil_1">Round Up (Ceil ₹1.00)</option>
+              <option value="floor_1">Round Down (Floor ₹1.00)</option>
+              <option value="nearest_050">Nearest ₹0.50</option>
+              <option value="nearest_5">Nearest ₹5.00</option>
+            </select>
+          </SettingRow>
+
+          <SettingToggleRow
+            checked={getBool('txn_item_tax_inclusive', true)}
+            onChange={(v) => void setSetting('txn_item_tax_inclusive', v)}
+            label="Allow Tax Inclusive / Exclusive Toggle"
+          />
+
+          <div className="pt-2 border-t border-slate-100 dark:border-border space-y-3">
+            <div>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Default Sale Invoice Terms &amp; Conditions
               </label>
               <textarea
                 rows={3}
                 value={getVal('txn_default_sale_terms')}
                 onChange={(e) => void setSetting('txn_default_sale_terms', e.target.value)}
-                className="w-full p-2 text-xs border border-border rounded-md bg-background resize-y"
+                className={`${SETTINGS_TEXTAREA_CLASS} resize-y`}
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold block mb-1">
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
                 Default Estimate / Quotation Terms
               </label>
               <textarea
                 rows={3}
                 value={getVal('txn_default_estimate_terms')}
                 onChange={(e) => void setSetting('txn_default_estimate_terms', e.target.value)}
-                className="w-full p-2 text-xs border border-border rounded-md bg-background resize-y"
+                className={`${SETTINGS_TEXTAREA_CLASS} resize-y`}
               />
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </SettingsSectionCard>
       </div>
 
-      {/* All 14 Document Prefixes & Next Sequence Editor (Backed directly by SQLite kb_prefix) */}
-      <Card className="border-border shadow-sm bg-card">
-        <CardContent className="p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b border-border pb-3">
-            <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-primary" />
-                Document Prefixes &amp; Starting Sequence Numbers (`kb_prefix`)
-              </h3>
-              <p className="text-[11px] text-muted-foreground">
-                Changes update SQLite numbering immediately — the very next voucher created uses the new prefix &amp; sequence.
-              </p>
-            </div>
-            <Badge variant="outline" className="text-[11px]">
-              {prefixes.length} Voucher Series
-            </Badge>
-          </div>
+      {/* Document Prefixes & Next Sequence Editor */}
+      <SettingsSectionCard
+        icon={<Receipt className="w-4 h-4" />}
+        title="Document Prefixes & Starting Sequences"
+        description="Updates SQLite numbering immediately — the very next voucher created uses the updated prefix and sequence"
+        headerRight={
+          <Badge variant="outline" className="text-[11.5px] font-semibold">
+            {prefixes.length} Voucher Series
+          </Badge>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {prefixes.map((item) => {
+            const draft = getDraft(item.voucher_type, item.prefix_val, item.sequence_num);
+            const dirty =
+              draft.prefix !== item.prefix_val || Number(draft.seq) !== Number(item.sequence_num);
+            const justSaved = prefixSavedId === item.voucher_type;
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-            {prefixes.map((item) => {
-              const draft = getDraft(item.voucher_type, item.prefix_val, item.sequence_num);
-              const dirty =
-                draft.prefix !== item.prefix_val || Number(draft.seq) !== Number(item.sequence_num);
-              const justSaved = prefixSavedId === item.voucher_type;
-
-              return (
-                <div
-                  key={item.voucher_type}
-                  className="p-3 rounded-lg border border-border bg-secondary/20 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-foreground">{item.label}</span>
-                    <span className="font-mono text-[10px] text-muted-foreground">
-                      Preview: {draft.prefix}
-                      {String(Math.max(1, Number(draft.seq) || 1)).padStart(5, '0')}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      value={draft.prefix}
-                      onChange={(e) =>
-                        setPrefixDrafts((prev) => ({
-                          ...prev,
-                          [item.voucher_type]: { ...draft, prefix: e.target.value },
-                        }))
-                      }
-                      placeholder="Prefix"
-                      className="h-8 text-xs font-mono flex-1"
-                      maxLength={16}
-                    />
-                    <Input
-                      type="number"
-                      min={1}
-                      value={draft.seq}
-                      onChange={(e) =>
-                        setPrefixDrafts((prev) => ({
-                          ...prev,
-                          [item.voucher_type]: { ...draft, seq: e.target.value },
-                        }))
-                      }
-                      placeholder="Next #"
-                      className="h-8 text-xs font-mono w-20 text-right"
-                      title="Next voucher sequence number"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={dirty ? 'primary' : 'outline'}
-                      onClick={() => void handleSavePrefix(item.voucher_type, item.prefix_val, item.sequence_num)}
-                      className="h-8 px-2.5 text-[11px] gap-1 shrink-0"
-                    >
-                      <Save className="w-3 h-3" />
-                      {justSaved ? 'Saved' : 'Apply'}
-                    </Button>
-                  </div>
+            return (
+              <div
+                key={item.voucher_type}
+                className="p-3 rounded-lg border border-slate-200/80 dark:border-border bg-slate-50/50 dark:bg-secondary/20 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-slate-900 dark:text-foreground truncate">
+                    {item.label}
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500 dark:text-muted-foreground shrink-0">
+                    {draft.prefix}
+                    {String(Math.max(1, Number(draft.seq) || 1)).padStart(5, '0')}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={draft.prefix}
+                    onChange={(e) =>
+                      setPrefixDrafts((prev) => ({
+                        ...prev,
+                        [item.voucher_type]: { ...draft, prefix: e.target.value },
+                      }))
+                    }
+                    placeholder="Prefix"
+                    className={`${SETTINGS_INPUT_CLASS} font-mono flex-1 min-w-0`}
+                    maxLength={16}
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={draft.seq}
+                    onChange={(e) =>
+                      setPrefixDrafts((prev) => ({
+                        ...prev,
+                        [item.voucher_type]: { ...draft, seq: e.target.value },
+                      }))
+                    }
+                    placeholder="Next #"
+                    className={`${SETTINGS_INPUT_CLASS} font-mono w-20 text-right`}
+                    title="Next voucher sequence number"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={dirty ? 'primary' : 'outline'}
+                    onClick={() => void handleSavePrefix(item.voucher_type, item.prefix_val, item.sequence_num)}
+                    className={`${SETTINGS_ACTION_BTN_CLASS} gap-1 shrink-0`}
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {justSaved ? 'Saved' : 'Apply'}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </SettingsSectionCard>
     </div>
   );
 };
@@ -902,311 +755,312 @@ export const PosHardwareSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-5">
       {/* POS Printer & Thermal Default Configuration Card */}
-      <Card className="border-border shadow-sm bg-card">
-        <CardContent className="p-5 space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Printer className="w-4 h-4 text-primary" />
-              POS Printer &amp; Thermal Receipt Configuration
-            </h3>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-[10px] font-mono bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
-                POS Default: {(printConfig.posDefaultPrintMode || 'thermal') === 'thermal' ? 'Thermal Printer' : 'Regular A4/A5'}
-              </Badge>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void handleRefreshPrinters()}
-                className="h-7 text-[11px] gap-1"
-              >
-                <RefreshCw className={`w-3 h-3 ${refreshingPrinters ? 'animate-spin' : ''}`} />
-                Refresh Printers ({printers.length})
-              </Button>
-            </div>
+      <SettingsSectionCard
+        icon={<Printer className="w-4 h-4" />}
+        title="POS Printer & Thermal Receipt Setup"
+        description="Configure default checkout printer routing, thermal roll dimensions, and receipt copies"
+        headerRight={
+          <div className="flex items-center gap-2">
+            <Badge
+              variant="outline"
+              className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+            >
+              POS Default: {(printConfig.posDefaultPrintMode || 'thermal') === 'thermal' ? 'Thermal Printer' : 'Regular A4/A5'}
+            </Badge>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void handleRefreshPrinters()}
+              className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshingPrinters ? 'animate-spin' : ''}`} />
+              Refresh Printers ({printers.length})
+            </Button>
+          </div>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Default Printer Mode for POS Bills
+            </label>
+            <select
+              value={printConfig.posDefaultPrintMode || 'thermal'}
+              onChange={(e) => {
+                const val = (e.target.value === 'regular' ? 'regular' : 'thermal') as 'thermal' | 'regular';
+                void updateConfig({ posDefaultPrintMode: val });
+                void setSetting('pos_default_print_mode', val);
+              }}
+              className={`${SETTINGS_SELECT_CLASS} w-full`}
+            >
+              <option value="thermal">Thermal Receipt Printer (Default for POS)</option>
+              <option value="regular">Regular Laser / Inkjet Printer (A4/A5)</option>
+            </select>
+            <p className="text-[11.5px] text-slate-500 dark:text-muted-foreground mt-1">
+              POS bills automatically print using your selected default mode.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="text-[11px] font-semibold block mb-1">
-                Default Printer Mode for POS Bills
-              </label>
-              <select
-                value={printConfig.posDefaultPrintMode || 'thermal'}
-                onChange={(e) => {
-                  const val = (e.target.value === 'regular' ? 'regular' : 'thermal') as 'thermal' | 'regular';
-                  void updateConfig({ posDefaultPrintMode: val });
-                  void setSetting('pos_default_print_mode', val);
-                }}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background font-semibold"
-              >
-                <option value="thermal">Thermal Receipt Printer (Default for POS)</option>
-                <option value="regular">Regular Laser / Inkjet Printer (A4/A5)</option>
-              </select>
-              <p className="text-[10px] text-muted-foreground mt-1">
-                POS bills automatically print using your selected default mode.
-              </p>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold block mb-1">
-                Select POS Thermal Printer
-              </label>
-              <select
-                value={printConfig.thermalPrinterName || ''}
-                onChange={(e) => void updateConfig({ thermalPrinterName: e.target.value })}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
-              >
-                <option value="">System Default Printer</option>
-                {printers.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.displayName || p.name} {p.isDefault ? '(Windows Default)' : ''}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[10px] text-muted-foreground mt-1">
-                Used for 58mm / 80mm / 104mm POS receipts &amp; cash drawer.
-              </p>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold block mb-1">
-                Select Regular Printer (A4 / A5 Bills)
-              </label>
-              <select
-                value={printConfig.defaultRegularPrinter || ''}
-                onChange={(e) => void updateConfig({ defaultRegularPrinter: e.target.value })}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
-              >
-                <option value="">System Default Printer</option>
-                {printers.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.displayName || p.name} {p.isDefault ? '(Windows Default)' : ''}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[10px] text-muted-foreground mt-1">
-                Used if Regular Printer mode is chosen for invoices or POS.
-              </p>
-            </div>
+          <div>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Select POS Thermal Printer
+            </label>
+            <select
+              value={printConfig.thermalPrinterName || ''}
+              onChange={(e) => void updateConfig({ thermalPrinterName: e.target.value })}
+              className={`${SETTINGS_SELECT_CLASS} w-full`}
+            >
+              <option value="">System Default Printer</option>
+              {printers.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.displayName || p.name} {p.isDefault ? '(Windows Default)' : ''}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11.5px] text-slate-500 dark:text-muted-foreground mt-1">
+              Used for 58mm / 80mm / 104mm POS receipts &amp; cash drawer.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-border">
+          <div>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Select Regular Printer (A4 / A5 Bills)
+            </label>
+            <select
+              value={printConfig.defaultRegularPrinter || ''}
+              onChange={(e) => void updateConfig({ defaultRegularPrinter: e.target.value })}
+              className={`${SETTINGS_SELECT_CLASS} w-full`}
+            >
+              <option value="">System Default Printer</option>
+              {printers.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.displayName || p.name} {p.isDefault ? '(Windows Default)' : ''}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11.5px] text-slate-500 dark:text-muted-foreground mt-1">
+              Used when Regular Printer mode is chosen for invoices or POS.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-border">
+          <div>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Thermal Paper Roll Width
+            </label>
+            <select
+              value={printConfig.thermalPageSize || '3inch'}
+              onChange={(e) => void updateConfig({ thermalPageSize: e.target.value as PaperSizeThermal })}
+              className={`${SETTINGS_SELECT_CLASS} w-full`}
+            >
+              <option value="2inch">2 Inch (58mm Roll)</option>
+              <option value="3inch">3 Inch (80mm Roll — Standard)</option>
+              <option value="4inch">4 Inch (104mm Wide Roll)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Thermal Receipt Layout
+            </label>
+            <select
+              value={printConfig.thermalTheme || 'theme2'}
+              onChange={(e) => void updateConfig({ thermalTheme: e.target.value as ThermalThemeId })}
+              className={`${SETTINGS_SELECT_CLASS} w-full`}
+            >
+              {THERMAL_THEMES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} — {t.subtitle}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+              Receipt Copies per Print
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={5}
+              value={printConfig.thermalCopies || 1}
+              onChange={(e) =>
+                void updateConfig({ thermalCopies: Math.max(1, Math.min(5, Number(e.target.value) || 1)) })
+              }
+              className={`${SETTINGS_INPUT_CLASS} w-full font-mono`}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 pt-2 border-t border-slate-100 dark:border-border">
+          <SettingToggleRow
+            checked={Boolean(printConfig.directSilentPrint)}
+            onChange={(v) => void updateConfig({ directSilentPrint: v })}
+            label="Silent Direct Print (Skip Preview Dialog)"
+            description="Print straight to your configured printer on Save & Print or Print click across POS & Sales"
+          />
+          <SettingToggleRow
+            checked={Boolean(printConfig.thermalAutoCut)}
+            onChange={(v) => void updateConfig({ thermalAutoCut: v })}
+            label="Auto-Cut Paper After Thermal Print"
+            description="Trim receipt roll cleanly after POS bill completion"
+          />
+        </div>
+      </SettingsSectionCard>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <SettingsSectionCard
+          icon={<CreditCard className="w-4 h-4" />}
+          title="Counter POS Checkout Workflow"
+          description="Speed up billing counter interactions, quick cash tenders, and price lock safeguards"
+        >
+          <SettingToggleRow
+            checked={getBool('pos_auto_print_receipt', false)}
+            onChange={(v) => void setSetting('pos_auto_print_receipt', v)}
+            label="Auto-Print Receipt Immediately on Checkout"
+            description="Open receipt printer flow automatically right after bill completion"
+            highlight={isHi('pos_auto_print_receipt')}
+          />
+          <SettingToggleRow
+            checked={getBool('pos_auto_open_whatsapp', false)}
+            onChange={(v) => void setSetting('pos_auto_open_whatsapp', v)}
+            label="Auto-Open WhatsApp Share Modal on Checkout"
+            description="Launch WhatsApp customer bill dispatcher after POS payment"
+            highlight={isHi('pos_auto_open_whatsapp')}
+          />
+          <SettingToggleRow
+            checked={getBool('pos_beep_on_scan', true)}
+            onChange={(v) => void setSetting('pos_beep_on_scan', v)}
+            label="Play Beep Sound on Barcode Scan"
+            description="Play crisp acoustic confirmation when barcode scan adds item"
+          />
+          <SettingToggleRow
+            checked={getBool('pos_show_quick_tenders', true)}
+            onChange={(v) => void setSetting('pos_show_quick_tenders', v)}
+            label="Allow Quick Cash Tender Denominations"
+            description="Show quick ₹50, ₹100, ₹200, ₹500, ₹2000 tender buttons"
+          />
+          <SettingToggleRow
+            checked={getBool('pos_allow_price_edit', true)}
+            onChange={(v) => void setSetting('pos_allow_price_edit', v)}
+            label="Allow Counter Biller to Edit Item Sale Price"
+            description="Disable to prevent unauthorized retail rate overrides at POS"
+            highlight={isHi('pos_allow_price_edit')}
+          />
+
+          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-border">
             <div>
-              <label className="text-[11px] font-semibold block mb-1">Thermal Paper Roll Width</label>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                Default Catalog View
+              </label>
               <select
-                value={printConfig.thermalPageSize || '3inch'}
-                onChange={(e) => void updateConfig({ thermalPageSize: e.target.value as PaperSizeThermal })}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
+                value={getVal('pos_default_view_mode', 'grid')}
+                onChange={(e) => void setSetting('pos_default_view_mode', e.target.value)}
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
-                <option value="2inch">2 Inch (58mm Roll)</option>
-                <option value="3inch">3 Inch (80mm Roll — Standard)</option>
-                <option value="4inch">4 Inch (104mm Wide Roll)</option>
+                <option value="grid">Visual Product Grid</option>
+                <option value="table">Compact High-Density Table</option>
               </select>
             </div>
-
             <div>
-              <label className="text-[11px] font-semibold block mb-1">Thermal Receipt Layout</label>
-              <select
-                value={printConfig.thermalTheme || 'theme2'}
-                onChange={(e) => void updateConfig({ thermalTheme: e.target.value as ThermalThemeId })}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
-              >
-                {THERMAL_THEMES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} — {t.subtitle}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold block mb-1">Receipt Copies per Print</label>
-              <Input
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                Max Discount % Without Approval
+              </label>
+              <input
                 type="number"
-                min={1}
-                max={5}
-                value={printConfig.thermalCopies || 1}
-                onChange={(e) =>
-                  void updateConfig({ thermalCopies: Math.max(1, Math.min(5, Number(e.target.value) || 1)) })
-                }
-                className="h-8 text-xs font-mono"
+                min={0}
+                max={100}
+                value={getVal('pos_max_discount_pct', '25')}
+                onChange={(e) => void setSetting('pos_max_discount_pct', e.target.value)}
+                className={`${SETTINGS_INPUT_CLASS} w-full font-mono`}
               />
             </div>
           </div>
+        </SettingsSectionCard>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-            <SettingToggleRow
-              checked={Boolean(printConfig.directSilentPrint)}
-              onChange={(v) => void updateConfig({ directSilentPrint: v })}
-              label="Direct Print Directly (Skip BGS Print Preview)"
-              description="Print straight to your configured printer on Save & Print or Print click across POS & Sales"
-            />
-            <SettingToggleRow
-              checked={Boolean(printConfig.thermalAutoCut)}
-              onChange={(v) => void updateConfig({ thermalAutoCut: v })}
-              label="Auto-Cut Paper After Thermal Print"
-              description="Trim receipt roll cleanly after POS bill completion"
-            />
-          </div>
-        </CardContent>
-      </Card>
+        <SettingsSectionCard
+          icon={<Barcode className="w-4 h-4" />}
+          title="Hardware & Counter Peripherals"
+          description="Barcode scanners, RJ11 cash drawer pulse timing, and supermarket weight scales"
+        >
+          <SettingRow label="Barcode Scanner Input Mode">
+            <select
+              value={getVal('pos_scanner_mode', 'keyboard_wedge')}
+              onChange={(e) => void setSetting('pos_scanner_mode', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} w-60`}
+            >
+              <option value="keyboard_wedge">Keyboard Wedge (USB / 2.4GHz / Bluetooth)</option>
+              <option value="manual">Manual Search &amp; Enter Only</option>
+            </select>
+          </SettingRow>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-primary" />
-              High-Speed Counter POS Checkout Workflow
-            </h3>
-
-            <SettingToggleRow
-              checked={getBool('pos_auto_print_receipt', false)}
-              onChange={(v) => void setSetting('pos_auto_print_receipt', v)}
-              label="Auto-Print Receipt Immediately on Checkout"
-              description="Open receipt printer flow automatically right after bill completion"
-              highlight={isHi('pos_auto_print_receipt')}
-            />
-            <SettingToggleRow
-              checked={getBool('pos_auto_open_whatsapp', false)}
-              onChange={(v) => void setSetting('pos_auto_open_whatsapp', v)}
-              label="Auto-Open WhatsApp Share Modal on Checkout"
-              description="Launch WhatsApp customer bill dispatcher after POS payment"
-              highlight={isHi('pos_auto_open_whatsapp')}
-            />
-            <SettingToggleRow
-              checked={getBool('pos_beep_on_scan', true)}
-              onChange={(v) => void setSetting('pos_beep_on_scan', v)}
-              label="Play Beep Sound on Barcode Scan"
-              description="Play crisp acoustic confirmation when barcode scan adds item"
-            />
-            <SettingToggleRow
-              checked={getBool('pos_show_quick_tenders', true)}
-              onChange={(v) => void setSetting('pos_show_quick_tenders', v)}
-              label="Allow Quick Cash Tender Denominations"
-              description="Show quick ₹50, ₹100, ₹200, ₹500, ₹2000 tender buttons"
-            />
-            <SettingToggleRow
-              checked={getBool('pos_allow_price_edit', true)}
-              onChange={(v) => void setSetting('pos_allow_price_edit', v)}
-              label="Allow Counter Biller to Edit Item Sale Price"
-              description="Disable to prevent unauthorized retail rate overrides at POS"
-              highlight={isHi('pos_allow_price_edit')}
-            />
-
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Default Catalog View</label>
-                <select
-                  value={getVal('pos_default_view_mode', 'grid')}
-                  onChange={(e) => void setSetting('pos_default_view_mode', e.target.value)}
-                  className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
-                >
-                  <option value="grid">Visual Product Grid</option>
-                  <option value="table">Compact High-Density Table</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">
-                  Max Discount % Without Approval
-                </label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={getVal('pos_max_discount_pct', '25')}
-                  onChange={(e) => void setSetting('pos_max_discount_pct', e.target.value)}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-4 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Barcode className="w-4 h-4 text-primary" />
-              Hardware &amp; Counter Peripherals
-            </h3>
-
+          <div className="grid grid-cols-2 gap-3 py-2 border-b border-slate-100/80 dark:border-border/60">
             <div>
-              <label className="text-[11px] font-semibold block mb-1">Barcode Scanner Input Mode</label>
-              <select
-                value={getVal('pos_scanner_mode', 'keyboard_wedge')}
-                onChange={(e) => void setSetting('pos_scanner_mode', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
-              >
-                <option value="keyboard_wedge">Keyboard Wedge (USB / 2.4GHz / Bluetooth)</option>
-                <option value="manual">Manual Search &amp; Enter Only</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Scanner Suffix Key</label>
-                <select
-                  value={getVal('pos_scanner_suffix', 'Enter')}
-                  onChange={(e) => void setSetting('pos_scanner_suffix', e.target.value)}
-                  className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
-                >
-                  <option value="Enter">Carriage Return (Enter)</option>
-                  <option value="Tab">Tab Character</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Scan Debounce (ms)</label>
-                <Input
-                  type="number"
-                  min={10}
-                  max={500}
-                  value={getVal('pos_scanner_debounce_ms', '60')}
-                  onChange={(e) => void setSetting('pos_scanner_debounce_ms', e.target.value)}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold block mb-1">
-                Cash Drawer Kick Command (RJ11 Thermal Printer)
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                Scanner Suffix Key
               </label>
               <select
-                value={getVal('pos_cash_drawer_kick', 'disabled')}
-                onChange={(e) => void setSetting('pos_cash_drawer_kick', e.target.value)}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background"
+                value={getVal('pos_scanner_suffix', 'Enter')}
+                onChange={(e) => void setSetting('pos_scanner_suffix', e.target.value)}
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
               >
-                <option value="disabled">Disabled</option>
-                <option value="before_print">Pulse RJ11 Before Receipt Print</option>
-                <option value="after_print">Pulse RJ11 After Receipt Print</option>
+                <option value="Enter">Carriage Return (Enter)</option>
+                <option value="Tab">Tab Character</option>
               </select>
             </div>
-
-            <div className="pt-2 border-t border-border space-y-2.5">
-              <SettingToggleRow
-                checked={getBool('pos_weighing_scale_enabled', false)}
-                onChange={(v) => void setSetting('pos_weighing_scale_enabled', v)}
-                label="Enable EAN-13 Weight-Embedded Scale Barcodes"
-                description="Decode grocery/supermarket variable-weight shelf labels automatically"
+            <div>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                Scan Debounce (ms)
+              </label>
+              <input
+                type="number"
+                min={10}
+                max={500}
+                value={getVal('pos_scanner_debounce_ms', '60')}
+                onChange={(e) => void setSetting('pos_scanner_debounce_ms', e.target.value)}
+                className={`${SETTINGS_INPUT_CLASS} w-full font-mono`}
               />
-              {getBool('pos_weighing_scale_enabled', false) && (
-                <div>
-                  <label className="text-[11px] font-semibold block mb-1">
-                    Weight Barcode 2-Digit Prefix (e.g. 20 or 21)
-                  </label>
-                  <Input
-                    value={getVal('pos_weighing_scale_prefix', '20')}
-                    onChange={(e) => void setSetting('pos_weighing_scale_prefix', e.target.value.slice(0, 2))}
-                    className="h-8 w-32 text-xs font-mono"
-                    maxLength={2}
-                  />
-                </div>
-              )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+
+          <SettingRow
+            label="Cash Drawer Kick Command (RJ11)"
+            description="Send cash drawer open pulse via connected thermal printer"
+          >
+            <select
+              value={getVal('pos_cash_drawer_kick', 'disabled')}
+              onChange={(e) => void setSetting('pos_cash_drawer_kick', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} w-52`}
+            >
+              <option value="disabled">Disabled</option>
+              <option value="before_print">Pulse Before Print</option>
+              <option value="after_print">Pulse After Print</option>
+            </select>
+          </SettingRow>
+
+          <SettingToggleRow
+            checked={getBool('pos_weighing_scale_enabled', false)}
+            onChange={(v) => void setSetting('pos_weighing_scale_enabled', v)}
+            label="Enable EAN-13 Weight-Embedded Scale Barcodes"
+            description="Decode grocery/supermarket variable-weight shelf labels automatically"
+          />
+
+          {getBool('pos_weighing_scale_enabled', false) && (
+            <SettingRow label="Weight Barcode 2-Digit Prefix (e.g. 20 or 21)">
+              <input
+                value={getVal('pos_weighing_scale_prefix', '20')}
+                onChange={(e) => void setSetting('pos_weighing_scale_prefix', e.target.value.slice(0, 2))}
+                className={`${SETTINGS_INPUT_CLASS} w-28 font-mono text-center`}
+                maxLength={2}
+              />
+            </SettingRow>
+          )}
+        </SettingsSectionCard>
       </div>
     </div>
   );
@@ -1247,232 +1101,236 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =
   };
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <FileSpreadsheet className="w-4 h-4 text-primary" />
-              Core GST Configuration
-            </h3>
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <SettingsSectionCard
+          icon={<FileSpreadsheet className="w-4 h-4" />}
+          title="Core GST Configuration"
+          description="GST calculation engine, HSN/SAC requirements, and reverse charge settings"
+        >
+          <SettingToggleRow
+            checked={getBool('tax_enable_gst', true)}
+            onChange={(v) => void setSetting('tax_enable_gst', v)}
+            label="Enable Goods & Services Tax (GST)"
+            description="Calculate CGST, SGST, IGST & Cess across vouchers"
+            highlight={isHi('tax_enable_gst')}
+          />
 
-            <SettingToggleRow
-              checked={getBool('tax_enable_gst', true)}
-              onChange={(v) => void setSetting('tax_enable_gst', v)}
-              label="Enable Goods & Services Tax (GST)"
-              description="Calculate CGST, SGST, IGST & Cess across vouchers"
-              highlight={isHi('tax_enable_gst')}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2 border-b border-slate-100/80 dark:border-border/60">
+            <div>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                GST Registration Type
+              </label>
+              <select
+                value={getVal('tax_gst_registration_type', 'regular')}
+                onChange={(e) => void setSetting('tax_gst_registration_type', e.target.value)}
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
+              >
+                <option value="regular">Regular Taxpayer</option>
+                <option value="composition">Composition Scheme Dealer</option>
+                <option value="unregistered">Unregistered / Exempt</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                Default Item Tax Type
+              </label>
+              <select
+                value={getVal('tax_default_item_tax_type', '1')}
+                onChange={(e) => void setSetting('tax_default_item_tax_type', e.target.value)}
+                className={`${SETTINGS_SELECT_CLASS} w-full`}
+              >
+                <option value="1">Tax Exclusive (Added on Top)</option>
+                <option value="2">Tax Inclusive (MRP Includes GST)</option>
+              </select>
+            </div>
+          </div>
+
+          <SettingToggleRow
+            checked={getBool('tax_place_of_supply', true)}
+            onChange={(v) => void setSetting('tax_place_of_supply', v)}
+            label="Auto Place-of-Supply Determination"
+            description="Auto-toggle Intra-State (CGST+SGST) vs Inter-State (IGST)"
+          />
+
+          <SettingToggleRow
+            checked={getBool('tax_enable_hsn', true)}
+            onChange={(v) => void setSetting('tax_enable_hsn', v)}
+            label="Make HSN / SAC Code Mandatory"
+          />
+
+          <SettingRow label="Minimum HSN Digits Required">
+            <select
+              value={getVal('tax_hsn_min_digits', '4')}
+              onChange={(e) => void setSetting('tax_hsn_min_digits', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} w-56`}
+            >
+              <option value="4">4 Digits (Turnover up to ₹5 Cr)</option>
+              <option value="6">6 Digits (Turnover above ₹5 Cr)</option>
+              <option value="8">8 Digits (Export / Customs)</option>
+            </select>
+          </SettingRow>
+
+          <SettingToggleRow
+            checked={getBool('tax_reverse_charge', false)}
+            onChange={(v) => void setSetting('tax_reverse_charge', v)}
+            label="Enable Reverse Charge Mechanism (RCM)"
+          />
+          <SettingToggleRow
+            checked={getBool('tax_enable_cess', true)}
+            onChange={(v) => void setSetting('tax_enable_cess', v)}
+            label="Enable Compensation Cess Calculation"
+          />
+        </SettingsSectionCard>
+
+        <SettingsSectionCard
+          icon={<Percent className="w-4 h-4" />}
+          title="TDS, TCS, E-Way Bill & E-Invoice"
+          description="Income tax withholding rules, NIC IRP IRN support, and transit thresholds"
+        >
+          <SettingToggleRow
+            checked={getBool('tax_enable_tds', false)}
+            onChange={(v) => void setSetting('tax_enable_tds', v)}
+            label="Enable TDS (194C/J/Q)"
+            description="Track Tax Deducted at Source entries on vouchers"
+          />
+          {getBool('tax_enable_tds', false) && (
+            <SettingRow label="Default TDS Rate (%)">
+              <input
+                type="number"
+                step="0.01"
+                value={getVal('tax_default_tds_rate', '1')}
+                onChange={(e) => void setSetting('tax_default_tds_rate', e.target.value)}
+                className={`${SETTINGS_INPUT_CLASS} w-28 font-mono text-right`}
+              />
+            </SettingRow>
+          )}
+
+          <SettingToggleRow
+            checked={getBool('tax_enable_tcs', false)}
+            onChange={(v) => void setSetting('tax_enable_tcs', v)}
+            label="Enable TCS 206C(1H)"
+            description="Track Tax Collected at Source on high-value sales"
+          />
+          {getBool('tax_enable_tcs', false) && (
+            <SettingRow label="Default TCS Rate (%)">
+              <input
+                type="number"
+                step="0.01"
+                value={getVal('tax_default_tcs_rate', '0.1')}
+                onChange={(e) => void setSetting('tax_default_tcs_rate', e.target.value)}
+                className={`${SETTINGS_INPUT_CLASS} w-28 font-mono text-right`}
+              />
+            </SettingRow>
+          )}
+
+          <SettingRow
+            label="E-Way Bill Threshold Amount (₹)"
+            description="Invoice threshold triggering statutory transit compliance warning"
+            highlight={isHi('tax_eway_threshold_amount')}
+          >
+            <input
+              type="number"
+              min={0}
+              value={getVal('tax_eway_threshold_amount', '50000')}
+              onChange={(e) => void setSetting('tax_eway_threshold_amount', e.target.value)}
+              className={`${SETTINGS_INPUT_CLASS} w-36 font-mono text-right`}
             />
+          </SettingRow>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">GST Registration Type</label>
-                <select
-                  value={getVal('tax_gst_registration_type', 'regular')}
-                  onChange={(e) => void setSetting('tax_gst_registration_type', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background"
-                >
-                  <option value="regular">Regular Taxpayer</option>
-                  <option value="composition">Composition Scheme Dealer</option>
-                  <option value="unregistered">Unregistered / Exempt</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Default Item Tax Type</label>
-                <select
-                  value={getVal('tax_default_item_tax_type', '1')}
-                  onChange={(e) => void setSetting('tax_default_item_tax_type', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background"
-                >
-                  <option value="1">Tax Exclusive (Added on Top)</option>
-                  <option value="2">Tax Inclusive (MRP Includes GST)</option>
-                </select>
-              </div>
-            </div>
+          <SettingToggleRow
+            checked={getBool('tax_eway_warn_exceed', true)}
+            onChange={(v) => void setSetting('tax_eway_warn_exceed', v)}
+            label="Warn When Invoice Exceeds E-Way Bill Threshold"
+          />
 
-            <SettingToggleRow
-              checked={getBool('tax_place_of_supply', true)}
-              onChange={(v) => void setSetting('tax_place_of_supply', v)}
-              label="Auto Place-of-Supply Determination"
-              description="Auto-toggle Intra-State (CGST+SGST) vs Inter-State (IGST)"
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-              <SettingToggleRow
-                checked={getBool('tax_enable_hsn', true)}
-                onChange={(v) => void setSetting('tax_enable_hsn', v)}
-                label="Make HSN / SAC Code Mandatory"
-              />
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Minimum HSN Digits Required</label>
-                <select
-                  value={getVal('tax_hsn_min_digits', '4')}
-                  onChange={(e) => void setSetting('tax_hsn_min_digits', e.target.value)}
-                  className="w-full h-8 px-2 text-xs border border-border rounded-md bg-background"
-                >
-                  <option value="4">4 Digits (Turnover up to ₹5 Cr)</option>
-                  <option value="6">6 Digits (Turnover above ₹5 Cr)</option>
-                  <option value="8">8 Digits (Export / Customs)</option>
-                </select>
-              </div>
-            </div>
-
-            <SettingToggleRow
-              checked={getBool('tax_reverse_charge', false)}
-              onChange={(v) => void setSetting('tax_reverse_charge', v)}
-              label="Enable Reverse Charge Mechanism (RCM)"
-            />
-            <SettingToggleRow
-              checked={getBool('tax_enable_cess', true)}
-              onChange={(v) => void setSetting('tax_enable_cess', v)}
-              label="Enable Compensation Cess Calculation"
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="border-border shadow-sm bg-card">
-          <CardContent className="p-5 space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-foreground border-b border-border pb-2 flex items-center gap-2">
-              <Percent className="w-4 h-4 text-primary" />
-              TDS, TCS, E-Way Bill &amp; E-Invoice (NIC IRP)
-            </h3>
-
-            <div className="grid grid-cols-2 gap-3 items-end">
-              <SettingToggleRow
-                checked={getBool('tax_enable_tds', false)}
-                onChange={(v) => void setSetting('tax_enable_tds', v)}
-                label="Enable TDS (194C/J/Q)"
-              />
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Default TDS Rate (%)</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={getVal('tax_default_tds_rate', '1')}
-                  onChange={(e) => void setSetting('tax_default_tds_rate', e.target.value)}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 items-end">
-              <SettingToggleRow
-                checked={getBool('tax_enable_tcs', false)}
-                onChange={(v) => void setSetting('tax_enable_tcs', v)}
-                label="Enable TCS 206C(1H)"
-              />
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">Default TCS Rate (%)</label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={getVal('tax_default_tcs_rate', '0.1')}
-                  onChange={(e) => void setSetting('tax_default_tcs_rate', e.target.value)}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-border space-y-2.5">
-              <div>
-                <label className="text-[11px] font-semibold block mb-1">
-                  E-Way Bill Mandatory Threshold Amount (₹)
-                </label>
-                <Input
-                  type="number"
-                  min={0}
-                  value={getVal('tax_eway_threshold_amount', '50000')}
-                  onChange={(e) => void setSetting('tax_eway_threshold_amount', e.target.value)}
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-
-              <SettingToggleRow
-                checked={getBool('tax_eway_warn_exceed', true)}
-                onChange={(v) => void setSetting('tax_eway_warn_exceed', v)}
-                label="Show E-Way Bill Warning When Invoice Exceeds Threshold"
-                highlight={isHi('tax_eway_threshold_amount')}
-              />
-
-              <SettingToggleRow
-                checked={getBool('tax_einvoice_irn_enabled', true)}
-                onChange={(v) => void setSetting('tax_einvoice_irn_enabled', v)}
-                label="Enable E-Invoice (IRN & Signed QR) Metadata Fields"
-              />
-            </div>
-          </CardContent>
-        </Card>
+          <SettingToggleRow
+            checked={getBool('tax_einvoice_irn_enabled', true)}
+            onChange={(v) => void setSetting('tax_einvoice_irn_enabled', v)}
+            label="Enable E-Invoice (IRN & Signed QR) Metadata Fields"
+          />
+        </SettingsSectionCard>
       </div>
 
       {/* Interactive GST Tax Slabs Manager */}
-      <Card className="border-border shadow-sm bg-card">
-        <CardContent className="p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-foreground">Interactive GST Tax Slabs (`kb_tax_code`)</h3>
-              <Badge variant="outline" className="text-xs">
-                {taxCodes.length} Slabs
-              </Badge>
-            </div>
+      <SettingsSectionCard
+        icon={<Percent className="w-4 h-4" />}
+        title="GST Tax Slabs"
+        description="Manage system and custom GST tax percentages available in item & invoice dropdowns"
+        headerRight={
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="text-[11.5px] font-semibold">
+              {taxCodes.length} Slabs
+            </Badge>
             <Button
               type="button"
               size="sm"
               onClick={() => setShowAddSlab(true)}
-              className="h-8 text-xs gap-1.5"
+              className={`${SETTINGS_ACTION_BTN_CLASS} gap-1.5`}
             >
               <Plus className="w-3.5 h-3.5" />
               Add Custom Tax Slab
             </Button>
           </div>
-
-          <div className="border border-border rounded-lg overflow-hidden max-h-[360px] overflow-y-auto">
-            <table className="w-full text-xs">
-              <thead className="sticky top-0 bg-secondary border-b border-border text-left font-semibold text-muted-foreground">
-                <tr>
-                  <th className="p-2.5">Tax Slab Name</th>
-                  <th className="p-2.5 text-right">Combined Rate</th>
-                  <th className="p-2.5 text-right">CGST %</th>
-                  <th className="p-2.5 text-right">SGST %</th>
-                  <th className="p-2.5 text-right">IGST %</th>
-                  <th className="p-2.5 text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {taxCodes.map((tc) => {
-                  const rate = Number(tc.tax_rate ?? tc.rate_percent ?? 0);
-                  const half = rate / 2;
-                  const active = (tc.is_active ?? 1) === 1;
-                  return (
-                    <tr
-                      key={tc.tax_code_id}
-                      className={`hover:bg-secondary/30 transition-colors ${!active ? 'opacity-50' : ''}`}
-                    >
-                      <td className="p-2.5 font-medium text-foreground">{tc.tax_code_name || tc.tax_name}</td>
-                      <td className="p-2.5 text-right font-mono font-bold text-primary">{rate.toFixed(2)}%</td>
-                      <td className="p-2.5 text-right font-mono text-muted-foreground">{half.toFixed(2)}%</td>
-                      <td className="p-2.5 text-right font-mono text-muted-foreground">{half.toFixed(2)}%</td>
-                      <td className="p-2.5 text-right font-mono text-muted-foreground">{rate.toFixed(2)}%</td>
-                      <td className="p-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void toggleSlabStatus(tc.tax_code_id, !active)}
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
-                            active
-                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                              : 'bg-muted text-muted-foreground border-border'
-                          }`}
-                        >
-                          {active ? 'Active' : 'Inactive'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+        }
+      >
+        <div className="border border-slate-200 dark:border-border rounded-xl overflow-hidden max-h-[360px] overflow-y-auto">
+          <table className="w-full text-[12.5px]">
+            <thead className="sticky top-0 bg-slate-50 dark:bg-secondary border-b border-slate-200 dark:border-border text-left font-semibold text-slate-600 dark:text-muted-foreground">
+              <tr>
+                <th className="p-3">Tax Slab Name</th>
+                <th className="p-3 text-right">Combined Rate</th>
+                <th className="p-3 text-right">CGST %</th>
+                <th className="p-3 text-right">SGST %</th>
+                <th className="p-3 text-right">IGST %</th>
+                <th className="p-3 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-border">
+              {taxCodes.map((tc) => {
+                const rate = Number(tc.tax_rate ?? tc.rate_percent ?? 0);
+                const half = rate / 2;
+                const active = (tc.is_active ?? 1) === 1;
+                return (
+                  <tr
+                    key={tc.tax_code_id}
+                    className={`hover:bg-slate-50/70 dark:hover:bg-secondary/30 transition-colors ${!active ? 'opacity-50' : ''}`}
+                  >
+                    <td className="p-3 font-medium text-slate-900 dark:text-foreground">
+                      {tc.tax_code_name || tc.tax_name}
+                    </td>
+                    <td className="p-3 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
+                      {rate.toFixed(2)}%
+                    </td>
+                    <td className="p-3 text-right font-mono text-slate-500 dark:text-muted-foreground">
+                      {half.toFixed(2)}%
+                    </td>
+                    <td className="p-3 text-right font-mono text-slate-500 dark:text-muted-foreground">
+                      {half.toFixed(2)}%
+                    </td>
+                    <td className="p-3 text-right font-mono text-slate-500 dark:text-muted-foreground">
+                      {rate.toFixed(2)}%
+                    </td>
+                    <td className="p-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => void toggleSlabStatus(tc.tax_code_id, !active)}
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                          active
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                            : 'bg-slate-100 dark:bg-muted text-slate-500 dark:text-muted-foreground border-slate-200 dark:border-border'
+                        }`}
+                      >
+                        {active ? 'Active' : 'Inactive'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </SettingsSectionCard>
 
       {showAddSlab && (
         <div
@@ -1481,50 +1339,72 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =
             if (e.target === e.currentTarget) setShowAddSlab(false);
           }}
         >
-          <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl p-5 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-border pb-2.5">
-              <h4 className="font-bold text-sm">Add Custom Tax Slab</h4>
-              <button type="button" onClick={() => setShowAddSlab(false)} className="text-muted-foreground hover:text-foreground">
+          <div className="w-full max-w-md bg-white dark:bg-card border border-slate-200 dark:border-border rounded-xl shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-border pb-3">
+              <h4 className="font-semibold text-[15px] text-slate-900 dark:text-foreground">
+                Add Custom Tax Slab
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowAddSlab(false)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-foreground"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="font-semibold block mb-1">Slab Name</label>
-                <Input
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                  Slab Name
+                </label>
+                <input
                   value={slabName}
                   onChange={(e) => setSlabName(e.target.value)}
                   placeholder="e.g. GST@3% or GST@0.25%"
-                  className="h-8 text-xs"
+                  className={`${SETTINGS_INPUT_CLASS} w-full`}
                 />
               </div>
               <div>
-                <label className="font-semibold block mb-1">Total Tax Rate (%)</label>
-                <Input
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1.5">
+                  Total Tax Rate (%)
+                </label>
+                <input
                   type="number"
                   step="0.01"
                   value={slabRate}
                   onChange={(e) => setSlabRate(e.target.value)}
                   placeholder="e.g. 3 or 0.25"
-                  className="h-8 text-xs font-mono"
+                  className={`${SETTINGS_INPUT_CLASS} w-full font-mono`}
                 />
               </div>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <span className="text-[12.5px] font-medium text-slate-700 dark:text-foreground">
+                  Single-head Cess Slab (instead of CGST + SGST split)
+                </span>
+                <SettingToggleSwitch
                   checked={slabIsCess}
-                  onChange={(e) => setSlabIsCess(e.target.checked)}
-                  className="rounded border-border text-primary"
+                  onChange={setSlabIsCess}
+                  ariaLabel="Single-head Cess Slab"
                 />
-                <span>Single-head Cess Slab (instead of CGST + SGST split)</span>
-              </label>
-              {slabError && <p className="text-rose-600 text-[11px]">{slabError}</p>}
+              </div>
+              {slabError && <p className="text-rose-600 text-[12px]">{slabError}</p>}
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-border">
-              <Button type="button" variant="outline" size="sm" onClick={() => setShowAddSlab(false)}>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-border">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className={SETTINGS_ACTION_BTN_CLASS}
+                onClick={() => setShowAddSlab(false)}
+              >
                 Cancel
               </Button>
-              <Button type="button" size="sm" onClick={() => void handleCreateSlab()}>
+              <Button
+                type="button"
+                size="sm"
+                className={SETTINGS_ACTION_BTN_CLASS}
+                onClick={() => void handleCreateSlab()}
+              >
                 Save Slab
               </Button>
             </div>

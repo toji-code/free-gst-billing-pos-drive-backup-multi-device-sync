@@ -145,9 +145,9 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
   };
 
   return (
-    <div className="space-y-4 max-w-5xl">
+    <div className="space-y-5">
       {/* 1. Primary Security Mode Card (Mode A / Mode B + 4-Layer Recovery) */}
-      <Card className="border-border/80 bg-card/90">
+      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base font-extrabold flex items-center gap-2">
@@ -335,19 +335,21 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
       </Card>
 
       {/* 2. Consolidated Terminal Inactivity Auto-Lock & Cost Margin Privacy */}
-      <Card className="border-border/80 bg-card/90">
-        <CardContent className="p-5 space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
+        <CardContent className="p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-border pb-3">
             <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Clock className="w-4 h-4 text-primary" />
+              <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-2.5">
+                <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4" />
+                </span>
                 Terminal Inactivity Lock &amp; Counter Margin Privacy
               </h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
+              <p className="text-[12.5px] text-slate-500 dark:text-muted-foreground mt-0.5">
                 Configure idle screen locking (active whenever App Lock or Multi-User Staff PIN is ON) and Counter Staff cost visibility.
               </p>
             </div>
-            <Badge variant={anyLockEnabled ? 'success' : 'outline'} className="text-[10px]">
+            <Badge variant={anyLockEnabled ? 'success' : 'outline'} className="text-[11px] font-semibold">
               {anyLockEnabled ? 'Idle Auto-Lock Armed' : 'Enable a Lock Mode Above to Arm Idle Lock'}
             </Badge>
           </div>
@@ -357,10 +359,10 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
               className={`p-3.5 rounded-xl border ${
                 highlightKey === 'app_inactivity_lock_mins'
                   ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-500/5'
-                  : 'border-border bg-secondary/20'
-              } space-y-1.5`}
+                  : 'border-slate-200/80 dark:border-border bg-slate-50/50 dark:bg-secondary/20'
+              } space-y-2`}
             >
-              <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+              <label className="text-[13px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-primary" />
                 Auto-Lock Terminal on Inactivity
               </label>
@@ -368,7 +370,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                 value={getVal('app_inactivity_lock_mins', '0')}
                 onChange={(e) => void setSetting('app_inactivity_lock_mins', e.target.value)}
                 disabled={!anyLockEnabled}
-                className="w-full h-8 px-2.5 text-xs border border-border rounded-md bg-background text-foreground disabled:opacity-60"
+                className="w-full h-9 px-3 text-[13px] font-medium border border-slate-200 dark:border-border rounded-lg bg-white dark:bg-background text-slate-800 dark:text-foreground focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:opacity-60"
               >
                 <option value="0">Never Auto-Lock</option>
                 <option value="5">After 5 Minutes Idle</option>
@@ -404,15 +406,17 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
 
       {/* 3. Staff Accounts & Role Permission Matrix (Shown strictly when Multi-User Staff PIN is enabled) */}
       {showStaffMatrix && (
-      <Card className="border-border/80 bg-card/90">
-        <CardContent className="p-5 space-y-4 text-xs">
+      <Card className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card shadow-xs">
+        <CardContent className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Users className="w-4 h-4 text-primary" />
+              <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground flex items-center gap-2.5">
+                <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" />
+                </span>
                 Staff Accounts &amp; Role Permission Matrix
               </h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
+              <p className="text-[12.5px] text-slate-500 dark:text-muted-foreground mt-0.5">
                 Multi-User Staff PIN is active — review role distribution, startup operator policy, and credential rules.
               </p>
             </div>
@@ -428,7 +432,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                       setPurgeError(null);
                       setPurgeModalOpen(true);
                     }}
-                    className="h-8 text-xs gap-1.5 border-rose-500/30 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700"
+                    className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5 border-rose-500/30 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700"
                   >
                     Purge All Staff Profiles
                   </Button>
@@ -437,7 +441,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                     size="sm"
                     variant="outline"
                     onClick={() => setCurrentRoute('sync-manage-users')}
-                    className="h-8 text-xs gap-1.5"
+                    className="h-9 px-3.5 rounded-lg text-[13px] font-semibold gap-1.5"
                   >
                     Manage Staff Profiles
                     <ArrowUpRight className="w-3.5 h-3.5" />
@@ -472,10 +476,10 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                   <select
                     value={getVal('startup_default_user_id', 'last')}
                     onChange={(e) => void setSetting('startup_default_user_id', e.target.value)}
-                    className={`w-full h-8 px-2.5 text-xs border rounded-md bg-background text-foreground ${
+                    className={`w-full h-9 px-3 text-[13px] font-medium border rounded-lg bg-white dark:bg-background text-slate-800 dark:text-foreground focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 ${
                       highlightKey === 'startup_default_user_id'
                         ? 'border-amber-400 ring-2 ring-amber-400/30'
-                        : 'border-border'
+                        : 'border-slate-200 dark:border-border'
                     }`}
                   >
                     <option value="last">Remember Last Active Session</option>
