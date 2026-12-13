@@ -7,3 +7,5 @@ Allow: /store
 Allow: /icon.png
 Allow: /favicon.ico
 Allow: /google59bfd5bf16ea4fb6.html
+
+Sitemap: https://bgsbilling.pages.dev/sitemap.xml
