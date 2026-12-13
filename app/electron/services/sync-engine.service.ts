@@ -601,6 +601,7 @@ export class SyncEngineService {
     const deferredEventUuids: string[] = [];
     let touchedStockOrTxn = false;
     let touchedSecurityPolicy = false;
+    let touchedUsers = false;
 
     // Sort incoming events by topological descriptor order so parents apply before children
     const orderIndex = new Map<string, number>(
@@ -683,12 +684,30 @@ export class SyncEngineService {
             }
           }
 
-          // Strict monotonic policy_version authority for company_security_policy
+          // Strict monotonic policy_version + Primary Host authority check for company_security_policy
           let bypassTimestampLww = false;
           if (desc.table === 'company_security_policy' && existingRow) {
             const incomingVer = Number(resolvedRow.policy_version || 0);
             const localVer = Number(existingRow.policy_version || 0);
-            if (incomingVer <= localVer) {
+            const localHostId = String(existingRow.primary_host_device_id || '').trim();
+            const senderId = String(ev.device_id || resolvedRow.locked_by_device_id || '').trim();
+            const localPinHash = String(existingRow.pin_hash || '');
+            const incomingSig = String(resolvedRow.owner_auth_sig || '').trim();
+            const expectedSig = localPinHash
+              ? crypto
+                  .createHash('sha256')
+                  .update(
+                    `${localPinHash}:${Number(resolvedRow.firm_id || 1)}:${String(resolvedRow.lock_mode || 'NONE').toUpperCase()}:${incomingVer}:${String(resolvedRow.locked_by_device_id || '')}`
+                  )
+                  .digest('hex')
+              : '';
+            const hasValidAuthority =
+              !localHostId ||
+              senderId === localHostId ||
+              String(resolvedRow.locked_by_device_id || '').trim() === localHostId ||
+              (Boolean(expectedSig) && incomingSig === expectedSig);
+
+            if (incomingVer <= localVer || !hasValidAuthority) {
               db.prepare(
                 `INSERT OR IGNORE INTO sync_applied_events (event_uuid, source_device_id, table_name, record_uuid, applied_at_utc)
                  VALUES (?, ?, ?, ?, ?)`
@@ -773,8 +792,12 @@ export class SyncEngineService {
           ) {
             touchedStockOrTxn = true;
           }
-          if (desc.table === 'company_security_policy' || desc.table === 'urp_users') {
+          if (desc.table === 'company_security_policy') {
             touchedSecurityPolicy = true;
+          }
+          if (desc.table === 'urp_users') {
+            touchedSecurityPolicy = true;
+            touchedUsers = true;
           }
 
           this.pushRecentLog({
@@ -855,6 +878,9 @@ export class SyncEngineService {
     if (touchedSecurityPolicy || applied > 0) {
       this.evaluateSecurityPolicyAfterSync(db, touchedSecurityPolicy);
     }
+    if (touchedUsers) {
+      syncEventBus.emit('users-synced', { source });
+    }
 
     return { applied, skipped, deferred, deferredEventUuids };
   }
@@ -881,11 +907,27 @@ export class SyncEngineService {
     const localVer = Number(existing?.policy_version || 0);
     const incomingMode = String(rawPolicy.lock_mode || 'NONE').toUpperCase();
     const localMode = String(existing?.lock_mode || 'NONE').toUpperCase();
+    const localHostId = String(existing?.primary_host_device_id || '').trim();
+    const lockedById = String(rawPolicy.locked_by_device_id || '').trim();
+    const localPinHash = String(existing?.pin_hash || '');
+    const incomingSig = String(rawPolicy.owner_auth_sig || '').trim();
+    const expectedSig = localPinHash
+      ? crypto
+          .createHash('sha256')
+          .update(`${localPinHash}:${firmId}:${incomingMode}:${incomingVer}:${lockedById}`)
+          .digest('hex')
+      : '';
+    const hasAuthority =
+      !existing ||
+      !localHostId ||
+      lockedById === localHostId ||
+      (Boolean(expectedSig) && incomingSig === expectedSig);
 
     const shouldApply =
-      !existing ||
-      incomingVer > localVer ||
-      (incomingMode === 'GLOBAL_FREEZE' && localMode !== 'GLOBAL_FREEZE' && incomingVer >= localVer);
+      hasAuthority &&
+      (!existing ||
+        incomingVer > localVer ||
+        (incomingMode === 'GLOBAL_FREEZE' && localMode !== 'GLOBAL_FREEZE' && incomingVer >= localVer));
     if (!shouldApply) {
       return false;
     }
@@ -896,15 +938,17 @@ export class SyncEngineService {
       db.prepare(
         `INSERT INTO company_security_policy (
            firm_id, lock_mode, pin_hash, pin_salt, policy_version,
-           locked_by_device_id, owner_google_email, offline_lease_hours,
+           locked_by_device_id, primary_host_device_id, owner_auth_sig, owner_google_email, offline_lease_hours,
            revoked_device_ids_json, updated_at_utc, sync_uuid, origin_device_id, sync_version, is_deleted
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(firm_id) DO UPDATE SET
            lock_mode = excluded.lock_mode,
            pin_hash = excluded.pin_hash,
            pin_salt = excluded.pin_salt,
            policy_version = excluded.policy_version,
            locked_by_device_id = excluded.locked_by_device_id,
+           primary_host_device_id = COALESCE(NULLIF(company_security_policy.primary_host_device_id, ''), excluded.primary_host_device_id),
+           owner_auth_sig = excluded.owner_auth_sig,
            owner_google_email = excluded.owner_google_email,
            offline_lease_hours = excluded.offline_lease_hours,
            revoked_device_ids_json = excluded.revoked_device_ids_json,
@@ -919,7 +963,9 @@ export class SyncEngineService {
         String(rawPolicy.pin_hash || ''),
         String(rawPolicy.pin_salt || ''),
         incomingVer,
-        String(rawPolicy.locked_by_device_id || ''),
+        lockedById,
+        String(rawPolicy.primary_host_device_id || localHostId || ''),
+        incomingSig,
         String(rawPolicy.owner_google_email || ''),
         Math.max(1, Number(rawPolicy.offline_lease_hours || 72)),
         String(rawPolicy.revoked_device_ids_json || '[]'),

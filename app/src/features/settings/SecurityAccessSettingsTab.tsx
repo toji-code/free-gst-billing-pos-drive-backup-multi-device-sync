@@ -51,8 +51,11 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
   const [purgeError, setPurgeError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [freezeOwnerPin, setFreezeOwnerPin] = useState('');
+  const [showFreezePinPrompt, setShowFreezePinPrompt] = useState(false);
 
   const isOwner = normalizeRole(currentUser?.role) === 'OWNER';
+  const isPrimaryHost = status?.isPrimaryHost !== false;
 
   const loadStatus = async () => {
     const snap = await refreshSecurityStatus();
@@ -295,51 +298,126 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                 <h4 className="text-[13px] font-bold text-foreground">
                   Cross-PC Global Company Lockdown (Policy v{status?.policyVersion || 1})
                 </h4>
+                {!isPrimaryHost && (
+                  <Badge variant="outline" className="text-[10px]">Primary Host Controls Global Lock</Badge>
+                )}
                 {status?.policyLockMode === 'GLOBAL_FREEZE' && (
                   <Badge variant="destructive" className="text-[10px]">FROZEN ACROSS ALL PCs</Badge>
                 )}
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Instantly locks every connected LAN &amp; Google Drive terminal and requires the Master Owner PIN (or verified{' '}
-                <span className="font-semibold text-foreground">
-                  {status?.ownerGoogleEmail || 'Owner Google account'}
-                </span>
-                ) to resume billing.
+                {isPrimaryHost ? (
+                  <>
+                    Instantly locks every connected LAN &amp; Google Drive terminal and requires the Master Owner PIN (or verified{' '}
+                    <span className="font-semibold text-foreground">
+                      {status?.ownerGoogleEmail || 'Owner Google account'}
+                    </span>
+                    ) to resume billing.
+                  </>
+                ) : (
+                  'Primary Host Controls Global Lock. On secondary terminals, Owner PIN verification is required before altering company lock policy.'
+                )}
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy}
-                variant={status?.policyLockMode === 'GLOBAL_FREEZE' ? 'outline' : 'danger'}
-                onClick={async () => {
-                  setBusy(true);
-                  setFeedback(null);
-                  try {
-                    const nextFreeze = status?.policyLockMode !== 'GLOBAL_FREEZE';
-                    const res = await window.api?.setGlobalFreeze?.(nextFreeze);
-                    if (res?.success && res.status) {
-                      setStatus(res.status);
-                      useAuthStore.getState().applySyncedSecurityPolicy(res.status);
-                      setFeedback(
-                        nextFreeze
-                          ? 'Global Company Lockdown activated across all synced PCs.'
-                          : 'Global Company Lockdown released.'
-                      );
-                    } else if (res?.error) {
-                      setFeedback(res.error);
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              {showFreezePinPrompt && !isPrimaryHost ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={freezeOwnerPin}
+                    onChange={(e) => setFreezeOwnerPin(e.target.value)}
+                    placeholder="Owner PIN"
+                    className="h-8 w-28 px-2.5 rounded-lg border border-border bg-background text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/25"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy || !freezeOwnerPin.trim()}
+                    variant={status?.policyLockMode === 'GLOBAL_FREEZE' ? 'outline' : 'danger'}
+                    onClick={async () => {
+                      setBusy(true);
+                      setFeedback(null);
+                      try {
+                        const nextFreeze = status?.policyLockMode !== 'GLOBAL_FREEZE';
+                        const res = await window.api?.setGlobalFreeze?.(nextFreeze, freezeOwnerPin.trim());
+                        if (res?.success && res.status) {
+                          setStatus(res.status);
+                          useAuthStore.getState().applySyncedSecurityPolicy(res.status);
+                          setShowFreezePinPrompt(false);
+                          setFreezeOwnerPin('');
+                          setFeedback(
+                            nextFreeze
+                              ? 'Global Company Lockdown activated across all synced PCs.'
+                              : 'Global Company Lockdown released.'
+                          );
+                        } else if (res?.error) {
+                          setFeedback(res.error);
+                        }
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className={SETTINGS_ACTION_BTN_CLASS}
+                  >
+                    Confirm
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setShowFreezePinPrompt(false);
+                      setFreezeOwnerPin('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  variant={status?.policyLockMode === 'GLOBAL_FREEZE' ? 'outline' : 'danger'}
+                  onClick={async () => {
+                    if (!isPrimaryHost) {
+                      setShowFreezePinPrompt(true);
+                      setFeedback(null);
+                      return;
                     }
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-                className={SETTINGS_ACTION_BTN_CLASS}
-              >
-                {status?.policyLockMode === 'GLOBAL_FREEZE'
-                  ? 'Release Global Lockdown'
-                  : 'Lock All Synced PCs Now'}
-              </Button>
+                    setBusy(true);
+                    setFeedback(null);
+                    try {
+                      const nextFreeze = status?.policyLockMode !== 'GLOBAL_FREEZE';
+                      const res = await window.api?.setGlobalFreeze?.(nextFreeze);
+                      if (res?.success && res.status) {
+                        setStatus(res.status);
+                        useAuthStore.getState().applySyncedSecurityPolicy(res.status);
+                        setFeedback(
+                          nextFreeze
+                            ? 'Global Company Lockdown activated across all synced PCs.'
+                            : 'Global Company Lockdown released.'
+                        );
+                      } else if (res?.error) {
+                        setFeedback(res.error);
+                      }
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className={SETTINGS_ACTION_BTN_CLASS}
+                >
+                  {status?.policyLockMode === 'GLOBAL_FREEZE'
+                    ? isPrimaryHost
+                      ? 'Release Global Lockdown'
+                      : 'Unlock with Owner PIN'
+                    : isPrimaryHost
+                      ? 'Lock All Synced PCs Now'
+                      : 'Authorize Global Lock (Owner PIN)'}
+                </Button>
+              )}
             </div>
           </div>
         )}

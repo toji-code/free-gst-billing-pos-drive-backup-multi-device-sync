@@ -437,13 +437,13 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
     }
   });
 
-  ipcMain.handle('sync:revokePeerAccess', async (_, deviceId: string) => {
+  ipcMain.handle('sync:revokePeerAccess', async (_, deviceId: string, ownerPin?: string) => {
     try {
       const actor = ActivityLoggerService.getCurrentActor();
-      if (normalizeRole(actor.userRole) !== 'OWNER') {
-        return { success: false, error: 'Only the Master Owner can revoke connected terminal access.' };
+      if (normalizeRole(actor.userRole) !== 'OWNER' && !ownerPin) {
+        return { success: false, error: 'Only the Master Owner (or verified Owner PIN) can revoke connected terminal access.' };
       }
-      LanSyncService.revokeClientAccess(deviceId);
+      LanSyncService.revokeClientAccess(deviceId, undefined, ownerPin);
       const cfg = SecureVaultService.getSyncConfig();
       if (cfg.syncMode === 'DRIVE_DELTA' || cfg.syncMode === 'HYBRID') {
         void DriveDeltaSyncService.syncDeltaCycle().catch(() => undefined);

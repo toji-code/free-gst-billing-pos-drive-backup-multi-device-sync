@@ -1067,22 +1067,30 @@ export const TopHeader: React.FC = () => {
         )}
 
         {/* Conditional Lock App Button (Visible only when App Lock or Multi-User Staff PIN is ON) */}
-        {(securityStatus?.appLockEnabled || securityStatus?.multiUserStaffEnabled) && (
+        {(securityStatus?.appLockEnabled || securityStatus?.multiUserStaffEnabled || securityStatus?.policyLockMode === 'MULTI_USER_PIN') && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={lockScreen}
-            title="Lock App (Ctrl+L)"
+            onClick={() => lockScreen(false)}
+            title={
+              securityStatus?.multiUserStaffEnabled || securityStatus?.policyLockMode === 'MULTI_USER_PIN'
+                ? 'Switch User / Lock Terminal (Ctrl+L)'
+                : 'Lock Terminal (Ctrl+L)'
+            }
             className="h-9 px-3 gap-1.5 rounded-xl border border-white/25 bg-white/15 hover:bg-white/25 text-white hover:text-white text-[12.5px] font-semibold whitespace-nowrap shrink-0 transition-all shadow-xs"
           >
             <Lock className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Lock App</span>
+            <span className="hidden sm:inline">
+              {securityStatus?.multiUserStaffEnabled || securityStatus?.policyLockMode === 'MULTI_USER_PIN'
+                ? 'Switch User / Lock'
+                : 'Lock App'}
+            </span>
           </Button>
         )}
 
         {/* User Role Switcher Dropdown (Strictly hidden unless Multi-User Staff PIN is ON) */}
-        {securityStatus?.multiUserStaffEnabled && (
+        {(securityStatus?.multiUserStaffEnabled || securityStatus?.policyLockMode === 'MULTI_USER_PIN') && (
         <div className="relative shrink-0">
           <button
             onClick={() => setIsUserDropdownOpen(!isUserDropdownOpen)}
@@ -1130,11 +1138,11 @@ export const TopHeader: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setIsUserDropdownOpen(false);
-                    lockScreen();
+                    lockScreen(false);
                   }}
                   className="mx-1 mb-1 flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 transition-colors cursor-pointer"
                 >
-                  <span>Switch User</span>
+                  <span>Switch User / Lock Terminal</span>
                   <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-background/70 border border-border">
                     Ctrl+L
                   </kbd>
@@ -1337,7 +1345,7 @@ export const TopHeader: React.FC = () => {
                         <button
                           onClick={() => {
                             setIsUserDropdownOpen(false);
-                            lockScreen();
+                            lockScreen(false);
                           }}
                           className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-foreground hover:bg-secondary transition-colors"
                         >

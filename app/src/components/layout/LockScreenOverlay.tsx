@@ -17,11 +17,13 @@ export const LockScreenOverlay: React.FC = () => {
     users,
     securityStatus,
     lockMode,
-    unlockScreen,
-    switchUser,
+    loadUsers,
+    unlockTerminalSession,
     completeRecoveryUnlock,
   } = useAuthStore();
   const [pin, setPin] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState<number>(0);
+  const [unlockAsOwner, setUnlockAsOwner] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [showRecovery, setShowRecovery] = useState(false);
@@ -31,14 +33,31 @@ export const LockScreenOverlay: React.FC = () => {
       setPin('');
       setError(null);
       setShowRecovery(false);
+      setUnlockAsOwner(false);
+      setSelectedUserId(currentUser?.user_id || users[0]?.user_id || 0);
+      void loadUsers();
     }
-  }, [isLocked]);
+  }, [isLocked, currentUser?.user_id]);
+
+  useEffect(() => {
+    if (!selectedUserId && users.length > 0) {
+      setSelectedUserId(currentUser?.user_id || users[0].user_id);
+    }
+  }, [users, selectedUserId, currentUser?.user_id]);
 
   if (!isLocked) return null;
 
   const effectiveMode = securityStatus?.activeMode || lockMode;
   const isGlobalFreeze = securityStatus?.policyLockMode === 'GLOBAL_FREEZE';
-  const isStaffMode = !isGlobalFreeze && effectiveMode === 'MULTI_USER_STAFF';
+  const isStaffMode =
+    !isGlobalFreeze &&
+    (securityStatus?.policyLockMode === 'MULTI_USER_PIN' || effectiveMode === 'MULTI_USER_STAFF');
+  const activeUsers = users.filter((u) => Number(u.is_active) === 1);
+  const selectedUser =
+    activeUsers.find((u) => u.user_id === selectedUserId) ||
+    activeUsers[0] ||
+    currentUser ||
+    null;
 
   const handleUnlock = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -47,9 +66,13 @@ export const LockScreenOverlay: React.FC = () => {
     setPin('');
     setError(null);
 
-    const success = await unlockScreen(candidatePin);
-    if (!success) {
-      setError('Incorrect PIN. Please try again.');
+    const res = await unlockTerminalSession({
+      userId: selectedUser?.user_id,
+      asOwner: !isStaffMode || unlockAsOwner,
+      pin: candidatePin,
+    });
+    if (!res.success) {
+      setError(res.error || 'Incorrect PIN. Please try again.');
       setPin('');
     }
     setIsVerifying(false);
@@ -138,60 +161,76 @@ export const LockScreenOverlay: React.FC = () => {
             </div>
           )}
 
-          {isStaffMode && users.length > 1 && (
+          {isStaffMode && (
             <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-[#DC2626]" />
-                Quick Switch Staff Profile
-              </p>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
-                {users.map((u) => {
-                  const active = currentUser?.user_id === u.user_id;
-                  return (
-                    <button
-                      key={u.user_id}
-                      type="button"
-                      onClick={async () => {
-                        if (u.user_id === currentUser?.user_id) return;
-                        if (!u.has_pin && !u.has_password) {
-                          await switchUser(u);
-                        } else {
-                          const ok = await switchUser(u, pin);
-                          if (!ok) {
-                            setError(`Enter ${u.username}'s PIN below, then click their card to switch.`);
-                          }
-                        }
-                      }}
-                      className={`w-full p-2.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
-                        active
-                          ? 'border-[#DC2626] bg-red-50/60 ring-2 ring-red-500/15'
-                          : 'border-slate-200 bg-white hover:border-red-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={`w-8 h-8 rounded-xl font-extrabold text-[11px] flex items-center justify-center shrink-0 ${
-                            active ? 'bg-[#DC2626] text-white' : 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {getMonogram(u.username)}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 truncate">{u.username}</div>
-                          <div className="text-[10px] text-slate-500 font-mono">{u.role}</div>
-                        </div>
-                      </div>
-                      {active ? (
-                        <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-bold">
-                          Current
-                        </span>
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-slate-400" />
-                      )}
-                    </button>
-                  );
-                })}
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[#DC2626]" />
+                  {unlockAsOwner ? 'Owner Override Unlock' : 'Select Profile to Unlock Terminal'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnlockAsOwner((v) => !v);
+                    setError(null);
+                    setPin('');
+                  }}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                    unlockAsOwner
+                      ? 'bg-[#DC2626] text-white border-[#DC2626]'
+                      : 'bg-slate-100 text-slate-700 border-slate-200 hover:border-red-300'
+                  }`}
+                >
+                  {unlockAsOwner ? 'Back to Staff Profiles' : 'Unlock as Owner'}
+                </button>
               </div>
+              {!unlockAsOwner && activeUsers.length > 0 && (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                  {activeUsers.map((u) => {
+                    const active = selectedUser?.user_id === u.user_id;
+                    return (
+                      <button
+                        key={u.user_id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedUserId(u.user_id);
+                          setUnlockAsOwner(false);
+                          setError(null);
+                        }}
+                        className={`w-full p-2.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
+                          active
+                            ? 'border-[#DC2626] bg-red-50/60 ring-2 ring-red-500/15'
+                            : 'border-slate-200 bg-white hover:border-red-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-8 h-8 rounded-xl font-extrabold text-[11px] flex items-center justify-center shrink-0 ${
+                              active ? 'bg-[#DC2626] text-white' : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {getMonogram(u.username)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 truncate">{u.username}</div>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              {u.role}
+                              {!u.has_pin && !u.has_password ? ' • 1-Click Unlock' : ''}
+                            </div>
+                          </div>
+                        </div>
+                        {active ? (
+                          <span className="px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[10px] font-bold">
+                            Selected
+                          </span>
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-400" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -200,14 +239,20 @@ export const LockScreenOverlay: React.FC = () => {
               <input
                 type="password"
                 inputMode="numeric"
-                maxLength={8}
+                maxLength={12}
                 autoFocus
                 value={pin}
                 onChange={(e) => {
-                  setPin(e.target.value.replace(/\D/g, '').slice(0, 8));
+                  setPin(e.target.value.slice(0, 12));
                   setError(null);
                 }}
-                placeholder="Enter PIN to unlock"
+                placeholder={
+                  unlockAsOwner || !isStaffMode
+                    ? 'Enter Master Owner PIN'
+                    : selectedUser && !selectedUser.has_pin && !selectedUser.has_password
+                      ? `No PIN set — click Unlock for ${selectedUser.username}`
+                      : `Enter PIN for ${selectedUser?.username || 'user'}`
+                }
                 className="w-full h-11 text-center text-xl tracking-[0.4em] font-mono bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
               />
             </div>
@@ -270,11 +315,23 @@ export const LockScreenOverlay: React.FC = () => {
 
             <button
               type="submit"
-              disabled={isVerifying || (!pin && (isGlobalFreeze || effectiveMode === 'APP_LOCK' || Boolean(currentUser?.has_pin)))}
+              disabled={
+                isVerifying ||
+                (!pin &&
+                  (unlockAsOwner ||
+                    !isStaffMode ||
+                    Boolean(selectedUser?.has_pin || selectedUser?.has_password)))
+              }
               className="w-full h-11 rounded-2xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-red-600/25 flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <Unlock className="w-4 h-4" />
-              {isVerifying ? 'Verifying...' : 'Unlock Terminal'}
+              {isVerifying
+                ? 'Verifying...'
+                : unlockAsOwner
+                  ? 'Unlock as Master Owner'
+                  : isStaffMode && selectedUser
+                    ? `Unlock as ${selectedUser.username}`
+                    : 'Unlock Terminal'}
             </button>
           </form>
 

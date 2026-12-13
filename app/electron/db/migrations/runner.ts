@@ -802,6 +802,8 @@ export class MigrationRunner {
             sync_uuid TEXT NOT NULL DEFAULT '',
             origin_device_id TEXT NOT NULL DEFAULT '',
             sync_version INTEGER NOT NULL DEFAULT 1,
+            primary_host_device_id TEXT NOT NULL DEFAULT '',
+            owner_auth_sig TEXT NOT NULL DEFAULT '',
             is_deleted INTEGER NOT NULL DEFAULT 0
           );
         `);
@@ -880,6 +882,8 @@ export class MigrationRunner {
       if (hasPolicyTable) {
         this.ensureColumn('company_security_policy', 'origin_device_id', "TEXT DEFAULT ''");
         this.ensureColumn('company_security_policy', 'sync_version', 'INTEGER DEFAULT 1');
+        this.ensureColumn('company_security_policy', 'primary_host_device_id', "TEXT DEFAULT ''");
+        this.ensureColumn('company_security_policy', 'owner_auth_sig', "TEXT DEFAULT ''");
       }
     } catch {
       // ignore if table absent

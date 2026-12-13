@@ -426,6 +426,17 @@ app.whenReady().then(async () => {
     });
   });
 
+  syncEventBus.on('users-synced', () => {
+    try {
+      SecurityService.validateActiveTerminalSessionUser();
+    } catch {
+      // ignore validation issues
+    }
+    BrowserWindow.getAllWindows().forEach((w) => {
+      if (!w.isDestroyed()) w.webContents.send('sync:users-synced');
+    });
+  });
+
   syncEventBus.on('security-policy-changed', (policy) => {
     try {
       const cfg = SecureVaultService.getSyncConfig();

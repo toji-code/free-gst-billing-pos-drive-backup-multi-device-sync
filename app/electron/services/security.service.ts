@@ -36,6 +36,152 @@ export class SecurityService {
   // Tracks the latest unlocked policy_version per company UUID (or '__default__') in main-process memory.
   // Bumping policy_version locally or via remote sync immediately invalidates prior unlocks.
   private static unlockedPolicyVersionByCompany = new Map<string, number>();
+  private static activeTerminalUserSession = new Map<string, { userId: number; pinHash: string }>();
+
+  public static setActiveTerminalSessionUser(
+    user: { userId: number; pinHash?: string },
+    conn?: SQLiteConnection
+  ): void {
+    const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+    const companyKey = this.resolveCompanyKey(db || undefined);
+    let pinHash = String(user.pinHash || '');
+    if (!pinHash && db && db.isOpen()) {
+      try {
+        const row = db
+          .prepare('SELECT pin_hash FROM urp_users WHERE user_id = ? LIMIT 1')
+          .get(user.userId) as { pin_hash?: string } | undefined;
+        pinHash = String(row?.pin_hash || '');
+      } catch {
+        // ignore
+      }
+    }
+    this.activeTerminalUserSession.set(companyKey, { userId: user.userId, pinHash });
+  }
+
+  public static validateActiveTerminalSessionUser(conn?: SQLiteConnection): {
+    invalidated: boolean;
+    reason?: string;
+  } {
+    const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+    if (!db || !db.isOpen()) return { invalidated: false };
+    const companyKey = this.resolveCompanyKey(db);
+    const session = this.activeTerminalUserSession.get(companyKey);
+    if (!session) return { invalidated: false };
+
+    const policy = this.getCompanySecurityPolicy(db);
+    if (policy.lockMode !== 'MULTI_USER_PIN' && policy.lockMode !== 'GLOBAL_FREEZE') {
+      return { invalidated: false };
+    }
+
+    try {
+      const row = db
+        .prepare('SELECT user_id, is_active, pin_hash FROM urp_users WHERE user_id = ? LIMIT 1')
+        .get(session.userId) as { user_id?: number; is_active?: number; pin_hash?: string } | undefined;
+      if (!row || Number(row.is_active) !== 1) {
+        this.lockSession(db, false);
+        syncEventBus.emit('security-policy-changed', this.getActiveSecurityStatus(db));
+        return { invalidated: true, reason: 'USER_DEACTIVATED' };
+      }
+      if (session.pinHash !== String(row.pin_hash || '')) {
+        this.lockSession(db, false);
+        syncEventBus.emit('security-policy-changed', this.getActiveSecurityStatus(db));
+        return { invalidated: true, reason: 'USER_PIN_CHANGED' };
+      }
+    } catch {
+      // ignore read failure
+    }
+    return { invalidated: false };
+  }
+
+  public static computeOwnerPolicySig(
+    pinHash: string,
+    firmId: number,
+    lockMode: string,
+    policyVersion: number,
+    lockedByDeviceId: string
+  ): string {
+    if (!pinHash) return '';
+    return sha256Hex(`${pinHash}:${firmId}:${lockMode}:${policyVersion}:${lockedByDeviceId}`);
+  }
+
+  public static verifyOwnerPolicySig(
+    incomingRow: Record<string, any>,
+    localPinHash: string
+  ): boolean {
+    const sig = String(incomingRow.owner_auth_sig || '').trim();
+    if (!sig || !localPinHash) return false;
+    const expected = this.computeOwnerPolicySig(
+      localPinHash,
+      Number(incomingRow.firm_id || 1),
+      String(incomingRow.lock_mode || 'NONE').toUpperCase(),
+      Number(incomingRow.policy_version || 1),
+      String(incomingRow.locked_by_device_id || '')
+    );
+    return sig === expected;
+  }
+
+  private static verifyOwnerPinAgainstDbOrPolicy(db: SQLiteConnection, pin: string): boolean {
+    const clean = String(pin || '').trim();
+    if (!clean) return false;
+    const policy = this.getCompanySecurityPolicy(db);
+    if (policy.pinHash && policy.pinSalt && SecureVaultService.verifySecret(clean, policy.pinHash, policy.pinSalt)) {
+      return true;
+    }
+    const devLock = SecureVaultService.getDeviceLockConfig();
+    if (devLock.enabled && SecureVaultService.verifyDeviceLockPin(clean)) {
+      return true;
+    }
+    try {
+      const ownerRow = db
+        .prepare(
+          `SELECT password_hash, password_salt, pin_hash
+           FROM urp_users WHERE UPPER(COALESCE(role,'')) IN ('OWNER','ADMIN') ORDER BY user_id ASC LIMIT 1`
+        )
+        .get() as any;
+      if (!ownerRow) return false;
+      if (ownerRow.password_hash && ownerRow.password_salt && SecureVaultService.verifySecret(clean, ownerRow.password_hash, ownerRow.password_salt)) {
+        return true;
+      }
+      if (ownerRow.pin_hash && String(ownerRow.pin_hash).startsWith('scrypt:')) {
+        const parts = String(ownerRow.pin_hash).split(':');
+        if (parts.length === 3 && SecureVaultService.verifySecret(clean, parts[2], parts[1])) {
+          return true;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
+  public static assertHostOrOwnerAuthority(
+    db: SQLiteConnection,
+    ownerPin?: string
+  ): { isPrimaryHost: boolean; verifiedByOwnerPin: boolean } {
+    const cfg = SecureVaultService.getSyncConfig();
+    const identity = DeviceIdentityService.getOrCreateIdentity();
+    const policy = this.getCompanySecurityPolicy(db);
+
+    const effectiveHostId =
+      policy.primaryHostDeviceId ||
+      this.getDbSetting(db, 'primary_host_device_id', '').trim();
+    const isPrimaryHost =
+      cfg.lanRole === 'HOST' ||
+      (Boolean(effectiveHostId) && effectiveHostId === identity.deviceUuid) ||
+      (!effectiveHostId && cfg.syncMode === 'OFFLINE');
+
+    if (isPrimaryHost) {
+      return { isPrimaryHost: true, verifiedByOwnerPin: false };
+    }
+
+    if (ownerPin && this.verifyOwnerPinAgainstDbOrPolicy(db, ownerPin)) {
+      return { isPrimaryHost: false, verifiedByOwnerPin: true };
+    }
+
+    throw new Error(
+      'Only the Primary Host PC (or verified Owner PIN) can change company lock settings or trigger Global Lockdown.'
+    );
+  }
 
   private static resolveCompanyKey(conn?: SQLiteConnection): string {
     try {
@@ -60,6 +206,8 @@ export class SecurityService {
     pinSalt: string;
     policyVersion: number;
     lockedByDeviceId: string;
+    primaryHostDeviceId: string;
+    ownerAuthSig: string;
     ownerGoogleEmail: string;
     offlineLeaseHours: number;
     revokedDeviceIds: string[];
@@ -74,12 +222,16 @@ export class SecurityService {
         pinSalt: '',
         policyVersion: 1,
         lockedByDeviceId: '',
+        primaryHostDeviceId: '',
+        ownerAuthSig: '',
         ownerGoogleEmail: '',
         offlineLeaseHours: 72,
         revokedDeviceIds: [],
         updatedAtUtc: '',
       };
     }
+
+    const fallbackHostId = this.getDbSetting(db, 'primary_host_device_id', '').trim();
 
     try {
       const hasTable = db
@@ -111,6 +263,8 @@ export class SecurityService {
             pinSalt: String(row.pin_salt || ''),
             policyVersion: Math.max(1, Number(row.policy_version || 1)),
             lockedByDeviceId: String(row.locked_by_device_id || ''),
+            primaryHostDeviceId: String(row.primary_host_device_id || fallbackHostId || ''),
+            ownerAuthSig: String(row.owner_auth_sig || ''),
             ownerGoogleEmail: String(row.owner_google_email || '').trim().toLowerCase(),
             offlineLeaseHours: Math.max(1, Number(row.offline_lease_hours || 72)),
             revokedDeviceIds: revoked,
@@ -130,6 +284,8 @@ export class SecurityService {
       pinSalt: '',
       policyVersion: 1,
       lockedByDeviceId: '',
+      primaryHostDeviceId: fallbackHostId,
+      ownerAuthSig: '',
       ownerGoogleEmail: this.getDbSetting(db, 'security_recovery_email', '').trim().toLowerCase(),
       offlineLeaseHours: 72,
       revokedDeviceIds: [],
@@ -146,6 +302,8 @@ export class SecurityService {
       offlineLeaseHours: number;
       revokedDeviceIds: string[];
       keepLocalUnlocked: boolean;
+      ownerPin: string;
+      bypassAuthorityCheck: boolean;
     }>,
     conn?: SQLiteConnection
   ) {
@@ -153,6 +311,13 @@ export class SecurityService {
     if (!db || !db.isOpen()) {
       throw new Error('Active company database is required to update security policy.');
     }
+
+    let authCheck = { isPrimaryHost: true, verifiedByOwnerPin: false };
+    if (!updates.bypassAuthorityCheck) {
+      authCheck = this.assertHostOrOwnerAuthority(db, updates.ownerPin);
+    }
+
+    const cfg = SecureVaultService.getSyncConfig();
     const current = this.getCompanySecurityPolicy(db);
     const identity = DeviceIdentityService.getOrCreateIdentity();
     const nextVersion = current.policyVersion + 1;
@@ -168,21 +333,31 @@ export class SecurityService {
     const nextRevoked = Array.from(
       new Set((updates.revokedDeviceIds ?? current.revokedDeviceIds).map((v) => String(v || '').trim()).filter(Boolean))
     );
+    const nextPrimaryHostId =
+      current.primaryHostDeviceId ||
+      (cfg.lanRole === 'HOST' ? identity.deviceUuid : '');
+    const sigBaseHash = current.pinHash || nextPinHash;
+    const ownerAuthSig =
+      authCheck.verifiedByOwnerPin || sigBaseHash
+        ? this.computeOwnerPolicySig(sigBaseHash, current.firmId, nextMode, nextVersion, identity.deviceUuid)
+        : '';
     const nowUtc = new Date().toISOString();
     const syncUuid = `policy-firm-${current.firmId}`;
 
     db.prepare(
       `INSERT INTO company_security_policy (
          firm_id, lock_mode, pin_hash, pin_salt, policy_version,
-         locked_by_device_id, owner_google_email, offline_lease_hours,
+         locked_by_device_id, primary_host_device_id, owner_auth_sig, owner_google_email, offline_lease_hours,
          revoked_device_ids_json, updated_at_utc, sync_uuid, is_deleted
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
        ON CONFLICT(firm_id) DO UPDATE SET
          lock_mode = excluded.lock_mode,
          pin_hash = excluded.pin_hash,
          pin_salt = excluded.pin_salt,
          policy_version = excluded.policy_version,
          locked_by_device_id = excluded.locked_by_device_id,
+         primary_host_device_id = COALESCE(NULLIF(company_security_policy.primary_host_device_id, ''), excluded.primary_host_device_id),
+         owner_auth_sig = excluded.owner_auth_sig,
          owner_google_email = excluded.owner_google_email,
          offline_lease_hours = excluded.offline_lease_hours,
          revoked_device_ids_json = excluded.revoked_device_ids_json,
@@ -196,6 +371,8 @@ export class SecurityService {
       nextPinSalt,
       nextVersion,
       identity.deviceUuid,
+      nextPrimaryHostId,
+      ownerAuthSig,
       nextOwnerEmail,
       nextLeaseHours,
       JSON.stringify(nextRevoked),
@@ -247,26 +424,30 @@ export class SecurityService {
     return this.getCompanySecurityPolicy(db);
   }
 
-  public static appendRevokedDeviceToPolicy(deviceId: string, conn?: SQLiteConnection): void {
+  public static appendRevokedDeviceToPolicy(
+    deviceId: string,
+    conn?: SQLiteConnection,
+    ownerPin?: string
+  ): void {
     const cleanId = String(deviceId || '').trim();
     if (!cleanId) return;
     const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
     if (!db || !db.isOpen()) return;
     const current = this.getCompanySecurityPolicy(db);
     if (current.revokedDeviceIds.includes(cleanId)) {
-      // Bump version anyway so waiting clients re-evaluate policy cleanly
-      this.upsertCompanySecurityPolicy({ revokedDeviceIds: current.revokedDeviceIds }, db);
+      this.upsertCompanySecurityPolicy({ revokedDeviceIds: current.revokedDeviceIds, ownerPin }, db);
       return;
     }
     this.upsertCompanySecurityPolicy(
-      { revokedDeviceIds: [...current.revokedDeviceIds, cleanId] },
+      { revokedDeviceIds: [...current.revokedDeviceIds, cleanId], ownerPin },
       db
     );
   }
 
   public static setGlobalFreeze(
     enabled: boolean,
-    conn?: SQLiteConnection
+    conn?: SQLiteConnection,
+    ownerPin?: string
   ): { success: boolean; status: SecurityStatusSnapshot; error?: string } {
     const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
     if (!db || !db.isOpen()) {
@@ -279,11 +460,21 @@ export class SecurityService {
 
     const actor = ActivityLoggerService.getCurrentActor();
     const role = String(actor.userRole || '').toUpperCase();
-    if (role !== 'OWNER' && role !== 'ADMIN') {
+    if (role !== 'OWNER' && role !== 'ADMIN' && !ownerPin) {
       return {
         success: false,
         status: this.getActiveSecurityStatus(db),
-        error: 'Only the Master Owner can trigger or clear Global Company Lockdown.',
+        error: 'Only the Master Owner (or verified Owner PIN) can trigger or clear Global Company Lockdown.',
+      };
+    }
+
+    try {
+      this.assertHostOrOwnerAuthority(db, ownerPin);
+    } catch (authErr: any) {
+      return {
+        success: false,
+        status: this.getActiveSecurityStatus(db),
+        error: authErr?.message || 'Only the Primary Host PC (or verified Owner PIN) can trigger Global Lockdown.',
       };
     }
 
@@ -324,6 +515,7 @@ export class SecurityService {
         lockMode: nextMode,
         pinHash,
         pinSalt,
+        ownerPin,
       },
       db
     );
@@ -554,6 +746,15 @@ export class SecurityService {
 
     const policy = this.getCompanySecurityPolicy(db || undefined);
     const lockEval = this.getWorkspaceLockEvaluation(db || undefined);
+    const syncCfg = SecureVaultService.getSyncConfig();
+    const identity = DeviceIdentityService.getOrCreateIdentity();
+    const resolvedPrimaryHostId =
+      policy.primaryHostDeviceId ||
+      (syncCfg.lanRole === 'HOST' ? identity.deviceUuid : '');
+    const isPrimaryHost =
+      syncCfg.lanRole === 'HOST' ||
+      (Boolean(resolvedPrimaryHostId) && resolvedPrimaryHostId === identity.deviceUuid) ||
+      (!resolvedPrimaryHostId && syncCfg.syncMode === 'OFFLINE');
     const effectiveMultiUser =
       multiUserEnabled ||
       policy.lockMode === 'MULTI_USER_PIN' ||
@@ -603,6 +804,8 @@ export class SecurityService {
       policyLockMode: policy.lockMode,
       policyVersion: policy.policyVersion,
       lockedByDeviceId: policy.lockedByDeviceId,
+      primaryHostDeviceId: resolvedPrimaryHostId,
+      isPrimaryHost,
       ownerGoogleEmail: policy.ownerGoogleEmail,
       offlineLeaseHours: policy.offlineLeaseHours,
       revokedDeviceIds: policy.revokedDeviceIds,
@@ -835,6 +1038,10 @@ export class SecurityService {
              updated_at = CURRENT_TIMESTAMP
            WHERE user_id = ?`
         ).run(plainEnc, pinHash, pinSalt, pinScrypt, pinSalt, ownerRow.user_id);
+        SyncEngineService.recordSyncMutation(
+          { tableName: 'urp_users', pkValue: ownerRow.user_id, operation: 'UPSERT' },
+          db
+        );
       }
 
       this.syncMultiUserStaffState(db, true);
@@ -854,6 +1061,7 @@ export class SecurityService {
         },
         db
       );
+      syncEventBus.emit('outbox-queued', { tableName: 'urp_users' });
     });
 
     try {
@@ -904,14 +1112,31 @@ export class SecurityService {
           });
         }
       }
+
+      const allUserRows = db.prepare('SELECT user_id FROM urp_users').all() as Array<{ user_id: number }>;
+      for (const u of allUserRows) {
+        SyncEngineService.recordSyncMutation(
+          { tableName: 'urp_users', pkValue: u.user_id, operation: 'UPSERT' },
+          db
+        );
+      }
+      if (allUserRows.length > 0) {
+        syncEventBus.emit('outbox-queued', { tableName: 'urp_users' });
+      }
     } catch {
       // Ignore if urp_users is unavailable
     }
   }
 
-  public static disableAllLocks(conn?: SQLiteConnection): SecurityStatusSnapshot {
-    SecureVaultService.setDeviceLockConfig({ enabled: false });
+  public static disableAllLocks(
+    conn?: SQLiteConnection,
+    options?: { ownerPin?: string; bypassAuthorityCheck?: boolean }
+  ): SecurityStatusSnapshot {
     const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+    if (db && !options?.bypassAuthorityCheck) {
+      this.assertHostOrOwnerAuthority(db, options?.ownerPin);
+    }
+    SecureVaultService.setDeviceLockConfig({ enabled: false });
     if (db) {
       db.transaction(() => {
         this.setDbSetting(db, 'security_mode', 'NONE');
@@ -921,7 +1146,10 @@ export class SecurityService {
         this.setDbSetting(db, 'require_owner_pin', '0');
         this.setDbSetting(db, 'require_user_pin', '0');
         this.syncMultiUserStaffState(db, false);
-        this.upsertCompanySecurityPolicy({ lockMode: 'NONE' }, db);
+        this.upsertCompanySecurityPolicy(
+          { lockMode: 'NONE', ownerPin: options?.ownerPin, bypassAuthorityCheck: options?.bypassAuthorityCheck },
+          db
+        );
       });
     }
     return this.getActiveSecurityStatus(db || undefined);
@@ -1261,7 +1489,7 @@ Write-Output "INVALID_CRED"; exit 5
     }
 
     if (input.disableLockAfterVerify) {
-      return { success: true, status: this.disableAllLocks(db || undefined) };
+      return { success: true, status: this.disableAllLocks(db || undefined, { bypassAuthorityCheck: true }) };
     }
 
     const cleanNewPin = String(input.newPin || '').trim();
@@ -1293,6 +1521,7 @@ Write-Output "INVALID_CRED"; exit 5
             lockMode: nextMode,
             pinHash: hash,
             pinSalt: salt,
+            bypassAuthorityCheck: true,
           },
           db
         );
@@ -1312,7 +1541,7 @@ Write-Output "INVALID_CRED"; exit 5
     } else if (db) {
       const policy = this.getCompanySecurityPolicy(db);
       if (policy.lockMode === 'GLOBAL_FREEZE') {
-        this.setGlobalFreeze(false, db);
+        this.upsertCompanySecurityPolicy({ lockMode: 'MULTI_USER_PIN', bypassAuthorityCheck: true }, db);
       }
       this.markSessionUnlocked(db);
     }

@@ -2035,9 +2035,13 @@ export class LanSyncService {
     }
   }
 
-  public static revokeClientAccess(deviceId: string, conn?: SQLiteConnection): void {
+  public static revokeClientAccess(deviceId: string, conn?: SQLiteConnection, ownerPin?: string): void {
     const cleanId = String(deviceId || '').trim();
     if (!cleanId) return;
+    const db = this.resolveHostDb(conn);
+    if (db) {
+      SecurityService.assertHostOrOwnerAuthority(db, ownerPin);
+    }
     const cfg = SecureVaultService.getSyncConfig();
     const existingRevoked = new Set(cfg.revokedDeviceIds || []);
     existingRevoked.add(cleanId);
@@ -2045,7 +2049,6 @@ export class LanSyncService {
       revokedDeviceIds: Array.from(existingRevoked),
     });
 
-    const db = this.resolveHostDb(conn);
     let companyUuid = String(cfg.pairedCompanyUuid || '');
     if (db) {
       try {
@@ -2054,9 +2057,7 @@ export class LanSyncService {
           .get() as { setting_value?: string } | undefined;
         if (uuidRow?.setting_value) companyUuid = String(uuidRow.setting_value).trim();
       } catch {}
-      try {
-        SecurityService.appendRevokedDeviceToPolicy(cleanId, db);
-      } catch {}
+      SecurityService.appendRevokedDeviceToPolicy(cleanId, db, ownerPin);
       try {
         db.prepare(`UPDATE sync_peer_devices SET status = 'REVOKED' WHERE device_id = ?`).run(cleanId);
       } catch {}

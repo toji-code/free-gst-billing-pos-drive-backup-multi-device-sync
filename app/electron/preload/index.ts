@@ -357,8 +357,12 @@ contextBridge.exposeInMainWorld('api', {
   getOsAdminInfo: () => ipcRenderer.invoke('security:getOsAdminInfo'),
   disableAllLocks: (currentPin?: string) => ipcRenderer.invoke('security:disableAllLocks', currentPin),
   verifyDevicePin: (pin: string) => ipcRenderer.invoke('security:verifyDevicePin', pin),
-  setGlobalFreeze: (enabled: boolean) => ipcRenderer.invoke('security:setGlobalFreeze', enabled),
-  lockWorkspace: () => ipcRenderer.invoke('security:lockWorkspace'),
+  setGlobalFreeze: (enabled: boolean, ownerPin?: string) =>
+    ipcRenderer.invoke('security:setGlobalFreeze', enabled, ownerPin),
+  lockWorkspace: (propagateAcrossSync = false) =>
+    ipcRenderer.invoke('security:lockWorkspace', propagateAcrossSync),
+  unlockTerminal: (input: { userId?: number; asOwner?: boolean; pin?: string }) =>
+    ipcRenderer.invoke('security:unlockTerminal', input),
   verifyRecoveryAndResetPin: (input: any) => ipcRenderer.invoke('security:verifyRecoveryAndResetPin', input),
   completeOnboarding: (input: any) => ipcRenderer.invoke('auth:completeOnboarding', input),
   loginWithPassword: (input: any) => ipcRenderer.invoke('auth:loginWithPassword', input),
@@ -571,7 +575,8 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('sync:pairLanHost', input),
   pullLanBootstrap: () => ipcRenderer.invoke('sync:pullBootstrap'),
   syncNow: () => ipcRenderer.invoke('sync:syncNow'),
-  revokePeerAccess: (deviceId: string) => ipcRenderer.invoke('sync:revokePeerAccess', deviceId),
+  revokePeerAccess: (deviceId: string, ownerPin?: string) =>
+    ipcRenderer.invoke('sync:revokePeerAccess', deviceId, ownerPin),
   discoverCloudCompanies: () => ipcRenderer.invoke('sync:discoverCloudCompanies'),
   joinCloudCompany: (payload: { company: any; mode: 'JOIN_TERMINAL' | 'PROMOTE_HOST' }) =>
     ipcRenderer.invoke('sync:joinCloudCompany', payload),
@@ -606,6 +611,11 @@ contextBridge.exposeInMainWorld('api', {
     const handler = (_: any, status: any) => callback(status);
     ipcRenderer.on('sync:security-policy-changed', handler);
     return () => ipcRenderer.removeListener('sync:security-policy-changed', handler);
+  },
+  onUsersSynced: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('sync:users-synced', handler);
+    return () => ipcRenderer.removeListener('sync:users-synced', handler);
   },
   onRevokedWiped: (callback: (detail: { companyUuid?: string; source?: string; zeroCompanies?: boolean }) => void) => {
     const handler = (_: any, detail: any) => callback(detail);

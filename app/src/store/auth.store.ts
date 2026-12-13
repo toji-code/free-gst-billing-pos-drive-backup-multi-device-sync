@@ -69,8 +69,13 @@ interface AuthState {
 
   loadUsers: (includeInactive?: boolean) => Promise<void>;
   switchUser: (user: User, secretOrPin?: string) => Promise<boolean>;
-  lockScreen: () => void;
+  lockScreen: (propagateAcrossSync?: boolean) => void;
   unlockScreen: (pin: string) => Promise<boolean>;
+  unlockTerminalSession: (input: {
+    userId?: number;
+    asOwner?: boolean;
+    pin?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
   applySyncedSecurityPolicy: (status: SecurityStatusSnapshot) => void;
   handleRevokedAndWiped: () => Promise<void>;
   setUserPin: (userId: number, pin: string | null, ownerPassword?: string) => Promise<boolean>;
@@ -659,8 +664,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  lockScreen: () => {
-    void window.api?.lockWorkspace?.();
+  lockScreen: (propagateAcrossSync = false) => {
+    void window.api?.lockWorkspace?.(propagateAcrossSync);
     if (get().isLocked) return;
     set({ isLocked: true });
   },
@@ -689,6 +694,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             : state.isLocked
         : false,
     });
+    if (status.multiUserStaffEnabled || status.policyLockMode === 'MULTI_USER_PIN') {
+      void get().loadUsers();
+    }
   },
 
   handleRevokedAndWiped: async () => {
@@ -700,6 +708,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
+  unlockTerminalSession: async (input: { userId?: number; asOwner?: boolean; pin?: string }) => {
+    try {
+      const res = await window.api.unlockTerminal(input);
+      if (res.success && res.user) {
+        await get().loadUsers();
+        set({
+          currentUser: res.user,
+          isLocked: false,
+          error: null,
+          ...(res.status ? { securityStatus: res.status, lockMode: res.status.activeMode } : {}),
+        });
+        const ui = useUIStore.getState();
+        if (!canRoleAccessRoute(res.user.role, ui.currentRoute)) {
+          ui.setCurrentRoute(getDefaultRouteForRole(res.user.role));
+        }
+        return { success: true };
+      }
+      return { success: false, error: res.error || 'Incorrect PIN. Please try again.' };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Unable to unlock terminal.' };
+    }
+  },
+
   unlockScreen: async (pin: string) => {
     const { currentUser, lockMode, securityStatus } = get();
     const activeMode = securityStatus?.activeMode || lockMode;
@@ -708,41 +739,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       securityStatus?.policyLockMode === 'GLOBAL_FREEZE' ||
       securityStatus?.policyLockMode === 'OWNER_PIN' ||
       !currentUser;
-
-    if (forceOwnerVerify) {
-      const res = await window.api.verifyDevicePin(pin);
-      if (res.valid) {
-        set({
-          isLocked: false,
-          error: null,
-          ...(res.status ? { securityStatus: res.status, lockMode: res.status.activeMode } : {}),
-        });
-        return true;
-      }
-      return false;
-    }
-
-    if (!currentUser.has_pin && !currentUser.has_password) {
-      const res = await window.api.verifyDevicePin(pin);
-      if (res.valid) {
-        set({ isLocked: false, error: null });
-        return true;
-      }
-      set({ isLocked: false, error: null });
-      return true;
-    }
-
-    const verifyRes = await window.api.verifyUserPin(currentUser.user_id, pin);
-    if (verifyRes.isValid) {
-      const fresh = await get().refreshSecurityStatus().catch(() => null);
-      set({
-        isLocked: false,
-        error: null,
-        ...(fresh ? { securityStatus: fresh, lockMode: fresh.activeMode } : {}),
-      });
-      return true;
-    }
-    return false;
+    const res = await get().unlockTerminalSession({
+      userId: currentUser?.user_id,
+      asOwner: forceOwnerVerify,
+      pin,
+    });
+    return res.success;
   },
 
   setUserPin: async (userId: number, pin: string | null, ownerPassword?: string) => {

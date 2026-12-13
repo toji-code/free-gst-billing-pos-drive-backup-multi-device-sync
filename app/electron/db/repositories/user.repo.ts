@@ -15,7 +15,7 @@ import { TwoFactorService } from '../../services/two-factor.service';
 import { GoogleOAuthService } from '../../services/google-oauth.service';
 import { GoogleCloudService } from '../../services/google-cloud.service';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { SyncEngineService, syncEventBus } from '../../services/sync-engine.service';
 import {
   canRoleEditUser,
   evaluateUserSwitchPermission,
@@ -589,6 +589,8 @@ export class UserRepository {
       const res = conn
         .prepare('UPDATE urp_users SET pin_hash = ?, pin_salt = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?')
         .run(storedHash, storedSalt, userId);
+      SyncEngineService.recordSyncMutation({ tableName: 'urp_users', pkValue: userId, operation: 'UPSERT' }, conn);
+      syncEventBus.emit('outbox-queued', { tableName: 'urp_users', userId });
       ActivityLoggerService.log(
         {
           actionType: 'UPDATE',
@@ -606,6 +608,8 @@ export class UserRepository {
       const res = conn
         .prepare('UPDATE urp_users SET pin_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?')
         .run(storedHash, userId);
+      SyncEngineService.recordSyncMutation({ tableName: 'urp_users', pkValue: userId, operation: 'UPSERT' }, conn);
+      syncEventBus.emit('outbox-queued', { tableName: 'urp_users', userId });
       return res.changes > 0;
     }
   }
@@ -703,6 +707,7 @@ export class UserRepository {
 
     const newUserId = Number(res.lastInsertRowid);
     SyncEngineService.recordSyncMutation({ tableName: 'urp_users', pkValue: newUserId, operation: 'UPSERT' }, conn);
+    syncEventBus.emit('outbox-queued', { tableName: 'urp_users', userId: newUserId });
     const created = this.getUser(newUserId)!;
     ActivityLoggerService.log(
       {
@@ -873,6 +878,7 @@ export class UserRepository {
     }
 
     SyncEngineService.recordSyncMutation({ tableName: 'urp_users', pkValue: userId, operation: 'UPSERT' }, conn);
+    syncEventBus.emit('outbox-queued', { tableName: 'urp_users', userId });
     const updated = this.getUser(userId)!;
     ActivityLoggerService.log(
       {

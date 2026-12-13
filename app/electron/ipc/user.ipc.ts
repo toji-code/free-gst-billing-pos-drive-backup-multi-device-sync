@@ -40,6 +40,7 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
       }
       const isValid = repo.verifyPin(userId, pin);
       if (isValid) {
+        SecurityService.setActiveTerminalSessionUser({ userId });
         SecurityService.markSessionUnlocked();
       }
       return { success: true, isValid };
@@ -194,6 +195,9 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
               error: 'Workspace is locked under Global Company Lockdown. Only the Master Owner PIN can unlock.',
             };
           }
+          if (res.user?.user_id) {
+            SecurityService.setActiveTerminalSessionUser({ userId: res.user.user_id });
+          }
           SecurityService.markSessionUnlocked();
         }
         return res;
@@ -220,6 +224,9 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
             success: false,
             error: 'Global Company Lockdown is active. Only the Master Owner can unlock.',
           };
+        }
+        if (res.user?.user_id) {
+          SecurityService.setActiveTerminalSessionUser({ userId: res.user.user_id });
         }
         SecurityService.markSessionUnlocked();
       }
@@ -446,7 +453,7 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
           }
         }
       }
-      const status = SecurityService.disableAllLocks();
+      const status = SecurityService.disableAllLocks(undefined, { ownerPin: currentPin });
       return { success: true, status };
     } catch (err: any) {
       return { success: false, error: err.message };
@@ -479,22 +486,88 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
     }
   });
 
-  ipcMain.handle('security:setGlobalFreeze', async (_, enabled: boolean) => {
+  ipcMain.handle('security:setGlobalFreeze', async (_, enabled: boolean, ownerPin?: string) => {
     try {
-      return SecurityService.setGlobalFreeze(Boolean(enabled));
+      return SecurityService.setGlobalFreeze(Boolean(enabled), undefined, ownerPin);
     } catch (err: any) {
       return { success: false, error: err.message };
     }
   });
 
-  ipcMain.handle('security:lockWorkspace', async () => {
+  ipcMain.handle('security:lockWorkspace', async (_, propagateAcrossSync = false) => {
     try {
-      SecurityService.lockSession(undefined, true);
+      SecurityService.lockSession(undefined, Boolean(propagateAcrossSync));
       return { success: true, status: SecurityService.getActiveSecurityStatus() };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
   });
+
+  ipcMain.handle(
+    'security:unlockTerminal',
+    async (_, input: { userId?: number; asOwner?: boolean; pin?: string }) => {
+      try {
+        const policy = SecurityService.getCompanySecurityPolicy();
+        const status = SecurityService.getActiveSecurityStatus();
+        const cleanPin = String(input?.pin || '').trim();
+        const isGlobalFreeze = policy.lockMode === 'GLOBAL_FREEZE';
+        const isOwnerOnlyMode =
+          Boolean(input?.asOwner) ||
+          isGlobalFreeze ||
+          policy.lockMode === 'OWNER_PIN' ||
+          status.activeMode === 'APP_LOCK';
+
+        if (isOwnerOnlyMode) {
+          const deviceValid = SecureVaultService.getDeviceLockConfig().enabled
+            ? SecureVaultService.verifyDeviceLockPin(cleanPin)
+            : false;
+          const ownerCheck = repo.verifyOwnerSecret(cleanPin);
+          const policyHashValid =
+            Boolean(policy.pinHash && policy.pinSalt) &&
+            SecureVaultService.verifySecret(cleanPin, policy.pinHash, policy.pinSalt);
+          if (!cleanPin || (!deviceValid && !ownerCheck.valid && !policyHashValid)) {
+            return { success: false, error: 'Incorrect Master Owner PIN.' };
+          }
+          const ownerUser = repo.ensureSingleMasterOwner();
+          const mappedOwner = repo.getUser(ownerUser.user_id)!;
+          ActivityLoggerService.setCurrentActor({
+            userId: mappedOwner.user_id,
+            userName: mappedOwner.username,
+            userRole: mappedOwner.role,
+          });
+          SecurityService.setActiveTerminalSessionUser({ userId: mappedOwner.user_id });
+          SecurityService.markSessionUnlocked();
+          return {
+            success: true,
+            user: mappedOwner,
+            status: SecurityService.getActiveSecurityStatus(),
+          };
+        }
+
+        const targetUserId = Number(input?.userId || 0);
+        if (!targetUserId) {
+          return { success: false, error: 'Select a user profile to unlock this terminal.' };
+        }
+        const res = await repo.loginWithQuickUser({
+          userId: targetUserId,
+          passwordOrPin: cleanPin,
+          rememberDevice: true,
+        });
+        if (!res.success || !res.user) {
+          return { success: false, error: res.error || 'Incorrect PIN or Password.' };
+        }
+        SecurityService.setActiveTerminalSessionUser({ userId: res.user.user_id });
+        SecurityService.markSessionUnlocked();
+        return {
+          success: true,
+          user: res.user,
+          status: SecurityService.getActiveSecurityStatus(),
+        };
+      } catch (err: any) {
+        return { success: false, error: err?.message || 'Unable to unlock terminal.' };
+      }
+    }
+  );
 
   ipcMain.handle('security:verifyRecoveryAndResetPin', async (_, input: any) => {
     try {

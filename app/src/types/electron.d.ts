@@ -594,13 +594,19 @@ export interface ElectronAPI {
     status?: SecurityStatusSnapshot;
     error?: string;
   }>;
-  setGlobalFreeze: (enabled: boolean) => Promise<{
+  setGlobalFreeze: (enabled: boolean, ownerPin?: string) => Promise<{
     success: boolean;
     status?: SecurityStatusSnapshot;
     error?: string;
   }>;
-  lockWorkspace: () => Promise<{
+  lockWorkspace: (propagateAcrossSync?: boolean) => Promise<{
     success: boolean;
+    status?: SecurityStatusSnapshot;
+    error?: string;
+  }>;
+  unlockTerminal: (input: { userId?: number; asOwner?: boolean; pin?: string }) => Promise<{
+    success: boolean;
+    user?: User;
     status?: SecurityStatusSnapshot;
     error?: string;
   }>;
@@ -1065,7 +1071,7 @@ export interface ElectronAPI {
     status?: SyncStatusSnapshot;
     error?: string;
   }>;
-  revokePeerAccess: (deviceId: string) => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
+  revokePeerAccess: (deviceId: string, ownerPin?: string) => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
   discoverCloudCompanies: () => Promise<{ success: boolean; companies: DiscoveredCloudCompany[]; error?: string }>;
   joinCloudCompany: (payload: {
     company: DiscoveredCloudCompany;
@@ -1081,6 +1087,7 @@ export interface ElectronAPI {
     callback: (activity: { type: string; deviceId?: string; deviceName?: string; ip?: string; message?: string }) => void
   ) => () => void;
   onSecurityPolicyChanged: (callback: (status: SecurityStatusSnapshot) => void) => () => void;
+  onUsersSynced: (callback: () => void) => () => void;
   onRevokedWiped: (
     callback: (detail: { companyUuid?: string; source?: string; zeroCompanies?: boolean }) => void
   ) => () => void;

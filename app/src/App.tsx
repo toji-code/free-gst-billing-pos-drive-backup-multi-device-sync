@@ -73,12 +73,16 @@ export const App: React.FC = () => {
         }
       });
     });
+    const unsubUsersSynced = window.api?.onUsersSynced?.(() => {
+      void useAuthStore.getState().loadUsers();
+    });
     const unsubRevoked = window.api?.onRevokedWiped?.(() => {
       void useAuthStore.getState().handleRevokedAndWiped();
     });
     return () => {
       unsubPolicy?.();
       unsubRemoteApplied?.();
+      unsubUsersSynced?.();
       unsubRevoked?.();
     };
   }, [checkAuthStatus]);

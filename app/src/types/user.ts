@@ -104,6 +104,8 @@ export interface SecurityStatusSnapshot {
   policyLockMode?: CompanyPolicyLockMode;
   policyVersion?: number;
   lockedByDeviceId?: string;
+  primaryHostDeviceId?: string;
+  isPrimaryHost?: boolean;
   ownerGoogleEmail?: string;
   offlineLeaseHours?: number;
   revokedDeviceIds?: string[];
