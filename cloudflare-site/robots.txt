@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Allow: /download
+Allow: /store
+Allow: /icon.png
+Allow: /favicon.ico
+Allow: /google59bfd5bf16ea4fb6.html
