@@ -194,6 +194,7 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   });
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [justPublished, setJustPublished] = useState(false);
+  const [hasUnpublishedCatalogChanges, setHasUnpublishedCatalogChanges] = useState(false);
   const [editingBrand, setEditingBrand] = useState(false);
   const [editingOrdering, setEditingOrdering] = useState(false);
   const [copiedFlag, setCopiedFlag] = useState(false);
@@ -698,15 +699,19 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
   };
 
   const handlePublishStore = async (customSuccessMessage?: unknown) => {
-    if (config) {
-      await handleSaveConfig(config, true);
-    }
     setBusyAction('publish');
     try {
+      if (config) {
+        const saveRes = await window.api.saveOnlineStoreConfig(config);
+        if (saveRes.success && saveRes.config) {
+          setConfig(saveRes.config);
+        }
+      }
       const res = await window.api.publishOnlineStoreToDrive();
+      await loadAllStoreData();
       if (res.success) {
-        await loadAllStoreData();
         setJustPublished(true);
+        setHasUnpublishedCatalogChanges(false);
         const toastMsg =
           typeof customSuccessMessage === 'string' && customSuccessMessage.trim()
             ? customSuccessMessage
@@ -715,12 +720,92 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
               : `Published ${res.itemsCount} items (${res.driveSynced ? 'Google Drive mirror synced' : 'link ready'})!`;
         showToast('success', toastMsg);
       } else {
-        await loadAllStoreData();
         showToast('error', res.error || 'Publish failed.');
       }
     } finally {
       setBusyAction(null);
     }
+  };
+
+  /** Refreshes catalog/stock/prices from SQLite and republishes immediately to the live storefront. */
+  const handleSyncCatalogAndPublish = async () => {
+    if (busyAction !== null) return;
+    setBusyAction('catalogSync');
+    try {
+      // Flush any unsaved inline row price/badge/color edits into SQLite before refreshing & publishing
+      const dirtyEntries = Object.entries(itemEdits);
+      for (const [idStr, draft] of dirtyEntries) {
+        const itemId = Number(idStr);
+        if (!Number.isFinite(itemId)) continue;
+        const overrideVal = draft.priceOverride.trim() !== '' ? Number(draft.priceOverride) : null;
+        await window.api.updateOnlineStoreItemConfig({
+          itemId,
+          storePriceOverride:
+            Number.isFinite(overrideVal) && Number(overrideVal) > 0 ? overrideVal : null,
+          badgeText: draft.badgeText,
+          ...(draft.tileColor !== undefined ? { tileColor: draft.tileColor } : {}),
+        });
+      }
+      if (dirtyEntries.length > 0) {
+        setItemEdits({});
+      }
+
+      if (config) {
+        const saveRes = await window.api.saveOnlineStoreConfig(config);
+        if (saveRes.success && saveRes.config) {
+          setConfig(saveRes.config);
+        }
+      }
+
+      // Reload latest SQLite items, stock quantities, and prices first
+      await loadAllStoreData();
+
+      // Republish catalog & store config live to Cloudflare Worker / Google Drive
+      const pubRes = await window.api.publishOnlineStoreToDrive();
+      await loadAllStoreData();
+
+      if (pubRes.success) {
+        setJustPublished(true);
+        setHasUnpublishedCatalogChanges(false);
+        showToast('success', 'Catalog synced & published live to Online Store');
+      } else {
+        setHasUnpublishedCatalogChanges(true);
+        setJustPublished(false);
+        showToast(
+          'error',
+          `Local SQLite stock & prices refreshed, but live publish failed: ${
+            pubRes.error || 'Verify internet connection or Google Drive sign-in, then click Sync again.'
+          }`
+        );
+      }
+    } catch (err: any) {
+      setHasUnpublishedCatalogChanges(true);
+      showToast(
+        'error',
+        err?.message || 'Catalog sync interrupted. Verify connection and click Sync again.'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const finalizeBulkCatalogUpdate = async (localMessage: string) => {
+    await loadAllStoreData();
+    try {
+      const pubRes = await window.api.publishOnlineStoreToDrive();
+      if (pubRes.success) {
+        setJustPublished(true);
+        setHasUnpublishedCatalogChanges(false);
+        await loadAllStoreData();
+        showToast('success', `${localMessage} Synced & published live to Online Store.`);
+        return;
+      }
+    } catch {
+      // Fall through to mark pending live sync cleanly
+    }
+    setJustPublished(false);
+    setHasUnpublishedCatalogChanges(true);
+    showToast('info', `${localMessage} Unpublished changes — click Sync to publish live.`);
   };
 
   const handleSelectedBulkUpdate = async (action: {
@@ -737,9 +822,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
         ...action,
       });
       if (res.success) {
-        setJustPublished(false);
-        await loadAllStoreData();
-        showToast('success', `Updated ${res.updated || selectedCatalogIds.length} selected store items.`);
+        await finalizeBulkCatalogUpdate(
+          `Updated ${res.updated || selectedCatalogIds.length} selected store items.`
+        );
       } else {
         showToast('error', res.error || 'Bulk update failed.');
       }
@@ -864,12 +949,13 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
     if (items.length === 0) return;
     setBusyAction('bulkCatalog');
     try {
+      let localMsg = '';
       if (mode === 'ALL') {
         await window.api.bulkOnlineStoreVisibility({
           itemIds: items.map((i) => i.item_id),
           isVisible: true,
         });
-        showToast('success', `All ${items.length} items enabled in Online Store.`);
+        localMsg = `All ${items.length} items enabled in Online Store.`;
       } else if (mode === 'IN_STOCK') {
         const inStockIds = items.filter((i) => i.stock_qty > 0).map((i) => i.item_id);
         const oosIds = items.filter((i) => i.stock_qty <= 0).map((i) => i.item_id);
@@ -879,14 +965,11 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
         if (oosIds.length > 0) {
           await window.api.bulkOnlineStoreVisibility({ itemIds: oosIds, isVisible: false });
         }
-        showToast(
-          'success',
-          `Showing ${inStockIds.length} in-stock items; hidden ${oosIds.length} out-of-stock.`
-        );
+        localMsg = `Showing ${inStockIds.length} in-stock items; hidden ${oosIds.length} out-of-stock.`;
       } else if (mode === 'HIDE_OOS') {
         const oosIds = items.filter((i) => i.stock_qty <= 0).map((i) => i.item_id);
         await window.api.bulkOnlineStoreVisibility({ itemIds: oosIds, isVisible: false });
-        showToast('success', `Hidden ${oosIds.length} out-of-stock items.`);
+        localMsg = `Hidden ${oosIds.length} out-of-stock items.`;
       } else if (mode === 'RESET_PRICES') {
         for (const it of items.filter((x) => x.store_price_override != null)) {
           await window.api.updateOnlineStoreItemConfig({
@@ -895,9 +978,9 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
           });
         }
         setItemEdits({});
-        showToast('success', 'Synced all storefront prices cleanly back to ERP Sale Price.');
+        localMsg = 'Reset all storefront overrides to ERP Sale Price.';
       }
-      await loadAllStoreData();
+      await finalizeBulkCatalogUpdate(localMsg);
     } finally {
       setBusyAction(null);
     }
@@ -914,6 +997,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
     });
     if (res.success && res.item) {
       setItems((prev) => prev.map((r) => (r.item_id === item.item_id ? res.item! : r)));
+      setJustPublished(false);
+      setHasUnpublishedCatalogChanges(true);
     }
   };
 
@@ -932,7 +1017,14 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
     });
     if (res.success && res.item) {
       setItems((prev) => prev.map((r) => (r.item_id === item.item_id ? res.item! : r)));
-      showToast('success', `Saved storefront config for ${item.item_name}`);
+      setItemEdits((prev) => {
+        const next = { ...prev };
+        delete next[item.item_id];
+        return next;
+      });
+      setJustPublished(false);
+      setHasUnpublishedCatalogChanges(true);
+      showToast('success', `Saved storefront config for ${item.item_name} — click Sync to publish live.`);
     }
   };
 
@@ -952,6 +1044,8 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
     });
     if (res.success && res.item) {
       setItems((prev) => prev.map((r) => (r.item_id === item.item_id ? res.item! : r)));
+      setJustPublished(false);
+      setHasUnpublishedCatalogChanges(true);
     }
   };
 
@@ -2317,14 +2411,30 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
             title="Online Store Inventory"
             subtitle="Manage item visibility, featured stars, store pricing, and promo tags across your live storefront."
             actions={
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {hasUnpublishedCatalogChanges || Object.keys(itemEdits).length > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                    Unpublished changes — click Sync to publish live
+                  </span>
+                ) : justPublished ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Synced Live
+                  </span>
+                ) : null}
                 <Button
                   disabled={busyAction !== null}
-                  onClick={() => void handlePublishStore('Catalog synced to live storefront')}
+                  onClick={() => void handleSyncCatalogAndPublish()}
+                  title="Refresh SQLite stock & prices and republish live storefront immediately"
                   className="h-9 px-4 rounded-lg text-[13px] font-semibold shadow-xs"
                 >
-                  <RefreshCw className={`w-4 h-4 mr-2 ${busyAction === 'publish' ? 'animate-spin' : ''}`} />
-                  {busyAction === 'publish' ? 'Syncing Catalog...' : 'Sync Catalog'}
+                  <RefreshCw
+                    className={`w-4 h-4 mr-2 ${
+                      busyAction === 'catalogSync' || busyAction === 'publish' ? 'animate-spin' : ''
+                    }`}
+                  />
+                  {busyAction === 'catalogSync' || busyAction === 'publish'
+                    ? 'Syncing & Publishing...'
+                    : 'Sync'}
                 </Button>
               </div>
             }
