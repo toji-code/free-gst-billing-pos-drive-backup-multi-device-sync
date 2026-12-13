@@ -81,6 +81,7 @@ export type ActivityActionType =
   | 'EXPORT';
 
 export type SecurityLockMode = 'OFF' | 'APP_LOCK' | 'MULTI_USER_STAFF';
+export type CompanyPolicyLockMode = 'NONE' | 'OWNER_PIN' | 'MULTI_USER_PIN' | 'GLOBAL_FREEZE';
 
 export interface SecurityQuestionEntry {
   question: string;
@@ -100,6 +101,16 @@ export interface SecurityStatusSnapshot {
   googleConnected: boolean;
   googleEmail?: string;
   questionsList: string[];
+  policyLockMode?: CompanyPolicyLockMode;
+  policyVersion?: number;
+  lockedByDeviceId?: string;
+  ownerGoogleEmail?: string;
+  offlineLeaseHours?: number;
+  revokedDeviceIds?: string[];
+  workspaceLocked?: boolean;
+  clockTampered?: boolean;
+  offlineLeaseInvalid?: boolean;
+  offlineLeaseReason?: string;
 }
 
 export interface ActivityLogRecord {

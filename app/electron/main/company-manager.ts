@@ -42,6 +42,7 @@ export class CompanyManager {
   private backupsDir: string;
   private registry: CompanyRegistry = { activeCompanyId: null, companies: [] };
   private startupCompanyPicked = false;
+  private isRevoking = false;
 
   constructor() {
     // Isolated application directory in local app data: %APPDATA%/BillingApp
@@ -305,6 +306,7 @@ export class CompanyManager {
   }
 
   public async initialize(): Promise<CompanyMeta | null> {
+    await this.purgeRevokedCompaniesAtBoot();
     this.deduplicateRegistrySync();
     await this.deduplicateDuplicateNamedCompanies().catch((err) =>
       console.warn('[CompanyManager] Duplicate audit skipped:', err)
@@ -1205,6 +1207,27 @@ export class CompanyManager {
     const conn = await openDatabase(meta.dbPath);
     const runner = new MigrationRunner(conn);
     runner.runMigrations();
+
+    // Boot-time revocation trap: verify this device hasn't been revoked in company_security_policy
+    try {
+      const identity = DeviceIdentityService.getOrCreateIdentity();
+      const cfg = SecureVaultService.getSyncConfig();
+      const policy = SecurityService.getCompanySecurityPolicy(conn);
+      const isRevoked =
+        SecureVaultService.isCompanyRevoked(meta.id) ||
+        (meta.companyUuid ? SecureVaultService.isCompanyRevoked(meta.companyUuid) : false) ||
+        policy.revokedDeviceIds.includes(identity.deviceUuid) ||
+        (cfg.deviceId ? policy.revokedDeviceIds.includes(cfg.deviceId) : false);
+      if (isRevoked) {
+        await this.executeRevokeAndWipe(meta.companyUuid || meta.id);
+        throw new Error('REVOKED_AND_WIPED: Terminal access was revoked by Host PC.');
+      }
+    } catch (err: any) {
+      if (String(err?.message || '').includes('REVOKED_AND_WIPED')) {
+        throw err;
+      }
+    }
+
     // Lazily hydrate legacy kb_settings logo into companies.json metadata if unset
     if (meta.logoDataUrl === undefined) {
       try {
@@ -1236,6 +1259,169 @@ export class CompanyManager {
     conn.backup(backupPath);
     console.log(`[CompanyManager] Backup created at: ${backupPath}`);
     return backupPath;
+  }
+
+  private async unlinkFileWithRetry(filePath: string, retries = 4): Promise<void> {
+    if (!filePath || !fs.existsSync(filePath)) return;
+    for (let i = 0; i < retries; i++) {
+      try {
+        fs.unlinkSync(filePath);
+        return;
+      } catch (err: any) {
+        const code = String(err?.code || '');
+        if ((code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') && i < retries - 1) {
+          await new Promise((r) => setTimeout(r, 120));
+          continue;
+        }
+        console.warn(`[CompanyManager] Deferred cleanup (${code || err?.message}): ${filePath}`);
+        return;
+      }
+    }
+  }
+
+  private async wipeCompanyDiskArtifacts(meta: CompanyMeta): Promise<void> {
+    const resolvedCompaniesDir = path.resolve(this.companiesDir);
+    const baseDb = meta.dbPath ? path.resolve(meta.dbPath) : '';
+    const dbVariants = baseDb
+      ? [
+          baseDb,
+          `${baseDb}-wal`,
+          `${baseDb}-shm`,
+          `${baseDb}.bak`,
+          baseDb.replace(/\.sqlite$/i, '.db'),
+          `${baseDb.replace(/\.sqlite$/i, '.db')}-wal`,
+          `${baseDb.replace(/\.sqlite$/i, '.db')}-shm`,
+        ]
+      : [];
+    for (const p of Array.from(new Set(dbVariants))) {
+      if (p.startsWith(resolvedCompaniesDir)) {
+        await this.unlinkFileWithRetry(p);
+      }
+    }
+
+    const nameSlug = String(meta.name || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const uuidLower = String(meta.companyUuid || '').toLowerCase();
+    const idLower = String(meta.id || '').toLowerCase();
+    const backupDirs = [
+      this.backupsDir,
+      SecureVaultService.getDriveBackupSettings().localBackupDir || '',
+    ].filter(Boolean);
+
+    for (const dir of backupDirs) {
+      try {
+        if (!fs.existsSync(dir)) continue;
+        const entries = fs.readdirSync(dir);
+        for (const file of entries) {
+          const lower = file.toLowerCase();
+          if (!lower.endsWith('.bgsbak') && !lower.endsWith('.sqlite') && !lower.endsWith('.db')) continue;
+          const matchesUuid = uuidLower && lower.includes(uuidLower);
+          const matchesId = idLower && lower.includes(idLower);
+          const matchesSlug = nameSlug && nameSlug.length >= 3 && lower.includes(nameSlug);
+          if (matchesUuid || matchesId || matchesSlug) {
+            await this.unlinkFileWithRetry(path.join(dir, file));
+          }
+        }
+      } catch {
+        // ignore unreadable backup directory
+      }
+    }
+  }
+
+  public async purgeRevokedCompaniesAtBoot(): Promise<void> {
+    const revokedIds = new Set(SecureVaultService.getRevokedCompanyIds());
+    if (revokedIds.size === 0) return;
+
+    const toPurge = this.registry.companies.filter(
+      (c) => revokedIds.has(c.id) || (c.companyUuid && revokedIds.has(c.companyUuid))
+    );
+    if (toPurge.length === 0) return;
+
+    for (const c of toPurge) {
+      await this.wipeCompanyDiskArtifacts(c);
+      if (c.companyUuid) {
+        SecureVaultService.clearCompanySyncProfile(c.companyUuid);
+        SecureVaultService.clearOfflineLease(c.companyUuid);
+      }
+    }
+
+    const purgedIds = new Set(toPurge.map((c) => c.id));
+    this.registry.companies = this.registry.companies.filter((c) => !purgedIds.has(c.id));
+    if (this.registry.activeCompanyId && purgedIds.has(this.registry.activeCompanyId)) {
+      this.registry.activeCompanyId = this.registry.companies[0]?.id || null;
+      this.startupCompanyPicked = false;
+    }
+    this.saveRegistry();
+  }
+
+  public async executeRevokeAndWipe(companyIdOrUuid?: string): Promise<{
+    wiped: boolean;
+    companyUuid?: string;
+    zeroCompanies: boolean;
+  }> {
+    if (this.isRevoking) {
+      return { wiped: false, zeroCompanies: this.registry.companies.length === 0 };
+    }
+    this.isRevoking = true;
+    try {
+      const targetKey = String(companyIdOrUuid || '').trim();
+      const matched = targetKey
+        ? this.registry.companies.filter(
+            (c) => c.id === targetKey || c.companyUuid === targetKey || c.parentCompanyId === targetKey
+          )
+        : [];
+      const fallbackActive = this.getActiveCompany();
+      const targets = matched.length > 0 ? matched : fallbackActive ? [fallbackActive] : [];
+
+      const wipedUuid = targets[0]?.companyUuid || targetKey || undefined;
+      for (const t of targets) {
+        SecureVaultService.markCompanyRevoked(t.id);
+        if (t.companyUuid) SecureVaultService.markCompanyRevoked(t.companyUuid);
+      }
+      if (targetKey) SecureVaultService.markCompanyRevoked(targetKey);
+
+      try {
+        const { LanSyncService } = await import('../services/lan-sync.service');
+        const { DriveDeltaSyncService } = await import('../services/drive-delta-sync.service');
+        LanSyncService.disconnectClient();
+        await LanSyncService.stopHost().catch(() => undefined);
+        DriveDeltaSyncService.stopPolling();
+      } catch {
+        // ignore timer shutdown issues
+      }
+
+      SecurityService.lockSession();
+      closeActiveDatabase();
+      await new Promise((r) => setTimeout(r, 150));
+
+      for (const t of targets) {
+        await this.wipeCompanyDiskArtifacts(t);
+        if (t.companyUuid) {
+          SecureVaultService.clearCompanySyncProfile(t.companyUuid);
+          SecureVaultService.clearOfflineLease(t.companyUuid);
+        }
+      }
+      if (wipedUuid) {
+        SecureVaultService.clearCompanySyncProfile(wipedUuid);
+        SecureVaultService.clearOfflineLease(wipedUuid);
+      }
+
+      const targetIds = new Set(targets.map((t) => t.id));
+      this.registry.companies = this.registry.companies.filter((c) => !targetIds.has(c.id));
+      this.registry.activeCompanyId = null;
+      this.startupCompanyPicked = false;
+      this.saveRegistry();
+
+      return {
+        wiped: true,
+        companyUuid: wipedUuid,
+        zeroCompanies: this.registry.companies.length === 0,
+      };
+    } finally {
+      this.isRevoking = false;
+    }
   }
 
   public async closeFiscalYearAndRollover(input: CloseFiscalYearInput): Promise<CloseFiscalYearResult> {

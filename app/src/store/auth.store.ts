@@ -71,6 +71,8 @@ interface AuthState {
   switchUser: (user: User, secretOrPin?: string) => Promise<boolean>;
   lockScreen: () => void;
   unlockScreen: (pin: string) => Promise<boolean>;
+  applySyncedSecurityPolicy: (status: SecurityStatusSnapshot) => void;
+  handleRevokedAndWiped: () => Promise<void>;
   setUserPin: (userId: number, pin: string | null, ownerPassword?: string) => Promise<boolean>;
   setCurrentUser: (user: User) => void;
   canAccessRoute: (route: AppRoute) => boolean;
@@ -174,8 +176,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       const ownerFirst = users.find((u) => u.role === 'OWNER') || null;
       const isMultiUser = Boolean(status.securityStatus?.multiUserStaffEnabled);
+      const secSnap = status.securityStatus || null;
+      const shouldStartLocked = Boolean(
+        secSnap?.workspaceLocked ||
+          secSnap?.policyLockMode === 'GLOBAL_FREEZE' ||
+          secSnap?.clockTampered ||
+          secSnap?.offlineLeaseInvalid
+      );
 
-      if (lockMode === 'OFF' && status.hasRememberedSession && status.rememberedUser) {
+      if (lockMode === 'OFF' && !shouldStartLocked && status.hasRememberedSession && status.rememberedUser) {
         const effectiveUser = !isMultiUser && ownerFirst ? ownerFirst : status.rememberedUser;
         set({
           authInitialized: true,
@@ -187,7 +196,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           companies: status.companies || [],
           activeCompany: status.activeCompany || null,
           lockMode,
-          securityStatus: status.securityStatus || null,
+          securityStatus: secSnap,
           currentUser: effectiveUser,
           startupSuggestedUser: status.startupSuggestedUser || effectiveUser,
           users,
@@ -199,6 +208,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (!canRoleAccessRoute(effectiveUser.role, ui.currentRoute)) {
           ui.setCurrentRoute(getDefaultRouteForRole(effectiveUser.role));
         }
+        return;
+      }
+
+      if (shouldStartLocked && status.hasRememberedSession && status.rememberedUser) {
+        const effectiveUser = !isMultiUser && ownerFirst ? ownerFirst : status.rememberedUser;
+        set({
+          authInitialized: true,
+          zeroCompanies: false,
+          needsCompanyPicker: false,
+          needsOnboarding: false,
+          isAuthenticated: true,
+          isLocked: true,
+          companies: status.companies || [],
+          activeCompany: status.activeCompany || null,
+          lockMode,
+          securityStatus: secSnap,
+          currentUser: effectiveUser,
+          startupSuggestedUser: status.startupSuggestedUser || effectiveUser,
+          users,
+          hasGoogleOAuthConfigured: status.hasGoogleOAuthConfigured,
+          smtpConfigured: status.smtpConfigured,
+          isLoading: false,
+        });
         return;
       }
 
@@ -627,31 +659,75 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   lockScreen: () => {
+    void window.api?.lockWorkspace?.();
     if (get().isLocked) return;
     set({ isLocked: true });
+  },
+
+  applySyncedSecurityPolicy: (status: SecurityStatusSnapshot) => {
+    const state = get();
+    const shouldLock = Boolean(
+      status.workspaceLocked ||
+        status.clockTampered ||
+        status.offlineLeaseInvalid ||
+        (status.policyLockMode && status.policyLockMode !== 'NONE' && status.workspaceLocked !== false)
+    );
+    set({
+      securityStatus: status,
+      lockMode: status.activeMode,
+      isLocked: state.isAuthenticated ? (shouldLock ? true : state.isLocked) : false,
+    });
+  },
+
+  handleRevokedAndWiped: async () => {
+    await get().checkAuthStatus();
+    set({
+      isAuthenticated: false,
+      isLocked: false,
+      error: 'Terminal access was revoked by Host PC and local company data has been securely wiped.',
+    });
   },
 
   unlockScreen: async (pin: string) => {
     const { currentUser, lockMode, securityStatus } = get();
     const activeMode = securityStatus?.activeMode || lockMode;
-    if (activeMode === 'APP_LOCK') {
+    const forceOwnerVerify =
+      activeMode === 'APP_LOCK' ||
+      securityStatus?.policyLockMode === 'GLOBAL_FREEZE' ||
+      securityStatus?.policyLockMode === 'OWNER_PIN' ||
+      !currentUser;
+
+    if (forceOwnerVerify) {
       const res = await window.api.verifyDevicePin(pin);
       if (res.valid) {
-        set({ isLocked: false, error: null });
+        set({
+          isLocked: false,
+          error: null,
+          ...(res.status ? { securityStatus: res.status, lockMode: res.status.activeMode } : {}),
+        });
         return true;
       }
       return false;
     }
 
-    if (!currentUser) return false;
     if (!currentUser.has_pin && !currentUser.has_password) {
+      const res = await window.api.verifyDevicePin(pin);
+      if (res.valid) {
+        set({ isLocked: false, error: null });
+        return true;
+      }
       set({ isLocked: false, error: null });
       return true;
     }
 
     const verifyRes = await window.api.verifyUserPin(currentUser.user_id, pin);
     if (verifyRes.isValid) {
-      set({ isLocked: false, error: null });
+      const fresh = await get().refreshSecurityStatus().catch(() => null);
+      set({
+        isLocked: false,
+        error: null,
+        ...(fresh ? { securityStatus: fresh, lockMode: fresh.activeMode } : {}),
+      });
       return true;
     }
     return false;

@@ -27,6 +27,8 @@ import { registerOnlineStoreIPC } from '../ipc/online-store.ipc';
 import { registerActivityLogsIPC } from '../ipc/logs.ipc';
 import { registerSyncIPC, applySyncRuntimeFromConfig, buildSyncStatusSnapshot } from '../ipc/sync.ipc';
 import { registerCompanyHubIPC } from '../ipc/company-hub.ipc';
+import { installWorkspaceLockGuard } from '../ipc/workspace-guard';
+import { SecurityService } from '../services/security.service';
 import { SecureVaultService } from '../services/secure-vault.service';
 import { GoogleDriveBackupService } from '../services/google-drive-backup.service';
 import { BackupVaultService } from '../services/backup-vault.service';
@@ -341,6 +343,9 @@ app.whenReady().then(async () => {
     appendStartupLog('ERROR', `CompanyManager startup fallback triggered: ${err?.message || err}`);
   }
 
+  // Install centralized workspace lock guard before registering IPCs
+  installWorkspaceLockGuard();
+
   // Register domain-separated IPC handlers
   registerWindowControlIPC();
   registerCompanyIPC(companyManager);
@@ -419,6 +424,44 @@ app.whenReady().then(async () => {
     BrowserWindow.getAllWindows().forEach((w) => {
       if (!w.isDestroyed()) w.webContents.send('sync:peer-activity', activity);
     });
+  });
+
+  syncEventBus.on('security-policy-changed', (policy) => {
+    try {
+      const cfg = SecureVaultService.getSyncConfig();
+      if ((cfg.syncMode === 'LAN_ONLY' || cfg.syncMode === 'HYBRID') && cfg.lanRole === 'HOST') {
+        LanSyncService.broadcastSecurityPolicyToClients(policy || {});
+      }
+      if (cfg.syncMode === 'DRIVE_DELTA' || cfg.syncMode === 'HYBRID') {
+        void DriveDeltaSyncService.syncDeltaCycle().catch(() => undefined);
+      }
+    } catch {
+      // ignore broadcast fallback
+    }
+    const status = SecurityService.getActiveSecurityStatus();
+    BrowserWindow.getAllWindows().forEach((w) => {
+      if (!w.isDestroyed()) {
+        w.webContents.send('sync:security-policy-changed', status);
+      }
+    });
+  });
+
+  syncEventBus.on('device-revoked', async (payload) => {
+    try {
+      const wipeRes = await companyManager?.executeRevokeAndWipe(payload?.companyUuid);
+      const snap = buildSyncStatusSnapshot(false, companyManager || undefined);
+      BrowserWindow.getAllWindows().forEach((w) => {
+        if (!w.isDestroyed()) {
+          w.webContents.send('sync:revoked-wiped', {
+            ...(payload || {}),
+            ...(wipeRes || {}),
+          });
+          w.webContents.send('sync:status-changed', snap);
+        }
+      });
+    } catch (err) {
+      console.error('[Security] Failed executing REVOKE_AND_WIPE:', err);
+    }
   });
 
   // Forward Collective Storage Hive status updates & run weekly background health check

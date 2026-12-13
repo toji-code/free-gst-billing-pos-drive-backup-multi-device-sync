@@ -7,6 +7,8 @@ import os from 'os';
 import { getDatabaseConnection, hasActiveDatabaseConnection, SQLiteConnection } from '../db/connection';
 import { CompanyManager } from '../main/company-manager';
 import { SecureVaultService } from './secure-vault.service';
+import { SecurityService } from './security.service';
+import { DeviceIdentityService } from '../main/device-identity';
 import { SyncEngineService, syncEventBus } from './sync-engine.service';
 import { DiscoveredLanHost, SyncOutboxEvent } from '../../src/types/sync';
 
@@ -572,10 +574,29 @@ export class LanSyncService {
           res.end(JSON.stringify({ success: false, error: 'Unauthorized LAN Sync token.' }));
           return;
         }
-        if (clientIdHeader && (liveCfg.revokedDeviceIds || []).includes(clientIdHeader)) {
-          res.statusCode = 403;
-          res.end(JSON.stringify({ success: false, error: 'Terminal access was revoked by Host PC. Re-pair with PIN.' }));
-          return;
+        if (clientIdHeader) {
+          const policy = SecurityService.getCompanySecurityPolicy(db);
+          const policyRevoked = new Set(policy.revokedDeviceIds || []);
+          const vaultRevoked = new Set(liveCfg.revokedDeviceIds || []);
+          if (vaultRevoked.has(clientIdHeader) || policyRevoked.has(clientIdHeader)) {
+            let activeCompUuid = String(liveCfg.pairedCompanyUuid || '');
+            try {
+              const uuidRow = db
+                .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1")
+                .get() as { setting_value?: string } | undefined;
+              if (uuidRow?.setting_value) activeCompUuid = String(uuidRow.setting_value).trim();
+            } catch {}
+            res.statusCode = 403;
+            res.end(
+              JSON.stringify({
+                success: false,
+                revoked: true,
+                companyUuid: activeCompUuid,
+                error: 'REVOKED_AND_WIPED: Terminal access was revoked by Host PC. Local workspace will be wiped.',
+              })
+            );
+            return;
+          }
         }
         const requestIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') || '';
         if (clientIdHeader && clientIdHeader !== liveCfg.deviceId) {
@@ -821,8 +842,9 @@ export class LanSyncService {
         }
 
         const clientDeviceId = parsedUrl.searchParams.get('deviceId') || crypto.randomUUID();
-        if ((liveCfg.revokedDeviceIds || []).includes(clientDeviceId)) {
-          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        const upgradePolicyRevoked = new Set(SecurityService.getCompanySecurityPolicy().revokedDeviceIds || []);
+        if ((liveCfg.revokedDeviceIds || []).includes(clientDeviceId) || upgradePolicyRevoked.has(clientDeviceId)) {
+          socket.write('HTTP/1.1 403 Forbidden\r\nX-BGS-Revoked: 1\r\n\r\n');
           socket.destroy();
           return;
         }
@@ -1085,6 +1107,28 @@ export class LanSyncService {
         events.map((e) => e.event_uuid),
         db
       );
+    }
+  }
+
+  public static broadcastSecurityPolicyToClients(policy: Record<string, any>): void {
+    if (!this.server) return;
+    const cfg = SecureVaultService.getSyncConfig();
+    const frame = encodeWsTextFrame(
+      JSON.stringify({
+        type: 'SECURITY_POLICY',
+        sourceDeviceId: cfg.deviceId,
+        policy,
+      }),
+      false
+    );
+    for (const [, client] of this.connectedClientsByDeviceId.entries()) {
+      if (client.socket && !client.socket.destroyed) {
+        try {
+          client.socket.write(frame);
+        } catch {
+          // HTTP delta loop handles fallback
+        }
+      }
     }
   }
 
@@ -1372,6 +1416,18 @@ export class LanSyncService {
 
           const headerPart = handshakeBuf.slice(0, headerEnd);
           if (!headerPart.startsWith('HTTP/1.1 101')) {
+            if (headerPart.includes('403') && headerPart.includes('X-BGS-Revoked: 1')) {
+              this.clientError = 'Terminal access was revoked by Host PC.';
+              this.clientConnected = false;
+              socket.destroy();
+              done();
+              syncEventBus.emit('device-revoked', {
+                companyUuid: cfg.pairedCompanyUuid || '',
+                deviceId: cfg.deviceId,
+                source: 'LAN_WS_UPGRADE',
+              });
+              return;
+            }
             this.clientError = 'Host rejected LAN WebSocket connection (check Pairing PIN).';
             this.clientConnected = false;
             socket.destroy();
@@ -1445,6 +1501,22 @@ export class LanSyncService {
       this.clientLastPongAt = Date.now();
       const msg = JSON.parse(text);
       const cfg = SecureVaultService.getSyncConfig();
+      if (msg?.type === 'REVOKE_AND_WIPE') {
+        const identity = DeviceIdentityService.getOrCreateIdentity();
+        const targetId = String(msg.deviceId || '').trim();
+        if (!targetId || targetId === cfg.deviceId || targetId === identity.deviceUuid) {
+          syncEventBus.emit('device-revoked', {
+            companyUuid: String(msg.companyUuid || cfg.pairedCompanyUuid || ''),
+            deviceId: identity.deviceUuid,
+            source: 'LAN_WS',
+          });
+        }
+        return;
+      }
+      if (msg?.type === 'SECURITY_POLICY') {
+        void this.runClientHttpDeltaExchange();
+        return;
+      }
       const db = this.resolveClientDb();
       if (!db || this.isBootstrapping) return;
       if (msg?.type === 'PONG' && typeof msg.ts === 'number') {
@@ -1607,6 +1679,15 @@ export class LanSyncService {
 
       const json = (await res.json().catch(() => ({}))) as any;
       if (!res.ok || !json.success) {
+        if (res.status === 403 && json?.revoked) {
+          this.clientError = 'Terminal access revoked & wiped by Host PC.';
+          syncEventBus.emit('device-revoked', {
+            companyUuid: String(json.companyUuid || cfg.pairedCompanyUuid || ''),
+            deviceId: cfg.deviceId,
+            source: 'LAN_HTTP',
+          });
+          return { pushed: 0, pulled: 0, ok: false };
+        }
         this.clientError = json.error || `Host returned HTTP ${res.status}`;
         syncEventBus.emit('status-changed');
         return { pushed: 0, pulled: 0, ok: false };
@@ -1868,20 +1949,47 @@ export class LanSyncService {
       revokedDeviceIds: Array.from(existingRevoked),
     });
 
+    const db = this.resolveHostDb(conn);
+    let companyUuid = String(cfg.pairedCompanyUuid || '');
+    if (db) {
+      try {
+        const uuidRow = db
+          .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1")
+          .get() as { setting_value?: string } | undefined;
+        if (uuidRow?.setting_value) companyUuid = String(uuidRow.setting_value).trim();
+      } catch {}
+      try {
+        SecurityService.appendRevokedDeviceToPolicy(cleanId, db);
+      } catch {}
+      try {
+        db.prepare(`UPDATE sync_peer_devices SET status = 'REVOKED' WHERE device_id = ?`).run(cleanId);
+      } catch {}
+    }
+
     const client = this.connectedClientsByDeviceId.get(cleanId);
     if (client) {
-      if (client.socket) {
+      if (client.socket && !client.socket.destroyed) {
         try {
-          client.socket.destroy();
+          client.socket.write(
+            encodeWsTextFrame(
+              JSON.stringify({
+                type: 'REVOKE_AND_WIPE',
+                deviceId: cleanId,
+                companyUuid,
+                revokedAtUtc: new Date().toISOString(),
+              }),
+              false
+            )
+          );
         } catch {}
+        setTimeout(() => {
+          try {
+            client.socket?.destroy();
+          } catch {}
+        }, 120);
       }
       this.connectedClientsByDeviceId.delete(cleanId);
     }
-
-    try {
-      const db = this.resolveHostDb(conn);
-      db?.prepare(`UPDATE sync_peer_devices SET status = 'REVOKED' WHERE device_id = ?`).run(cleanId);
-    } catch {}
 
     syncEventBus.emit('status-changed');
   }

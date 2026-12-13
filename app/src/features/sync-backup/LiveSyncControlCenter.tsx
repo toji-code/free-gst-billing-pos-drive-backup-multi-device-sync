@@ -338,7 +338,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
       const res = await window.api.revokePeerAccess(deviceId);
       if (res.success && res.status) {
         setStatus(res.status);
-        onFeedback('success', `Revoked sync access for terminal "${deviceNameLabel}".`);
+        onFeedback('success', `Revoked sync access & triggered remote wipe for "${deviceNameLabel}".`);
       } else {
         onFeedback('error', res.error || 'Failed revoking peer access.');
       }
@@ -1208,7 +1208,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                           </td>
                           {isOwner && (
                             <td className="p-2.5 text-right">
-                              {!isRevoked && peer.transport === 'LAN' && (
+                              {!isRevoked && (
                                 <Button
                                   type="button"
                                   size="sm"
@@ -1216,8 +1216,9 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                                   disabled={busy}
                                   onClick={() => void handleRevokePeer(peer.device_id, peer.device_name)}
                                   className="h-6 px-2 text-[10px]"
+                                  title="Revoke access and remotely wipe local company data on this terminal"
                                 >
-                                  Revoke Access
+                                  Revoke &amp; Wipe
                                 </Button>
                               )}
                             </td>

@@ -280,6 +280,70 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
           </div>
         </div>
 
+        {/* Cross-PC Global Company Lockdown (Synced Policy v${status?.policyVersion || 1}) */}
+        {isOwner && (
+          <div
+            className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              status?.policyLockMode === 'GLOBAL_FREEZE'
+                ? 'border-rose-500/50 bg-rose-500/10'
+                : 'border-border bg-secondary/20'
+            }`}
+          >
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-500 shrink-0" />
+                <h4 className="text-[13px] font-bold text-foreground">
+                  Cross-PC Global Company Lockdown (Policy v{status?.policyVersion || 1})
+                </h4>
+                {status?.policyLockMode === 'GLOBAL_FREEZE' && (
+                  <Badge variant="destructive" className="text-[10px]">FROZEN ACROSS ALL PCs</Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Instantly locks every connected LAN &amp; Google Drive terminal and requires the Master Owner PIN (or verified{' '}
+                <span className="font-semibold text-foreground">
+                  {status?.ownerGoogleEmail || 'Owner Google account'}
+                </span>
+                ) to resume billing.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                variant={status?.policyLockMode === 'GLOBAL_FREEZE' ? 'outline' : 'danger'}
+                onClick={async () => {
+                  setBusy(true);
+                  setFeedback(null);
+                  try {
+                    const nextFreeze = status?.policyLockMode !== 'GLOBAL_FREEZE';
+                    const res = await window.api?.setGlobalFreeze?.(nextFreeze);
+                    if (res?.success && res.status) {
+                      setStatus(res.status);
+                      useAuthStore.getState().applySyncedSecurityPolicy(res.status);
+                      setFeedback(
+                        nextFreeze
+                          ? 'Global Company Lockdown activated across all synced PCs.'
+                          : 'Global Company Lockdown released.'
+                      );
+                    } else if (res?.error) {
+                      setFeedback(res.error);
+                    }
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className={SETTINGS_ACTION_BTN_CLASS}
+              >
+                {status?.policyLockMode === 'GLOBAL_FREEZE'
+                  ? 'Release Global Lockdown'
+                  : 'Lock All Synced PCs Now'}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Active 4-Layer Recovery Summary */}
         <div className="p-4 rounded-xl border border-border bg-secondary/20 space-y-2.5">
           <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">

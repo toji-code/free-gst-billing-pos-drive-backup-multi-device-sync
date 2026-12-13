@@ -107,6 +107,15 @@ export interface CompanySyncProfileEntry {
   lastSyncedSeq?: number;
 }
 
+export interface OfflineLeaseEntry {
+  deviceUuid: string;
+  companyId: string;
+  policyVersion: number;
+  issuedAtUtc: number;
+  expiresAtUtc: number;
+  signature: string;
+}
+
 interface SecureVaultPayload {
   googleOAuthClient?: GoogleOAuthClientConfig;
   googleTokens?: GoogleTokenBundle;
@@ -117,6 +126,10 @@ interface SecureVaultPayload {
   companySyncProfiles?: Record<string, CompanySyncProfileEntry>;
   deviceLockConfig?: DeviceLockVaultConfig;
   socialTokens?: Record<string, string>;
+  lastKnownUtc?: number;
+  offlineLeases?: Record<string, OfflineLeaseEntry>;
+  revokedCompanyIds?: string[];
+  leaseSigningKeyHex?: string;
 }
 
 export class SecureVaultService {
@@ -757,5 +770,203 @@ export class SecureVaultService {
     const vault = this.loadVault();
     const normalized = String(platform || '').trim().toLowerCase();
     return vault.socialTokens?.[normalized] || '';
+  }
+
+  // =========================================================================
+  // Monotonic UTC Clock Guard, Signed Offline Leases & Remote Revocation Vault
+  // =========================================================================
+
+  private static getLeaseSigningKeyHex(vault: SecureVaultPayload): string {
+    if (vault.leaseSigningKeyHex && /^[a-f0-9]{64}$/i.test(vault.leaseSigningKeyHex)) {
+      return vault.leaseSigningKeyHex;
+    }
+    const keyHex = crypto.randomBytes(32).toString('hex');
+    vault.leaseSigningKeyHex = keyHex;
+    return keyHex;
+  }
+
+  private static signOfflineLeasePayload(
+    signingKeyHex: string,
+    payload: Omit<OfflineLeaseEntry, 'signature'>
+  ): string {
+    const msg = `${payload.deviceUuid}|${payload.companyId}|${payload.policyVersion}|${payload.issuedAtUtc}|${payload.expiresAtUtc}`;
+    return crypto.createHmac('sha256', Buffer.from(signingKeyHex, 'hex')).update(msg).digest('hex');
+  }
+
+  /**
+   * Records current wall-clock UTC time into vault only monotonically.
+   * If local clock jumped backward > 120s below lastKnownUtc, flags tampering without rewinding.
+   */
+  public static recordMonotonicUtc(
+    nowMs = Date.now(),
+    persistThresholdMs = 30_000
+  ): { clockTampered: boolean; lastKnownUtc: number } {
+    const vault = this.loadVault();
+    const lastKnown = Number(vault.lastKnownUtc || 0);
+    if (lastKnown > 0 && nowMs + 120_000 < lastKnown) {
+      return { clockTampered: true, lastKnownUtc: lastKnown };
+    }
+    const nextKnown = Math.max(lastKnown, nowMs);
+    if (!lastKnown || nextKnown - lastKnown >= persistThresholdMs) {
+      vault.lastKnownUtc = nextKnown;
+      this.saveVault(vault);
+    }
+    return { clockTampered: false, lastKnownUtc: nextKnown };
+  }
+
+  public static checkClockTamper(nowMs = Date.now()): { clockTampered: boolean; lastKnownUtc: number } {
+    const vault = this.loadVault();
+    const lastKnown = Number(vault.lastKnownUtc || 0);
+    if (lastKnown > 0 && nowMs + 120_000 < lastKnown) {
+      return { clockTampered: true, lastKnownUtc: lastKnown };
+    }
+    return { clockTampered: false, lastKnownUtc: lastKnown };
+  }
+
+  public static issueOfflineLease(input: {
+    companyId: string;
+    policyVersion: number;
+    leaseHours?: number;
+  }): OfflineLeaseEntry {
+    const cleanCompanyId = String(input.companyId || '').trim();
+    const identity = DeviceIdentityService.getOrCreateIdentity();
+    const hours = Math.max(1, Number(input.leaseHours || 72));
+    const nowMs = Date.now();
+    const vault = this.loadVault();
+    const keyHex = this.getLeaseSigningKeyHex(vault);
+
+    const unsigned: Omit<OfflineLeaseEntry, 'signature'> = {
+      deviceUuid: identity.deviceUuid,
+      companyId: cleanCompanyId,
+      policyVersion: Math.max(1, Number(input.policyVersion || 1)),
+      issuedAtUtc: nowMs,
+      expiresAtUtc: nowMs + hours * 3600 * 1000,
+    };
+    const signed: OfflineLeaseEntry = {
+      ...unsigned,
+      signature: this.signOfflineLeasePayload(keyHex, unsigned),
+    };
+
+    vault.offlineLeases = {
+      ...(vault.offlineLeases || {}),
+      [cleanCompanyId]: signed,
+    };
+    if (!vault.lastKnownUtc || nowMs > vault.lastKnownUtc) {
+      vault.lastKnownUtc = nowMs;
+    }
+    this.saveVault(vault);
+    return signed;
+  }
+
+  public static verifyOfflineLease(
+    companyId: string,
+    minPolicyVersion = 1
+  ): {
+    valid: boolean;
+    reason?: 'NO_LEASE' | 'CLOCK_TAMPERED' | 'EXPIRED' | 'BAD_SIGNATURE' | 'STALE_POLICY' | 'DEVICE_MISMATCH';
+    lease?: OfflineLeaseEntry;
+  } {
+    const cleanCompanyId = String(companyId || '').trim();
+    const nowMs = Date.now();
+    const clock = this.checkClockTamper(nowMs);
+    if (clock.clockTampered) {
+      return { valid: false, reason: 'CLOCK_TAMPERED' };
+    }
+
+    const vault = this.loadVault();
+    const lease = vault.offlineLeases?.[cleanCompanyId];
+    if (!lease) {
+      return { valid: false, reason: 'NO_LEASE' };
+    }
+
+    const identity = DeviceIdentityService.getOrCreateIdentity();
+    if (lease.deviceUuid !== identity.deviceUuid || lease.companyId !== cleanCompanyId) {
+      return { valid: false, reason: 'DEVICE_MISMATCH', lease };
+    }
+
+    if (!vault.leaseSigningKeyHex) {
+      return { valid: false, reason: 'BAD_SIGNATURE', lease };
+    }
+    const expectedSig = this.signOfflineLeasePayload(vault.leaseSigningKeyHex, {
+      deviceUuid: lease.deviceUuid,
+      companyId: lease.companyId,
+      policyVersion: lease.policyVersion,
+      issuedAtUtc: lease.issuedAtUtc,
+      expiresAtUtc: lease.expiresAtUtc,
+    });
+    if (lease.signature !== expectedSig) {
+      return { valid: false, reason: 'BAD_SIGNATURE', lease };
+    }
+
+    if (nowMs > Number(lease.expiresAtUtc || 0)) {
+      return { valid: false, reason: 'EXPIRED', lease };
+    }
+
+    if (Number(lease.policyVersion || 0) < minPolicyVersion) {
+      return { valid: false, reason: 'STALE_POLICY', lease };
+    }
+
+    return { valid: true, lease };
+  }
+
+  public static clearOfflineLease(companyId: string): void {
+    const cleanCompanyId = String(companyId || '').trim();
+    if (!cleanCompanyId) return;
+    const vault = this.loadVault();
+    if (vault.offlineLeases && cleanCompanyId in vault.offlineLeases) {
+      delete vault.offlineLeases[cleanCompanyId];
+      this.saveVault(vault);
+    }
+  }
+
+  public static clearCompanySyncProfile(companyUuid: string): void {
+    const clean = String(companyUuid || '').trim();
+    const vault = this.loadVault();
+    if (clean && vault.companySyncProfiles?.[clean]) {
+      delete vault.companySyncProfiles[clean];
+    }
+    if (vault.syncDeviceConfig && (!clean || vault.syncDeviceConfig.pairedCompanyUuid === clean)) {
+      vault.syncDeviceConfig = {
+        ...vault.syncDeviceConfig,
+        syncMode: 'OFFLINE',
+        lanRole: 'HOST',
+        pairedHostIp: '',
+        pairedHostDeviceId: undefined,
+        pairedHostName: undefined,
+        pairedHostToken: undefined,
+        pairedCompanyUuid: undefined,
+      };
+    }
+    this.saveVault(vault);
+  }
+
+  public static markCompanyRevoked(companyId: string): void {
+    const clean = String(companyId || '').trim();
+    if (!clean) return;
+    const vault = this.loadVault();
+    const set = new Set(vault.revokedCompanyIds || []);
+    set.add(clean);
+    vault.revokedCompanyIds = Array.from(set);
+    this.saveVault(vault);
+  }
+
+  public static unmarkCompanyRevoked(companyId: string): void {
+    const clean = String(companyId || '').trim();
+    if (!clean) return;
+    const vault = this.loadVault();
+    if (!vault.revokedCompanyIds?.length) return;
+    vault.revokedCompanyIds = vault.revokedCompanyIds.filter((id) => id !== clean);
+    this.saveVault(vault);
+  }
+
+  public static getRevokedCompanyIds(): string[] {
+    const vault = this.loadVault();
+    return Array.isArray(vault.revokedCompanyIds) ? vault.revokedCompanyIds : [];
+  }
+
+  public static isCompanyRevoked(companyId: string): boolean {
+    const clean = String(companyId || '').trim();
+    if (!clean) return false;
+    return this.getRevokedCompanyIds().includes(clean);
   }
 }

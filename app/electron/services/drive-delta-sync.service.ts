@@ -4,6 +4,7 @@ import { CompanyManager } from '../main/company-manager';
 import { DeviceIdentityService } from '../main/device-identity';
 import { buildDriveMultipartBody } from './google-drive-backup.service';
 import { SecureVaultService } from './secure-vault.service';
+import { SecurityService } from './security.service';
 import { FullCompanySnapshot, SyncEngineService, syncEventBus } from './sync-engine.service';
 import { DiscoveredCloudCompany, SyncOutboxEvent } from '../../src/types/sync';
 
@@ -168,7 +169,16 @@ export class DriveDeltaSyncService {
   public static async upsertCloudCompanyManifest(
     token: string,
     folderId: string,
-    meta: { companyUuid: string; companyName: string; gstin?: string; state?: string; phone?: string }
+    meta: {
+      companyUuid: string;
+      companyName: string;
+      gstin?: string;
+      state?: string;
+      phone?: string;
+      revokedDeviceIds?: string[];
+      policyVersion?: number;
+      lockMode?: string;
+    }
   ): Promise<void> {
     await this.upsertJsonFileInFolder(token, folderId, 'manifest.json', {
       schema: 'bgs-sync-manifest-v1',
@@ -177,6 +187,9 @@ export class DriveDeltaSyncService {
       gstin: meta.gstin || '',
       state: meta.state || '29-Karnataka',
       phone: meta.phone || '',
+      ...(Array.isArray(meta.revokedDeviceIds) ? { revokedDeviceIds: meta.revokedDeviceIds } : {}),
+      ...(meta.policyVersion ? { policyVersion: meta.policyVersion } : {}),
+      ...(meta.lockMode ? { lockMode: meta.lockMode } : {}),
       updatedAtUtc: new Date().toISOString(),
     });
   }
@@ -184,7 +197,16 @@ export class DriveDeltaSyncService {
   public static async writeHostLeaseLock(
     token: string,
     folderId: string,
-    meta: { companyUuid: string; companyName: string; gstin?: string; state?: string; phone?: string }
+    meta: {
+      companyUuid: string;
+      companyName: string;
+      gstin?: string;
+      state?: string;
+      phone?: string;
+      revokedDeviceIds?: string[];
+      policyVersion?: number;
+      lockMode?: string;
+    }
   ): Promise<void> {
     const identity = DeviceIdentityService.getOrCreateIdentity();
     const cfg = SecureVaultService.getSyncConfig();
@@ -805,7 +827,39 @@ export class DriveDeltaSyncService {
         }
       }
 
+      // Check Drive manifest for remote revocation before exchanging deltas
+      try {
+        const manQ = `'${folderId}' in parents and name = 'manifest.json' and trashed = false`;
+        const mr = await fetch(
+          `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(manQ)}&fields=files(id)&spaces=drive`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        const mj = (await mr.json().catch(() => ({}))) as any;
+        const mfId = mj?.files?.[0]?.id;
+        if (mfId) {
+          const dlMan = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mfId)}?alt=media`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (dlMan.ok) {
+            const manData = (await dlMan.json().catch(() => null)) as any;
+            const revokedArr: string[] = Array.isArray(manData?.revokedDeviceIds) ? manData.revokedDeviceIds : [];
+            if (revokedArr.includes(identity.deviceUuid) || (cfg.deviceId && revokedArr.includes(cfg.deviceId))) {
+              syncEventBus.emit('device-revoked', {
+                companyUuid: companyUuid || String(manData?.companyUuid || ''),
+                deviceId: identity.deviceUuid,
+                source: 'DRIVE_MANIFEST',
+              });
+              return { pushedCount: 0, pulledCount: 0, error: 'REVOKED_AND_WIPED' };
+            }
+          }
+        }
+      } catch {
+        // Non-blocking manifest check
+      }
+
       if (cfg.lanRole === 'HOST' && companyUuid) {
+        const policy = SecurityService.getCompanySecurityPolicy(db);
         try {
           db.prepare(
             `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('primary_host_device_id', ?)
@@ -817,6 +871,9 @@ export class DriveDeltaSyncService {
           companyName: String(firm?.firm_name || 'Company'),
           gstin: firm?.firm_gstin_number || '',
           state: firm?.firm_state || '29-Karnataka',
+          revokedDeviceIds: policy.revokedDeviceIds,
+          policyVersion: policy.policyVersion,
+          lockMode: policy.lockMode,
         }).catch(() => undefined);
       }
 

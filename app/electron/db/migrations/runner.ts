@@ -780,6 +780,96 @@ export class MigrationRunner {
       console.log('[Migration] 027_multi_currency_billing applied successfully.');
     }
 
+    const applied028 = this.db
+      .prepare('SELECT 1 FROM schema_migrations WHERE version = ?')
+      .get('028_company_security_policy');
+
+    if (!applied028) {
+      console.log('[Migration] Applying 028_company_security_policy...');
+      this.db.transaction(() => {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS company_security_policy (
+            firm_id INTEGER PRIMARY KEY,
+            lock_mode TEXT NOT NULL DEFAULT 'NONE',
+            pin_hash TEXT NOT NULL DEFAULT '',
+            pin_salt TEXT NOT NULL DEFAULT '',
+            policy_version INTEGER NOT NULL DEFAULT 1,
+            locked_by_device_id TEXT NOT NULL DEFAULT '',
+            owner_google_email TEXT NOT NULL DEFAULT '',
+            offline_lease_hours INTEGER NOT NULL DEFAULT 72,
+            revoked_device_ids_json TEXT NOT NULL DEFAULT '[]',
+            updated_at_utc TEXT NOT NULL DEFAULT '',
+            sync_uuid TEXT NOT NULL DEFAULT '',
+            is_deleted INTEGER NOT NULL DEFAULT 0
+          );
+        `);
+
+        const firmRow = this.db
+          .prepare('SELECT firm_id FROM kb_firms ORDER BY firm_id ASC LIMIT 1')
+          .get() as { firm_id?: number } | undefined;
+        const defaultFirmId = Number(firmRow?.firm_id || 1);
+
+        let initialLockMode = 'NONE';
+        let ownerPinHash = '';
+        let ownerPinSalt = '';
+        let ownerGoogleEmail = '';
+        try {
+          const multiSetting = this.db
+            .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'multi_user_pin_enabled' LIMIT 1")
+            .get() as { setting_value?: string } | undefined;
+          if (String(multiSetting?.setting_value || '') === '1') {
+            initialLockMode = 'MULTI_USER_PIN';
+          }
+          const ownerUser = this.db
+            .prepare(
+              `SELECT email, pin_hash, pin_salt, password_hash, password_salt
+               FROM urp_users
+               WHERE UPPER(COALESCE(role, '')) IN ('OWNER', 'ADMIN')
+               ORDER BY user_id ASC LIMIT 1`
+            )
+            .get() as any;
+          if (ownerUser) {
+            ownerGoogleEmail = String(ownerUser.email || '').trim().toLowerCase();
+            if (initialLockMode !== 'NONE') {
+              ownerPinHash = String(ownerUser.password_hash || ownerUser.pin_hash || '');
+              ownerPinSalt = String(ownerUser.password_salt || ownerUser.pin_salt || '');
+            }
+          }
+          if (!ownerGoogleEmail) {
+            const recEmail = this.db
+              .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'security_recovery_email' LIMIT 1")
+              .get() as { setting_value?: string } | undefined;
+            ownerGoogleEmail = String(recEmail?.setting_value || '').trim().toLowerCase();
+          }
+        } catch {
+          // Optional seed fallback
+        }
+
+        const nowUtc = new Date().toISOString();
+        this.db
+          .prepare(
+            `INSERT OR IGNORE INTO company_security_policy (
+              firm_id, lock_mode, pin_hash, pin_salt, policy_version,
+              locked_by_device_id, owner_google_email, offline_lease_hours,
+              revoked_device_ids_json, updated_at_utc, sync_uuid, is_deleted
+            ) VALUES (?, ?, ?, ?, 1, '', ?, 72, '[]', ?, ?, 0)`
+          )
+          .run(
+            defaultFirmId,
+            initialLockMode,
+            ownerPinHash,
+            ownerPinSalt,
+            ownerGoogleEmail,
+            nowUtc,
+            `policy-firm-${defaultFirmId}`
+          );
+      });
+      this.db
+        .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
+        .run('028_company_security_policy');
+      console.log('[Migration] 028_company_security_policy applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

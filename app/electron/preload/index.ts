@@ -357,6 +357,8 @@ contextBridge.exposeInMainWorld('api', {
   getOsAdminInfo: () => ipcRenderer.invoke('security:getOsAdminInfo'),
   disableAllLocks: (currentPin?: string) => ipcRenderer.invoke('security:disableAllLocks', currentPin),
   verifyDevicePin: (pin: string) => ipcRenderer.invoke('security:verifyDevicePin', pin),
+  setGlobalFreeze: (enabled: boolean) => ipcRenderer.invoke('security:setGlobalFreeze', enabled),
+  lockWorkspace: () => ipcRenderer.invoke('security:lockWorkspace'),
   verifyRecoveryAndResetPin: (input: any) => ipcRenderer.invoke('security:verifyRecoveryAndResetPin', input),
   completeOnboarding: (input: any) => ipcRenderer.invoke('auth:completeOnboarding', input),
   loginWithPassword: (input: any) => ipcRenderer.invoke('auth:loginWithPassword', input),
@@ -599,6 +601,16 @@ contextBridge.exposeInMainWorld('api', {
     const handler = (_: any, activity: any) => callback(activity);
     ipcRenderer.on('sync:peer-activity', handler);
     return () => ipcRenderer.removeListener('sync:peer-activity', handler);
+  },
+  onSecurityPolicyChanged: (callback: (status: any) => void) => {
+    const handler = (_: any, status: any) => callback(status);
+    ipcRenderer.on('sync:security-policy-changed', handler);
+    return () => ipcRenderer.removeListener('sync:security-policy-changed', handler);
+  },
+  onRevokedWiped: (callback: (detail: { companyUuid?: string; source?: string; zeroCompanies?: boolean }) => void) => {
+    const handler = (_: any, detail: any) => callback(detail);
+    ipcRenderer.on('sync:revoked-wiped', handler);
+    return () => ipcRenderer.removeListener('sync:revoked-wiped', handler);
   },
 
   // Collective Storage Hive (Multi-Gmail Backup Pool)

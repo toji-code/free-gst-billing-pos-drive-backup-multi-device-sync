@@ -97,6 +97,13 @@ export interface ConnectedLanTerminalInfo {
   lastPingAtUtc: string;
 }
 
+export interface ConnectedDeviceSummary {
+  deviceId: string;
+  deviceName: string;
+  ip?: string;
+  transport: 'LAN' | 'DRIVE' | 'HYBRID';
+}
+
 export interface SyncStatusSnapshot {
   config: SyncDeviceConfig;
   activeCompanyUuid?: string;
@@ -106,6 +113,8 @@ export interface SyncStatusSnapshot {
   lanHostIps: string[];
   lanConnectedClientsCount: number;
   lanConnectedTerminals?: ConnectedLanTerminalInfo[];
+  connectedDeviceCount: number;
+  connectedDevices?: ConnectedDeviceSummary[];
   lanClientConnected: boolean;
   lanClientLatencyMs: number | null;
   lanClientError: string | null;

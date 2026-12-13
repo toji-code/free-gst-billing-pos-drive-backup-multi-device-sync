@@ -37,7 +37,8 @@ export const LockScreenOverlay: React.FC = () => {
   if (!isLocked) return null;
 
   const effectiveMode = securityStatus?.activeMode || lockMode;
-  const isStaffMode = effectiveMode === 'MULTI_USER_STAFF';
+  const isGlobalFreeze = securityStatus?.policyLockMode === 'GLOBAL_FREEZE';
+  const isStaffMode = !isGlobalFreeze && effectiveMode === 'MULTI_USER_STAFF';
 
   const handleUnlock = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -105,12 +106,18 @@ export const LockScreenOverlay: React.FC = () => {
                 BGS Security Lock
               </div>
               <h2 className="text-lg font-extrabold tracking-tight text-white truncate">
-                {isStaffMode ? 'Switch User / Terminal Locked' : 'App Locked'}
+                {isGlobalFreeze
+                  ? 'Global Company Lockdown Active'
+                  : isStaffMode
+                    ? 'Switch User / Terminal Locked'
+                    : 'App Locked'}
               </h2>
               <p className="text-[11.5px] text-rose-100/95 truncate">
-                {isStaffMode
-                  ? `Active: ${currentUser?.username || 'Staff'} (${currentUser?.role || 'OWNER'})`
-                  : 'Enter your device App Lock PIN to resume billing'}
+                {isGlobalFreeze
+                  ? 'Locked across all synced PCs — Master Owner PIN required'
+                  : isStaffMode
+                    ? `Active: ${currentUser?.username || 'Staff'} (${currentUser?.role || 'OWNER'})`
+                    : 'Enter your device App Lock PIN to resume billing'}
               </p>
             </div>
           </div>
@@ -118,6 +125,19 @@ export const LockScreenOverlay: React.FC = () => {
 
         {/* Crisp White Card Body */}
         <div className="p-6 space-y-4 text-slate-900">
+          {(securityStatus?.clockTampered || securityStatus?.offlineLeaseInvalid || isGlobalFreeze) && (
+            <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-start gap-2">
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#DC2626]" />
+              <span>
+                {securityStatus?.clockTampered
+                  ? 'System clock rollback detected while validating security lease. Restore device time or reconnect to Host PC, then unlock with Owner PIN.'
+                  : securityStatus?.offlineLeaseInvalid
+                    ? `Offline sync lease (${securityStatus.offlineLeaseReason || 'EXPIRED'}). Reconnect to Host PC / Google Drive Sync or unlock with Owner PIN.`
+                    : 'Global Company Lockdown was triggered across all connected devices. Enter the Master Owner PIN or recover via verified Owner Google account.'}
+              </span>
+            </div>
+          )}
+
           {isStaffMode && users.length > 1 && (
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-600 flex items-center gap-1.5">
@@ -250,7 +270,7 @@ export const LockScreenOverlay: React.FC = () => {
 
             <button
               type="submit"
-              disabled={isVerifying || ((effectiveMode === 'APP_LOCK' || currentUser?.has_pin) && !pin)}
+              disabled={isVerifying || (!pin && (isGlobalFreeze || effectiveMode === 'APP_LOCK' || Boolean(currentUser?.has_pin)))}
               className="w-full h-11 rounded-2xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-red-600/25 flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
               <Unlock className="w-4 h-4" />

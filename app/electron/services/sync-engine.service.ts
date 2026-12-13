@@ -6,6 +6,7 @@ import { MigrationRunner } from '../db/migrations/runner';
 import { reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
 import { resolveUniqueVoucherNumber } from '../db/repositories/voucher-number';
 import { SecureVaultService } from './secure-vault.service';
+import { DeviceIdentityService } from '../main/device-identity';
 import { SyncOutboxEvent, SyncPeerDevice } from '../../src/types/sync';
 
 const DEVICE_ONLY_SETTING_KEYS = new Set<string>([
@@ -43,6 +44,7 @@ export interface TableSyncDescriptor {
  */
 export const SYNC_TABLE_DESCRIPTORS: TableSyncDescriptor[] = [
   { table: 'kb_firms', pk: 'firm_id', naturalKeys: ['firm_id'] },
+  { table: 'company_security_policy', pk: 'firm_id', naturalKeys: ['firm_id'] },
   { table: 'urp_users', pk: 'user_id', naturalKeys: ['username'] },
   { table: 'stores', pk: 'store_id', naturalKeys: ['store_code'] },
   { table: 'kb_salesmen', pk: 'salesman_id' },
@@ -598,6 +600,7 @@ export class SyncEngineService {
     let deferred = 0;
     const deferredEventUuids: string[] = [];
     let touchedStockOrTxn = false;
+    let touchedSecurityPolicy = false;
 
     // Sort incoming events by topological descriptor order so parents apply before children
     const orderIndex = new Map<string, number>(
@@ -667,6 +670,20 @@ export class SyncEngineService {
               existingRow = db
                 .prepare(`SELECT * FROM ${desc.table} WHERE ${cond} LIMIT 1`)
                 .get(...vals) as Record<string, any> | undefined;
+            }
+          }
+
+          // Strict monotonic policy_version authority for company_security_policy
+          if (desc.table === 'company_security_policy' && existingRow) {
+            const incomingVer = Number(resolvedRow.policy_version || 0);
+            const localVer = Number(existingRow.policy_version || 0);
+            if (incomingVer <= localVer) {
+              db.prepare(
+                `INSERT OR IGNORE INTO sync_applied_events (event_uuid, source_device_id, table_name, record_uuid, applied_at_utc)
+                 VALUES (?, ?, ?, ?, ?)`
+              ).run(ev.event_uuid, ev.device_id, desc.table, incomingUuid, nowUtc);
+              skipped++;
+              continue;
             }
           }
 
@@ -744,6 +761,9 @@ export class SyncEngineService {
           ) {
             touchedStockOrTxn = true;
           }
+          if (desc.table === 'company_security_policy' || desc.table === 'urp_users') {
+            touchedSecurityPolicy = true;
+          }
 
           this.pushRecentLog({
             event_uuid: ev.event_uuid,
@@ -820,8 +840,85 @@ export class SyncEngineService {
       SecureVaultService.updateSyncConfig({ lastSuccessfulSyncUtc: nowUtc });
       syncEventBus.emit('remote-applied', { applied, source });
     }
+    if (touchedSecurityPolicy || applied > 0) {
+      this.evaluateSecurityPolicyAfterSync(db, touchedSecurityPolicy);
+    }
 
     return { applied, skipped, deferred, deferredEventUuids };
+  }
+
+  public static evaluateSecurityPolicyAfterSync(db: SQLiteConnection, emitChanged = false): void {
+    try {
+      const cfg = SecureVaultService.getSyncConfig();
+      const identity = DeviceIdentityService.getOrCreateIdentity();
+      let companyUuid = String(cfg.pairedCompanyUuid || '').trim();
+      try {
+        const uuidRow = db
+          .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1")
+          .get() as { setting_value?: string } | undefined;
+        if (uuidRow?.setting_value) companyUuid = String(uuidRow.setting_value).trim();
+      } catch {
+        // ignore
+      }
+
+      const policy = db
+        .prepare('SELECT * FROM company_security_policy WHERE is_deleted = 0 ORDER BY firm_id ASC LIMIT 1')
+        .get() as Record<string, any> | undefined;
+
+      if (policy) {
+        let revokedIds: string[] = [];
+        try {
+          const parsed = JSON.parse(String(policy.revoked_device_ids_json || '[]'));
+          if (Array.isArray(parsed)) revokedIds = parsed.map((v) => String(v || '').trim()).filter(Boolean);
+        } catch {
+          revokedIds = [];
+        }
+
+        const isSelfRevoked =
+          revokedIds.includes(identity.deviceUuid) || (cfg.deviceId ? revokedIds.includes(cfg.deviceId) : false);
+        if (isSelfRevoked && companyUuid) {
+          syncEventBus.emit('device-revoked', {
+            companyUuid,
+            deviceId: identity.deviceUuid,
+            source: 'POLICY_TABLE',
+          });
+          return;
+        }
+
+        // Renew signed offline lease when syncing successfully with valid non-revoked policy
+        if (companyUuid) {
+          SecureVaultService.issueOfflineLease({
+            companyId: companyUuid,
+            policyVersion: Number(policy.policy_version || 1),
+            leaseHours: Number(policy.offline_lease_hours || 72),
+          });
+        }
+
+        // Keep legacy kb_settings flags in sync with company_security_policy for backward compatibility
+        const lockMode = String(policy.lock_mode || 'NONE').toUpperCase();
+        if (lockMode === 'NONE') {
+          db.prepare("INSERT INTO kb_settings (setting_key, setting_value) VALUES ('multi_user_pin_enabled', '0') ON CONFLICT(setting_key) DO UPDATE SET setting_value = '0'").run();
+          db.prepare("INSERT INTO kb_settings (setting_key, setting_value) VALUES ('security_mode', 'NONE') ON CONFLICT(setting_key) DO UPDATE SET setting_value = 'NONE'").run();
+        } else if (lockMode === 'MULTI_USER_PIN') {
+          db.prepare("INSERT INTO kb_settings (setting_key, setting_value) VALUES ('multi_user_pin_enabled', '1') ON CONFLICT(setting_key) DO UPDATE SET setting_value = '1'").run();
+          db.prepare("INSERT INTO kb_settings (setting_key, setting_value) VALUES ('security_mode', 'MULTI_USER') ON CONFLICT(setting_key) DO UPDATE SET setting_value = 'MULTI_USER'").run();
+        }
+
+        if (emitChanged) {
+          syncEventBus.emit('security-policy-changed', {
+            firmId: Number(policy.firm_id || 1),
+            lockMode,
+            policyVersion: Number(policy.policy_version || 1),
+            lockedByDeviceId: String(policy.locked_by_device_id || ''),
+            ownerGoogleEmail: String(policy.owner_google_email || ''),
+            offlineLeaseHours: Number(policy.offline_lease_hours || 72),
+            revokedDeviceIds: revokedIds,
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('[SyncEngine] evaluateSecurityPolicyAfterSync skipped:', err);
+    }
   }
 
   public static exportFullCompanySnapshot(conn?: SQLiteConnection): FullCompanySnapshot {
@@ -975,6 +1072,14 @@ export class SyncEngineService {
               );
               if (validCols.length === 0) continue;
 
+              if (desc.table === 'company_security_policy' && existingRow) {
+                const incomingVer = Number(resolvedRow.policy_version || 0);
+                const localVer = Number(existingRow.policy_version || 0);
+                if (incomingVer <= localVer) {
+                  continue;
+                }
+              }
+
               if (existingRow) {
                 const assignments = validCols.map((c) => `${c} = ?`).join(', ');
                 const vals = validCols.map((c) => resolvedRow[c]);
@@ -1020,6 +1125,7 @@ export class SyncEngineService {
       lastSuccessfulSyncUtc: nowUtc,
       ...(snapshot.latestOutboxSeq ? { lastSyncedSeq: Number(snapshot.latestOutboxSeq) } : {}),
     });
+    this.evaluateSecurityPolicyAfterSync(db, true);
     syncEventBus.emit('remote-applied', { applied: upsertedRows, bootstrap: true });
     return { upsertedRows };
   }

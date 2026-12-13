@@ -62,6 +62,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     checkAuthStatus();
     void useAppSettingsStore.getState().loadAllSettings();
+
+    const unsubPolicy = window.api?.onSecurityPolicyChanged?.((status) => {
+      useAuthStore.getState().applySyncedSecurityPolicy(status);
+    });
+    const unsubRevoked = window.api?.onRevokedWiped?.(() => {
+      void useAuthStore.getState().handleRevokedAndWiped();
+    });
+    return () => {
+      unsubPolicy?.();
+      unsubRevoked?.();
+    };
   }, [checkAuthStatus]);
 
   const routeAllowed = canAccessRoute(currentRoute);

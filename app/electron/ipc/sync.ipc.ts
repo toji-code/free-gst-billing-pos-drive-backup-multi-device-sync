@@ -8,7 +8,7 @@ import { LanSyncService } from '../services/lan-sync.service';
 import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { normalizeRole } from '../../src/utils/role-permissions';
-import { DiscoveredCloudCompany, SyncDeviceConfig, SyncPeerDevice, SyncStatusSnapshot } from '../../src/types/sync';
+import { ConnectedDeviceSummary, DiscoveredCloudCompany, SyncDeviceConfig, SyncPeerDevice, SyncStatusSnapshot } from '../../src/types/sync';
 
 export async function applySyncRuntimeFromConfig(): Promise<void> {
   const cfg = SecureVaultService.getSyncConfig();
@@ -129,6 +129,58 @@ export function buildSyncStatusSnapshot(
   }
   const peers = Array.from(peerMap.values());
 
+  // Compute deduplicated live connectedDeviceCount & breakdown across LAN, DRIVE, and HYBRID
+  const connectedDeviceMap = new Map<string, ConnectedDeviceSummary>();
+  if (cfg.syncMode !== 'OFFLINE') {
+    const usesLan = cfg.syncMode === 'LAN_ONLY' || cfg.syncMode === 'HYBRID';
+    const usesDrive = cfg.syncMode === 'DRIVE_DELTA' || cfg.syncMode === 'HYBRID';
+    if (usesLan) {
+      if (cfg.lanRole === 'HOST') {
+        for (const t of lan.connectedTerminals) {
+          if (!t.deviceId || localIds.has(t.deviceId) || revokedIds.has(t.deviceId)) continue;
+          connectedDeviceMap.set(t.deviceId, {
+            deviceId: t.deviceId,
+            deviceName: t.deviceName || 'LAN Terminal',
+            ip: t.ip,
+            transport: 'LAN',
+          });
+        }
+      } else if (lan.clientConnected) {
+        const hostId = rawCfg.pairedHostDeviceId || rawCfg.pairedHostIp || 'lan-host';
+        if (!localIds.has(hostId) && !revokedIds.has(hostId)) {
+          connectedDeviceMap.set(hostId, {
+            deviceId: hostId,
+            deviceName: rawCfg.pairedHostName || 'Host PC',
+            ip: rawCfg.pairedHostIp || undefined,
+            transport: 'LAN',
+          });
+        }
+      }
+    }
+    if (usesDrive) {
+      const nowMs = Date.now();
+      for (const p of peers) {
+        if (!p.device_id || localIds.has(p.device_id) || revokedIds.has(p.device_id)) continue;
+        if (p.status !== 'ONLINE') continue;
+        const seenMs = Date.parse(String(p.last_seen_utc || ''));
+        if (Number.isNaN(seenMs) || nowMs - seenMs > 60_000) continue;
+        const existing = connectedDeviceMap.get(p.device_id);
+        if (existing) {
+          existing.transport = 'HYBRID';
+          if (!existing.ip && p.ip_address) existing.ip = p.ip_address;
+        } else {
+          connectedDeviceMap.set(p.device_id, {
+            deviceId: p.device_id,
+            deviceName: p.device_name || 'Drive Peer',
+            ip: p.ip_address || undefined,
+            transport: 'DRIVE',
+          });
+        }
+      }
+    }
+  }
+  const connectedDevices = Array.from(connectedDeviceMap.values());
+
   return {
     config: cfg,
     activeCompanyUuid,
@@ -138,6 +190,8 @@ export function buildSyncStatusSnapshot(
     lanHostIps: lan.hostIps.length > 0 ? lan.hostIps : LanSyncService.getLocalIpv4Addresses(),
     lanConnectedClientsCount: lan.connectedClientsCount,
     lanConnectedTerminals: lan.connectedTerminals,
+    connectedDeviceCount: connectedDevices.length,
+    connectedDevices,
     lanClientConnected: lan.clientConnected,
     lanClientLatencyMs: lan.clientLatencyMs,
     lanClientError: lan.clientError,
@@ -381,10 +435,14 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
         return { success: false, error: 'Only the Master Owner can revoke connected terminal access.' };
       }
       LanSyncService.revokeClientAccess(deviceId);
+      const cfg = SecureVaultService.getSyncConfig();
+      if (cfg.syncMode === 'DRIVE_DELTA' || cfg.syncMode === 'HYBRID') {
+        void DriveDeltaSyncService.syncDeltaCycle().catch(() => undefined);
+      }
       ActivityLoggerService.log({
         actionType: 'AUTH',
         moduleName: 'Sync & Accounts',
-        description: `Revoked LAN Sync access for terminal ${deviceId}`,
+        description: `Revoked sync access & triggered remote wipe for terminal ${deviceId}`,
         entityType: 'sync_peer',
         entityId: deviceId,
       });

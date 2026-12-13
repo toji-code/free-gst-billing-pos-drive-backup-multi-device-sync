@@ -26,7 +26,22 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('user:verifyPin', async (_, userId: number, pin: string) => {
     try {
+      const policy = SecurityService.getCompanySecurityPolicy();
+      const targetUser = repo.getUser(userId);
+      if (
+        policy.lockMode === 'GLOBAL_FREEZE' &&
+        String(targetUser?.role || '').toUpperCase() !== 'OWNER'
+      ) {
+        return {
+          success: false,
+          isValid: false,
+          error: 'Workspace is under Global Company Lockdown. Only the Master Owner PIN can unlock.',
+        };
+      }
       const isValid = repo.verifyPin(userId, pin);
+      if (isValid) {
+        SecurityService.markSessionUnlocked();
+      }
       return { success: true, isValid };
     } catch (err: any) {
       return { success: false, isValid: false, error: err.message };
@@ -150,7 +165,21 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
     'auth:loginQuickUser',
     async (_, input: { userId: number; passwordOrPin?: string; rememberDevice?: boolean }) => {
       try {
-        return await repo.loginWithQuickUser(input);
+        const policy = SecurityService.getCompanySecurityPolicy();
+        const res = await repo.loginWithQuickUser(input);
+        if (res.success && !res.requires2FA) {
+          if (
+            policy.lockMode === 'GLOBAL_FREEZE' &&
+            String(res.user?.role || '').toUpperCase() !== 'OWNER'
+          ) {
+            return {
+              success: false,
+              error: 'Workspace is locked under Global Company Lockdown. Only the Master Owner PIN can unlock.',
+            };
+          }
+          SecurityService.markSessionUnlocked();
+        }
+        return res;
       } catch (err: any) {
         return { success: false, error: err.message };
       }
@@ -159,11 +188,25 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('auth:switchUser', async (_, input: { userId: number; secretOrPin?: string }) => {
     try {
+      const policy = SecurityService.getCompanySecurityPolicy();
       if (!SecurityService.getActiveSecurityStatus().multiUserStaffEnabled) {
         throw new Error('Multi-User Staff PIN is disabled');
       }
       const actor = ActivityLoggerService.getCurrentActor();
-      return repo.switchActiveUser(input.userId, input.secretOrPin, actor.userRole);
+      const res = repo.switchActiveUser(input.userId, input.secretOrPin, actor.userRole);
+      if (res?.success) {
+        if (
+          policy.lockMode === 'GLOBAL_FREEZE' &&
+          String(res.user?.role || '').toUpperCase() !== 'OWNER'
+        ) {
+          return {
+            success: false,
+            error: 'Global Company Lockdown is active. Only the Master Owner can unlock.',
+          };
+        }
+        SecurityService.markSessionUnlocked();
+      }
+      return res;
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -395,16 +438,54 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('security:verifyDevicePin', async (_, pin: string) => {
     try {
-      const valid = SecureVaultService.verifyDeviceLockPin(pin);
-      return { success: true, valid };
+      const cleanPin = String(pin || '').trim();
+      const deviceValid = SecureVaultService.getDeviceLockConfig().enabled
+        ? SecureVaultService.verifyDeviceLockPin(cleanPin)
+        : false;
+      const ownerCheck = repo.verifyOwnerSecret(cleanPin);
+      const policy = SecurityService.getCompanySecurityPolicy();
+      const policyHashValid =
+        Boolean(policy.pinHash && policy.pinSalt) &&
+        SecureVaultService.verifySecret(cleanPin, policy.pinHash, policy.pinSalt);
+
+      const valid = Boolean(deviceValid || (cleanPin && (ownerCheck.valid || policyHashValid)));
+      if (valid) {
+        SecurityService.markSessionUnlocked();
+      }
+      return {
+        success: true,
+        valid,
+        status: valid ? SecurityService.getActiveSecurityStatus() : undefined,
+      };
     } catch (err: any) {
       return { success: false, valid: false, error: err.message };
     }
   });
 
+  ipcMain.handle('security:setGlobalFreeze', async (_, enabled: boolean) => {
+    try {
+      return SecurityService.setGlobalFreeze(Boolean(enabled));
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('security:lockWorkspace', async () => {
+    try {
+      SecurityService.lockSession();
+      return { success: true, status: SecurityService.getActiveSecurityStatus() };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('security:verifyRecoveryAndResetPin', async (_, input: any) => {
     try {
-      return await SecurityService.verifyRecoveryAndResetPin(input);
+      const res = await SecurityService.verifyRecoveryAndResetPin(input);
+      if (res.success) {
+        SecurityService.markSessionUnlocked();
+      }
+      return res;
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -415,6 +496,7 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
     async (_, input: { username: string; email: string; password: string; rememberDevice?: boolean }) => {
       try {
         const res = repo.completeOnboarding(input);
+        SecurityService.markSessionUnlocked();
         return { success: true, user: res.user };
       } catch (err: any) {
         return { success: false, error: err.message };
@@ -426,7 +508,21 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
     'auth:loginWithPassword',
     async (_, input: { identifier: string; password: string; rememberDevice?: boolean }) => {
       try {
-        return await repo.loginWithPassword(input);
+        const policy = SecurityService.getCompanySecurityPolicy();
+        const res = await repo.loginWithPassword(input);
+        if (res.success && !res.requires2FA) {
+          if (
+            policy.lockMode === 'GLOBAL_FREEZE' &&
+            String(res.user?.role || '').toUpperCase() !== 'OWNER'
+          ) {
+            return {
+              success: false,
+              error: 'Workspace is frozen under Global Company Lockdown. Only the Master Owner can unlock.',
+            };
+          }
+          SecurityService.markSessionUnlocked();
+        }
+        return res;
       } catch (err: any) {
         return { success: false, error: err.message };
       }
@@ -435,7 +531,11 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('auth:loginWithGoogle', async (_, rememberDevice = true) => {
     try {
-      return await repo.loginWithGoogle(rememberDevice);
+      const res = await repo.loginWithGoogle(rememberDevice);
+      if (res.success && !res.requires2FA) {
+        SecurityService.markSessionUnlocked();
+      }
+      return res;
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -443,7 +543,11 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('auth:verify2FA', async (_, input: { challengeToken: string; code: string }) => {
     try {
-      return await repo.verify2FALogin(input);
+      const res = await repo.verify2FALogin(input);
+      if (res.success) {
+        SecurityService.markSessionUnlocked();
+      }
+      return res;
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -478,6 +582,7 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('auth:logout', async () => {
     try {
+      SecurityService.lockSession();
       repo.logoutSession();
       return { success: true };
     } catch (err: any) {

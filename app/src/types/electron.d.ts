@@ -588,7 +588,22 @@ export interface ElectronAPI {
     qualifiedUsername: string;
   }>;
   disableAllLocks: (currentPin?: string) => Promise<{ success: boolean; status?: SecurityStatusSnapshot; error?: string }>;
-  verifyDevicePin: (pin: string) => Promise<{ success: boolean; valid: boolean; error?: string }>;
+  verifyDevicePin: (pin: string) => Promise<{
+    success: boolean;
+    valid: boolean;
+    status?: SecurityStatusSnapshot;
+    error?: string;
+  }>;
+  setGlobalFreeze: (enabled: boolean) => Promise<{
+    success: boolean;
+    status?: SecurityStatusSnapshot;
+    error?: string;
+  }>;
+  lockWorkspace: () => Promise<{
+    success: boolean;
+    status?: SecurityStatusSnapshot;
+    error?: string;
+  }>;
   verifyRecoveryAndResetPin: (input: {
     method: 'TOTP' | 'GOOGLE' | 'QUESTIONS' | 'BGSKEY' | 'OS_ADMIN';
     code?: string;
@@ -1064,6 +1079,10 @@ export interface ElectronAPI {
   ) => () => void;
   onSyncPeerActivity: (
     callback: (activity: { type: string; deviceId?: string; deviceName?: string; ip?: string; message?: string }) => void
+  ) => () => void;
+  onSecurityPolicyChanged: (callback: (status: SecurityStatusSnapshot) => void) => () => void;
+  onRevokedWiped: (
+    callback: (detail: { companyUuid?: string; source?: string; zeroCompanies?: boolean }) => void
   ) => () => void;
 
   // Collective Storage Hive (Multi-Gmail Backup Pool)
