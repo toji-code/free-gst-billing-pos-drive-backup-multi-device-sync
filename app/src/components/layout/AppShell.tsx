@@ -493,9 +493,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     const unsubOpenOrders = window.api?.onOpenOnlineOrders?.(handleOpenOnlineOrdersNav);
     const unsubOpenOrdersCompat = window.electronAPI?.onOpenOnlineOrders?.(handleOpenOnlineOrdersNav);
     const unsubWaStatus = useWhatsAppShareStore.getState().initWaStatusTracking();
+    const handleOnline = () => {
+      void window.api?.reconnectLan?.();
+    };
+    window.addEventListener('online', handleOnline);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('online', handleOnline);
       document.removeEventListener('click', handleGlobalFeatureClick, true);
       unsubRemoteSync?.();
       unsubStoreOrders?.();

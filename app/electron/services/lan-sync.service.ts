@@ -13,14 +13,21 @@ import { DiscoveredLanHost, SyncOutboxEvent } from '../../src/types/sync';
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const UDP_DISCOVERY_PORT = 47821;
 
-interface ConnectedWsClient {
-  id: string;
+interface ConnectedClient {
+  connId: string;
   deviceId: string;
   deviceName: string;
   ip: string;
-  socket: Duplex;
+  socket: Duplex | null;
+  transport: 'WS' | 'HTTP';
   connectedAtUtc: string;
+  lastPingAt: number;
 }
+
+const WS_STALE_TIMEOUT_MS = 25_000;
+const HOST_SWEEP_INTERVAL_MS = 10_000;
+const CLIENT_HTTP_FALLBACK_INTERVAL_MS = 5_000;
+const CLIENT_RECONNECT_BACKOFF_MS = [2_000, 3_500, 5_000];
 
 // Minimal RFC 6455 WebSocket Frame Helpers (zero external dependencies)
 function encodeWsTextFrame(text: string, mask = false): Buffer {
@@ -79,7 +86,8 @@ function encodeWsControlFrame(opcode: number, payload = Buffer.alloc(0), mask = 
 function attachWsFrameParser(
   socket: Duplex,
   onMessage: (text: string) => void,
-  onClose: () => void
+  onClose: () => void,
+  onPong?: (payload: Buffer) => void
 ): void {
   let buffer = Buffer.alloc(0);
 
@@ -124,8 +132,12 @@ function attachWsFrameParser(
         onClose();
         return;
       } else if (opcode === 0x9) {
-        // Ping -> reply Pong
+        // Ping -> reply Pong & mark active
         if (!socket.destroyed) socket.write(encodeWsControlFrame(0x0a, payload, false));
+        onPong?.(payload);
+      } else if (opcode === 0x0a) {
+        // Pong frame
+        onPong?.(payload);
       } else if (opcode === 0x1 || opcode === 0x0) {
         try {
           onMessage(payload.toString('utf-8'));
@@ -143,8 +155,9 @@ function attachWsFrameParser(
 export class LanSyncService {
   private static server: http.Server | null = null;
   private static hostPort = 47820;
-  private static hostClients: Map<string, ConnectedWsClient> = new Map();
+  private static connectedClientsByDeviceId: Map<string, ConnectedClient> = new Map();
   private static hostDbOverride: SQLiteConnection | null = null;
+  private static hostSweepTimer: NodeJS.Timeout | null = null;
   private static udpBroadcastSocket: dgram.Socket | null = null;
   private static udpBroadcastTimer: NodeJS.Timeout | null = null;
 
@@ -152,8 +165,14 @@ export class LanSyncService {
   private static clientConnected = false;
   private static clientLatencyMs: number | null = null;
   private static clientError: string | null = null;
+  private static lanLastSyncUtc: string | null = null;
+  private static clientLastPongAt = 0;
+  private static clientReconnectAttempts = 0;
+  private static clientConnecting = false;
+  private static clientHttpSyncInFlight = false;
   private static clientReconnectTimer: NodeJS.Timeout | null = null;
   private static clientHeartbeatTimer: NodeJS.Timeout | null = null;
+  private static clientHttpSyncTimer: NodeJS.Timeout | null = null;
   private static clientDbOverride: SQLiteConnection | null = null;
   private static udpDiscoveryListener: dgram.Socket | null = null;
   private static discoveredHosts: Map<string, DiscoveredLanHost> = new Map();
@@ -266,17 +285,122 @@ export class LanSyncService {
     });
   }
 
+  private static upsertConnectedTerminal(params: {
+    deviceId: string;
+    deviceName?: string;
+    ip?: string;
+    socket?: Duplex | null;
+    connId?: string;
+    transport?: 'WS' | 'HTTP';
+  }): { isNewDevice: boolean; connId: string } {
+    const cleanId = String(params.deviceId || '').trim();
+    const myCfg = SecureVaultService.getSyncConfig();
+    if (!cleanId || cleanId === myCfg.deviceId || (myCfg.revokedDeviceIds || []).includes(cleanId)) {
+      return { isNewDevice: false, connId: '' };
+    }
+
+    const nowMs = Date.now();
+    const existing = this.connectedClientsByDeviceId.get(cleanId);
+    const nextConnId = params.connId || existing?.connId || crypto.randomBytes(4).toString('hex');
+
+    if (params.socket && existing?.socket && existing.socket !== params.socket) {
+      try {
+        existing.socket.destroy();
+      } catch {
+        // ignore superseded socket teardown error
+      }
+    }
+
+    const activeWs =
+      params.socket !== undefined
+        ? params.socket
+        : existing?.socket && !existing.socket.destroyed
+          ? existing.socket
+          : null;
+
+    const record: ConnectedClient = {
+      connId: nextConnId,
+      deviceId: cleanId,
+      deviceName: String(params.deviceName || existing?.deviceName || 'LAN Terminal').trim() || 'LAN Terminal',
+      ip: String(params.ip || existing?.ip || '').replace(/^::ffff:/, ''),
+      socket: activeWs,
+      transport: activeWs && !activeWs.destroyed ? 'WS' : params.transport || 'HTTP',
+      connectedAtUtc: existing?.connectedAtUtc || new Date(nowMs).toISOString(),
+      lastPingAt: nowMs,
+    };
+
+    this.connectedClientsByDeviceId.set(cleanId, record);
+    return { isNewDevice: !existing, connId: nextConnId };
+  }
+
+  private static startHostSweepTimer(): void {
+    if (this.hostSweepTimer) clearInterval(this.hostSweepTimer);
+    this.hostSweepTimer = setInterval(() => {
+      if (!this.server) return;
+      const now = Date.now();
+      let changed = false;
+
+      for (const [devId, client] of this.connectedClientsByDeviceId.entries()) {
+        if (now - client.lastPingAt > WS_STALE_TIMEOUT_MS) {
+          if (client.socket && !client.socket.destroyed) {
+            try {
+              client.socket.destroy();
+            } catch {
+              // ignore
+            }
+          }
+          this.connectedClientsByDeviceId.delete(devId);
+          try {
+            const db = this.hostDbOverride || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+            db?.prepare("UPDATE sync_peer_devices SET status = 'OFFLINE' WHERE device_id = ?").run(devId);
+          } catch {
+            // ignore
+          }
+          changed = true;
+          continue;
+        }
+
+        if (client.socket && !client.socket.destroyed) {
+          try {
+            client.socket.write(encodeWsControlFrame(0x09, Buffer.from(String(now)), false));
+          } catch {
+            try {
+              client.socket.destroy();
+            } catch {}
+            this.connectedClientsByDeviceId.delete(devId);
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        syncEventBus.emit('status-changed');
+      }
+    }, HOST_SWEEP_INTERVAL_MS);
+  }
+
   public static async startHost(
     portOverride?: number,
     dbOverride?: SQLiteConnection,
     enableUdpBeacon = true
   ): Promise<{ port: number; ips: string[] }> {
-    await this.stopHost();
     this.ensureOutboxListener();
-    this.hostDbOverride = dbOverride || null;
-
     const cfg = SecureVaultService.getSyncConfig();
     const targetPort = portOverride !== undefined ? portOverride : cfg.lanPort || 47820;
+    const nextDbOverride = dbOverride || null;
+
+    // Keep the running LAN Host & connected terminals uninterrupted across LAN_ONLY <-> HYBRID switches
+    if (this.server && this.server.listening && this.hostPort === targetPort && this.hostDbOverride === nextDbOverride) {
+      if (enableUdpBeacon && !this.udpBroadcastTimer) {
+        this.startHostUdpBeacon();
+      }
+      this.startHostSweepTimer();
+      syncEventBus.emit('status-changed');
+      return { port: this.hostPort, ips: this.getLocalIpv4Addresses() };
+    }
+
+    await this.stopHost();
+    this.hostDbOverride = nextDbOverride;
 
     const server = http.createServer(async (req, res) => {
       res.setHeader('Content-Type', 'application/json');
@@ -284,6 +408,22 @@ export class LanSyncService {
         const parsedUrl = new URL(req.url || '/', `http://127.0.0.1:${this.hostPort}`);
         const liveCfg = SecureVaultService.getSyncConfig();
         const db = this.hostDbOverride || getDatabaseConnection();
+
+        if (req.method === 'GET' && (parsedUrl.pathname === '/health' || parsedUrl.pathname === '/api/sync/health')) {
+          res.end(
+            JSON.stringify({
+              ok: true,
+              service: 'bgs-lan-sync',
+              deviceId: liveCfg.deviceId,
+              deviceName: liveCfg.deviceName,
+              port: this.hostPort,
+              hostIps: this.getLocalIpv4Addresses(),
+              connectedClientsCount: this.connectedClientsByDeviceId.size,
+              timestampUtc: new Date().toISOString(),
+            })
+          );
+          return;
+        }
 
         if (req.method === 'POST' && parsedUrl.pathname === '/api/sync/pair') {
           const body = await this.readJsonBody(req);
@@ -350,6 +490,7 @@ export class LanSyncService {
         const authHeader = req.headers.authorization || '';
         const tokenParam = parsedUrl.searchParams.get('token') || '';
         const clientIdHeader = String(req.headers['x-device-id'] || parsedUrl.searchParams.get('deviceId') || '').trim();
+        const clientNameHeader = String(req.headers['x-device-name'] || parsedUrl.searchParams.get('deviceName') || '').trim();
         const suppliedToken = authHeader.startsWith('Bearer ')
           ? authHeader.slice(7).trim()
           : tokenParam.trim();
@@ -361,6 +502,30 @@ export class LanSyncService {
         if (clientIdHeader && (liveCfg.revokedDeviceIds || []).includes(clientIdHeader)) {
           res.statusCode = 403;
           res.end(JSON.stringify({ success: false, error: 'Terminal access was revoked by Host PC. Re-pair with PIN.' }));
+          return;
+        }
+        const requestIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') || '';
+        if (clientIdHeader && clientIdHeader !== liveCfg.deviceId) {
+          this.upsertConnectedTerminal({
+            deviceId: clientIdHeader,
+            deviceName: clientNameHeader || 'LAN Terminal',
+            ip: requestIp,
+            transport: 'HTTP',
+          });
+          this.upsertLanPeer(db, clientIdHeader, clientNameHeader || 'LAN Terminal', requestIp);
+        }
+
+        if (req.method === 'POST' && parsedUrl.pathname === '/api/sync/heartbeat') {
+          syncEventBus.emit('status-changed');
+          res.end(
+            JSON.stringify({
+              success: true,
+              serverTimeUtc: new Date().toISOString(),
+              hostDeviceId: liveCfg.deviceId,
+              hostDeviceName: liveCfg.deviceName,
+              connectedClientsCount: this.connectedClientsByDeviceId.size,
+            })
+          );
           return;
         }
 
@@ -388,16 +553,23 @@ export class LanSyncService {
           return;
         }
 
-        if (req.method === 'GET' && parsedUrl.pathname === '/api/sync/pull') {
+        if (req.method === 'GET' && (parsedUrl.pathname === '/api/sync/pull' || parsedUrl.pathname === '/api/sync/deltas')) {
+          const hasSinceSeq = parsedUrl.searchParams.has('sinceSeq') || parsedUrl.searchParams.has('since');
           const sinceSeqRaw = parsedUrl.searchParams.get('sinceSeq');
           const since = parsedUrl.searchParams.get('since') || '';
           let events: SyncOutboxEvent[];
-          if (sinceSeqRaw !== null && sinceSeqRaw !== '' && Number(sinceSeqRaw) > 0) {
+          if (sinceSeqRaw !== null && sinceSeqRaw !== '') {
             events = SyncEngineService.getEventsSinceSeq(Number(sinceSeqRaw), 500, db);
-          } else {
+          } else if (hasSinceSeq) {
             events = SyncEngineService.getEventsSince(since, 500, db);
+          } else {
+            events = SyncEngineService.getEventsSinceSeq(0, 500, db);
           }
-          const latestSeq = events.length > 0 ? Number(events[events.length - 1].outbox_id || 0) : Number(sinceSeqRaw || 0);
+          const latestSeq =
+            events.length > 0 ? Number(events[events.length - 1].outbox_id || 0) : Number(sinceSeqRaw || 0);
+          if (events.length > 0) {
+            this.lanLastSyncUtc = new Date().toISOString();
+          }
           res.end(JSON.stringify({ success: true, events, latestSeq }));
           return;
         }
@@ -405,21 +577,77 @@ export class LanSyncService {
         if (req.method === 'POST' && parsedUrl.pathname === '/api/sync/push') {
           const body = await this.readJsonBody(req);
           const events = Array.isArray(body.events) ? (body.events as SyncOutboxEvent[]) : [];
-          const sourceIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') || '';
+          const sourceDevId = String(body.sourceDeviceId || clientIdHeader || '').trim();
+          const sourceDevName = String(body.sourceDeviceName || clientNameHeader || 'LAN Client').trim();
           const result = SyncEngineService.applyRemoteSyncBatch(
             events,
             {
-              deviceId: body.sourceDeviceId || 'lan-client',
-              deviceName: body.sourceDeviceName || 'LAN Client',
-              ipAddress: sourceIp,
+              deviceId: sourceDevId || 'lan-client',
+              deviceName: sourceDevName,
+              ipAddress: requestIp,
               transport: 'LAN',
             },
             db
           );
+          if (sourceDevId && sourceDevId !== liveCfg.deviceId) {
+            this.upsertConnectedTerminal({
+              deviceId: sourceDevId,
+              deviceName: sourceDevName,
+              ip: requestIp,
+              transport: 'HTTP',
+            });
+          }
           if (result.applied > 0) {
-            this.broadcastEventsToClients(events, body.sourceDeviceId);
+            this.lanLastSyncUtc = new Date().toISOString();
+            this.broadcastEventsToClients(events, sourceDevId || undefined);
           }
           res.end(JSON.stringify({ success: true, ...result }));
+          return;
+        }
+
+        if (req.method === 'POST' && parsedUrl.pathname === '/api/sync/exchange') {
+          const body = await this.readJsonBody(req);
+          const incoming = Array.isArray(body.events) ? (body.events as SyncOutboxEvent[]) : [];
+          const sourceDevId = String(body.sourceDeviceId || clientIdHeader || '').trim();
+          const sourceDevName = String(body.sourceDeviceName || clientNameHeader || 'LAN Client').trim();
+          let pushRes = { applied: 0, skipped: 0, deferred: 0 };
+          if (incoming.length > 0) {
+            pushRes = SyncEngineService.applyRemoteSyncBatch(
+              incoming,
+              {
+                deviceId: sourceDevId || 'lan-client',
+                deviceName: sourceDevName,
+                ipAddress: requestIp,
+                transport: 'LAN',
+              },
+              db
+            );
+            if (pushRes.applied > 0) {
+              this.broadcastEventsToClients(incoming, sourceDevId || undefined);
+            }
+          }
+          if (sourceDevId && sourceDevId !== liveCfg.deviceId) {
+            this.upsertConnectedTerminal({
+              deviceId: sourceDevId,
+              deviceName: sourceDevName,
+              ip: requestIp,
+              transport: 'HTTP',
+            });
+          }
+          const sinceSeqVal = body.sinceSeq;
+          const sinceUtcVal = String(body.since || '');
+          const outgoing =
+            sinceSeqVal !== undefined && sinceSeqVal !== null && sinceSeqVal !== ''
+              ? SyncEngineService.getEventsSinceSeq(Number(sinceSeqVal), 500, db)
+              : SyncEngineService.getEventsSince(sinceUtcVal, 500, db);
+          const latestSeq =
+            outgoing.length > 0
+              ? Number(outgoing[outgoing.length - 1].outbox_id || 0)
+              : Number(sinceSeqVal || 0);
+          if (pushRes.applied > 0 || outgoing.length > 0) {
+            this.lanLastSyncUtc = new Date().toISOString();
+          }
+          res.end(JSON.stringify({ success: true, ...pushRes, events: outgoing, latestSeq }));
           return;
         }
 
@@ -470,19 +698,16 @@ export class LanSyncService {
             `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
         );
 
-        const clientDeviceName = parsedUrl.searchParams.get('deviceName') || 'Counter Terminal';
+        const clientDeviceName = (parsedUrl.searchParams.get('deviceName') || 'Counter Terminal').trim();
         const clientIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') || '';
-        const clientId = `${clientDeviceId}:${crypto.randomBytes(4).toString('hex')}`;
-
-        const clientObj: ConnectedWsClient = {
-          id: clientId,
+        const { connId } = this.upsertConnectedTerminal({
           deviceId: clientDeviceId,
           deviceName: clientDeviceName,
           ip: clientIp,
           socket,
-          connectedAtUtc: new Date().toISOString(),
-        };
-        this.hostClients.set(clientId, clientObj);
+          transport: 'WS',
+        });
+
         const db = this.hostDbOverride || getDatabaseConnection();
         this.upsertLanPeer(db, clientDeviceId, clientDeviceName, clientIp);
         syncEventBus.emit('peer-activity', {
@@ -493,9 +718,17 @@ export class LanSyncService {
         });
         syncEventBus.emit('status-changed');
 
+        const touchClient = () => {
+          const cur = this.connectedClientsByDeviceId.get(clientDeviceId);
+          if (cur && cur.connId === connId) {
+            cur.lastPingAt = Date.now();
+          }
+        };
+
         attachWsFrameParser(
           socket,
           (text) => {
+            touchClient();
             try {
               const msg = JSON.parse(text);
               if (msg?.type === 'PING') {
@@ -527,6 +760,7 @@ export class LanSyncService {
                   );
                 }
                 if (res.applied > 0) {
+                  this.lanLastSyncUtc = new Date().toISOString();
                   this.broadcastEventsToClients(msg.events, clientDeviceId);
                 }
               }
@@ -535,8 +769,14 @@ export class LanSyncService {
             }
           },
           () => {
-            this.hostClients.delete(clientId);
-            syncEventBus.emit('status-changed');
+            const cur = this.connectedClientsByDeviceId.get(clientDeviceId);
+            if (cur && cur.connId === connId) {
+              this.connectedClientsByDeviceId.delete(clientDeviceId);
+              syncEventBus.emit('status-changed');
+            }
+          },
+          () => {
+            touchClient();
           }
         );
       } catch {
@@ -554,6 +794,7 @@ export class LanSyncService {
       });
     });
 
+    this.startHostSweepTimer();
     if (enableUdpBeacon) {
       this.startHostUdpBeacon();
     }
@@ -620,6 +861,10 @@ export class LanSyncService {
   }
 
   public static async stopHost(): Promise<void> {
+    if (this.hostSweepTimer) {
+      clearInterval(this.hostSweepTimer);
+      this.hostSweepTimer = null;
+    }
     if (this.udpBroadcastTimer) {
       clearInterval(this.udpBroadcastTimer);
       this.udpBroadcastTimer = null;
@@ -632,14 +877,16 @@ export class LanSyncService {
       }
       this.udpBroadcastSocket = null;
     }
-    for (const c of this.hostClients.values()) {
-      try {
-        c.socket.destroy();
-      } catch {
-        // ignore
+    for (const c of this.connectedClientsByDeviceId.values()) {
+      if (c.socket) {
+        try {
+          c.socket.destroy();
+        } catch {
+          // ignore
+        }
       }
     }
-    this.hostClients.clear();
+    this.connectedClientsByDeviceId.clear();
     if (this.server) {
       const srv = this.server;
       this.server = null;
@@ -663,14 +910,22 @@ export class LanSyncService {
 
     const db = this.hostDbOverride || getDatabaseConnection();
     let delivered = false;
-    for (const client of this.hostClients.values()) {
-      if (excludeDeviceId && client.deviceId === excludeDeviceId) continue;
-      if (!client.socket.destroyed) {
-        client.socket.write(frame);
-        delivered = true;
+    for (const [devId, client] of this.connectedClientsByDeviceId.entries()) {
+      if (excludeDeviceId && devId === excludeDeviceId) continue;
+      if (client.socket && !client.socket.destroyed) {
+        try {
+          client.socket.write(frame);
+          delivered = true;
+        } catch {
+          try {
+            client.socket.destroy();
+          } catch {}
+          this.connectedClientsByDeviceId.delete(devId);
+        }
       }
     }
     if (delivered) {
+      this.lanLastSyncUtc = new Date().toISOString();
       SyncEngineService.markOutboxSynced(
         'lan',
         events.map((e) => e.event_uuid),
@@ -682,6 +937,22 @@ export class LanSyncService {
   // =========================================================================
   // LAN Client Mode
   // =========================================================================
+
+  public static async handleNetworkOnline(): Promise<void> {
+    const cfg = SecureVaultService.getSyncConfig();
+    if (cfg.syncMode !== 'LAN_ONLY' && cfg.syncMode !== 'HYBRID') return;
+    if (cfg.lanRole === 'CLIENT' && cfg.pairedHostIp && cfg.pairedHostToken) {
+      this.clientReconnectAttempts = 0;
+      if (this.clientReconnectTimer) {
+        clearTimeout(this.clientReconnectTimer);
+        this.clientReconnectTimer = null;
+      }
+      await this.connectClient();
+      await this.runClientHttpDeltaExchange();
+    } else if (cfg.lanRole === 'HOST' && hasActiveDatabaseConnection()) {
+      await this.startHost(cfg.lanPort || 47820);
+    }
+  }
 
   public static async pairWithHost(
     hostIp: string,
@@ -825,6 +1096,7 @@ export class LanSyncService {
   }
 
   public static async connectClient(dbOverride?: SQLiteConnection): Promise<void> {
+    if (this.clientConnecting) return;
     this.disconnectClient(false);
     this.ensureOutboxListener();
     if (dbOverride) this.clientDbOverride = dbOverride;
@@ -836,83 +1108,113 @@ export class LanSyncService {
       return;
     }
 
-    await new Promise<void>((resolve) => {
-      const socket = net.connect(cfg.pairedHostPort || 47820, cfg.pairedHostIp);
-      let settled = false;
-      const done = () => {
-        if (!settled) {
-          settled = true;
-          resolve();
-        }
-      };
+    // Always run guaranteed 5s HTTP delta exchange fallback whenever paired as LAN Client
+    this.startClientHttpFallbackLoop();
+    this.clientConnecting = true;
 
-      const wsKey = crypto.randomBytes(16).toString('base64');
-      let handshakeDone = false;
-      let handshakeBuf = '';
+    try {
+      await new Promise<void>((resolve) => {
+        const socket = net.connect(cfg.pairedHostPort || 47820, cfg.pairedHostIp);
+        socket.setNoDelay(true);
+        let settled = false;
+        const done = () => {
+          if (!settled) {
+            settled = true;
+            socket.setTimeout(0);
+            resolve();
+          }
+        };
 
-      socket.once('connect', () => {
-        const pathUrl = `/ws/sync?token=${encodeURIComponent(cfg.pairedHostToken || '')}&deviceId=${encodeURIComponent(cfg.deviceId)}&deviceName=${encodeURIComponent(cfg.deviceName)}`;
-        socket.write(
-          `GET ${pathUrl} HTTP/1.1\r\n` +
-            `Host: ${cfg.pairedHostIp}:${cfg.pairedHostPort}\r\n` +
-            'Upgrade: websocket\r\n' +
-            'Connection: Upgrade\r\n' +
-            `Sec-WebSocket-Key: ${wsKey}\r\n` +
-            'Sec-WebSocket-Version: 13\r\n\r\n'
-        );
-      });
+        socket.setTimeout(5000, () => {
+          if (!settled) {
+            this.clientConnected = false;
+            this.clientError = `TCP connect timed out (${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}).`;
+            try {
+              socket.destroy();
+            } catch {}
+            done();
+            this.scheduleClientReconnect();
+          }
+        });
 
-      const onInitialData = (chunk: Buffer) => {
-        if (handshakeDone) return;
-        handshakeBuf += chunk.toString('utf-8');
-        const headerEnd = handshakeBuf.indexOf('\r\n\r\n');
-        if (headerEnd === -1) return;
+        const wsKey = crypto.randomBytes(16).toString('base64');
+        let handshakeDone = false;
+        let handshakeBuf = '';
 
-        const headerPart = handshakeBuf.slice(0, headerEnd);
-        if (!headerPart.startsWith('HTTP/1.1 101')) {
-          this.clientError = 'Host rejected LAN WebSocket connection (check Pairing PIN).';
-          this.clientConnected = false;
-          socket.destroy();
+        socket.once('connect', () => {
+          const pathUrl = `/ws/sync?token=${encodeURIComponent(cfg.pairedHostToken || '')}&deviceId=${encodeURIComponent(cfg.deviceId)}&deviceName=${encodeURIComponent(cfg.deviceName)}`;
+          socket.write(
+            `GET ${pathUrl} HTTP/1.1\r\n` +
+              `Host: ${cfg.pairedHostIp}:${cfg.pairedHostPort}\r\n` +
+              'Upgrade: websocket\r\n' +
+              'Connection: Upgrade\r\n' +
+              `Sec-WebSocket-Key: ${wsKey}\r\n` +
+              'Sec-WebSocket-Version: 13\r\n\r\n'
+          );
+        });
+
+        const onInitialData = (chunk: Buffer) => {
+          if (handshakeDone) return;
+          handshakeBuf += chunk.toString('utf-8');
+          const headerEnd = handshakeBuf.indexOf('\r\n\r\n');
+          if (headerEnd === -1) return;
+
+          const headerPart = handshakeBuf.slice(0, headerEnd);
+          if (!headerPart.startsWith('HTTP/1.1 101')) {
+            this.clientError = 'Host rejected LAN WebSocket connection (check Pairing PIN).';
+            this.clientConnected = false;
+            socket.destroy();
+            done();
+            this.scheduleClientReconnect();
+            return;
+          }
+
+          handshakeDone = true;
+          socket.setTimeout(0);
+          socket.removeListener('data', onInitialData);
+          this.clientSocket = socket;
+          this.clientConnected = true;
+          this.clientError = null;
+          this.clientLastPongAt = Date.now();
+          this.clientReconnectAttempts = 0;
+          syncEventBus.emit('status-changed');
+
+          const remaining = Buffer.from(handshakeBuf.slice(headerEnd + 4), 'utf-8');
+          attachWsFrameParser(
+            socket,
+            (text) => this.handleClientWsMessage(text),
+            () => this.handleClientDisconnect(),
+            () => {
+              this.clientLastPongAt = Date.now();
+            }
+          );
+          if (remaining.length > 0) {
+            socket.emit('data', remaining);
+          }
+
+          // Immediately flush outbox & catch up deltas, then keep WS heartbeat active
+          void this.runClientHttpDeltaExchange();
+          this.startClientHeartbeat();
           done();
-          return;
-        }
+        };
 
-        handshakeDone = true;
-        socket.removeListener('data', onInitialData);
-        this.clientSocket = socket;
-        this.clientConnected = true;
-        this.clientError = null;
-        syncEventBus.emit('status-changed');
-
-        const remaining = Buffer.from(handshakeBuf.slice(headerEnd + 4), 'utf-8');
-        attachWsFrameParser(
-          socket,
-          (text) => this.handleClientWsMessage(text),
-          () => this.handleClientDisconnect()
-        );
-        if (remaining.length > 0) {
-          socket.emit('data', remaining);
-        }
-
-        // Flush any offline pending outbox events & start heartbeat
-        void this.pushOutboxAsClient();
-        void this.pullCatchupAsClient();
-        this.startClientHeartbeat();
-        done();
-      };
-
-      socket.on('data', onInitialData);
-      socket.on('error', (err) => {
-        this.clientConnected = false;
-        this.clientError = err.message;
-        syncEventBus.emit('status-changed');
-        done();
+        socket.on('data', onInitialData);
+        socket.on('error', (err) => {
+          this.clientConnected = false;
+          this.clientError = err.message;
+          syncEventBus.emit('status-changed');
+          done();
+          this.scheduleClientReconnect();
+        });
       });
-    });
+    } finally {
+      this.clientConnecting = false;
+    }
   }
 
   private static handleClientWsMessage(text: string): void {
     try {
+      this.clientLastPongAt = Date.now();
       const msg = JSON.parse(text);
       const cfg = SecureVaultService.getSyncConfig();
       const db = this.clientDbOverride || getDatabaseConnection();
@@ -921,8 +1223,10 @@ export class LanSyncService {
         syncEventBus.emit('status-changed');
       } else if (msg?.type === 'ACK_EVENTS' && Array.isArray(msg.eventUuids)) {
         SyncEngineService.markOutboxSynced('lan', msg.eventUuids, db);
+        this.lanLastSyncUtc = new Date().toISOString();
+        syncEventBus.emit('status-changed');
       } else if (msg?.type === 'SYNC_EVENTS' && Array.isArray(msg.events)) {
-        SyncEngineService.applyRemoteSyncBatch(
+        const applied = SyncEngineService.applyRemoteSyncBatch(
           msg.events,
           {
             deviceId: msg.sourceDeviceId || cfg.pairedHostDeviceId || 'lan-host',
@@ -932,10 +1236,45 @@ export class LanSyncService {
           },
           db
         );
+        const maxSeq = msg.events.reduce(
+          (mx: number, e: any) => Math.max(mx, Number(e?.outbox_id || 0)),
+          Number(cfg.lastSyncedSeq || 0)
+        );
+        if (maxSeq > Number(cfg.lastSyncedSeq || 0)) {
+          SecureVaultService.updateSyncConfig({ lastSyncedSeq: maxSeq });
+        }
+        this.lanLastSyncUtc = new Date().toISOString();
+        if (applied.applied > 0) {
+          syncEventBus.emit('status-changed');
+        }
       }
     } catch {
       // ignore malformed frame
     }
+  }
+
+  private static scheduleClientReconnect(): void {
+    const cfg = SecureVaultService.getSyncConfig();
+    if (
+      (cfg.syncMode !== 'LAN_ONLY' && cfg.syncMode !== 'HYBRID') ||
+      cfg.lanRole !== 'CLIENT' ||
+      !cfg.pairedHostIp ||
+      !cfg.pairedHostToken ||
+      this.clientReconnectTimer ||
+      this.clientConnected
+    ) {
+      return;
+    }
+
+    const delayMs =
+      CLIENT_RECONNECT_BACKOFF_MS[
+        Math.min(this.clientReconnectAttempts, CLIENT_RECONNECT_BACKOFF_MS.length - 1)
+      ];
+    this.clientReconnectAttempts++;
+    this.clientReconnectTimer = setTimeout(() => {
+      this.clientReconnectTimer = null;
+      void this.connectClient();
+    }, delayMs);
   }
 
   private static handleClientDisconnect(): void {
@@ -946,30 +1285,139 @@ export class LanSyncService {
       this.clientHeartbeatTimer = null;
     }
     syncEventBus.emit('status-changed');
-
-    const cfg = SecureVaultService.getSyncConfig();
-    if (
-      (cfg.syncMode === 'LAN_ONLY' || cfg.syncMode === 'HYBRID') &&
-      cfg.lanRole === 'CLIENT' &&
-      cfg.pairedHostIp &&
-      !this.clientReconnectTimer
-    ) {
-      this.clientReconnectTimer = setTimeout(() => {
-        this.clientReconnectTimer = null;
-        void this.connectClient();
-      }, 5000);
-    }
+    this.scheduleClientReconnect();
   }
 
   private static startClientHeartbeat(): void {
     if (this.clientHeartbeatTimer) clearInterval(this.clientHeartbeatTimer);
+    this.clientLastPongAt = Date.now();
     const sendPing = () => {
-      if (this.clientSocket && !this.clientSocket.destroyed && this.clientConnected) {
+      if (!this.clientSocket || this.clientSocket.destroyed || !this.clientConnected) return;
+      if (Date.now() - this.clientLastPongAt > WS_STALE_TIMEOUT_MS) {
+        try {
+          this.clientSocket.destroy();
+        } catch {}
+        this.handleClientDisconnect();
+        return;
+      }
+      try {
+        this.clientSocket.write(encodeWsControlFrame(0x09, Buffer.from(String(Date.now())), true));
         this.clientSocket.write(encodeWsTextFrame(JSON.stringify({ type: 'PING', ts: Date.now() }), true));
+      } catch {
+        this.handleClientDisconnect();
       }
     };
     sendPing();
     this.clientHeartbeatTimer = setInterval(sendPing, 5000);
+  }
+
+  private static startClientHttpFallbackLoop(): void {
+    if (this.clientHttpSyncTimer) return;
+    this.clientHttpSyncTimer = setInterval(() => {
+      void this.runClientHttpDeltaExchange();
+    }, CLIENT_HTTP_FALLBACK_INTERVAL_MS);
+  }
+
+  public static async runClientHttpDeltaExchange(dbOverride?: SQLiteConnection): Promise<{ pushed: number; pulled: number; ok: boolean }> {
+    if (this.clientHttpSyncInFlight) return { pushed: 0, pulled: 0, ok: false };
+    const cfg = SecureVaultService.getSyncConfig();
+    if (
+      (cfg.syncMode !== 'LAN_ONLY' && cfg.syncMode !== 'HYBRID') ||
+      cfg.lanRole !== 'CLIENT' ||
+      !cfg.pairedHostIp ||
+      !cfg.pairedHostToken ||
+      !hasActiveDatabaseConnection()
+    ) {
+      return { pushed: 0, pulled: 0, ok: false };
+    }
+
+    this.clientHttpSyncInFlight = true;
+    const db = dbOverride || this.clientDbOverride || getDatabaseConnection();
+    const pending = SyncEngineService.getPendingOutboxEvents('lan', 200, db);
+    const sinceSeq = typeof cfg.lastSyncedSeq === 'number' ? cfg.lastSyncedSeq : undefined;
+    const since = cfg.lastSuccessfulSyncUtc || '';
+    const startedMs = Date.now();
+
+    try {
+      const ctrl = new AbortController();
+      const timeout = setTimeout(() => ctrl.abort(), 4500);
+      const res = await fetch(`http://${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}/api/sync/exchange`, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.pairedHostToken}`,
+          'x-device-id': cfg.deviceId,
+          'x-device-name': cfg.deviceName,
+        },
+        body: JSON.stringify({
+          sourceDeviceId: cfg.deviceId,
+          sourceDeviceName: cfg.deviceName,
+          events: pending,
+          ...(sinceSeq !== undefined ? { sinceSeq } : {}),
+          ...(since ? { since } : {}),
+        }),
+      }).finally(() => clearTimeout(timeout));
+
+      const json = (await res.json().catch(() => ({}))) as any;
+      if (!res.ok || !json.success) {
+        this.clientError = json.error || `Host returned HTTP ${res.status}`;
+        syncEventBus.emit('status-changed');
+        return { pushed: 0, pulled: 0, ok: false };
+      }
+
+      if (pending.length > 0) {
+        SyncEngineService.markOutboxSynced(
+          'lan',
+          pending.map((p) => p.event_uuid),
+          db
+        );
+      }
+
+      let pulledCount = 0;
+      const incoming = Array.isArray(json.events) ? (json.events as SyncOutboxEvent[]) : [];
+      if (incoming.length > 0) {
+        const applied = SyncEngineService.applyRemoteSyncBatch(
+          incoming,
+          {
+            deviceId: cfg.pairedHostDeviceId || 'lan-host',
+            deviceName: cfg.pairedHostName || 'LAN Host',
+            ipAddress: cfg.pairedHostIp,
+            transport: 'LAN',
+          },
+          db
+        );
+        pulledCount = applied.applied;
+      }
+
+      if (typeof json.latestSeq === 'number' && json.latestSeq > (sinceSeq ?? 0)) {
+        SecureVaultService.updateSyncConfig({ lastSyncedSeq: Number(json.latestSeq) });
+      }
+
+      this.clientLatencyMs = Math.max(1, Date.now() - startedMs);
+      this.clientError = null;
+      this.lanLastSyncUtc = new Date().toISOString();
+
+      // If WS dropped while HTTP recovered, trigger fast WS reconnect
+      if (!this.clientConnected && !this.clientConnecting) {
+        this.clientReconnectAttempts = 0;
+        void this.connectClient(db);
+      } else if (pending.length > 0 || pulledCount > 0) {
+        syncEventBus.emit('status-changed');
+      }
+
+      return { pushed: pending.length, pulled: pulledCount, ok: true };
+    } catch (err: any) {
+      if (!this.clientConnected) {
+        this.clientError = err?.name === 'AbortError'
+          ? `Timeout connecting to ${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}`
+          : err?.message || 'LAN Host unreachable';
+        syncEventBus.emit('status-changed');
+      }
+      return { pushed: 0, pulled: 0, ok: false };
+    } finally {
+      this.clientHttpSyncInFlight = false;
+    }
   }
 
   public static async pushOutboxAsClient(dbOverride?: SQLiteConnection): Promise<number> {
@@ -979,26 +1427,31 @@ export class LanSyncService {
     if (pending.length === 0) return 0;
 
     if (this.clientSocket && !this.clientSocket.destroyed && this.clientConnected) {
-      this.clientSocket.write(
-        encodeWsTextFrame(
-          JSON.stringify({
-            type: 'PUSH_EVENTS',
-            sourceDeviceId: cfg.deviceId,
-            sourceDeviceName: cfg.deviceName,
-            events: pending,
-          }),
-          true
-        )
-      );
-      return pending.length;
+      try {
+        this.clientSocket.write(
+          encodeWsTextFrame(
+            JSON.stringify({
+              type: 'PUSH_EVENTS',
+              sourceDeviceId: cfg.deviceId,
+              sourceDeviceName: cfg.deviceName,
+              events: pending,
+            }),
+            true
+          )
+        );
+      } catch {
+        this.handleClientDisconnect();
+      }
     }
 
     if (cfg.pairedHostIp && cfg.pairedHostToken) {
-      const res = await fetch(`http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/push`, {
+      const res = await fetch(`http://${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}/api/sync/push`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${cfg.pairedHostToken}`,
+          'x-device-id': cfg.deviceId,
+          'x-device-name': cfg.deviceName,
         },
         body: JSON.stringify({
           sourceDeviceId: cfg.deviceId,
@@ -1012,6 +1465,7 @@ export class LanSyncService {
           pending.map((p) => p.event_uuid),
           db
         );
+        this.lanLastSyncUtc = new Date().toISOString();
         return pending.length;
       }
     }
@@ -1023,17 +1477,18 @@ export class LanSyncService {
     if (!cfg.pairedHostIp || !cfg.pairedHostToken) return 0;
     const db = dbOverride || this.clientDbOverride || getDatabaseConnection();
     const since = cfg.lastSuccessfulSyncUtc || '';
-    const sinceSeq = Number(cfg.lastSyncedSeq || 0);
+    const sinceSeq = typeof cfg.lastSyncedSeq === 'number' ? cfg.lastSyncedSeq : 0;
     try {
       const qs = new URLSearchParams();
       if (since) qs.set('since', since);
-      if (sinceSeq > 0) qs.set('sinceSeq', String(sinceSeq));
+      qs.set('sinceSeq', String(sinceSeq));
       const res = await fetch(
-        `http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/pull?${qs.toString()}`,
+        `http://${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}/api/sync/deltas?${qs.toString()}`,
         {
           headers: {
             Authorization: `Bearer ${cfg.pairedHostToken}`,
             'x-device-id': cfg.deviceId,
+            'x-device-name': cfg.deviceName,
           },
         }
       );
@@ -1056,12 +1511,99 @@ export class LanSyncService {
         if (Number(json.latestSeq || 0) > sinceSeq) {
           SecureVaultService.updateSyncConfig({ lastSyncedSeq: Number(json.latestSeq) });
         }
+        this.lanLastSyncUtc = new Date().toISOString();
         return appliedCount;
       }
     } catch {
       // ignore catchup error if offline
     }
     return 0;
+  }
+
+  public static async testLanConnection(
+    hostIpOverride?: string,
+    hostPortOverride?: number
+  ): Promise<{
+    success: boolean;
+    hostIp: string;
+    hostPort: number;
+    latencyMs?: number;
+    hostDeviceName?: string;
+    hostDeviceId?: string;
+    connectedClientsCount?: number;
+    error?: string;
+    diagnostic?: string;
+  }> {
+    const cfg = SecureVaultService.getSyncConfig();
+    const hostIp = String(hostIpOverride || cfg.pairedHostIp || '').trim();
+    const hostPort = Number(hostPortOverride || cfg.pairedHostPort || 47820) || 47820;
+    if (!hostIp) {
+      return {
+        success: false,
+        hostIp: '',
+        hostPort,
+        error: 'Enter or pair a Host IP address first.',
+        diagnostic: 'On Host PC, copy the Host LAN IP shown under Local Wi-Fi / LAN Sync Topology.',
+      };
+    }
+
+    const startedMs = Date.now();
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 3500);
+      const res = await fetch(`http://${hostIp}:${hostPort}/health`, {
+        signal: ctrl.signal,
+        headers: { 'x-device-id': cfg.deviceId, 'x-device-name': cfg.deviceName },
+      }).finally(() => clearTimeout(t));
+      const latencyMs = Math.max(1, Date.now() - startedMs);
+      const json = (await res.json().catch(() => ({}))) as any;
+      if (!res.ok || !json?.ok) {
+        return {
+          success: false,
+          hostIp,
+          hostPort,
+          latencyMs,
+          error: `Host responded with HTTP ${res.status}`,
+          diagnostic: `Verify port ${hostPort} belongs to BGS Billing LAN Host and not another local service.`,
+        };
+      }
+
+      this.clientLatencyMs = latencyMs;
+      this.clientError = null;
+      if (
+        cfg.lanRole === 'CLIENT' &&
+        cfg.pairedHostIp === hostIp &&
+        cfg.pairedHostToken &&
+        !this.clientConnected
+      ) {
+        void this.connectClient();
+      }
+      syncEventBus.emit('status-changed');
+
+      return {
+        success: true,
+        hostIp,
+        hostPort,
+        latencyMs,
+        hostDeviceId: json.deviceId,
+        hostDeviceName: json.deviceName || 'LAN Host',
+        connectedClientsCount: Number(json.connectedClientsCount || 0),
+        diagnostic: `Reachable (${latencyMs}ms). Host "${json.deviceName || hostIp}" listening on :${hostPort}.`,
+      };
+    } catch (err: any) {
+      const isTimeout = err?.name === 'AbortError';
+      const msg = isTimeout
+        ? `Timed out reaching ${hostIp}:${hostPort} after 3.5s.`
+        : err?.message || `Failed to connect to ${hostIp}:${hostPort}`;
+      return {
+        success: false,
+        hostIp,
+        hostPort,
+        error: msg,
+        diagnostic:
+          `Windows Firewall / Wi-Fi Check: On Host PC (${hostIp}), allow inbound TCP port ${hostPort} & UDP port 47821 in Windows Defender Firewall, set Wi-Fi profile to "Private", and verify both PCs are on the same subnet.`,
+      };
+    }
   }
 
   public static revokeClientAccess(deviceId: string, conn?: SQLiteConnection): void {
@@ -1074,13 +1616,14 @@ export class LanSyncService {
       revokedDeviceIds: Array.from(existingRevoked),
     });
 
-    for (const [key, client] of this.hostClients.entries()) {
-      if (client.deviceId === cleanId) {
+    const client = this.connectedClientsByDeviceId.get(cleanId);
+    if (client) {
+      if (client.socket) {
         try {
           client.socket.destroy();
         } catch {}
-        this.hostClients.delete(key);
       }
+      this.connectedClientsByDeviceId.delete(cleanId);
     }
 
     try {
@@ -1092,13 +1635,20 @@ export class LanSyncService {
   }
 
   public static getActiveConnectedClientIds(): string[] {
-    return Array.from(new Set(Array.from(this.hostClients.values()).map((c) => c.deviceId)));
+    return Array.from(this.connectedClientsByDeviceId.keys());
   }
 
   public static disconnectClient(clearReconnect = true): void {
     if (clearReconnect && this.clientReconnectTimer) {
       clearTimeout(this.clientReconnectTimer);
       this.clientReconnectTimer = null;
+    }
+    if (clearReconnect && this.clientHttpSyncTimer) {
+      clearInterval(this.clientHttpSyncTimer);
+      this.clientHttpSyncTimer = null;
+    }
+    if (clearReconnect) {
+      this.clientReconnectAttempts = 0;
     }
     if (this.clientHeartbeatTimer) {
       clearInterval(this.clientHeartbeatTimer);
@@ -1113,7 +1663,9 @@ export class LanSyncService {
       this.clientSocket = null;
     }
     this.clientConnected = false;
-    this.clientLatencyMs = null;
+    if (clearReconnect) {
+      this.clientLatencyMs = null;
+    }
     syncEventBus.emit('status-changed');
   }
 
@@ -1121,17 +1673,37 @@ export class LanSyncService {
     hostRunning: boolean;
     hostIps: string[];
     connectedClientsCount: number;
+    connectedTerminals: Array<{
+      deviceId: string;
+      deviceName: string;
+      ip: string;
+      transport: 'WS' | 'HTTP';
+      lastPingAtUtc: string;
+    }>;
     clientConnected: boolean;
     clientLatencyMs: number | null;
     clientError: string | null;
+    lanLastSyncUtc: string | null;
   } {
+    const cfg = SecureVaultService.getSyncConfig();
+    const terminals = Array.from(this.connectedClientsByDeviceId.values())
+      .filter((c) => c.deviceId && c.deviceId !== cfg.deviceId)
+      .map((c) => ({
+        deviceId: c.deviceId,
+        deviceName: c.deviceName,
+        ip: c.ip,
+        transport: c.transport,
+        lastPingAtUtc: new Date(c.lastPingAt).toISOString(),
+      }));
     return {
       hostRunning: Boolean(this.server),
       hostIps: this.server ? this.getLocalIpv4Addresses() : [],
-      connectedClientsCount: this.hostClients.size,
+      connectedClientsCount: terminals.length,
+      connectedTerminals: terminals,
       clientConnected: this.clientConnected,
       clientLatencyMs: this.clientLatencyMs,
       clientError: this.clientError,
+      lanLastSyncUtc: this.lanLastSyncUtc,
     };
   }
 
@@ -1142,6 +1714,8 @@ export class LanSyncService {
     ipAddress: string
   ): void {
     try {
+      const cfg = SecureVaultService.getSyncConfig();
+      if (!deviceId || deviceId === cfg.deviceId) return;
       const nowUtc = new Date().toISOString();
       const existing = db
         .prepare('SELECT device_id FROM sync_peer_devices WHERE device_id = ?')

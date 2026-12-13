@@ -560,6 +560,9 @@ contextBridge.exposeInMainWorld('api', {
   // Phase 25: Multi-PC Live Sync APIs
   getSyncStatus: () => ipcRenderer.invoke('sync:getStatus'),
   discoverLanHosts: () => ipcRenderer.invoke('sync:discoverLanHosts'),
+  testLanConnection: (input?: { hostIp?: string; hostPort?: number }) =>
+    ipcRenderer.invoke('sync:testLanConnection', input),
+  reconnectLan: () => ipcRenderer.invoke('sync:reconnectLan'),
   updateSyncConfig: (partial: any) => ipcRenderer.invoke('sync:updateConfig', partial),
   regenerateLanPairingPin: () => ipcRenderer.invoke('sync:regeneratePin'),
   pairLanHost: (input: { hostIp: string; hostPort: number; pairingPin: string; bootstrap?: boolean }) =>

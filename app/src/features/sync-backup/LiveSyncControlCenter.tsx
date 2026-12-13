@@ -123,6 +123,12 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
   const [peerNotice, setPeerNotice] = useState<string | null>(null);
   const [cloudCompanies, setCloudCompanies] = useState<DiscoveredCloudCompany[]>([]);
   const [discoveringCloud, setDiscoveringCloud] = useState(false);
+  const [testingLan, setTestingLan] = useState(false);
+  const [lanTestResult, setLanTestResult] = useState<{
+    success: boolean;
+    message: string;
+    diagnostic?: string;
+  } | null>(null);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -874,16 +880,27 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                    <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold">
-                      <Radio className="w-4 h-4 animate-pulse" />
-                      <span>
-                        {status.lanHostRunning
-                          ? `LAN Host Active — ${status.lanConnectedClientsCount} Connected Terminal(s)`
-                          : 'Starting LAN Host Server...'}
-                      </span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                    <div className="flex items-start sm:items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold">
+                      <Radio className="w-4 h-4 animate-pulse shrink-0 mt-0.5 sm:mt-0" />
+                      <div>
+                        <div>
+                          {status.lanHostRunning
+                            ? status.lanConnectedTerminals && status.lanConnectedTerminals.length > 0
+                              ? `LAN Host Active — ${status.lanConnectedClientsCount} Connected Terminal(s): ${status.lanConnectedTerminals
+                                  .map((t) => `${t.deviceName}${t.ip ? ` • ${t.ip}` : ''}`)
+                                  .join(', ')}`
+                              : `LAN Host Active — ${status.lanConnectedClientsCount} Connected Terminal(s)`
+                            : 'Starting LAN Host Server...'}
+                        </div>
+                        {status.lanLastSyncUtc && (
+                          <div className="text-[10px] font-normal text-emerald-700/80 dark:text-emerald-300/80 font-mono">
+                            Last LAN Sync: {new Date(status.lanLastSyncUtc).toLocaleTimeString()}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
+                    <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-300 shrink-0">
                       UDP Beacon :47821
                     </span>
                   </div>
@@ -977,50 +994,119 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                   </form>
 
                   {/* Client Status Strip */}
-                  <div className="p-3 rounded-xl border border-border bg-secondary/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      {status.lanClientConnected ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                      ) : (
-                        <AlertCircle className="w-4 h-4 text-amber-500" />
-                      )}
-                      <div>
-                        <div className="font-bold">
-                          {status.lanClientConnected
-                            ? `Connected to ${cfg.pairedHostName || cfg.pairedHostIp} (${status.lanClientLatencyMs ?? 1}ms)`
-                            : status.lanClientError || 'Not connected to LAN Host'}
+                  <div className="p-3 rounded-xl border border-border bg-secondary/35 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-start gap-2">
+                        {status.lanClientConnected ||
+                        (status.lanLastSyncUtc &&
+                          Date.now() - new Date(status.lanLastSyncUtc).getTime() < 15000 &&
+                          !status.lanClientError) ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        )}
+                        <div>
+                          <div className="font-bold">
+                            {status.lanClientConnected
+                              ? `Connected to Host ${cfg.pairedHostName || cfg.pairedHostIp} (${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820} • ${status.lanClientLatencyMs ?? 1}ms)`
+                              : cfg.pairedHostIp &&
+                                  status.lanLastSyncUtc &&
+                                  Date.now() - new Date(status.lanLastSyncUtc).getTime() < 15000 &&
+                                  !status.lanClientError
+                                ? `5s HTTP LAN Sync Active with ${cfg.pairedHostName || cfg.pairedHostIp} (${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820})`
+                                : status.lanClientError || 'Not connected to LAN Host'}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground font-mono">
+                            Pending LAN Outbox: {status.pendingLanCount} event(s)
+                            {status.lanLastSyncUtc
+                              ? ` • Last LAN Sync: ${new Date(status.lanLastSyncUtc).toLocaleTimeString()}`
+                              : ''}
+                          </div>
                         </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          Pending LAN Outbox: {status.pendingLanCount} event(s)
-                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busy || testingLan || (!pairIp.trim() && !cfg.pairedHostIp)}
+                          onClick={async () => {
+                            const targetIp = pairIp.trim() || cfg.pairedHostIp;
+                            const targetPort = Number(pairPort) || cfg.pairedHostPort || 47820;
+                            setTestingLan(true);
+                            setLanTestResult(null);
+                            try {
+                              const r = await window.api.testLanConnection({
+                                hostIp: targetIp,
+                                hostPort: targetPort,
+                              });
+                              if (r.status) setStatus(r.status);
+                              if (r.success) {
+                                setLanTestResult({
+                                  success: true,
+                                  message: `LAN Host Reachable (${r.latencyMs ?? 1}ms) — ${r.hostDeviceName || targetIp} (${r.hostIp}:${r.hostPort})`,
+                                  diagnostic: r.diagnostic,
+                                });
+                                onFeedback('success', r.diagnostic || `Host ${r.hostIp}:${r.hostPort} reachable!`);
+                              } else {
+                                setLanTestResult({
+                                  success: false,
+                                  message: r.error || `Cannot reach ${targetIp}:${targetPort}`,
+                                  diagnostic: r.diagnostic,
+                                });
+                                onFeedback('error', r.error || `LAN Host ${targetIp}:${targetPort} unreachable.`);
+                              }
+                            } finally {
+                              setTestingLan(false);
+                            }
+                          }}
+                          className="text-xs gap-1.5"
+                        >
+                          <Wifi className={`w-3.5 h-3.5 text-indigo-500 ${testingLan ? 'animate-pulse' : ''}`} />
+                          <span>{testingLan ? 'Testing...' : 'Test LAN Connection'}</span>
+                        </Button>
+
+                        {cfg.pairedHostIp && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                const r = await window.api.pullLanBootstrap();
+                                if (r.success) {
+                                  onFeedback('success', `Full company sync pulled ${r.upsertedRows || 0} rows from Host!`);
+                                  window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+                                } else {
+                                  onFeedback('error', r.error || 'Full bootstrap failed.');
+                                }
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="text-xs gap-1.5"
+                          >
+                            <DownloadCloud className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Sync Full Company Data from Host</span>
+                          </Button>
+                        )}
                       </div>
                     </div>
 
-                    {cfg.pairedHostIp && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          try {
-                            const r = await window.api.pullLanBootstrap();
-                            if (r.success) {
-                              onFeedback('success', `Full company sync pulled ${r.upsertedRows || 0} rows from Host!`);
-                              window.dispatchEvent(new CustomEvent('bgs:data-changed'));
-                            } else {
-                              onFeedback('error', r.error || 'Full bootstrap failed.');
-                            }
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                        className="text-xs gap-1.5"
+                    {lanTestResult && (
+                      <div
+                        className={`p-2.5 rounded-lg border text-[11px] leading-relaxed ${
+                          lanTestResult.success
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                        }`}
                       >
-                        <DownloadCloud className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Sync Full Company Data from Host</span>
-                      </Button>
+                        <div className="font-bold">{lanTestResult.message}</div>
+                        {lanTestResult.diagnostic && <div className="mt-0.5 opacity-90">{lanTestResult.diagnostic}</div>}
+                      </div>
                     )}
                   </div>
                 </div>

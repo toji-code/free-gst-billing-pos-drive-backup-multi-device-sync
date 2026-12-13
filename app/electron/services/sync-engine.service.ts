@@ -584,43 +584,45 @@ export class SyncEngineService {
           reconcileAllWarehouseStock(db);
         }
 
-        // Update peer telemetry
-        const existingPeer = db
-          .prepare('SELECT device_id, events_received FROM sync_peer_devices WHERE device_id = ?')
-          .get(source.deviceId) as { device_id: string; events_received: number } | undefined;
+        // Update peer telemetry (never record local deviceId as a remote peer)
+        if (source.deviceId && source.deviceId !== cfg.deviceId) {
+          const existingPeer = db
+            .prepare('SELECT device_id, events_received FROM sync_peer_devices WHERE device_id = ?')
+            .get(source.deviceId) as { device_id: string; events_received: number } | undefined;
 
-        if (existingPeer) {
-          db.prepare(
-            `UPDATE sync_peer_devices
-             SET device_name = COALESCE(NULLIF(?, ''), device_name),
-                 ip_address = COALESCE(NULLIF(?, ''), ip_address),
-                 transport = ?,
-                 last_seen_utc = ?,
-                 events_received = events_received + ?,
-                 status = 'ONLINE'
-             WHERE device_id = ?`
-          ).run(
-            source.deviceName || '',
-            source.ipAddress || '',
-            source.transport,
-            nowUtc,
-            applied,
-            source.deviceId
-          );
-        } else {
-          db.prepare(
-            `INSERT INTO sync_peer_devices
-             (device_id, device_name, role_label, ip_address, transport, last_seen_utc, events_received, events_sent, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'ONLINE')`
-          ).run(
-            source.deviceId,
-            source.deviceName || source.deviceId.slice(0, 8),
-            source.transport === 'LAN' ? 'LAN Peer' : 'Drive Peer',
-            source.ipAddress || '',
-            source.transport,
-            nowUtc,
-            applied
-          );
+          if (existingPeer) {
+            db.prepare(
+              `UPDATE sync_peer_devices
+               SET device_name = COALESCE(NULLIF(?, ''), device_name),
+                   ip_address = COALESCE(NULLIF(?, ''), ip_address),
+                   transport = ?,
+                   last_seen_utc = ?,
+                   events_received = events_received + ?,
+                   status = 'ONLINE'
+               WHERE device_id = ?`
+            ).run(
+              source.deviceName || '',
+              source.ipAddress || '',
+              source.transport,
+              nowUtc,
+              applied,
+              source.deviceId
+            );
+          } else {
+            db.prepare(
+              `INSERT INTO sync_peer_devices
+               (device_id, device_name, role_label, ip_address, transport, last_seen_utc, events_received, events_sent, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'ONLINE')`
+            ).run(
+              source.deviceId,
+              source.deviceName || source.deviceId.slice(0, 8),
+              source.transport === 'LAN' ? 'LAN Peer' : 'Drive Peer',
+              source.ipAddress || '',
+              source.transport,
+              nowUtc,
+              applied
+            );
+          }
         }
       });
     } finally {
@@ -957,9 +959,11 @@ export class SyncEngineService {
     try {
       const db = conn || getDatabaseConnection();
       if (!this.hasOutboxSchema(db)) return [];
-      return db
-        .prepare('SELECT * FROM sync_peer_devices ORDER BY last_seen_utc DESC')
-        .all() as SyncPeerDevice[];
+      const cfg = SecureVaultService.getSyncConfig();
+      const rows = db
+        .prepare("SELECT * FROM sync_peer_devices WHERE COALESCE(device_id, '') != ? ORDER BY last_seen_utc DESC")
+        .all(cfg.deviceId || '') as SyncPeerDevice[];
+      return rows.filter((p) => p.device_id && p.device_id !== cfg.deviceId);
     } catch {
       return [];
     }

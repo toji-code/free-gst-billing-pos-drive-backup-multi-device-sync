@@ -1019,6 +1019,19 @@ export interface ElectronAPI {
   // Phase 25: Multi-PC Live Sync APIs
   getSyncStatus: () => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
   discoverLanHosts: () => Promise<{ success: boolean; hosts: DiscoveredLanHost[]; error?: string }>;
+  testLanConnection: (input?: { hostIp?: string; hostPort?: number }) => Promise<{
+    success: boolean;
+    hostIp: string;
+    hostPort: number;
+    latencyMs?: number;
+    hostDeviceName?: string;
+    hostDeviceId?: string;
+    connectedClientsCount?: number;
+    error?: string;
+    diagnostic?: string;
+    status?: SyncStatusSnapshot;
+  }>;
+  reconnectLan: () => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
   updateSyncConfig: (partial: Partial<SyncDeviceConfig>) => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
   regenerateLanPairingPin: () => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
   pairLanHost: (input: {

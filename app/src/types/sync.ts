@@ -87,6 +87,14 @@ export interface DiscoveredLanHost {
   lastSeenMs: number;
 }
 
+export interface ConnectedLanTerminalInfo {
+  deviceId: string;
+  deviceName: string;
+  ip: string;
+  transport: 'WS' | 'HTTP';
+  lastPingAtUtc: string;
+}
+
 export interface SyncStatusSnapshot {
   config: SyncDeviceConfig;
   activeCompanyUuid?: string;
@@ -95,9 +103,11 @@ export interface SyncStatusSnapshot {
   lanHostRunning: boolean;
   lanHostIps: string[];
   lanConnectedClientsCount: number;
+  lanConnectedTerminals?: ConnectedLanTerminalInfo[];
   lanClientConnected: boolean;
   lanClientLatencyMs: number | null;
   lanClientError: string | null;
+  lanLastSyncUtc?: string | null;
   drivePollingActive: boolean;
   driveLastSyncUtc: string | null;
   driveLastError: string | null;

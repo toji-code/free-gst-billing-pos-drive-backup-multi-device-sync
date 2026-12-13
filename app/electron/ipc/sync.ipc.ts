@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { ipcMain, powerMonitor } from 'electron';
 import { CompanyManager } from '../main/company-manager';
 import { DeviceIdentityService } from '../main/device-identity';
 import { hasActiveDatabaseConnection } from '../db/connection';
@@ -89,16 +89,19 @@ export function buildSyncStatusSnapshot(
   const pending = SyncEngineService.getPendingCounts();
   const activeClientIds = new Set(LanSyncService.getActiveConnectedClientIds());
   const revokedIds = new Set(rawCfg.revokedDeviceIds || []);
-  const peers = SyncEngineService.listPeerDevices().map((p) => ({
-    ...p,
-    status: revokedIds.has(p.device_id)
-      ? 'REVOKED'
-      : activeClientIds.has(p.device_id)
-        ? 'ONLINE'
-        : p.transport === 'LAN' && rawCfg.lanRole === 'HOST'
-          ? 'OFFLINE'
-          : p.status,
-  }));
+  const localIds = new Set([rawCfg.deviceId, identity.deviceUuid].filter(Boolean));
+  const peers = SyncEngineService.listPeerDevices()
+    .filter((p) => p.device_id && !localIds.has(p.device_id))
+    .map((p) => ({
+      ...p,
+      status: revokedIds.has(p.device_id)
+        ? 'REVOKED'
+        : activeClientIds.has(p.device_id)
+          ? 'ONLINE'
+          : p.transport === 'LAN' && rawCfg.lanRole === 'HOST'
+            ? 'OFFLINE'
+            : p.status,
+    }));
 
   return {
     config: cfg,
@@ -108,9 +111,11 @@ export function buildSyncStatusSnapshot(
     lanHostRunning: lan.hostRunning,
     lanHostIps: lan.hostIps.length > 0 ? lan.hostIps : LanSyncService.getLocalIpv4Addresses(),
     lanConnectedClientsCount: lan.connectedClientsCount,
+    lanConnectedTerminals: lan.connectedTerminals,
     lanClientConnected: lan.clientConnected,
     lanClientLatencyMs: lan.clientLatencyMs,
     lanClientError: lan.clientError,
+    lanLastSyncUtc: lan.lanLastSyncUtc,
     drivePollingActive: drive.pollingActive,
     driveLastSyncUtc: drive.lastSyncUtc,
     driveLastError: drive.lastError,
@@ -131,6 +136,40 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
       return { success: false, error: err.message };
     }
   });
+
+  ipcMain.handle('sync:reconnectLan', async () => {
+    try {
+      await LanSyncService.handleNetworkOnline();
+      return { success: true, status: buildSyncStatusSnapshot(false, companyManager) };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed reconnecting LAN sync' };
+    }
+  });
+
+  if (powerMonitor && typeof powerMonitor.on === 'function') {
+    powerMonitor.on('resume', () => {
+      void LanSyncService.handleNetworkOnline().catch(() => undefined);
+    });
+  }
+
+  ipcMain.handle(
+    'sync:testLanConnection',
+    async (_, input?: { hostIp?: string; hostPort?: number }) => {
+      try {
+        const actor = ActivityLoggerService.getCurrentActor();
+        const role = normalizeRole(actor.userRole);
+        const res = await LanSyncService.testLanConnection(input?.hostIp, input?.hostPort);
+        return { ...res, status: buildSyncStatusSnapshot(role === 'OWNER', companyManager) };
+      } catch (err: any) {
+        return {
+          success: false,
+          hostIp: input?.hostIp || '',
+          hostPort: Number(input?.hostPort || 47820),
+          error: err.message || 'Failed to test LAN connection',
+        };
+      }
+    }
+  );
 
   ipcMain.handle('sync:discoverLanHosts', async () => {
     try {
@@ -266,8 +305,16 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
       let drivePulled = 0;
 
       if ((cfg.syncMode === 'LAN_ONLY' || cfg.syncMode === 'HYBRID') && cfg.lanRole === 'CLIENT') {
-        lanPushed = await LanSyncService.pushOutboxAsClient();
-        lanPulled = await LanSyncService.pullCatchupAsClient();
+        const exchange = await LanSyncService.runClientHttpDeltaExchange();
+        lanPushed = exchange.pushed;
+        lanPulled = exchange.pulled;
+        if (!exchange.ok && cfg.syncMode === 'LAN_ONLY') {
+          return {
+            success: false,
+            error: LanSyncService.getLanRuntimeState().clientError || 'Unable to reach LAN Host PC.',
+            status: buildSyncStatusSnapshot(role === 'OWNER', companyManager),
+          };
+        }
       } else if ((cfg.syncMode === 'LAN_ONLY' || cfg.syncMode === 'HYBRID') && cfg.lanRole === 'HOST') {
         const pendingLan = SyncEngineService.getPendingOutboxEvents('lan', 200);
         LanSyncService.broadcastEventsToClients(pendingLan);
