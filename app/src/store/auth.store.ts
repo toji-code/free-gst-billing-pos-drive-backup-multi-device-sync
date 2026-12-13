@@ -672,10 +672,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         status.offlineLeaseInvalid ||
         (status.policyLockMode && status.policyLockMode !== 'NONE' && status.workspaceLocked !== false)
     );
+    const lockReleasedByHost =
+      !shouldLock &&
+      !status.workspaceLocked &&
+      (status.policyLockMode === 'NONE' ||
+        (state.securityStatus?.policyLockMode === 'GLOBAL_FREEZE' && status.policyLockMode !== 'GLOBAL_FREEZE'));
     set({
       securityStatus: status,
       lockMode: status.activeMode,
-      isLocked: state.isAuthenticated ? (shouldLock ? true : state.isLocked) : false,
+      isLocked: state.isAuthenticated
+        ? shouldLock
+          ? true
+          : lockReleasedByHost
+            ? false
+            : state.isLocked
+        : false,
     });
   },
 

@@ -674,6 +674,7 @@ export class SyncEngineService {
           }
 
           // Strict monotonic policy_version authority for company_security_policy
+          let bypassTimestampLww = false;
           if (desc.table === 'company_security_policy' && existingRow) {
             const incomingVer = Number(resolvedRow.policy_version || 0);
             const localVer = Number(existingRow.policy_version || 0);
@@ -685,10 +686,11 @@ export class SyncEngineService {
               skipped++;
               continue;
             }
+            bypassTimestampLww = true;
           }
 
-          // Last-Write-Wins comparison
-          if (existingRow?.updated_at_utc && incomingUpdated < String(existingRow.updated_at_utc)) {
+          // Last-Write-Wins comparison (bypassed when strictly monotonic policy_version advances)
+          if (!bypassTimestampLww && existingRow?.updated_at_utc && incomingUpdated < String(existingRow.updated_at_utc)) {
             db.prepare(
               `INSERT OR IGNORE INTO sync_applied_events (event_uuid, source_device_id, table_name, record_uuid, applied_at_utc)
                VALUES (?, ?, ?, ?, ?)`
@@ -845,6 +847,84 @@ export class SyncEngineService {
     }
 
     return { applied, skipped, deferred, deferredEventUuids };
+  }
+
+  public static applyIncomingSecurityPolicyRow(
+    rawPolicy: Record<string, any> | null | undefined,
+    conn?: SQLiteConnection
+  ): boolean {
+    if (!rawPolicy || typeof rawPolicy !== 'object') return false;
+    const firmId = Number(rawPolicy.firm_id || 1);
+    const incomingVer = Number(rawPolicy.policy_version || 0);
+    if (!firmId || incomingVer < 1) return false;
+
+    const db = this.getReadyDb(conn);
+    const hasTable = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'company_security_policy'")
+      .get() as { name?: string } | undefined;
+    if (!hasTable?.name) return false;
+
+    const existing = db
+      .prepare('SELECT * FROM company_security_policy WHERE firm_id = ? LIMIT 1')
+      .get(firmId) as Record<string, any> | undefined;
+
+    const localVer = Number(existing?.policy_version || 0);
+    const incomingMode = String(rawPolicy.lock_mode || 'NONE').toUpperCase();
+    const localMode = String(existing?.lock_mode || 'NONE').toUpperCase();
+
+    const shouldApply =
+      !existing ||
+      incomingVer > localVer ||
+      (incomingMode === 'GLOBAL_FREEZE' && localMode !== 'GLOBAL_FREEZE' && incomingVer >= localVer);
+    if (!shouldApply) {
+      return false;
+    }
+
+    this.applyingRemoteCount++;
+    try {
+      const nowUtc = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO company_security_policy (
+           firm_id, lock_mode, pin_hash, pin_salt, policy_version,
+           locked_by_device_id, owner_google_email, offline_lease_hours,
+           revoked_device_ids_json, updated_at_utc, sync_uuid, origin_device_id, sync_version, is_deleted
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(firm_id) DO UPDATE SET
+           lock_mode = excluded.lock_mode,
+           pin_hash = excluded.pin_hash,
+           pin_salt = excluded.pin_salt,
+           policy_version = excluded.policy_version,
+           locked_by_device_id = excluded.locked_by_device_id,
+           owner_google_email = excluded.owner_google_email,
+           offline_lease_hours = excluded.offline_lease_hours,
+           revoked_device_ids_json = excluded.revoked_device_ids_json,
+           updated_at_utc = excluded.updated_at_utc,
+           sync_uuid = excluded.sync_uuid,
+           origin_device_id = excluded.origin_device_id,
+           sync_version = excluded.sync_version,
+           is_deleted = excluded.is_deleted`
+      ).run(
+        firmId,
+        incomingMode,
+        String(rawPolicy.pin_hash || ''),
+        String(rawPolicy.pin_salt || ''),
+        incomingVer,
+        String(rawPolicy.locked_by_device_id || ''),
+        String(rawPolicy.owner_google_email || ''),
+        Math.max(1, Number(rawPolicy.offline_lease_hours || 72)),
+        String(rawPolicy.revoked_device_ids_json || '[]'),
+        String(rawPolicy.updated_at_utc || nowUtc),
+        String(rawPolicy.sync_uuid || `policy-firm-${firmId}`),
+        String(rawPolicy.origin_device_id || ''),
+        Number(rawPolicy.sync_version || incomingVer),
+        Number(rawPolicy.is_deleted || 0)
+      );
+    } finally {
+      this.applyingRemoteCount--;
+    }
+
+    this.evaluateSecurityPolicyAfterSync(db, true);
+    return true;
   }
 
   public static evaluateSecurityPolicyAfterSync(db: SQLiteConnection, emitChanged = false): void {

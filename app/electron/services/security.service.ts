@@ -145,6 +145,7 @@ export class SecurityService {
       ownerGoogleEmail: string;
       offlineLeaseHours: number;
       revokedDeviceIds: string[];
+      keepLocalUnlocked: boolean;
     }>,
     conn?: SQLiteConnection
   ) {
@@ -205,11 +206,11 @@ export class SecurityService {
     const companyKey = this.resolveCompanyKey(db);
     if (nextMode === 'NONE') {
       this.unlockedPolicyVersionByCompany.set(companyKey, nextVersion);
-    } else if (updates.lockMode === 'GLOBAL_FREEZE') {
-      // Triggering Global Freeze locks even the initiator's unlocked state until verified or unfrozen
+    } else if (updates.lockMode === 'GLOBAL_FREEZE' || updates.keepLocalUnlocked === false) {
+      // Triggering Global Freeze or explicit remote Lock Screen locks current + peer terminals
       this.unlockedPolicyVersionByCompany.delete(companyKey);
     } else {
-      // Normal Owner configuration action keeps current device unlocked at new version
+      // Configuration setup/PIN change keeps Host session unlocked while advancing policy_version for peers
       this.unlockedPolicyVersionByCompany.set(companyKey, nextVersion);
     }
 
@@ -226,14 +227,21 @@ export class SecurityService {
       db
     );
     syncEventBus.emit('outbox-queued', { tableName: 'company_security_policy', firmId: current.firmId });
-    syncEventBus.emit('security-policy-changed', {
-      firmId: current.firmId,
-      lockMode: nextMode,
-      policyVersion: nextVersion,
-      lockedByDeviceId: identity.deviceUuid,
-      ownerGoogleEmail: nextOwnerEmail,
-      offlineLeaseHours: nextLeaseHours,
-      revokedDeviceIds: nextRevoked,
+    const fullRow = db
+      .prepare('SELECT * FROM company_security_policy WHERE firm_id = ? LIMIT 1')
+      .get(current.firmId) as Record<string, any> | undefined;
+    syncEventBus.emit('security-policy-changed', fullRow || {
+      firm_id: current.firmId,
+      lock_mode: nextMode,
+      pin_hash: nextPinHash,
+      pin_salt: nextPinSalt,
+      policy_version: nextVersion,
+      locked_by_device_id: identity.deviceUuid,
+      owner_google_email: nextOwnerEmail,
+      offline_lease_hours: nextLeaseHours,
+      revoked_device_ids_json: JSON.stringify(nextRevoked),
+      updated_at_utc: nowUtc,
+      sync_uuid: syncUuid,
     });
 
     return this.getCompanySecurityPolicy(db);
@@ -345,9 +353,36 @@ export class SecurityService {
     this.unlockedPolicyVersionByCompany.set(companyKey, ver);
   }
 
-  public static lockSession(conn?: SQLiteConnection): void {
-    const companyKey = this.resolveCompanyKey(conn);
+  public static lockSession(conn?: SQLiteConnection, propagateIfHost = false): void {
+    const db = conn || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+    const companyKey = this.resolveCompanyKey(db || undefined);
     this.unlockedPolicyVersionByCompany.delete(companyKey);
+
+    if (propagateIfHost && db && db.isOpen()) {
+      const cfg = SecureVaultService.getSyncConfig();
+      const deviceLock = SecureVaultService.getDeviceLockConfig();
+      const policy = this.getCompanySecurityPolicy(db);
+      if (cfg.lanRole === 'HOST' && cfg.syncMode !== 'OFFLINE') {
+        if (policy.lockMode !== 'NONE') {
+          this.upsertCompanySecurityPolicy(
+            { lockMode: policy.lockMode, keepLocalUnlocked: false },
+            db
+          );
+          return;
+        }
+        if (deviceLock.enabled && deviceLock.pinHash && deviceLock.pinSalt) {
+          this.upsertCompanySecurityPolicy(
+            {
+              lockMode: 'OWNER_PIN',
+              pinHash: deviceLock.pinHash,
+              pinSalt: deviceLock.pinSalt,
+              keepLocalUnlocked: false,
+            },
+            db
+          );
+        }
+      }
+    }
   }
 
   public static getWorkspaceLockEvaluation(conn?: SQLiteConnection): {
@@ -738,9 +773,25 @@ export class SecurityService {
         this.setDbSetting(db, 'app_passcode_enabled', '0');
         this.setDbSetting(db, 'owner_require_password_on_startup', '0');
         this.syncMultiUserStaffState(db, false);
-        this.upsertCompanySecurityPolicy({ lockMode: 'NONE' }, db);
+        const ownerGoogle = String(
+          SecureVaultService.getGoogleTokens()?.email ||
+            this.getDbSetting(db, 'security_recovery_email', '')
+        )
+          .trim()
+          .toLowerCase();
+        this.upsertCompanySecurityPolicy(
+          {
+            lockMode: 'OWNER_PIN',
+            pinHash: hash,
+            pinSalt: salt,
+            ...(ownerGoogle ? { ownerGoogleEmail: ownerGoogle } : {}),
+            keepLocalUnlocked: true,
+          },
+          db
+        );
+      } else {
+        this.markSessionUnlocked(undefined);
       }
-      this.markSessionUnlocked(db || undefined);
 
       return { success: true, status: this.getActiveSecurityStatus(db || undefined) };
     }

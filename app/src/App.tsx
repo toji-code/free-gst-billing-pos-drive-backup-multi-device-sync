@@ -66,11 +66,19 @@ export const App: React.FC = () => {
     const unsubPolicy = window.api?.onSecurityPolicyChanged?.((status) => {
       useAuthStore.getState().applySyncedSecurityPolicy(status);
     });
+    const unsubRemoteApplied = window.api?.onSyncRemoteApplied?.(() => {
+      void window.api?.getSecurityStatus?.().then((res) => {
+        if (res?.success && res.status) {
+          useAuthStore.getState().applySyncedSecurityPolicy(res.status);
+        }
+      });
+    });
     const unsubRevoked = window.api?.onRevokedWiped?.(() => {
       void useAuthStore.getState().handleRevokedAndWiped();
     });
     return () => {
       unsubPolicy?.();
+      unsubRemoteApplied?.();
       unsubRevoked?.();
     };
   }, [checkAuthStatus]);

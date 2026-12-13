@@ -225,6 +225,18 @@ export class LanSyncService {
     { peerName: string; maxPercent: number; lastSeq: number; updatedAt: number }
   > = new Map();
 
+  private static getHostSecurityPolicyRow(db?: SQLiteConnection | null): Record<string, any> | null {
+    if (!db || !db.isOpen()) return null;
+    try {
+      const row = db
+        .prepare('SELECT * FROM company_security_policy WHERE is_deleted = 0 ORDER BY firm_id ASC LIMIT 1')
+        .get() as Record<string, any> | undefined;
+      return row || null;
+    } catch {
+      return null;
+    }
+  }
+
   private static scheduleStatusChangedEmit(): void {
     if (this.statusEmitDebounceTimer) {
       clearTimeout(this.statusEmitDebounceTimer);
@@ -669,6 +681,7 @@ export class LanSyncService {
               hostDeviceId: liveCfg.deviceId,
               hostDeviceName: liveCfg.deviceName,
               connectedClientsCount: this.connectedClientsByDeviceId.size,
+              securityPolicy: this.getHostSecurityPolicyRow(db),
             })
           );
           return;
@@ -779,7 +792,7 @@ export class LanSyncService {
           if (events.length > 0) {
             this.lanLastSyncUtc = new Date().toISOString();
           }
-          res.end(JSON.stringify({ success: true, events, latestSeq }));
+          res.end(JSON.stringify({ success: true, events, latestSeq, securityPolicy: this.getHostSecurityPolicyRow(db) }));
           return;
         }
 
@@ -862,7 +875,7 @@ export class LanSyncService {
           if (pushRes.applied > 0 || outgoing.length > 0) {
             this.lanLastSyncUtc = new Date().toISOString();
           }
-          res.end(JSON.stringify({ success: true, ...pushRes, events: outgoing, latestSeq }));
+          res.end(JSON.stringify({ success: true, ...pushRes, events: outgoing, latestSeq, securityPolicy: this.getHostSecurityPolicyRow(db) }));
           return;
         }
 
@@ -952,7 +965,17 @@ export class LanSyncService {
               if (msg?.type === 'PING' || msg?.type === 'HELLO' || msg?.type === 'HEARTBEAT') {
                 this.clearHostBootstrapProgress(clientDeviceId, clientDeviceName);
                 if (!socket.destroyed) {
-                  socket.write(encodeWsTextFrame(JSON.stringify({ type: 'PONG', ts: msg.ts || Date.now() }), false));
+                  const hostDb = this.resolveHostDb();
+                  socket.write(
+                    encodeWsTextFrame(
+                      JSON.stringify({
+                        type: 'PONG',
+                        ts: msg.ts || Date.now(),
+                        securityPolicy: this.getHostSecurityPolicyRow(hostDb),
+                      }),
+                      false
+                    )
+                  );
                 }
               } else if (msg?.type === 'PUSH_EVENTS' && Array.isArray(msg.events)) {
                 this.clearHostBootstrapProgress(clientDeviceId, clientDeviceName);
@@ -1574,11 +1597,18 @@ export class LanSyncService {
         return;
       }
       if (msg?.type === 'SECURITY_POLICY') {
+        const dbForPolicy = this.resolveClientDb();
+        if (dbForPolicy && msg.policy) {
+          SyncEngineService.applyIncomingSecurityPolicyRow(msg.policy, dbForPolicy);
+        }
         void this.runClientHttpDeltaExchange();
         return;
       }
       const db = this.resolveClientDb();
       if (!db || this.isBootstrapping) return;
+      if (msg?.securityPolicy) {
+        SyncEngineService.applyIncomingSecurityPolicyRow(msg.securityPolicy, db);
+      }
       if (msg?.type === 'PONG' && typeof msg.ts === 'number') {
         this.clientLatencyMs = Math.max(1, Date.now() - msg.ts);
         syncEventBus.emit('status-changed');
@@ -1779,6 +1809,9 @@ export class LanSyncService {
 
       if (typeof json.latestSeq === 'number' && json.latestSeq > (sinceSeq ?? 0)) {
         SecureVaultService.updateSyncConfig({ lastSyncedSeq: Number(json.latestSeq) });
+      }
+      if (json.securityPolicy) {
+        SyncEngineService.applyIncomingSecurityPolicyRow(json.securityPolicy, db);
       }
 
       this.clientLatencyMs = Math.max(1, Date.now() - startedMs);

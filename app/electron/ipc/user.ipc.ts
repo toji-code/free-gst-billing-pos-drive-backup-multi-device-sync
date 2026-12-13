@@ -51,6 +51,23 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
   ipcMain.handle('user:setPin', async (_, userId: number, pin: string | null, ownerPassword?: string) => {
     try {
       const changed = repo.setPin(userId, pin, ownerPassword);
+      if (changed) {
+        try {
+          const targetUser = repo.getUser(userId);
+          if (targetUser && String(targetUser.role || '').toUpperCase() === 'OWNER') {
+            const policy = SecurityService.getCompanySecurityPolicy();
+            if (pin && /^\d{4,6}$/.test(pin.trim())) {
+              const { hash, salt } = SecureVaultService.hashSecret(pin.trim());
+              SecurityService.upsertCompanySecurityPolicy({
+                lockMode: policy.lockMode === 'NONE' ? 'MULTI_USER_PIN' : policy.lockMode,
+                pinHash: hash,
+                pinSalt: salt,
+                keepLocalUnlocked: true,
+              });
+            }
+          }
+        } catch {}
+      }
       return { success: changed };
     } catch (err: any) {
       return { success: false, error: err.message };
@@ -472,7 +489,7 @@ export function registerUserIPC(companyManager?: CompanyManager): void {
 
   ipcMain.handle('security:lockWorkspace', async () => {
     try {
-      SecurityService.lockSession();
+      SecurityService.lockSession(undefined, true);
       return { success: true, status: SecurityService.getActiveSecurityStatus() };
     } catch (err: any) {
       return { success: false, error: err.message };

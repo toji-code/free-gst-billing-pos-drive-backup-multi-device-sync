@@ -800,6 +800,8 @@ export class MigrationRunner {
             revoked_device_ids_json TEXT NOT NULL DEFAULT '[]',
             updated_at_utc TEXT NOT NULL DEFAULT '',
             sync_uuid TEXT NOT NULL DEFAULT '',
+            origin_device_id TEXT NOT NULL DEFAULT '',
+            sync_version INTEGER NOT NULL DEFAULT 1,
             is_deleted INTEGER NOT NULL DEFAULT 0
           );
         `);
@@ -868,6 +870,19 @@ export class MigrationRunner {
         .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
         .run('028_company_security_policy');
       console.log('[Migration] 028_company_security_policy applied successfully.');
+    }
+
+    // Ensure sync metadata columns exist on company_security_policy even for DBs migrated earlier
+    try {
+      const hasPolicyTable = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'company_security_policy'")
+        .get();
+      if (hasPolicyTable) {
+        this.ensureColumn('company_security_policy', 'origin_device_id', "TEXT DEFAULT ''");
+        this.ensureColumn('company_security_policy', 'sync_version', 'INTEGER DEFAULT 1');
+      }
+    } catch {
+      // ignore if table absent
     }
 
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
