@@ -59,8 +59,20 @@ export class SQLiteConnection {
     return this.dbPath;
   }
 
+  public isOpen(): boolean {
+    return this.db !== null;
+  }
+
+  private assertOpen(): any {
+    if (!this.db) {
+      throw new Error(`Database connection is closed (${this.dbPath}).`);
+    }
+    return this.db;
+  }
+
   public exec(sql: string): void {
-    this.db.run(sql);
+    const rawDb = this.assertOpen();
+    rawDb.run(sql);
     this.isDirty = true;
     if (!this.inTransaction) {
       this.persist();
@@ -71,7 +83,7 @@ export class SQLiteConnection {
     const self = this;
     return {
       all(...params: any[]): any[] {
-        const stmt = self.db.prepare(sql);
+        const stmt = self.assertOpen().prepare(sql);
         try {
           if (params.length > 0) {
             stmt.bind(params.map((p) => (p === undefined ? null : p)));
@@ -86,7 +98,7 @@ export class SQLiteConnection {
         }
       },
       get(...params: any[]): any {
-        const stmt = self.db.prepare(sql);
+        const stmt = self.assertOpen().prepare(sql);
         try {
           if (params.length > 0) {
             stmt.bind(params.map((p) => (p === undefined ? null : p)));
@@ -100,7 +112,8 @@ export class SQLiteConnection {
         }
       },
       run(...params: any[]): RunResult {
-        const stmt = self.db.prepare(sql);
+        const rawDb = self.assertOpen();
+        const stmt = rawDb.prepare(sql);
         try {
           if (params.length > 0) {
             stmt.bind(params.map((p) => (p === undefined ? null : p)));
@@ -112,10 +125,10 @@ export class SQLiteConnection {
           }
 
           // Get last insert ID and changes
-          const lastIdRes = self.db.exec('SELECT last_insert_rowid() AS id');
+          const lastIdRes = rawDb.exec('SELECT last_insert_rowid() AS id');
           const lastInsertRowid = lastIdRes[0]?.values[0]?.[0] ?? 0;
 
-          const changesRes = self.db.exec('SELECT changes() AS ch');
+          const changesRes = rawDb.exec('SELECT changes() AS ch');
           const changes = changesRes[0]?.values[0]?.[0] ?? 0;
 
           return { changes, lastInsertRowid };
@@ -127,34 +140,37 @@ export class SQLiteConnection {
   }
 
   public transaction<T>(fn: () => T): T {
+    const rawDb = this.assertOpen();
     if (this.inTransaction) {
       const spName = `sp_${++this.savepointSeq}`;
-      this.db.exec(`SAVEPOINT ${spName};`);
+      rawDb.exec(`SAVEPOINT ${spName};`);
       try {
         const result = fn();
-        this.db.exec(`RELEASE SAVEPOINT ${spName};`);
+        rawDb.exec(`RELEASE SAVEPOINT ${spName};`);
         this.isDirty = true;
         return result;
       } catch (err) {
         try {
-          this.db.exec(`ROLLBACK TO SAVEPOINT ${spName};`);
-          this.db.exec(`RELEASE SAVEPOINT ${spName};`);
+          rawDb.exec(`ROLLBACK TO SAVEPOINT ${spName};`);
+          rawDb.exec(`RELEASE SAVEPOINT ${spName};`);
         } catch {}
         throw err;
       }
     }
 
     this.inTransaction = true;
-    this.db.exec('BEGIN TRANSACTION;');
+    rawDb.exec('BEGIN TRANSACTION;');
     try {
       const result = fn();
-      this.db.exec('COMMIT;');
+      rawDb.exec('COMMIT;');
       this.inTransaction = false;
       this.isDirty = true;
       this.persist();
       return result;
     } catch (err) {
-      this.db.exec('ROLLBACK;');
+      try {
+        rawDb.exec('ROLLBACK;');
+      } catch {}
       this.inTransaction = false;
       throw err;
     }
@@ -198,7 +214,7 @@ export class SQLiteConnection {
 let activeDbConnection: SQLiteConnection | null = null;
 
 export function hasActiveDatabaseConnection(): boolean {
-  return activeDbConnection !== null;
+  return Boolean(activeDbConnection && activeDbConnection.isOpen());
 }
 
 export function closeActiveDatabase(): void {
@@ -214,7 +230,7 @@ export function closeActiveDatabase(): void {
 }
 
 export function getDatabaseConnection(): SQLiteConnection {
-  if (!activeDbConnection) {
+  if (!activeDbConnection || !activeDbConnection.isOpen()) {
     throw new Error('No active database connection is opened. Call initDatabase() first.');
   }
   return activeDbConnection;

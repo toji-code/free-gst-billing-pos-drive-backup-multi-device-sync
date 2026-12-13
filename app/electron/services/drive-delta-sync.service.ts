@@ -750,7 +750,15 @@ export class DriveDeltaSyncService {
     if (this.isSyncing) return { pushedCount: 0, pulledCount: 0 };
     this.isSyncing = true;
     try {
-      const db = conn || getDatabaseConnection();
+      const db =
+        conn && conn.isOpen()
+          ? conn
+          : hasActiveDatabaseConnection()
+            ? getDatabaseConnection()
+            : null;
+      if (!db) {
+        return { pushedCount: 0, pulledCount: 0 };
+      }
       const cfg = SecureVaultService.getSyncConfig();
       const identity = DeviceIdentityService.getOrCreateIdentity();
       const tokens = SecureVaultService.getGoogleTokens();

@@ -8,7 +8,7 @@ import { LanSyncService } from '../services/lan-sync.service';
 import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { normalizeRole } from '../../src/utils/role-permissions';
-import { DiscoveredCloudCompany, SyncDeviceConfig, SyncStatusSnapshot } from '../../src/types/sync';
+import { DiscoveredCloudCompany, SyncDeviceConfig, SyncPeerDevice, SyncStatusSnapshot } from '../../src/types/sync';
 
 export async function applySyncRuntimeFromConfig(): Promise<void> {
   const cfg = SecureVaultService.getSyncConfig();
@@ -90,18 +90,44 @@ export function buildSyncStatusSnapshot(
   const activeClientIds = new Set(LanSyncService.getActiveConnectedClientIds());
   const revokedIds = new Set(rawCfg.revokedDeviceIds || []);
   const localIds = new Set([rawCfg.deviceId, identity.deviceUuid].filter(Boolean));
-  const peers = SyncEngineService.listPeerDevices()
+  const rawPeers = SyncEngineService.listPeerDevices()
     .filter((p) => p.device_id && !localIds.has(p.device_id))
     .map((p) => ({
       ...p,
-      status: revokedIds.has(p.device_id)
+      status: (revokedIds.has(p.device_id)
         ? 'REVOKED'
         : activeClientIds.has(p.device_id)
           ? 'ONLINE'
           : p.transport === 'LAN' && rawCfg.lanRole === 'HOST'
             ? 'OFFLINE'
-            : p.status,
+            : p.status) as SyncPeerDevice['status'],
     }));
+
+  // Collapse historical duplicate peer entries sharing device_name + ip_address
+  const peerMap = new Map<string, SyncPeerDevice>();
+  rawPeers.sort((a, b) => {
+    const aOnline = a.status === 'ONLINE' ? 0 : 1;
+    const bOnline = b.status === 'ONLINE' ? 0 : 1;
+    if (aOnline !== bOnline) return aOnline - bOnline;
+    return String(b.last_seen_utc || '').localeCompare(String(a.last_seen_utc || ''));
+  });
+  for (const p of rawPeers) {
+    const nameKey = String(p.device_name || '').trim().toLowerCase();
+    const ipKey = String(p.ip_address || '').trim();
+    const key = nameKey ? `${nameKey}::${ipKey || '*'}` : p.device_id;
+    if (nameKey && !ipKey) {
+      const hasWithIp = Array.from(peerMap.values()).some(
+        (existing) =>
+          String(existing.device_name || '').trim().toLowerCase() === nameKey &&
+          String(existing.ip_address || '').trim() !== ''
+      );
+      if (hasWithIp) continue;
+    }
+    if (!peerMap.has(key)) {
+      peerMap.set(key, p);
+    }
+  }
+  const peers = Array.from(peerMap.values());
 
   return {
     config: cfg,
@@ -284,7 +310,8 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
       if (role !== 'OWNER' && role !== 'MANAGER') {
         return { success: false, error: 'Only Owner or Manager can force full company sync.' };
       }
-      const res = await LanSyncService.pullBootstrapFromHost();
+      const activeDbPath = companyManager?.getActiveCompany()?.dbPath;
+      const res = await LanSyncService.pullBootstrapFromHost(undefined, activeDbPath);
       return { ...res, status: buildSyncStatusSnapshot(role === 'OWNER', companyManager) };
     } catch (err: any) {
       return { success: false, error: err.message };

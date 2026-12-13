@@ -177,6 +177,25 @@ export class LanSyncService {
   private static udpDiscoveryListener: dgram.Socket | null = null;
   private static discoveredHosts: Map<string, DiscoveredLanHost> = new Map();
   private static outboxHookRegistered = false;
+  private static isBootstrapping = false;
+
+  private static resolveHostDb(dbOverride?: SQLiteConnection): SQLiteConnection | null {
+    if (dbOverride && dbOverride.isOpen()) return dbOverride;
+    if (this.hostDbOverride) {
+      if (this.hostDbOverride.isOpen()) return this.hostDbOverride;
+      this.hostDbOverride = null;
+    }
+    return hasActiveDatabaseConnection() ? getDatabaseConnection() : null;
+  }
+
+  private static resolveClientDb(dbOverride?: SQLiteConnection): SQLiteConnection | null {
+    if (dbOverride && dbOverride.isOpen()) return dbOverride;
+    if (this.clientDbOverride) {
+      if (this.clientDbOverride.isOpen()) return this.clientDbOverride;
+      this.clientDbOverride = null;
+    }
+    return hasActiveDatabaseConnection() ? getDatabaseConnection() : null;
+  }
 
   public static getLocalIpv4Addresses(): string[] {
     const nets = os.networkInterfaces();
@@ -275,12 +294,13 @@ export class LanSyncService {
     if (this.outboxHookRegistered) return;
     this.outboxHookRegistered = true;
     syncEventBus.on('outbox-queued', (ev: SyncOutboxEvent) => {
+      if (this.isBootstrapping) return;
       const cfg = SecureVaultService.getSyncConfig();
       if (cfg.syncMode !== 'LAN_ONLY' && cfg.syncMode !== 'HYBRID') return;
       if (cfg.lanRole === 'HOST' && this.server) {
         this.broadcastEventsToClients([ev], cfg.deviceId);
       } else if (cfg.lanRole === 'CLIENT' && this.clientConnected) {
-        this.pushOutboxAsClient();
+        void this.pushOutboxAsClient();
       }
     });
   }
@@ -351,7 +371,7 @@ export class LanSyncService {
           }
           this.connectedClientsByDeviceId.delete(devId);
           try {
-            const db = this.hostDbOverride || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+            const db = this.resolveHostDb();
             db?.prepare("UPDATE sync_peer_devices SET status = 'OFFLINE' WHERE device_id = ?").run(devId);
           } catch {
             // ignore
@@ -407,7 +427,6 @@ export class LanSyncService {
       try {
         const parsedUrl = new URL(req.url || '/', `http://127.0.0.1:${this.hostPort}`);
         const liveCfg = SecureVaultService.getSyncConfig();
-        const db = this.hostDbOverride || getDatabaseConnection();
 
         if (req.method === 'GET' && (parsedUrl.pathname === '/health' || parsedUrl.pathname === '/api/sync/health')) {
           res.end(
@@ -422,6 +441,13 @@ export class LanSyncService {
               timestampUtc: new Date().toISOString(),
             })
           );
+          return;
+        }
+
+        const db = this.resolveHostDb();
+        if (!db) {
+          res.statusCode = 503;
+          res.end(JSON.stringify({ success: false, error: 'Host company database not initialized yet.' }));
           return;
         }
 
@@ -708,8 +734,10 @@ export class LanSyncService {
           transport: 'WS',
         });
 
-        const db = this.hostDbOverride || getDatabaseConnection();
-        this.upsertLanPeer(db, clientDeviceId, clientDeviceName, clientIp);
+        const db = this.resolveHostDb();
+        if (db) {
+          this.upsertLanPeer(db, clientDeviceId, clientDeviceName, clientIp);
+        }
         syncEventBus.emit('peer-activity', {
           deviceId: clientDeviceId,
           deviceName: clientDeviceName,
@@ -736,7 +764,8 @@ export class LanSyncService {
                   socket.write(encodeWsTextFrame(JSON.stringify({ type: 'PONG', ts: msg.ts }), false));
                 }
               } else if (msg?.type === 'PUSH_EVENTS' && Array.isArray(msg.events)) {
-                const targetDb = this.hostDbOverride || getDatabaseConnection();
+                const targetDb = this.resolveHostDb();
+                if (!targetDb) return;
                 const res = SyncEngineService.applyRemoteSyncBatch(
                   msg.events,
                   {
@@ -821,8 +850,8 @@ export class LanSyncService {
         let companyUuid = '';
         let gstin = '';
         try {
-          if (this.hostDbOverride || hasActiveDatabaseConnection()) {
-            const db = this.hostDbOverride || getDatabaseConnection();
+          const db = this.resolveHostDb();
+          if (db) {
             const row = db.prepare('SELECT firm_name, firm_gstin_number FROM kb_firms WHERE firm_id = 1').get() as any;
             if (row?.firm_name) companyName = row.firm_name;
             if (row?.firm_gstin_number) gstin = row.firm_gstin_number;
@@ -908,7 +937,8 @@ export class LanSyncService {
       false
     );
 
-    const db = this.hostDbOverride || getDatabaseConnection();
+    const db = this.resolveHostDb();
+    if (!db) return;
     let delivered = false;
     for (const [devId, client] of this.connectedClientsByDeviceId.entries()) {
       if (excludeDeviceId && devId === excludeDeviceId) continue;
@@ -978,7 +1008,7 @@ export class LanSyncService {
     }
 
     // Rule 5A: Isolate joined Host company into its own company_uuid workspace (never merge into unrelated company)
-    let targetDb = dbOverride;
+    this.clientDbOverride = null;
     let targetDbPath: string | undefined;
     if (companyManager && pairJson.companyUuid) {
       const workspace = await companyManager.findOrCreateIsolatedWorkspaceForUuid({
@@ -989,7 +1019,6 @@ export class LanSyncService {
         deviceRole: 'CLIENT',
       });
       targetDbPath = workspace.dbPath;
-      targetDb = getDatabaseConnection();
     }
 
     SecureVaultService.updateSyncConfig({
@@ -1007,14 +1036,15 @@ export class LanSyncService {
     // Always run full atomic snapshot bootstrap during Pair & Sync Full Company Data (Rule 5B)
     let upsertedRows = 0;
     if (runBootstrap !== false) {
-      const bootRes = await this.pullBootstrapFromHost(targetDb, targetDbPath);
+      const bootRes = await this.pullBootstrapFromHost(dbOverride, targetDbPath);
       if (!bootRes.success) {
         return { success: false, error: bootRes.error || 'Full company snapshot sync failed.' };
       }
       upsertedRows = bootRes.upsertedRows;
     }
 
-    await this.connectClient(targetDb);
+    const freshDb = this.resolveClientDb(dbOverride);
+    await this.connectClient(freshDb || undefined);
     return {
       success: true,
       hostDeviceName: pairJson.hostDeviceName,
@@ -1056,50 +1086,69 @@ export class LanSyncService {
     dbOverride?: SQLiteConnection,
     targetDbPath?: string
   ): Promise<{ success: boolean; upsertedRows: number; error?: string }> {
+    if (this.isBootstrapping) {
+      return { success: false, upsertedRows: 0, error: 'Company snapshot bootstrap is already in progress.' };
+    }
     const cfg = SecureVaultService.getSyncConfig();
     if (!cfg.pairedHostIp || !cfg.pairedHostToken) {
       return { success: false, upsertedRows: 0, error: 'Host IP or pairing token missing.' };
     }
-    await this.notifyProgress('Downloading Company Snapshot', 15);
-    const res = await fetch(
-      `http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/bootstrap`,
-      {
-        headers: {
-          Authorization: `Bearer ${cfg.pairedHostToken}`,
-          'x-device-id': cfg.deviceId,
-        },
-      }
-    );
-    const json = (await res.json()) as any;
-    if (!res.ok || !json.success || !json.snapshot) {
-      return { success: false, upsertedRows: 0, error: json.error || 'Bootstrap download failed.' };
-    }
 
-    const onStage = (stage: string, percent: number) => {
-      void this.notifyProgress(stage, percent);
-    };
-
-    if (targetDbPath) {
-      const applied = await SyncEngineService.applyFullCompanySnapshotAtomic(
-        json.snapshot,
-        targetDbPath,
-        onStage
+    this.isBootstrapping = true;
+    this.clientDbOverride = null;
+    try {
+      await this.notifyProgress('Downloading Company Snapshot', 15);
+      const res = await fetch(
+        `http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/bootstrap`,
+        {
+          headers: {
+            Authorization: `Bearer ${cfg.pairedHostToken}`,
+            'x-device-id': cfg.deviceId,
+          },
+        }
       );
+      const json = (await res.json()) as any;
+      if (!res.ok || !json.success || !json.snapshot) {
+        return { success: false, upsertedRows: 0, error: json.error || 'Bootstrap download failed.' };
+      }
+
+      const onStage = (stage: string, percent: number) => {
+        void this.notifyProgress(stage, percent);
+      };
+
+      const resolvedTargetPath =
+        targetDbPath || (hasActiveDatabaseConnection() ? getDatabaseConnection().getPath() : undefined);
+
+      if (resolvedTargetPath) {
+        const applied = await SyncEngineService.applyFullCompanySnapshotAtomic(
+          json.snapshot,
+          resolvedTargetPath,
+          onStage
+        );
+        if (hasActiveDatabaseConnection()) {
+          this.clientDbOverride = getDatabaseConnection();
+        }
+        await this.notifyProgress('Sync Complete', 100);
+        return { success: true, upsertedRows: applied.upsertedRows };
+      }
+
+      const db = this.resolveClientDb(dbOverride);
+      if (!db) {
+        return { success: false, upsertedRows: 0, error: 'Database not initialized yet — skipping bootstrap.' };
+      }
+      const applied = SyncEngineService.applyFullCompanySnapshot(json.snapshot, db, onStage);
       await this.notifyProgress('Sync Complete', 100);
       return { success: true, upsertedRows: applied.upsertedRows };
+    } finally {
+      this.isBootstrapping = false;
     }
-
-    const db = dbOverride || this.clientDbOverride || getDatabaseConnection();
-    const applied = SyncEngineService.applyFullCompanySnapshot(json.snapshot, db, onStage);
-    await this.notifyProgress('Sync Complete', 100);
-    return { success: true, upsertedRows: applied.upsertedRows };
   }
 
   public static async connectClient(dbOverride?: SQLiteConnection): Promise<void> {
     if (this.clientConnecting) return;
     this.disconnectClient(false);
     this.ensureOutboxListener();
-    if (dbOverride) this.clientDbOverride = dbOverride;
+    if (dbOverride && dbOverride.isOpen()) this.clientDbOverride = dbOverride;
 
     const cfg = SecureVaultService.getSyncConfig();
     if (!cfg.pairedHostIp || !cfg.pairedHostToken) {
@@ -1217,14 +1266,19 @@ export class LanSyncService {
       this.clientLastPongAt = Date.now();
       const msg = JSON.parse(text);
       const cfg = SecureVaultService.getSyncConfig();
-      const db = this.clientDbOverride || getDatabaseConnection();
+      const db = this.resolveClientDb();
+      if (!db || this.isBootstrapping) return;
       if (msg?.type === 'PONG' && typeof msg.ts === 'number') {
         this.clientLatencyMs = Math.max(1, Date.now() - msg.ts);
         syncEventBus.emit('status-changed');
       } else if (msg?.type === 'ACK_EVENTS' && Array.isArray(msg.eventUuids)) {
-        SyncEngineService.markOutboxSynced('lan', msg.eventUuids, db);
-        this.lanLastSyncUtc = new Date().toISOString();
-        syncEventBus.emit('status-changed');
+        const deferredSet = new Set<string>(Array.isArray(msg.deferredEventUuids) ? msg.deferredEventUuids : []);
+        const syncedUuids = (msg.eventUuids as string[]).filter((id) => !deferredSet.has(id));
+        if (syncedUuids.length > 0) {
+          SyncEngineService.markOutboxSynced('lan', syncedUuids, db);
+          this.lanLastSyncUtc = new Date().toISOString();
+          syncEventBus.emit('status-changed');
+        }
       } else if (msg?.type === 'SYNC_EVENTS' && Array.isArray(msg.events)) {
         const applied = SyncEngineService.applyRemoteSyncBatch(
           msg.events,
@@ -1319,20 +1373,20 @@ export class LanSyncService {
   }
 
   public static async runClientHttpDeltaExchange(dbOverride?: SQLiteConnection): Promise<{ pushed: number; pulled: number; ok: boolean }> {
-    if (this.clientHttpSyncInFlight) return { pushed: 0, pulled: 0, ok: false };
+    if (this.isBootstrapping || this.clientHttpSyncInFlight) return { pushed: 0, pulled: 0, ok: false };
     const cfg = SecureVaultService.getSyncConfig();
     if (
       (cfg.syncMode !== 'LAN_ONLY' && cfg.syncMode !== 'HYBRID') ||
       cfg.lanRole !== 'CLIENT' ||
       !cfg.pairedHostIp ||
-      !cfg.pairedHostToken ||
-      !hasActiveDatabaseConnection()
+      !cfg.pairedHostToken
     ) {
       return { pushed: 0, pulled: 0, ok: false };
     }
+    const db = this.resolveClientDb(dbOverride);
+    if (!db) return { pushed: 0, pulled: 0, ok: false };
 
     this.clientHttpSyncInFlight = true;
-    const db = dbOverride || this.clientDbOverride || getDatabaseConnection();
     const pending = SyncEngineService.getPendingOutboxEvents('lan', 200, db);
     const sinceSeq = typeof cfg.lastSyncedSeq === 'number' ? cfg.lastSyncedSeq : undefined;
     const since = cfg.lastSuccessfulSyncUtc || '';
@@ -1367,11 +1421,11 @@ export class LanSyncService {
       }
 
       if (pending.length > 0) {
-        SyncEngineService.markOutboxSynced(
-          'lan',
-          pending.map((p) => p.event_uuid),
-          db
-        );
+        const deferredSet = new Set<string>(Array.isArray(json.deferredEventUuids) ? json.deferredEventUuids : []);
+        const syncedUuids = pending.map((p) => p.event_uuid).filter((id) => !deferredSet.has(id));
+        if (syncedUuids.length > 0) {
+          SyncEngineService.markOutboxSynced('lan', syncedUuids, db);
+        }
       }
 
       let pulledCount = 0;
@@ -1421,7 +1475,9 @@ export class LanSyncService {
   }
 
   public static async pushOutboxAsClient(dbOverride?: SQLiteConnection): Promise<number> {
-    const db = dbOverride || this.clientDbOverride || getDatabaseConnection();
+    if (this.isBootstrapping) return 0;
+    const db = this.resolveClientDb(dbOverride);
+    if (!db) return 0;
     const cfg = SecureVaultService.getSyncConfig();
     const pending = SyncEngineService.getPendingOutboxEvents('lan', 200, db);
     if (pending.length === 0) return 0;
@@ -1459,23 +1515,26 @@ export class LanSyncService {
           events: pending,
         }),
       });
-      if (res.ok) {
-        SyncEngineService.markOutboxSynced(
-          'lan',
-          pending.map((p) => p.event_uuid),
-          db
-        );
+      const pushJson = (await res.json().catch(() => ({}))) as any;
+      if (res.ok && pushJson.success !== false) {
+        const deferredSet = new Set<string>(Array.isArray(pushJson.deferredEventUuids) ? pushJson.deferredEventUuids : []);
+        const syncedUuids = pending.map((p) => p.event_uuid).filter((id) => !deferredSet.has(id));
+        if (syncedUuids.length > 0) {
+          SyncEngineService.markOutboxSynced('lan', syncedUuids, db);
+        }
         this.lanLastSyncUtc = new Date().toISOString();
-        return pending.length;
+        return syncedUuids.length;
       }
     }
     return 0;
   }
 
   public static async pullCatchupAsClient(dbOverride?: SQLiteConnection): Promise<number> {
+    if (this.isBootstrapping) return 0;
     const cfg = SecureVaultService.getSyncConfig();
     if (!cfg.pairedHostIp || !cfg.pairedHostToken) return 0;
-    const db = dbOverride || this.clientDbOverride || getDatabaseConnection();
+    const db = this.resolveClientDb(dbOverride);
+    if (!db) return 0;
     const since = cfg.lastSuccessfulSyncUtc || '';
     const sinceSeq = typeof cfg.lastSyncedSeq === 'number' ? cfg.lastSyncedSeq : 0;
     try {
@@ -1627,7 +1686,7 @@ export class LanSyncService {
     }
 
     try {
-      const db = conn || this.hostDbOverride || (hasActiveDatabaseConnection() ? getDatabaseConnection() : null);
+      const db = this.resolveHostDb(conn);
       db?.prepare(`UPDATE sync_peer_devices SET status = 'REVOKED' WHERE device_id = ?`).run(cleanId);
     } catch {}
 
@@ -1729,6 +1788,16 @@ export class LanSyncService {
           `INSERT INTO sync_peer_devices (device_id, device_name, role_label, ip_address, transport, last_seen_utc, events_received, events_sent, status)
            VALUES (?, ?, 'LAN Terminal', ?, 'LAN', ?, 0, 0, 'ONLINE')`
         ).run(deviceId, deviceName, ipAddress, nowUtc);
+      }
+      if (deviceName) {
+        try {
+          db.prepare(
+            `DELETE FROM sync_peer_devices
+             WHERE device_id != ?
+               AND LOWER(TRIM(device_name)) = LOWER(TRIM(?))
+               AND (COALESCE(ip_address, '') = '' OR COALESCE(ip_address, '') = COALESCE(?, ''))`
+          ).run(deviceId, deviceName, ipAddress || '');
+        } catch {}
       }
     } catch {
       // ignore

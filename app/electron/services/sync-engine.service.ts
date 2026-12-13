@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import { EventEmitter } from 'events';
-import { getDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
+import { getDatabaseConnection, hasActiveDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
 import { reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
 import { SecureVaultService } from './secure-vault.service';
@@ -152,6 +152,23 @@ const DESCRIPTOR_MAP = new Map<string, TableSyncDescriptor>(
   SYNC_TABLE_DESCRIPTORS.map((d) => [d.table, d])
 );
 
+const MANDATORY_FK_MAP: Record<string, Set<string>> = {
+  store_stock: new Set(['store_id', 'item_id']),
+  store_transfers: new Set(['from_store_id', 'to_store_id']),
+  store_transfer_items: new Set(['transfer_id', 'item_id']),
+  kb_lineitems: new Set(['lineitem_txn_id']),
+  kb_loan_transactions: new Set(['loan_id']),
+  journal_entry_lines: new Set(['entry_id', 'account_id']),
+};
+
+const STATIC_FK_VALIDATION: Record<string, Array<{ col: string; refTable: string; refPk: string }>> = {
+  kb_items: [
+    { col: 'base_unit_id', refTable: 'kb_item_units', refPk: 'unit_id' },
+    { col: 'item_tax_id', refTable: 'kb_tax_code', refPk: 'tax_code_id' },
+  ],
+  kb_lineitems: [{ col: 'lineitem_tax_id', refTable: 'kb_tax_code', refPk: 'tax_code_id' }],
+};
+
 export const syncEventBus = new EventEmitter();
 
 export interface FullCompanySnapshot {
@@ -189,6 +206,19 @@ export class SyncEngineService {
 
   public static get isApplyingRemote(): boolean {
     return this.applyingRemoteCount > 0;
+  }
+
+  private static getReadyDb(conn?: SQLiteConnection): SQLiteConnection {
+    if (conn) {
+      if (!conn.isOpen()) {
+        throw new Error('Database not initialized yet — skipping sync tick');
+      }
+      return conn;
+    }
+    if (!hasActiveDatabaseConnection()) {
+      throw new Error('Database not initialized yet — skipping sync tick');
+    }
+    return getDatabaseConnection();
   }
 
   private static hasOutboxSchema(db: SQLiteConnection): boolean {
@@ -239,7 +269,7 @@ export class SyncEngineService {
     if (!desc) return null;
 
     try {
-      const db = conn || getDatabaseConnection();
+      const db = this.getReadyDb(conn);
       if (!this.hasOutboxSchema(db)) return null;
 
       const cfg = SecureVaultService.getSyncConfig();
@@ -379,6 +409,17 @@ export class SyncEngineService {
     return out;
   }
 
+  private static getFallbackFirmId(db: SQLiteConnection): number {
+    try {
+      const firm = db.prepare('SELECT firm_id FROM kb_firms ORDER BY firm_id ASC LIMIT 1').get() as
+        | { firm_id?: number }
+        | undefined;
+      return Number(firm?.firm_id || 1);
+    } catch {
+      return 1;
+    }
+  }
+
   private static resolveFkColumnsFromUuids(
     db: SQLiteConnection,
     desc: TableSyncDescriptor,
@@ -388,48 +429,153 @@ export class SyncEngineService {
     const fkUuids = (resolved.__fk_uuids || {}) as Record<string, string>;
     delete resolved.__fk_uuids;
 
-    if (!desc.fkMap) return { resolvedRow: resolved, missingParent: false };
-
+    const mandatoryCols = MANDATORY_FK_MAP[desc.table];
     let missingParent = false;
-    for (const [fkCol, refTable] of Object.entries(desc.fkMap)) {
-      const targetUuid = fkUuids[fkCol];
-      if (!targetUuid) continue;
-      const refDesc = DESCRIPTOR_MAP.get(refTable);
-      if (!refDesc) continue;
-      const targetRow = db
-        .prepare(`SELECT ${refDesc.pk} AS pk FROM ${refDesc.table} WHERE sync_uuid = ?`)
-        .get(targetUuid) as { pk?: number } | undefined;
-      if (targetRow?.pk !== undefined && targetRow?.pk !== null) {
-        resolved[fkCol] = targetRow.pk;
-      } else {
-        // Required parent reference for line/stock children
-        if (
-          desc.table === 'kb_lineitems' ||
-          desc.table === 'journal_entry_lines' ||
-          desc.table === 'store_stock' ||
-          desc.table === 'store_transfer_items'
-        ) {
-          if (fkCol === 'lineitem_txn_id' || fkCol === 'entry_id' || fkCol === 'transfer_id' || fkCol === 'store_id' || fkCol === 'item_id' || fkCol === 'account_id') {
+
+    if (desc.fkMap) {
+      for (const [fkCol, refTable] of Object.entries(desc.fkMap)) {
+        const refDesc = DESCRIPTOR_MAP.get(refTable);
+        if (!refDesc) continue;
+
+        const targetUuid = fkUuids[fkCol];
+        const rawVal = resolved[fkCol];
+
+        if (targetUuid) {
+          const targetRow = db
+            .prepare(`SELECT ${refDesc.pk} AS pk FROM ${refDesc.table} WHERE sync_uuid = ? LIMIT 1`)
+            .get(targetUuid) as { pk?: number } | undefined;
+          if (targetRow?.pk !== undefined && targetRow?.pk !== null) {
+            resolved[fkCol] = targetRow.pk;
+            continue;
+          }
+          if (mandatoryCols?.has(fkCol)) {
             missingParent = true;
+          } else if (fkCol === 'txn_firm_id') {
+            resolved[fkCol] = this.getFallbackFirmId(db);
+          } else {
+            resolved[fkCol] = null;
+          }
+          continue;
+        }
+
+        if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
+          const localExists = db
+            .prepare(`SELECT ${refDesc.pk} AS pk FROM ${refDesc.table} WHERE ${refDesc.pk} = ? LIMIT 1`)
+            .get(rawVal) as { pk?: number } | undefined;
+          if (!localExists) {
+            if (mandatoryCols?.has(fkCol)) {
+              missingParent = true;
+            } else if (fkCol === 'txn_firm_id') {
+              resolved[fkCol] = this.getFallbackFirmId(db);
+            } else {
+              resolved[fkCol] = null;
+            }
           }
         }
       }
     }
+
+    const staticFks = STATIC_FK_VALIDATION[desc.table];
+    if (staticFks) {
+      for (const fk of staticFks) {
+        const val = resolved[fk.col];
+        if (val === undefined || val === null || val === '') continue;
+        try {
+          const exists = db
+            .prepare(`SELECT ${fk.refPk} AS pk FROM ${fk.refTable} WHERE ${fk.refPk} = ? LIMIT 1`)
+            .get(val);
+          if (!exists) {
+            resolved[fk.col] = null;
+          }
+        } catch {
+          resolved[fk.col] = null;
+        }
+      }
+    }
+
     return { resolvedRow: resolved, missingParent };
+  }
+
+  private static nullifyOptionalFks(
+    db: SQLiteConnection,
+    desc: TableSyncDescriptor,
+    row: Record<string, any>
+  ): Record<string, any> {
+    const out = { ...row };
+    const mandatoryCols = MANDATORY_FK_MAP[desc.table];
+    if (desc.fkMap) {
+      for (const fkCol of Object.keys(desc.fkMap)) {
+        if (mandatoryCols?.has(fkCol)) continue;
+        if (fkCol === 'txn_firm_id') {
+          out[fkCol] = this.getFallbackFirmId(db);
+        } else if (fkCol in out) {
+          out[fkCol] = null;
+        }
+      }
+    }
+    const staticFks = STATIC_FK_VALIDATION[desc.table];
+    if (staticFks) {
+      for (const fk of staticFks) {
+        if (fk.col in out) out[fk.col] = null;
+      }
+    }
+    return out;
+  }
+
+  private static writeRemoteRowOperation(
+    db: SQLiteConnection,
+    desc: TableSyncDescriptor,
+    operation: SyncOutboxEvent['operation'],
+    resolvedRow: Record<string, any>,
+    existingRow: Record<string, any> | undefined,
+    tableCols: Set<string>,
+    incomingUpdated: string
+  ): void {
+    if (operation === 'DELETE') {
+      if (existingRow) {
+        if (desc.table === 'kb_lineitems' || desc.table === 'journal_entry_lines' || desc.table === 'store_transfer_items') {
+          db.prepare(`DELETE FROM ${desc.table} WHERE ${desc.pk} = ?`).run(existingRow[desc.pk]);
+        } else {
+          db.prepare(
+            `UPDATE ${desc.table} SET is_deleted = 1, updated_at_utc = ? WHERE ${desc.pk} = ?`
+          ).run(incomingUpdated, existingRow[desc.pk]);
+        }
+      }
+      return;
+    }
+
+    const validCols = Array.from(tableCols).filter(
+      (c) => c !== desc.pk && c in resolvedRow
+    );
+    if (validCols.length === 0) return;
+
+    if (existingRow) {
+      const assignments = validCols.map((c) => `${c} = ?`).join(', ');
+      const vals = validCols.map((c) => resolvedRow[c]);
+      db.prepare(`UPDATE ${desc.table} SET ${assignments} WHERE ${desc.pk} = ?`).run(
+        ...vals,
+        existingRow[desc.pk]
+      );
+    } else {
+      const colList = validCols.join(', ');
+      const placeholders = validCols.map(() => '?').join(', ');
+      const vals = validCols.map((c) => resolvedRow[c]);
+      db.prepare(`INSERT INTO ${desc.table} (${colList}) VALUES (${placeholders})`).run(...vals);
+    }
   }
 
   public static applyRemoteSyncBatch(
     events: SyncOutboxEvent[],
     source: RemoteSyncSourceMeta,
     conn?: SQLiteConnection
-  ): { applied: number; skipped: number; deferred: number } {
+  ): { applied: number; skipped: number; deferred: number; deferredEventUuids: string[] } {
     if (!Array.isArray(events) || events.length === 0) {
-      return { applied: 0, skipped: 0, deferred: 0 };
+      return { applied: 0, skipped: 0, deferred: 0, deferredEventUuids: [] };
     }
 
-    const db = conn || getDatabaseConnection();
+    const db = this.getReadyDb(conn);
     if (!this.hasOutboxSchema(db)) {
-      return { applied: 0, skipped: events.length, deferred: 0 };
+      return { applied: 0, skipped: events.length, deferred: 0, deferredEventUuids: [] };
     }
 
     const cfg = SecureVaultService.getSyncConfig();
@@ -437,6 +583,7 @@ export class SyncEngineService {
     let applied = 0;
     let skipped = 0;
     let deferred = 0;
+    const deferredEventUuids: string[] = [];
     let touchedStockOrTxn = false;
 
     // Sort incoming events by topological descriptor order so parents apply before children
@@ -484,6 +631,7 @@ export class SyncEngineService {
           const { resolvedRow, missingParent } = this.resolveFkColumnsFromUuids(db, desc, rawPayload);
           if (missingParent) {
             deferred++;
+            deferredEventUuids.push(ev.event_uuid);
             continue;
           }
 
@@ -519,39 +667,55 @@ export class SyncEngineService {
             continue;
           }
 
-          if (ev.operation === 'DELETE') {
-            if (existingRow) {
-              if (desc.table === 'kb_lineitems' || desc.table === 'journal_entry_lines' || desc.table === 'store_transfer_items') {
-                db.prepare(`DELETE FROM ${desc.table} WHERE ${desc.pk} = ?`).run(existingRow[desc.pk]);
-              } else {
-                db.prepare(
-                  `UPDATE ${desc.table} SET is_deleted = 1, updated_at_utc = ? WHERE ${desc.pk} = ?`
-                ).run(incomingUpdated, existingRow[desc.pk]);
-              }
-            }
-          } else {
-            // UPSERT: never copy source device's local integer PK when inserting/updating!
-            const validCols = Array.from(tableCols).filter(
-              (c) => c !== desc.pk && c in resolvedRow
-            );
-
-            if (existingRow) {
-              if (validCols.length > 0) {
-                const assignments = validCols.map((c) => `${c} = ?`).join(', ');
-                const vals = validCols.map((c) => resolvedRow[c]);
-                db.prepare(`UPDATE ${desc.table} SET ${assignments} WHERE ${desc.pk} = ?`).run(
-                  ...vals,
-                  existingRow[desc.pk]
+          let eventSucceeded = false;
+          try {
+            db.transaction(() => {
+              this.writeRemoteRowOperation(
+                db,
+                desc,
+                ev.operation,
+                resolvedRow,
+                existingRow,
+                tableCols,
+                incomingUpdated
+              );
+            });
+            eventSucceeded = true;
+          } catch (firstErr: any) {
+            const errMsg = String(firstErr?.message || '');
+            if (errMsg.toUpperCase().includes('FOREIGN KEY')) {
+              try {
+                const sanitizedRow = this.nullifyOptionalFks(db, desc, resolvedRow);
+                db.transaction(() => {
+                  this.writeRemoteRowOperation(
+                    db,
+                    desc,
+                    ev.operation,
+                    sanitizedRow,
+                    existingRow,
+                    tableCols,
+                    incomingUpdated
+                  );
+                });
+                eventSucceeded = true;
+              } catch (retryErr: any) {
+                console.warn(
+                  `[SyncEngine] Deferred event ${ev.event_uuid} (${desc.table}) due to FK retry failure:`,
+                  retryErr?.message
                 );
               }
             } else {
-              if (validCols.length > 0) {
-                const colList = validCols.join(', ');
-                const placeholders = validCols.map(() => '?').join(', ');
-                const vals = validCols.map((c) => resolvedRow[c]);
-                db.prepare(`INSERT INTO ${desc.table} (${colList}) VALUES (${placeholders})`).run(...vals);
-              }
+              console.warn(
+                `[SyncEngine] Deferred event ${ev.event_uuid} (${desc.table}):`,
+                errMsg
+              );
             }
+          }
+
+          if (!eventSucceeded) {
+            deferred++;
+            deferredEventUuids.push(ev.event_uuid);
+            continue;
           }
 
           db.prepare(
@@ -623,6 +787,16 @@ export class SyncEngineService {
               applied
             );
           }
+          if (source.deviceName) {
+            try {
+              db.prepare(
+                `DELETE FROM sync_peer_devices
+                 WHERE device_id != ?
+                   AND LOWER(TRIM(device_name)) = LOWER(TRIM(?))
+                   AND (COALESCE(ip_address, '') = '' OR COALESCE(ip_address, '') = COALESCE(?, ''))`
+              ).run(source.deviceId, source.deviceName, source.ipAddress || '');
+            } catch {}
+          }
         }
       });
     } finally {
@@ -634,11 +808,11 @@ export class SyncEngineService {
       syncEventBus.emit('remote-applied', { applied, source });
     }
 
-    return { applied, skipped, deferred };
+    return { applied, skipped, deferred, deferredEventUuids };
   }
 
   public static exportFullCompanySnapshot(conn?: SQLiteConnection): FullCompanySnapshot {
-    const db = conn || getDatabaseConnection();
+    const db = this.getReadyDb(conn);
     const cfg = SecureVaultService.getSyncConfig();
     const nowUtc = new Date().toISOString();
     const firm = db
@@ -741,7 +915,7 @@ export class SyncEngineService {
     conn?: SQLiteConnection,
     onProgress?: (stage: string, percent: number) => void
   ): { upsertedRows: number } {
-    const db = conn || getDatabaseConnection();
+    const db = this.getReadyDb(conn);
     if (!snapshot?.tables) return { upsertedRows: 0 };
 
     const nowUtc = new Date().toISOString();
@@ -820,7 +994,9 @@ export class SyncEngineService {
           reconcileAllWarehouseStock(db);
         });
       } finally {
-        db.exec('PRAGMA foreign_keys = ON;');
+        if (db.isOpen()) {
+          db.exec('PRAGMA foreign_keys = ON;');
+        }
       }
       onProgress?.('Invoices & Ledgers', 100);
     } finally {
@@ -893,7 +1069,7 @@ export class SyncEngineService {
     limit = 200,
     conn?: SQLiteConnection
   ): SyncOutboxEvent[] {
-    const db = conn || getDatabaseConnection();
+    const db = this.getReadyDb(conn);
     if (!this.hasOutboxSchema(db)) return [];
     const col = channel === 'lan' ? 'lan_synced' : 'drive_synced';
     return db
@@ -902,7 +1078,7 @@ export class SyncEngineService {
   }
 
   public static getEventsSince(sinceUtc: string, limit = 500, conn?: SQLiteConnection): SyncOutboxEvent[] {
-    const db = conn || getDatabaseConnection();
+    const db = this.getReadyDb(conn);
     if (!this.hasOutboxSchema(db)) return [];
     return db
       .prepare(`SELECT * FROM sync_outbox WHERE created_at_utc > ? ORDER BY outbox_id ASC LIMIT ?`)
@@ -910,7 +1086,7 @@ export class SyncEngineService {
   }
 
   public static getEventsSinceSeq(sinceSeq: number, limit = 500, conn?: SQLiteConnection): SyncOutboxEvent[] {
-    const db = conn || getDatabaseConnection();
+    const db = this.getReadyDb(conn);
     if (!this.hasOutboxSchema(db)) return [];
     return db
       .prepare(`SELECT * FROM sync_outbox WHERE outbox_id > ? ORDER BY outbox_id ASC LIMIT ?`)
@@ -923,7 +1099,7 @@ export class SyncEngineService {
     conn?: SQLiteConnection
   ): void {
     if (eventUuids.length === 0) return;
-    const db = conn || getDatabaseConnection();
+    const db = this.getReadyDb(conn);
     if (!this.hasOutboxSchema(db)) return;
     const col = channel === 'lan' ? 'lan_synced' : 'drive_synced';
     const stmt = db.prepare(`UPDATE sync_outbox SET ${col} = 1 WHERE event_uuid = ?`);
@@ -936,7 +1112,7 @@ export class SyncEngineService {
 
   public static getPendingCounts(conn?: SQLiteConnection): { lanPending: number; drivePending: number } {
     try {
-      const db = conn || getDatabaseConnection();
+      const db = this.getReadyDb(conn);
       if (!this.hasOutboxSchema(db)) return { lanPending: 0, drivePending: 0 };
       const row = db
         .prepare(
@@ -957,13 +1133,35 @@ export class SyncEngineService {
 
   public static listPeerDevices(conn?: SQLiteConnection): SyncPeerDevice[] {
     try {
-      const db = conn || getDatabaseConnection();
+      const db = this.getReadyDb(conn);
       if (!this.hasOutboxSchema(db)) return [];
       const cfg = SecureVaultService.getSyncConfig();
       const rows = db
-        .prepare("SELECT * FROM sync_peer_devices WHERE COALESCE(device_id, '') != ? ORDER BY last_seen_utc DESC")
+        .prepare(
+          `SELECT * FROM sync_peer_devices
+           WHERE COALESCE(device_id, '') != '' AND device_id != ?
+           ORDER BY CASE WHEN status = 'ONLINE' THEN 0 ELSE 1 END, last_seen_utc DESC`
+        )
         .all(cfg.deviceId || '') as SyncPeerDevice[];
-      return rows.filter((p) => p.device_id && p.device_id !== cfg.deviceId);
+
+      const dedupedByNameIp = new Map<string, SyncPeerDevice>();
+      for (const peer of rows) {
+        if (!peer.device_id || peer.device_id === cfg.deviceId) continue;
+        const nameKey = String(peer.device_name || '').trim().toLowerCase();
+        const ipKey = String(peer.ip_address || '').trim();
+        const dedupeKey = nameKey ? `${nameKey}::${ipKey || '*'}` : peer.device_id;
+        // Collapse an older no-IP entry when an IP-bearing row for the same deviceName already exists
+        if (nameKey && !ipKey) {
+          const hasWithIp = Array.from(dedupedByNameIp.values()).some(
+            (v) => String(v.device_name || '').trim().toLowerCase() === nameKey && String(v.ip_address || '').trim() !== ''
+          );
+          if (hasWithIp) continue;
+        }
+        if (!dedupedByNameIp.has(dedupeKey)) {
+          dedupedByNameIp.set(dedupeKey, peer);
+        }
+      }
+      return Array.from(dedupedByNameIp.values());
     } catch {
       return [];
     }
@@ -1004,7 +1202,7 @@ export class SyncEngineService {
   ): void {
     if (this.applyingRemoteCount > 0 || !txnId) return;
     try {
-      const db = conn || getDatabaseConnection();
+      const db = this.getReadyDb(conn);
       if (!this.hasOutboxSchema(db)) return;
 
       const txn = db.prepare('SELECT * FROM kb_transactions WHERE txn_id = ?').get(txnId) as any;
@@ -1064,7 +1262,7 @@ export class SyncEngineService {
   public static recordItemGraph(itemId: number, conn?: SQLiteConnection): void {
     if (this.applyingRemoteCount > 0 || !itemId) return;
     try {
-      const db = conn || getDatabaseConnection();
+      const db = this.getReadyDb(conn);
       if (!this.hasOutboxSchema(db)) return;
       this.recordSyncMutation({ tableName: 'kb_items', pkValue: itemId, operation: 'UPSERT' }, db);
       const stockRows = db
@@ -1085,7 +1283,7 @@ export class SyncEngineService {
   ): void {
     if (this.applyingRemoteCount > 0 || !entryId) return;
     try {
-      const db = conn || getDatabaseConnection();
+      const db = this.getReadyDb(conn);
       if (!this.hasOutboxSchema(db)) return;
       this.recordSyncMutation({ tableName: 'journal_entries', pkValue: entryId, operation }, db);
       if (operation === 'UPSERT') {
