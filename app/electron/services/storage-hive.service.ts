@@ -99,7 +99,7 @@ export class StorageHiveService {
           const parsedEnvelope = JSON.parse(raw) as { encrypted?: string } & Partial<PersistedHiveVaultPayload>;
           const jsonText =
             typeof parsedEnvelope.encrypted === 'string'
-              ? SecureVaultService.decryptSecret(parsedEnvelope.encrypted)
+              ? SecureVaultService.safeDecryptSecret(parsedEnvelope.encrypted) || '{}'
               : raw;
           const decoded = JSON.parse(jsonText) as Partial<PersistedHiveVaultPayload>;
           return {

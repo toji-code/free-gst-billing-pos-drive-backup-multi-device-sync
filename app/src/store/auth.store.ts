@@ -395,6 +395,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLocked: false,
         currentUser: owner,
         users,
+        ...(res.status ? { securityStatus: res.status, lockMode: res.status.activeMode } : {}),
         isLoading: false,
         error: null,
       });

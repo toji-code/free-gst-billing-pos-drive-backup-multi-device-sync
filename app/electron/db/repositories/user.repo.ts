@@ -787,7 +787,7 @@ export class UserRepository {
       input.require_password !== undefined;
 
     const existingPlainSecret = existingRow.credential_plain_enc
-      ? SecureVaultService.decryptSecret(existingRow.credential_plain_enc) || ''
+      ? SecureVaultService.safeDecryptSecret(existingRow.credential_plain_enc) || ''
       : '';
     const targetModeResolved: CredentialType =
       input.credential_type ||
@@ -1193,13 +1193,25 @@ export class UserRepository {
       }
     }
 
+    const policy = SecurityService.getCompanySecurityPolicy(conn);
+    if (policy.lockMode === 'GLOBAL_FREEZE' && mapped.role !== 'OWNER') {
+      return {
+        success: false,
+        error: 'Global Company Lockdown is active. Only the Master Owner PIN can unlock.',
+      };
+    }
+
     const pwdValid =
       Boolean(row.password_hash && row.password_salt) &&
       SecureVaultService.verifySecret(secret, row.password_hash, row.password_salt);
     const userPinValid =
       Boolean(row.pin_hash) && this.verifyPin(row.user_id, secret);
+    const policyPinValid =
+      mapped.role === 'OWNER' &&
+      Boolean(policy.pinHash && policy.pinSalt) &&
+      SecureVaultService.verifySecret(secret, policy.pinHash, policy.pinSalt);
 
-    if (!pwdValid && !userPinValid) {
+    if (!pwdValid && !userPinValid && !policyPinValid) {
       const nextAttempts = Number(row.failed_attempts || 0) + 1;
       const shouldLock = nextAttempts >= 5;
       const lockedUntil = shouldLock ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
@@ -1218,7 +1230,8 @@ export class UserRepository {
       .prepare('UPDATE urp_users SET failed_attempts = 0, locked_until = NULL WHERE user_id = ?')
       .run(row.user_id);
 
-    return this.finalizePrimaryLogin(row, rememberDevice);
+    // Routine PIN / Quick-User unlock never prompts for 2FA
+    return this.finalizePrimaryLogin(row, rememberDevice, true);
   }
 
   public switchActiveUser(
@@ -1350,11 +1363,15 @@ export class UserRepository {
       }
     }
 
+    const policy = SecurityService.getCompanySecurityPolicy(conn);
     const validPwd =
       Boolean(row.password_hash && row.password_salt) &&
       SecureVaultService.verifySecret(input.password, row.password_hash, row.password_salt);
     const validOwnerPin =
-      mapped.role === 'OWNER' && Boolean(row.pin_hash) && this.verifyPin(row.user_id, input.password);
+      mapped.role === 'OWNER' &&
+      ((Boolean(row.pin_hash) && this.verifyPin(row.user_id, input.password)) ||
+        (Boolean(policy.pinHash && policy.pinSalt) &&
+          SecureVaultService.verifySecret(input.password, policy.pinHash, policy.pinSalt)));
 
     if (!validPwd && !validOwnerPin) {
       const nextAttempts = Number(row.failed_attempts || 0) + 1;
@@ -1384,7 +1401,7 @@ export class UserRepository {
     return this.finalizePrimaryLogin(row, Boolean(input.rememberDevice));
   }
 
-  private async finalizePrimaryLogin(row: any, rememberDevice: boolean): Promise<{
+  private async finalizePrimaryLogin(row: any, rememberDevice: boolean, skip2FA = false): Promise<{
     success: boolean;
     requires2FA: boolean;
     twoFactorMethod?: TwoFactorMethod;
@@ -1394,57 +1411,66 @@ export class UserRepository {
     error?: string;
   }> {
     const conn = this.getConn();
+    const policy = SecurityService.getCompanySecurityPolicy(conn);
+    const decryptedLocalTotp = row.totp_secret_enc
+      ? SecureVaultService.safeDecryptSecret(String(row.totp_secret_enc))
+      : null;
 
-    if (row.two_factor_enabled) {
+    // Only challenge 2FA on explicit non-PIN login when a local readable 2FA factor exists
+    if (!skip2FA && policy.lockMode === 'NONE' && row.two_factor_enabled) {
       const rawMethod = String(row.two_factor_method || 'TOTP').toUpperCase();
-      const hasTotp = Boolean(row.totp_secret_enc);
+      const hasTotp = Boolean(decryptedLocalTotp);
       const hasVerifiedEmail = Boolean(row.email && row.email_verified);
-      let method: TwoFactorMethod =
+      let method: TwoFactorMethod | null =
         rawMethod === 'BOTH' && hasTotp && hasVerifiedEmail
           ? 'BOTH'
-          : rawMethod === 'EMAIL' || (!hasTotp && hasVerifiedEmail)
+          : rawMethod === 'EMAIL' && hasVerifiedEmail
             ? 'EMAIL'
-            : 'TOTP';
+            : hasTotp
+              ? 'TOTP'
+              : hasVerifiedEmail
+                ? 'EMAIL'
+                : null;
+      if (method) {
+        const challengeToken = crypto.randomBytes(24).toString('hex');
+        UserRepository.pending2FAChallenges.set(challengeToken, {
+          userId: row.user_id,
+          method,
+          rememberDevice,
+          expiresAt: Date.now() + 10 * 60 * 1000,
+        });
 
-      const challengeToken = crypto.randomBytes(24).toString('hex');
-      UserRepository.pending2FAChallenges.set(challengeToken, {
-        userId: row.user_id,
-        method,
-        rememberDevice,
-        expiresAt: Date.now() + 10 * 60 * 1000,
-      });
-
-      if (method === 'EMAIL' || method === 'BOTH') {
-        if (!row.email) {
-          if (method === 'EMAIL') {
-            return {
-              success: false,
-              requires2FA: true,
-              error: 'Email 2FA is enabled, but no email address is linked to this account.',
-            };
-          }
-          method = 'TOTP';
-        } else {
-          try {
-            await TwoFactorService.sendLiveEmailOtp('LOGIN_2FA', row.email, row.username, {
-              allowGmailApi: this.isGoogleOtpAllowed(conn),
-            });
-          } catch (mailErr: any) {
+        if (method === 'EMAIL' || method === 'BOTH') {
+          if (!row.email) {
             if (method === 'EMAIL') {
-              throw mailErr;
+              return {
+                success: false,
+                requires2FA: true,
+                error: 'Email 2FA is enabled, but no email address is linked to this account.',
+              };
             }
-            // In BOTH mode, allow user to still authenticate with TOTP if email transport is temporarily offline
+            method = 'TOTP';
+          } else {
+            try {
+              await TwoFactorService.sendLiveEmailOtp('LOGIN_2FA', row.email, row.username, {
+                allowGmailApi: this.isGoogleOtpAllowed(conn),
+              });
+            } catch (mailErr: any) {
+              if (method === 'EMAIL') {
+                throw mailErr;
+              }
+              method = 'TOTP';
+            }
           }
         }
+        return {
+          success: true,
+          requires2FA: true,
+          twoFactorMethod: method,
+          challengeToken,
+          maskedEmail: row.email ? maskEmail(row.email) : undefined,
+        };
       }
-
-      return {
-        success: true,
-        requires2FA: true,
-        twoFactorMethod: method,
-        challengeToken,
-        maskedEmail: maskEmail(row.email),
-      };
     }
 
     conn
@@ -1495,8 +1521,10 @@ export class UserRepository {
     if (challenge.method === 'BOTH') {
       let verified = false;
       if (row.totp_secret_enc) {
-        const secret = SecureVaultService.decryptSecret(row.totp_secret_enc);
-        verified = TwoFactorService.verifyTotp(secret, input.code);
+        const secret = SecureVaultService.safeDecryptSecret(row.totp_secret_enc);
+        if (secret) {
+          verified = TwoFactorService.verifyTotp(secret, input.code);
+        }
       }
       if (!verified && row.email) {
         const emailCheck = TwoFactorService.verifyLiveEmailOtp('LOGIN_2FA', row.email, input.code);
@@ -1512,7 +1540,13 @@ export class UserRepository {
       if (!row.totp_secret_enc) {
         return { success: false, error: 'TOTP secret missing on user account.' };
       }
-      const secret = SecureVaultService.decryptSecret(row.totp_secret_enc);
+      const secret = SecureVaultService.safeDecryptSecret(row.totp_secret_enc);
+      if (!secret) {
+        return {
+          success: false,
+          error: 'Authenticator key could not be decrypted on this PC. Use Forgot PIN / 4-Layer Recovery to sign in.',
+        };
+      }
       const ok = TwoFactorService.verifyTotp(secret, input.code);
       if (!ok) {
         return { success: false, error: 'Invalid 6-digit Authenticator code. Please check device clock & try again.' };
@@ -1942,8 +1976,10 @@ export class UserRepository {
       authorized = SecureVaultService.verifySecret(passwordOrCode, row.password_hash, row.password_salt);
     }
     if (!authorized && row.totp_secret_enc) {
-      const secret = SecureVaultService.decryptSecret(row.totp_secret_enc);
-      authorized = TwoFactorService.verifyTotp(secret, passwordOrCode);
+      const secret = SecureVaultService.safeDecryptSecret(row.totp_secret_enc);
+      if (secret) {
+        authorized = TwoFactorService.verifyTotp(secret, passwordOrCode);
+      }
     }
 
     if (!authorized) {

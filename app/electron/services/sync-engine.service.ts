@@ -644,11 +644,21 @@ export class SyncEngineService {
             continue;
           }
 
-          const { resolvedRow, missingParent } = this.resolveFkColumnsFromUuids(db, desc, rawPayload);
+          const { resolvedRow: fkResolved, missingParent } = this.resolveFkColumnsFromUuids(db, desc, rawPayload);
           if (missingParent) {
             deferred++;
             deferredEventUuids.push(ev.event_uuid);
             continue;
+          }
+          // Never overwrite local machine-bound DPAPI secrets with foreign ciphertext from another PC
+          const resolvedRow = { ...fkResolved };
+          if (desc.table === 'urp_users') {
+            if (typeof resolvedRow.totp_secret_enc === 'string' && resolvedRow.totp_secret_enc.startsWith('DPAPI:')) {
+              delete resolvedRow.totp_secret_enc;
+            }
+            if (typeof resolvedRow.credential_plain_enc === 'string' && resolvedRow.credential_plain_enc.startsWith('DPAPI:')) {
+              delete resolvedRow.credential_plain_enc;
+            }
           }
 
           const tableCols = this.getTableColumns(db, desc.table);
@@ -1127,6 +1137,14 @@ export class SyncEngineService {
 
             for (const rawRow of incomingRows) {
               const { resolvedRow } = this.resolveFkColumnsFromUuids(db, desc, rawRow);
+              if (desc.table === 'urp_users') {
+                if (typeof resolvedRow.totp_secret_enc === 'string' && resolvedRow.totp_secret_enc.startsWith('DPAPI:')) {
+                  delete resolvedRow.totp_secret_enc;
+                }
+                if (typeof resolvedRow.credential_plain_enc === 'string' && resolvedRow.credential_plain_enc.startsWith('DPAPI:')) {
+                  delete resolvedRow.credential_plain_enc;
+                }
+              }
               const syncUuid = String(resolvedRow.sync_uuid || '');
               if (!syncUuid) continue;
 

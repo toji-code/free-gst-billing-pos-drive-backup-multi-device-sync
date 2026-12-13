@@ -832,12 +832,9 @@ export class SecurityService {
              pin_hash = ?,
              pin_salt = ?,
              require_password = 1,
-             two_factor_enabled = 1,
-             two_factor_method = 'TOTP',
-             totp_secret_enc = ?,
              updated_at = CURRENT_TIMESTAMP
            WHERE user_id = ?`
-        ).run(plainEnc, pinHash, pinSalt, pinScrypt, pinSalt, encTotp, ownerRow.user_id);
+        ).run(plainEnc, pinHash, pinSalt, pinScrypt, pinSalt, ownerRow.user_id);
       }
 
       this.syncMultiUserStaffState(db, true);
@@ -1148,12 +1145,15 @@ Write-Output "INVALID_CRED"; exit 5
     if (input.method === 'TOTP') {
       const secretEnc = isCompanyMode && db ? this.getDbSetting(db, 'owner_totp_secret_enc', '') : '';
       const secret = isCompanyMode
-        ? secretEnc
-          ? SecureVaultService.decryptSecret(secretEnc)
-          : ''
+        ? (SecureVaultService.safeDecryptSecret(secretEnc) ?? '')
         : deviceLock.totpSecret || '';
       if (!secret) {
-        return { success: false, error: 'Mobile Authenticator is not paired for this lock.' };
+        return {
+          success: false,
+          error: isCompanyMode && secretEnc
+            ? 'Authenticator key was enrolled on the primary PC. Use Google Sign-In, Security Questions, or your .bgskey file to recover on this terminal.'
+            : 'Mobile Authenticator is not paired for this lock.',
+        };
       }
       verified = verifyTotpCode(secret, String(input.code || ''), 2);
       if (!verified) {

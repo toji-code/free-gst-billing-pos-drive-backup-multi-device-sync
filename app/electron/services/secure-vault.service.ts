@@ -236,29 +236,49 @@ export class SecureVaultService {
     return `AESGCM:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
   }
 
+  /**
+   * Decrypts a DPAPI/AESGCM blob safely without ever throwing on corrupt, empty,
+   * or foreign-machine DPAPI ciphertext. Returns null if decryption cannot complete.
+   */
+  public static safeDecryptSecret(encoded?: string | null): string | null {
+    const clean = String(encoded || '').trim();
+    if (!clean) return null;
+    try {
+      if (clean.startsWith('DPAPI:')) {
+        if (!this.isDpapiAvailable()) {
+          return null;
+        }
+        const b64 = clean.slice(6).trim();
+        if (!b64) return null;
+        const raw = Buffer.from(b64, 'base64');
+        if (!raw || raw.length === 0) return null;
+        return electronSafeStorage.decryptString(raw);
+      }
+      if (clean.startsWith('AESGCM:')) {
+        const parts = clean.split(':');
+        if (parts.length !== 4) return null;
+        const key = this.getFallbackKey();
+        const iv = Buffer.from(parts[1], 'base64');
+        const tag = Buffer.from(parts[2], 'base64');
+        const ct = Buffer.from(parts[3], 'base64');
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+        decipher.setAuthTag(tag);
+        return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf-8');
+      }
+      return null;
+    } catch (err: any) {
+      console.warn('[SecureVaultService] safeDecryptSecret skipped foreign/corrupt blob:', err?.message || err);
+      return null;
+    }
+  }
+
   public static decryptSecret(encoded: string): string {
     if (!encoded) return '';
-    if (encoded.startsWith('DPAPI:')) {
-      if (!this.isDpapiAvailable()) {
-        throw new Error('Windows DPAPI safeStorage unavailable to decrypt credential.');
-      }
-      const raw = Buffer.from(encoded.slice(6), 'base64');
-      return electronSafeStorage.decryptString(raw);
+    const res = this.safeDecryptSecret(encoded);
+    if (res === null) {
+      throw new Error('Could not decrypt stored secret.');
     }
-    if (encoded.startsWith('AESGCM:')) {
-      const parts = encoded.split(':');
-      if (parts.length !== 4) {
-        throw new Error('Malformed AESGCM secret.');
-      }
-      const key = this.getFallbackKey();
-      const iv = Buffer.from(parts[1], 'base64');
-      const tag = Buffer.from(parts[2], 'base64');
-      const ct = Buffer.from(parts[3], 'base64');
-      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-      decipher.setAuthTag(tag);
-      return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf-8');
-    }
-    throw new Error('Unsupported encrypted secret format.');
+    return res;
   }
 
   private static loadVault(): SecureVaultPayload {
@@ -267,7 +287,8 @@ export class SecureVaultService {
     try {
       const raw = fs.readFileSync(file, 'utf-8').trim();
       if (!raw) return {};
-      const jsonStr = this.decryptSecret(raw);
+      const jsonStr = this.safeDecryptSecret(raw);
+      if (!jsonStr) return {};
       return JSON.parse(jsonStr) as SecureVaultPayload;
     } catch (err) {
       console.error('[SecureVaultService] Failed to read encrypted vault:', err);

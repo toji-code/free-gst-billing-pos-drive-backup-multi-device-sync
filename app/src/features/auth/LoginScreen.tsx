@@ -1033,15 +1033,16 @@ export const LoginScreen: React.FC = () => {
     );
   }
 
-  // ── Case C: Mode A — Device App Lock Vertical PIN Pad ──
-  if (lockMode === 'APP_LOCK') {
+  // ── Case C: Mode A (Owner / App Lock PIN) or Global Lockdown PIN Pad ──
+  const isGlobalFreeze = securityStatus?.policyLockMode === 'GLOBAL_FREEZE';
+  if (lockMode === 'APP_LOCK' || isGlobalFreeze) {
     const appendDigit = (d: string) => {
       if (appLockPin.length < 8) setAppLockPin((p) => p + d);
     };
     return renderBackdrop(
       renderCardFrame(
-        'App Lock Enabled',
-        activeCompany ? `Unlock ${activeCompany.name}` : 'Enter your device App Lock PIN',
+        isGlobalFreeze ? 'Global Company Lockdown' : 'App Lock Enabled',
+        activeCompany ? `Unlock ${activeCompany.name}` : 'Enter your Owner / App Lock PIN',
         <form
           onSubmit={async (e) => {
             e.preventDefault();
