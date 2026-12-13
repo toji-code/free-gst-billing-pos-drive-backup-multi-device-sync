@@ -196,6 +196,14 @@ export const POSBillingView: React.FC = () => {
   const [selectedCurrencyCode, setSelectedCurrencyCode] = useState<string>(
     () => String(useAppSettingsStore.getState().settings.currency_base_code || 'INR')
   );
+  const [fxExchangeRate, setFxExchangeRate] = useState<number>(1);
+  const handlePosCurrencyChange = (nextCode: string) => {
+    setSelectedCurrencyCode(nextCode);
+    const fx = getActiveCurrenciesList(posSettings).find(
+      (c) => c.code.toUpperCase() === nextCode.toUpperCase()
+    );
+    setFxExchangeRate(fx && fx.rateToInr > 0 ? fx.rateToInr : 1);
+  };
   const [salesmen, setSalesmen] = useState<Array<{ salesman_id: number; name: string }>>([]);
   const [liveUpiQrDataUrl, setLiveUpiQrDataUrl] = useState<string>('');
 
@@ -436,12 +444,13 @@ export const POSBillingView: React.FC = () => {
     );
     const isForeignFx =
       posSettings.currency_multi_enabled === '1' &&
-      posSettings.currency_enable_pos === '1' &&
+      posSettings.currency_enable_pos !== '0' &&
       Boolean(fxCfg && fxCfg.code.toUpperCase() !== baseMeta.code.toUpperCase());
+    const effectiveFxRate = fxExchangeRate > 0 ? fxExchangeRate : fxCfg?.rateToInr || 1;
     const txn = await completePOSCheckout({
       openReceipt: effectivePrint,
       currencyCode: isForeignFx ? fxCfg!.code : undefined,
-      exchangeRate: isForeignFx ? fxCfg!.rateToInr : undefined,
+      exchangeRate: isForeignFx ? effectiveFxRate : undefined,
     });
     if (txn) {
       const txnMsgMasterOn = localStorage.getItem('setting_txn_msg_master_enabled') === '1';
@@ -1558,7 +1567,7 @@ export const POSBillingView: React.FC = () => {
                   {getActiveCurrencySymbol()}{totals.grandTotal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
                 {(() => {
-                  if (posSettings.currency_multi_enabled !== '1' || posSettings.currency_enable_pos !== '1') {
+                  if (posSettings.currency_multi_enabled !== '1' || posSettings.currency_enable_pos === '0') {
                     return null;
                   }
                   const baseMeta = getBaseCurrencyMeta(posSettings);
@@ -1566,7 +1575,8 @@ export const POSBillingView: React.FC = () => {
                     (c) => c.code.toUpperCase() === selectedCurrencyCode.toUpperCase()
                   );
                   if (!fxCfg || fxCfg.code.toUpperCase() === baseMeta.code.toUpperCase()) return null;
-                  const fxVal = fxCfg.rateToInr > 0 ? totals.grandTotal / fxCfg.rateToInr : totals.grandTotal;
+                  const effectiveRate = fxExchangeRate > 0 ? fxExchangeRate : fxCfg.rateToInr;
+                  const fxVal = effectiveRate > 0 ? totals.grandTotal / effectiveRate : totals.grandTotal;
                   return (
                     <span className="block text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400 mt-0.5 tabular-nums">
                       {formatAmountInMeta(fxVal, { symbol: fxCfg.symbol, decimals: fxCfg.decimals ?? baseMeta.decimals, locale: 'en-US' })} • Base {formatAmountInMeta(totals.grandTotal, baseMeta)}
@@ -1576,14 +1586,16 @@ export const POSBillingView: React.FC = () => {
               </div>
             </div>
 
-            {posSettings.currency_multi_enabled === '1' && posSettings.currency_enable_pos === '1' && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-muted-foreground">FX Payable Display</span>
+            {posSettings.currency_multi_enabled === '1' && posSettings.currency_enable_pos !== '0' && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-muted-foreground">FX Currency</span>
                 <CurrencySelectorPill
                   scope="pos"
                   selectedCode={selectedCurrencyCode}
-                  onChangeCode={setSelectedCurrencyCode}
+                  onChangeCode={handlePosCurrencyChange}
                   amountInBase={totals.grandTotal}
+                  exchangeRate={fxExchangeRate}
+                  onChangeExchangeRate={setFxExchangeRate}
                   compact
                 />
               </div>

@@ -24,6 +24,7 @@ import {
 import { CHEQUE_STATUS_PENDING } from '../../../src/types/banking';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { SyncEngineService } from '../../services/sync-engine.service';
+import { resolveUniqueVoucherNumber } from './voucher-number';
 import { SettingsRepository } from './settings.repo';
 import {
   deleteJournalsByTxnId,
@@ -103,10 +104,20 @@ export class PaymentRepository {
         prefixRow = { prefix_val: defaultPrefix, sequence_num: 1 };
       }
 
-      const refNumber = `${prefixRow.prefix_val}${String(prefixRow.sequence_num || 1).padStart(4, '0')}`;
-      conn
-        .prepare('UPDATE kb_prefix SET sequence_num = sequence_num + 1 WHERE voucher_type = ?')
-        .run(prefixType);
+      const candidateRef = `${prefixRow.prefix_val}${String(prefixRow.sequence_num || 1).padStart(4, '0')}`;
+      const uniquePay = resolveUniqueVoucherNumber(conn, {
+        firmId: 1,
+        txnType: prefixType,
+        candidateRef,
+        prefixVal: prefixRow.prefix_val,
+        padLength: 4,
+      });
+      const refNumber = uniquePay.refNumber;
+      if (!uniquePay.collided) {
+        conn
+          .prepare('UPDATE kb_prefix SET sequence_num = sequence_num + 1 WHERE voucher_type = ?')
+          .run(prefixType);
+      }
 
       // 2. Insert payment into kb_transactions
       const desc =
@@ -653,8 +664,18 @@ export class PaymentRepository {
         prefixRow = { prefix_val: 'EXP-', sequence_num: 1 };
       }
 
-      const refNumber = `${prefixRow.prefix_val}${String(prefixRow.sequence_num || 1).padStart(4, '0')}`;
-      conn.prepare('UPDATE kb_prefix SET sequence_num = sequence_num + 1 WHERE voucher_type = 7').run();
+      const candidateExpRef = `${prefixRow.prefix_val}${String(prefixRow.sequence_num || 1).padStart(4, '0')}`;
+      const uniqueExp = resolveUniqueVoucherNumber(conn, {
+        firmId: 1,
+        txnType: 7,
+        candidateRef: candidateExpRef,
+        prefixVal: prefixRow.prefix_val,
+        padLength: 4,
+      });
+      const refNumber = uniqueExp.refNumber;
+      if (!uniqueExp.collided) {
+        conn.prepare('UPDATE kb_prefix SET sequence_num = sequence_num + 1 WHERE voucher_type = 7').run();
+      }
 
       // 2. Tax calculations if applicable
       const taxRate = input.tax_rate || 0;

@@ -25,6 +25,7 @@ import { applyBatchStockDelta, applyWarehouseStockDelta, getPrimaryStoreId } fro
 import { SettingsRepository } from './settings.repo';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { SyncEngineService } from '../../services/sync-engine.service';
+import { resolveUniqueVoucherNumber } from './voucher-number';
 import {
   deleteJournalsByTxnId,
   postBalancedJournal,
@@ -97,8 +98,17 @@ export class SalesRepository {
     const padded = String(seq).padStart(5, '0');
     const baseRef = prefixRow.prefix_val ? `${prefixRow.prefix_val}${padded}` : padded;
     const terminalPrefix = SyncEngineService.getTerminalVoucherPrefix();
-    const refNumber = terminalPrefix && !baseRef.startsWith(terminalPrefix) ? `${terminalPrefix}${baseRef}` : baseRef;
-    return { refNumber, prefixVal: prefixRow.prefix_val || '' };
+    const rawCandidate =
+      terminalPrefix && !baseRef.startsWith(terminalPrefix) ? `${terminalPrefix}${baseRef}` : baseRef;
+    const resolved = resolveUniqueVoucherNumber(conn, {
+      firmId: 1,
+      txnType,
+      candidateRef: rawCandidate,
+      prefixVal: terminalPrefix ? `${terminalPrefix}${prefixRow.prefix_val || ''}` : prefixRow.prefix_val || '',
+      padLength: 5,
+      syncPrefixSequence: false,
+    });
+    return { refNumber: resolved.refNumber, prefixVal: prefixRow.prefix_val || '' };
   }
 
   private incrementVoucherSequence(txnType: number): void {
@@ -141,14 +151,18 @@ export class SalesRepository {
         isInterState,
       });
 
-      // 2. Generate Reference Voucher Number
-      let refNumber = (input.txn_ref_number_char || '').trim();
-      if (!refNumber) {
-        const nextVoucher = this.getNextVoucherNumber(input.txn_type);
-        refNumber = nextVoucher.refNumber;
-        this.incrementVoucherSequence(input.txn_type);
-      } else {
-        // If a number was explicitly provided, update sequence so next bill stays sequential
+      // 2. Generate & enforce unique Reference Voucher Number
+      const rawCandidateRef = (input.txn_ref_number_char || '').trim();
+      const nextVoucher = this.getNextVoucherNumber(input.txn_type);
+      const uniqueRes = resolveUniqueVoucherNumber(conn, {
+        firmId: 1,
+        txnType: input.txn_type,
+        candidateRef: rawCandidateRef || nextVoucher.refNumber,
+        prefixVal: nextVoucher.prefixVal,
+        padLength: 5,
+      });
+      const refNumber = uniqueRes.refNumber;
+      if (!uniqueRes.collided) {
         this.incrementVoucherSequence(input.txn_type);
       }
 
@@ -595,7 +609,15 @@ export class SalesRepository {
       });
 
       const headerStoreId = input.store_id && input.store_id > 0 ? input.store_id : (existing.store_id || getPrimaryStoreId(conn));
-      const refNumber = (input.txn_ref_number_char || '').trim() || existing.txn_ref_number_char;
+      const desiredRef = (input.txn_ref_number_char || '').trim() || existing.txn_ref_number_char;
+      const refNumber = resolveUniqueVoucherNumber(conn, {
+        firmId: existing.txn_firm_id || 1,
+        txnType: existing.txn_type,
+        candidateRef: desiredRef,
+        padLength: 5,
+        excludeTxnId: txnId,
+        syncPrefixSequence: false,
+      }).refNumber;
       const payType = Number(input.txn_payment_type_id || 1);
       const bankAccountId =
         calc.amountReceived > 0 || input.bank_account_id

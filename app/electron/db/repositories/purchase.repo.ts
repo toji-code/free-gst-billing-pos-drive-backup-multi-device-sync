@@ -21,6 +21,7 @@ import { applyBatchStockDelta, applyWarehouseStockDelta, getPrimaryStoreId } fro
 import { SettingsRepository } from './settings.repo';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { SyncEngineService } from '../../services/sync-engine.service';
+import { resolveUniqueVoucherNumber } from './voucher-number';
 import {
   deleteJournalsByTxnId,
   postBalancedJournal,
@@ -83,8 +84,16 @@ export class PurchaseRepository {
     }
 
     const nextSeq = prefixRow.sequence_num || 1;
-    const refNumber = `${prefixRow.prefix_val}${String(nextSeq).padStart(4, '0')}`;
-    return { refNumber, prefixVal: prefixRow.prefix_val };
+    const rawCandidate = `${prefixRow.prefix_val}${String(nextSeq).padStart(4, '0')}`;
+    const resolved = resolveUniqueVoucherNumber(conn, {
+      firmId: 1,
+      txnType,
+      candidateRef: rawCandidate,
+      prefixVal: prefixRow.prefix_val,
+      padLength: 4,
+      syncPrefixSequence: false,
+    });
+    return { refNumber: resolved.refNumber, prefixVal: prefixRow.prefix_val };
   }
 
   private incrementVoucherSequence(txnType: number): void {
@@ -165,9 +174,19 @@ export class PurchaseRepository {
         isInterState,
       });
 
-      // 2. Generate Reference Number
-      const { refNumber } = this.getNextVoucherNumber(input.txn_type);
-      this.incrementVoucherSequence(input.txn_type);
+      // 2. Generate & enforce unique Reference Number
+      const { refNumber: generatedRef, prefixVal } = this.getNextVoucherNumber(input.txn_type);
+      const uniqueRes = resolveUniqueVoucherNumber(conn, {
+        firmId: 1,
+        txnType: input.txn_type,
+        candidateRef: (input.txn_ref_number_char || '').trim() || generatedRef,
+        prefixVal,
+        padLength: 4,
+      });
+      const refNumber = uniqueRes.refNumber;
+      if (!uniqueRes.collided) {
+        this.incrementVoucherSequence(input.txn_type);
+      }
 
       const payType = Number(input.txn_payment_type_id || 1);
       const bankAccountId =

@@ -146,6 +146,8 @@ export const LoginScreen: React.FC = () => {
     cancel2FAChallenge,
     completeRecoveryUnlock,
     checkAuthStatus,
+    switcherReturnUser,
+    cancelCompanySwitcher,
   } = useAuthStore();
 
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -1016,7 +1018,17 @@ export const LoginScreen: React.FC = () => {
               </span>
             </button>
           </div>
-        </>
+        </>,
+        switcherReturnUser && activeCompany ? (
+          <button
+            type="button"
+            onClick={() => cancelCompanySwitcher()}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-white bg-white/15 hover:bg-white/25 border border-white/25 px-3 py-1.5 rounded-xl transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to Workspace
+          </button>
+        ) : undefined
       )
     );
   }

@@ -1163,7 +1163,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
       reqCurrencyCode && reqCurrencyCode !== baseMeta.code.toUpperCase()
         ? getActiveCurrenciesList(appSettings).find((c) => c.code.toUpperCase() === reqCurrencyCode)
         : undefined;
-    const isForeignPos = Boolean(activeFx && appSettings.currency_multi_enabled === '1' && appSettings.currency_enable_pos === '1');
+    const isForeignPos = Boolean(activeFx && appSettings.currency_multi_enabled === '1' && appSettings.currency_enable_pos !== '0');
     const fxRate =
       isForeignPos && options?.exchangeRate && options.exchangeRate > 0
         ? options.exchangeRate

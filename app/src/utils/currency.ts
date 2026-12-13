@@ -16,6 +16,7 @@ export const BASE_CURRENCY_OPTIONS: BaseCurrencyOption[] = [
   { code: 'EUR', symbol: '€', name: 'Euro (EUR)', unitName: 'Euros', subUnitName: 'Cents', numberSystem: 'international' },
   { code: 'GBP', symbol: '£', name: 'British Pound (GBP)', unitName: 'Pounds', subUnitName: 'Pence', numberSystem: 'international' },
   { code: 'AED', symbol: 'د.إ', name: 'UAE Dirham (AED)', unitName: 'Dirhams', subUnitName: 'Fils', numberSystem: 'international' },
+  { code: 'SAR', symbol: '﷼', name: 'Saudi Riyal (SAR)', unitName: 'Riyals', subUnitName: 'Halalas', numberSystem: 'international' },
   { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar (SGD)', unitName: 'Dollars', subUnitName: 'Cents', numberSystem: 'international' },
 ];
 
@@ -34,7 +35,9 @@ export function parseForeignCurrencies(rawJson?: string): ForeignCurrencyConfig[
   try {
     const parsed = JSON.parse(rawJson);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+      const seen = new Set(parsed.map((c: any) => String(c?.code || '').trim().toUpperCase()));
+      const extras = DEFAULT_FOREIGN_CURRENCIES.filter((d) => !seen.has(d.code.toUpperCase()));
+      return [...parsed, ...extras];
     }
   } catch {
     // ignore malformed json

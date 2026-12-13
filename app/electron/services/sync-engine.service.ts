@@ -4,6 +4,7 @@ import { EventEmitter } from 'events';
 import { getDatabaseConnection, hasActiveDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
 import { reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
+import { resolveUniqueVoucherNumber } from '../db/repositories/voucher-number';
 import { SecureVaultService } from './secure-vault.service';
 import { SyncOutboxEvent, SyncPeerDevice } from '../../src/types/sync';
 
@@ -542,6 +543,18 @@ export class SyncEngineService {
         }
       }
       return;
+    }
+
+    if (desc.table === 'kb_transactions' && !existingRow && resolvedRow.txn_ref_number_char) {
+      const uniqueTxn = resolveUniqueVoucherNumber(db, {
+        firmId: Number(resolvedRow.txn_firm_id || 1),
+        txnType: Number(resolvedRow.txn_type || 1),
+        candidateRef: String(resolvedRow.txn_ref_number_char),
+        padLength: 5,
+      });
+      if (uniqueTxn.collided) {
+        resolvedRow = { ...resolvedRow, txn_ref_number_char: uniqueTxn.refNumber };
+      }
     }
 
     const validCols = Array.from(tableCols).filter(

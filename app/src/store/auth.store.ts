@@ -28,6 +28,7 @@ interface AuthState {
   securityStatus: SecurityStatusSnapshot | null;
 
   currentUser: User | null;
+  switcherReturnUser: User | null;
   startupSuggestedUser: User | null;
   users: User[];
   isLocked: boolean;
@@ -35,6 +36,8 @@ interface AuthState {
   error: string | null;
 
   checkAuthStatus: () => Promise<void>;
+  openCompanySwitcher: () => void;
+  cancelCompanySwitcher: () => void;
   pickStartupCompany: (companyId: string) => Promise<boolean>;
   onboardingCreateCompany: (profile: CompanyProfile) => Promise<boolean>;
   onboardingSkip: () => Promise<boolean>;
@@ -89,11 +92,49 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   securityStatus: null,
 
   currentUser: null,
+  switcherReturnUser: null,
   startupSuggestedUser: null,
   users: [],
   isLocked: false,
   isLoading: false,
   error: null,
+
+  openCompanySwitcher: () => {
+    const cur = get().currentUser;
+    set({
+      switcherReturnUser: cur,
+      isAuthenticated: false,
+      needsCompanyPicker: true,
+      error: null,
+    });
+    void window.api
+      ?.listCompanies?.()
+      .then((res: any) => {
+        if (res?.success && Array.isArray(res.companies)) {
+          set({
+            companies: res.companies,
+            ...(res.activeCompany ? { activeCompany: res.activeCompany } : {}),
+          });
+        }
+      })
+      .catch(() => undefined);
+  },
+
+  cancelCompanySwitcher: () => {
+    const retUser = get().switcherReturnUser;
+    const active = get().activeCompany;
+    if (retUser && active) {
+      set({
+        isAuthenticated: true,
+        needsCompanyPicker: false,
+        currentUser: retUser,
+        switcherReturnUser: null,
+        error: null,
+      });
+    } else {
+      void get().checkAuthStatus();
+    }
+  },
 
   checkAuthStatus: async () => {
     set({ isLoading: true, error: null });
@@ -197,6 +238,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({ isLoading: false, error: res.error || 'Could not open selected company.' });
         return false;
       }
+      set({ switcherReturnUser: null });
       await get().checkAuthStatus();
       return true;
     } catch (err: any) {

@@ -29,10 +29,13 @@ export const CurrencySelectorPill: React.FC<CurrencySelectorPillProps> = ({
 }) => {
   const settings = useAppSettingsStore((s) => s.settings);
 
-  if (settings.currency_multi_enabled !== '1') return null;
+  const multiEnabled =
+    settings.currency_multi_enabled === '1' ||
+    (settings as unknown as Record<string, string>).enable_multi_currency === '1';
+  if (!multiEnabled) return null;
   if (scope === 'sales' && settings.currency_enable_sales === '0') return null;
   if (scope === 'purchase' && settings.currency_enable_purchase === '0') return null;
-  if (scope === 'pos' && settings.currency_enable_pos !== '1') return null;
+  if (scope === 'pos' && settings.currency_enable_pos === '0') return null;
 
   const base = getBaseCurrencyMeta(settings);
   const currencies = getActiveCurrenciesList(settings);

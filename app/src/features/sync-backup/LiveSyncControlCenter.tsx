@@ -515,14 +515,32 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold mb-1">Terminal Voucher Prefix</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold">Terminal Voucher Prefix</label>
+                  {isOwner && terminalPrefix.trim() !== '' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setTerminalPrefix('');
+                        void updateCfg(
+                          { terminalPrefix: '' },
+                          'Cleared terminal voucher prefix — using unified sequential numbering.'
+                        );
+                      }}
+                      className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      Reset / Clear Prefix
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
                   disabled={!isOwner}
                   maxLength={8}
                   value={terminalPrefix}
                   onChange={(e) => setTerminalPrefix(e.target.value.toUpperCase())}
-                  placeholder="Optional e.g. T1-"
+                  placeholder="Optional e.g. C2- (blank = unified INV-)"
                   className="w-full px-3 py-2 rounded-xl bg-background border border-border font-mono disabled:opacity-60"
                 />
               </div>
@@ -538,7 +556,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
               </div>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Assigning distinct prefixes (e.g., <code>T1-</code> on Host, <code>T2-</code> on Counter 2) guarantees simultaneous offline/LAN billing never creates duplicate invoice numbers.
+              Leaving this blank uses unified <code>INV-00001</code> numbering across PCs (collisions resolve automatically on sync), while setting <code>C2-</code> prefixes that counter&apos;s bills.
             </p>
 
             <label className="flex items-center justify-between p-2.5 rounded-xl bg-secondary/35 border border-border cursor-pointer">

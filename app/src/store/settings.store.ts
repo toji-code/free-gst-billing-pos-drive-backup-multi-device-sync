@@ -62,7 +62,8 @@ export const DEFAULT_FOREIGN_CURRENCIES: ForeignCurrencyConfig[] = [
   { code: 'EUR', name: 'Euro', symbol: '€', rateToInr: 91.2, decimals: 2, isActive: true },
   { code: 'GBP', name: 'British Pound', symbol: '£', rateToInr: 107.4, decimals: 2, isActive: true },
   { code: 'AED', name: 'UAE Dirham', symbol: 'د.إ', rateToInr: 23.0, decimals: 2, isActive: true },
-  { code: 'SGD', name: 'Singapore Dollar', symbol: 'S$', rateToInr: 63.1, decimals: 2, isActive: false },
+  { code: 'SAR', name: 'Saudi Riyal', symbol: '﷼', rateToInr: 22.5, decimals: 2, isActive: true },
+  { code: 'SGD', name: 'Singapore Dollar', symbol: 'S$', rateToInr: 63.1, decimals: 2, isActive: true },
 ];
 
 export const DEFAULT_SETTINGS_MAP: SettingsMap = {
@@ -256,7 +257,7 @@ export const DEFAULT_SETTINGS_MAP: SettingsMap = {
   currency_auto_forex_gain_loss: '1',
   currency_enable_sales: '1',
   currency_enable_purchase: '1',
-  currency_enable_pos: '0',
+  currency_enable_pos: '1',
   currency_enable_reports: '1',
   currency_display_mode: 'dual_currency', // 'dual_currency' | 'foreign_primary' | 'base_only'
   currency_rates_json: JSON.stringify(DEFAULT_FOREIGN_CURRENCIES),

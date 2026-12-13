@@ -53,7 +53,7 @@ export const TopHeader: React.FC = () => {
   const { companies, activeCompany, fetchCompanies, switchCompany, setCreateModalOpen, setFiscalYearModalOpen, backupCompany } =
     useCompanyStore();
   const { theme, toggleTheme, setCurrentRoute, setSearchOpen, setCompanyHubTargetTab } = useUIStore();
-  const { currentUser, users, securityStatus, loadUsers, switchUser, lockScreen, logout, setUserPin, canAccessRoute } = useAuthStore();
+  const { currentUser, users, securityStatus, loadUsers, switchUser, lockScreen, logout, setUserPin, canAccessRoute, openCompanySwitcher } = useAuthStore();
 
   const getRoleDotClass = (role?: string) => {
     const r = String(role || '').toUpperCase();
@@ -385,22 +385,16 @@ export const TopHeader: React.FC = () => {
 
   return (
     <header className="h-14 border-b border-slate-800/80 bg-gradient-to-r from-[#0B132B] to-[#050816] px-4 flex items-center justify-between gap-2 select-none z-30 shadow-md">
-      {/* Left: Company Switcher Dropdown (Owner interactive; locked display for Staff) */}
+      {/* Left: Company Switcher Dropdown */}
       <div className="relative shrink-0">
         <button
-          onClick={() => {
-            if (canManageCompanies) setIsDropdownOpen(!isDropdownOpen);
-          }}
+          onClick={() => setIsDropdownOpen(!isDropdownOpen)}
           title={
             activeCompany?.name
-              ? `${activeCompany.name}${canManageCompanies ? ' — Switch or Manage Companies' : ' (Owner only can switch)'}`
-              : canManageCompanies
-                ? 'Switch or Manage Companies'
-                : 'Active Company (Owner only can switch)'
+              ? `${activeCompany.name} — Switch / Manage Companies & Cloud Sync`
+              : 'Switch / Manage Companies & Cloud Sync'
           }
-          className={`h-9 flex items-center gap-2 px-3 rounded-xl border border-white/20 bg-white/10 text-[12.5px] font-semibold transition-all text-left group shadow-xs shrink-0 ${
-            canManageCompanies ? 'hover:bg-white/20 cursor-pointer' : 'cursor-default opacity-90'
-          }`}
+          className="h-9 flex items-center gap-2 px-3 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 cursor-pointer text-[12.5px] font-semibold transition-all text-left group shadow-xs shrink-0"
         >
           <div className="w-6 h-6 rounded-md bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0 p-0.5">
             {activeCompany?.logoDataUrl ? (
@@ -449,11 +443,7 @@ export const TopHeader: React.FC = () => {
                   </span>
                 );
               })()}
-              {canManageCompanies ? (
-                <ChevronDown className="w-3.5 h-3.5 text-white/80 group-hover:text-white transition-transform duration-200" />
-              ) : (
-                <Lock className="w-3 h-3 text-white/60" />
-              )}
+              <ChevronDown className="w-3.5 h-3.5 text-white/80 group-hover:text-white transition-transform duration-200" />
             </div>
             <div className="flex items-center gap-1.5">
               <span className="text-[10px] text-white/70 uppercase font-medium">
@@ -480,8 +470,8 @@ export const TopHeader: React.FC = () => {
           </div>
         </button>
 
-        {/* Dropdown Menu (Owner Only) */}
-        {isDropdownOpen && canManageCompanies && (
+        {/* Dropdown Menu (Company Switcher & Cloud/LAN Workspace Actions) */}
+        {isDropdownOpen && (
           <div
             className="absolute left-0 top-full mt-1.5 w-80 rounded-xl border border-border bg-card shadow-xl p-1.5 flex flex-col gap-1 z-50 animate-in fade-in zoom-in-95 duration-100"
             onMouseLeave={() => setIsDropdownOpen(false)}
@@ -567,37 +557,56 @@ export const TopHeader: React.FC = () => {
 
             <div className="border-t border-border mt-1 pt-1 flex flex-col gap-1">
               <button
+                type="button"
                 onClick={() => {
                   setIsDropdownOpen(false);
-                  setFiscalYearModalOpen(true);
+                  openCompanySwitcher();
                 }}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors"
+                className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors cursor-pointer"
               >
-                <CalendarRange className="w-4 h-4 text-amber-500" />
+                <Cloud className="w-4 h-4 text-blue-500 shrink-0" />
                 <div className="flex flex-col text-left">
-                  <span className="font-medium leading-tight">Manage Fiscal Years &amp; Companies</span>
-                  <span className="text-[10px] text-muted-foreground">Close, archive or safely clean up empty companies</span>
+                  <span className="font-semibold leading-tight">Switch / Manage Companies &amp; Cloud Sync</span>
+                  <span className="text-[10px] text-muted-foreground">Open local, Cloud or LAN company workspaces</span>
                 </div>
               </button>
 
-              <button
-                onClick={() => {
-                  setIsDropdownOpen(false);
-                  setCreateModalOpen(true);
-                }}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors"
-              >
-                <Plus className="w-4 h-4 text-primary" />
-                <span className="font-medium">Create New Company</span>
-              </button>
+              {canManageCompanies && (
+                <>
+                  <button
+                    onClick={() => {
+                      setIsDropdownOpen(false);
+                      setFiscalYearModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <CalendarRange className="w-4 h-4 text-amber-500" />
+                    <div className="flex flex-col text-left">
+                      <span className="font-medium leading-tight">Manage Fiscal Years &amp; Companies</span>
+                      <span className="text-[10px] text-muted-foreground">Close, archive or safely clean up empty companies</span>
+                    </div>
+                  </button>
 
-              <button
-                onClick={handleBackup}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors"
-              >
-                <Save className="w-4 h-4 text-emerald-500" />
-                <span className="font-medium">Backup Company Now</span>
-              </button>
+                  <button
+                    onClick={() => {
+                      setIsDropdownOpen(false);
+                      setCreateModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <Plus className="w-4 h-4 text-primary" />
+                    <span className="font-medium">Create New Company</span>
+                  </button>
+
+                  <button
+                    onClick={handleBackup}
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm text-foreground hover:bg-secondary transition-colors"
+                  >
+                    <Save className="w-4 h-4 text-emerald-500" />
+                    <span className="font-medium">Backup Company Now</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -1453,6 +1462,18 @@ export const TopHeader: React.FC = () => {
 
                   <button
                     type="button"
+                    onClick={() => {
+                      setIsGooglePopoverOpen(false);
+                      openCompanySwitcher();
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-secondary hover:bg-secondary/80 text-foreground transition-colors cursor-pointer"
+                  >
+                    <Cloud className="w-3 h-3 text-blue-500" />
+                    <span>Switch / Manage Companies &amp; Cloud Sync</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => openCloudAccountsRoute(true)}
                     className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors cursor-pointer"
                   >
@@ -1527,6 +1548,18 @@ export const TopHeader: React.FC = () => {
                           <span>Backup Now to Google Drive</span>
                         </>
                       )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsGooglePopoverOpen(false);
+                        openCompanySwitcher();
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/15 border border-blue-500/25 text-blue-700 dark:text-blue-300 transition-colors cursor-pointer"
+                    >
+                      <Cloud className="w-3.5 h-3.5 shrink-0" />
+                      <span>Switch / Manage Companies &amp; Cloud Sync</span>
                     </button>
 
                     <button

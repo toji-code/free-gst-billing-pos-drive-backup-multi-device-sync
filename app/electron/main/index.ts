@@ -333,8 +333,13 @@ app.whenReady().then(async () => {
   console.log('[Main] App is ready. Initializing Company Manager...');
   companyManager = new CompanyManager();
 
-  // Initialize active company and database
-  await companyManager.initialize();
+  // Initialize active company and database safely (never exit silently if first-run DB isn't ready)
+  try {
+    await companyManager.initialize();
+  } catch (err: any) {
+    console.error('[Main] Startup CompanyManager init failed — falling back to Welcome screen:', err);
+    appendStartupLog('ERROR', `CompanyManager startup fallback triggered: ${err?.message || err}`);
+  }
 
   // Register domain-separated IPC handlers
   registerWindowControlIPC();

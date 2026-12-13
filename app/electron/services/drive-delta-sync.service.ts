@@ -687,15 +687,10 @@ export class DriveDeltaSyncService {
     });
 
     const curCfg = SecureVaultService.getSyncConfig();
-    const assignedPrefix =
-      isClient && !curCfg.terminalPrefix
-        ? `T${Math.floor(2 + Math.random() * 8)}-`
-        : curCfg.terminalPrefix;
-
     SecureVaultService.updateSyncConfig({
       syncMode: curCfg.syncMode === 'HYBRID' ? 'HYBRID' : 'DRIVE_DELTA',
       lanRole: isClient ? 'CLIENT' : 'HOST',
-      terminalPrefix: assignedPrefix,
+      terminalPrefix: curCfg.terminalPrefix || '',
       pairedCompanyUuid: company.companyUuid,
       autoSyncOnStartup: true,
     });

@@ -1078,8 +1078,13 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
           checked={getBool('currency_multi_enabled', false)}
           onChange={(v) => {
             void setSetting('currency_multi_enabled', v);
-            if (v && (!rawRatesJson || rawRatesJson.trim() === '' || rawRatesJson.trim() === '[]')) {
-              void setSetting('currency_rates_json', JSON.stringify(DEFAULT_FOREIGN_CURRENCIES));
+            if (v) {
+              if (!rawRatesJson || rawRatesJson.trim() === '' || rawRatesJson.trim() === '[]') {
+                void setSetting('currency_rates_json', JSON.stringify(DEFAULT_FOREIGN_CURRENCIES));
+              }
+              if (getVal('currency_enable_pos', '') === '') {
+                void setSetting('currency_enable_pos', true);
+              }
             }
           }}
           label="Enable Multi-Currency Billing"
@@ -1121,7 +1126,7 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
               description="Show currency switcher in Purchase forms"
             />
             <SettingToggleRow
-              checked={getBool('currency_enable_pos', false)}
+              checked={getBool('currency_enable_pos', true)}
               onChange={(v) => void setSetting('currency_enable_pos', v)}
               label="Counter POS Terminal"
               description="Allow FX payable view in POS"

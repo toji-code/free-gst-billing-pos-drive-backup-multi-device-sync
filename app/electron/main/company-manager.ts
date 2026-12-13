@@ -300,6 +300,10 @@ export class CompanyManager {
     this.startupCompanyPicked = true;
   }
 
+  public resetStartupCompanyPicked(): void {
+    this.startupCompanyPicked = false;
+  }
+
   public async initialize(): Promise<CompanyMeta | null> {
     this.deduplicateRegistrySync();
     await this.deduplicateDuplicateNamedCompanies().catch((err) =>
@@ -307,12 +311,25 @@ export class CompanyManager {
     );
     if (this.registry.companies.length === 0) {
       console.log('[CompanyManager] Zero local companies found — awaiting non-blocking Welcome onboarding.');
+      this.registry.activeCompanyId = null;
+      this.saveRegistry();
+      return null;
+    }
+
+    const validCompanies = this.registry.companies.filter(
+      (c) => Boolean(c.dbPath && fs.existsSync(c.dbPath))
+    );
+    if (validCompanies.length === 0) {
+      console.warn('[CompanyManager] No valid SQLite databases found on disk — falling back to Welcome onboarding.');
+      this.registry.activeCompanyId = null;
+      this.saveRegistry();
+      closeActiveDatabase();
       return null;
     }
 
     let active = this.getActiveCompany();
-    if (!active) {
-      active = this.registry.companies[0];
+    if (!active || !active.dbPath || !fs.existsSync(active.dbPath)) {
+      active = validCompanies[0];
       this.registry.activeCompanyId = active.id;
       this.saveRegistry();
     }
@@ -344,19 +361,24 @@ export class CompanyManager {
     }
     if (changed) this.saveRegistry();
 
-    if (this.registry.companies.length === 1) {
+    try {
+      await this.openCompanyDatabase(active);
+      // Auto-open last active company on startup (LoginScreen still gates by Company PIN Lock if enabled)
       this.startupCompanyPicked = true;
+      if (active.companyUuid) {
+        SecureVaultService.syncRuntimeToCompany(active.companyUuid, {
+          syncKind: active.syncKind,
+          deviceRole: active.deviceRole,
+          primaryHostDeviceId: active.primaryHostDeviceId,
+        });
+      }
+      return active;
+    } catch (openErr) {
+      console.error('[CompanyManager] Failed opening startup company DB — falling back cleanly to Company Selector:', openErr);
+      closeActiveDatabase();
+      this.startupCompanyPicked = false;
+      return null;
     }
-
-    await this.openCompanyDatabase(active);
-    if (active.companyUuid) {
-      SecureVaultService.syncRuntimeToCompany(active.companyUuid, {
-        syncKind: active.syncKind,
-        deviceRole: active.deviceRole,
-        primaryHostDeviceId: active.primaryHostDeviceId,
-      });
-    }
-    return active;
   }
 
   public async createCompany(
