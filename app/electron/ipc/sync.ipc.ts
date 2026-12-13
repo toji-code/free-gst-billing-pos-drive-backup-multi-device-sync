@@ -87,21 +87,30 @@ export function buildSyncStatusSnapshot(
   const lan = LanSyncService.getLanRuntimeState();
   const drive = DriveDeltaSyncService.getRuntimeState();
   const pending = SyncEngineService.getPendingCounts();
-  const activeClientIds = new Set(LanSyncService.getActiveConnectedClientIds());
+  const activeClientIds = new Set([
+    ...LanSyncService.getActiveConnectedClientIds(),
+    ...lan.connectedTerminals.map((t) => t.deviceId),
+  ]);
   const revokedIds = new Set(rawCfg.revokedDeviceIds || []);
   const localIds = new Set([rawCfg.deviceId, identity.deviceUuid].filter(Boolean));
+  const nowHysteresisMs = Date.now();
   const rawPeers = SyncEngineService.listPeerDevices()
     .filter((p) => p.device_id && !localIds.has(p.device_id))
-    .map((p) => ({
-      ...p,
-      status: (revokedIds.has(p.device_id)
+    .map((p) => {
+      const seenMs = Date.parse(String(p.last_seen_utc || ''));
+      const seenRecently = !Number.isNaN(seenMs) && nowHysteresisMs - seenMs < 20_000;
+      const computedStatus = revokedIds.has(p.device_id)
         ? 'REVOKED'
-        : activeClientIds.has(p.device_id)
+        : activeClientIds.has(p.device_id) || (p.transport === 'LAN' && seenRecently)
           ? 'ONLINE'
           : p.transport === 'LAN' && rawCfg.lanRole === 'HOST'
             ? 'OFFLINE'
-            : p.status) as SyncPeerDevice['status'],
-    }));
+            : p.status;
+      return {
+        ...p,
+        status: computedStatus as SyncPeerDevice['status'],
+      };
+    });
 
   // Collapse historical duplicate peer entries sharing device_name + ip_address
   const peerMap = new Map<string, SyncPeerDevice>();

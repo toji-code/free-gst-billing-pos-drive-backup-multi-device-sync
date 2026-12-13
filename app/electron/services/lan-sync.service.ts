@@ -27,6 +27,8 @@ interface ConnectedClient {
 }
 
 const WS_STALE_TIMEOUT_MS = 25_000;
+const LAN_HYSTERESIS_MS = 20_000;
+const STATUS_EMIT_DEBOUNCE_MS = 250;
 const HOST_SWEEP_INTERVAL_MS = 10_000;
 const CLIENT_HTTP_FALLBACK_INTERVAL_MS = 5_000;
 const CLIENT_RECONNECT_BACKOFF_MS = [2_000, 3_500, 5_000];
@@ -93,12 +95,22 @@ function attachWsFrameParser(
   maskOutgoing = false
 ): void {
   let buffer = Buffer.alloc(0);
+  let fragmentChunks: Buffer[] = [];
+  let collectingFragments = false;
+  let closed = false;
+
+  const safeClose = () => {
+    if (closed) return;
+    closed = true;
+    onClose();
+  };
 
   socket.on('data', (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);
     while (buffer.length >= 2) {
       const byte1 = buffer[0];
       const byte2 = buffer[1];
+      const isFin = (byte1 & 0x80) !== 0;
       const opcode = byte1 & 0x0f;
       const isMasked = (byte2 & 0x80) !== 0;
       let payloadLen = byte2 & 0x7f;
@@ -130,29 +142,53 @@ function attachWsFrameParser(
       buffer = buffer.subarray(offset + maskLen + payloadLen);
 
       if (opcode === 0x8) {
-        // Close frame
-        socket.end();
-        onClose();
+        try {
+          if (!socket.destroyed) socket.end();
+        } catch {}
+        safeClose();
         return;
       } else if (opcode === 0x9) {
         // Ping -> reply Pong & mark active
-        if (!socket.destroyed) socket.write(encodeWsControlFrame(0x0a, payload, maskOutgoing));
+        try {
+          if (!socket.destroyed) {
+            socket.write(encodeWsControlFrame(0x0a, payload.subarray(0, 125), maskOutgoing));
+          }
+        } catch {}
         onPong?.(payload);
       } else if (opcode === 0x0a) {
         // Pong frame
         onPong?.(payload);
       } else if (opcode === 0x1 || opcode === 0x0) {
-        try {
-          onMessage(payload.toString('utf-8'));
-        } catch {
-          // Ignore malformed WS text
+        if (opcode === 0x1 && !isFin) {
+          fragmentChunks = [Buffer.from(payload)];
+          collectingFragments = true;
+        } else if (opcode === 0x0 && collectingFragments) {
+          fragmentChunks.push(Buffer.from(payload));
+          if (isFin) {
+            const fullBuf = Buffer.concat(fragmentChunks);
+            fragmentChunks = [];
+            collectingFragments = false;
+            try {
+              onMessage(fullBuf.toString('utf-8'));
+            } catch {
+              // Ignore malformed WS text
+            }
+          }
+        } else if (isFin) {
+          fragmentChunks = [];
+          collectingFragments = false;
+          try {
+            onMessage(payload.toString('utf-8'));
+          } catch {
+            // Ignore malformed WS text
+          }
         }
       }
     }
   });
 
-  socket.on('close', onClose);
-  socket.on('error', () => onClose());
+  socket.on('close', safeClose);
+  socket.on('error', safeClose);
 }
 
 export class LanSyncService {
@@ -170,6 +206,8 @@ export class LanSyncService {
   private static clientError: string | null = null;
   private static lanLastSyncUtc: string | null = null;
   private static clientLastPongAt = 0;
+  private static clientLastLanSuccessAt = 0;
+  private static statusEmitDebounceTimer: NodeJS.Timeout | null = null;
   private static clientReconnectAttempts = 0;
   private static clientConnecting = false;
   private static clientHttpSyncInFlight = false;
@@ -186,6 +224,16 @@ export class LanSyncService {
     string,
     { peerName: string; maxPercent: number; lastSeq: number; updatedAt: number }
   > = new Map();
+
+  private static scheduleStatusChangedEmit(): void {
+    if (this.statusEmitDebounceTimer) {
+      clearTimeout(this.statusEmitDebounceTimer);
+    }
+    this.statusEmitDebounceTimer = setTimeout(() => {
+      this.statusEmitDebounceTimer = null;
+      syncEventBus.emit('status-changed');
+    }, STATUS_EMIT_DEBOUNCE_MS);
+  }
 
   private static clearHostBootstrapProgress(deviceId?: string, peerNameFallback?: string): void {
     if (deviceId) {
@@ -944,9 +992,15 @@ export class LanSyncService {
           () => {
             const cur = this.connectedClientsByDeviceId.get(clientDeviceId);
             if (cur && cur.connId === connId) {
-              this.connectedClientsByDeviceId.delete(clientDeviceId);
               this.clearHostBootstrapProgress(clientDeviceId, clientDeviceName);
-              syncEventBus.emit('status-changed');
+              const withinHysteresis = Date.now() - cur.lastPingAt < LAN_HYSTERESIS_MS;
+              if (withinHysteresis) {
+                cur.socket = null;
+                cur.transport = 'HTTP';
+              } else {
+                this.connectedClientsByDeviceId.delete(clientDeviceId);
+              }
+              this.scheduleStatusChangedEmit();
             }
           },
           () => {
@@ -1394,7 +1448,7 @@ export class LanSyncService {
 
         const wsKey = crypto.randomBytes(16).toString('base64');
         let handshakeDone = false;
-        let handshakeBuf = '';
+        let handshakeRaw = Buffer.alloc(0);
 
         socket.once('connect', () => {
           const pathUrl = `/ws/sync?token=${encodeURIComponent(cfg.pairedHostToken || '')}&deviceId=${encodeURIComponent(cfg.deviceId)}&deviceName=${encodeURIComponent(cfg.deviceName)}`;
@@ -1410,11 +1464,11 @@ export class LanSyncService {
 
         const onInitialData = (chunk: Buffer) => {
           if (handshakeDone) return;
-          handshakeBuf += chunk.toString('utf-8');
-          const headerEnd = handshakeBuf.indexOf('\r\n\r\n');
+          handshakeRaw = Buffer.concat([handshakeRaw, chunk]);
+          const headerEnd = handshakeRaw.indexOf(Buffer.from('\r\n\r\n'));
           if (headerEnd === -1) return;
 
-          const headerPart = handshakeBuf.slice(0, headerEnd);
+          const headerPart = handshakeRaw.subarray(0, headerEnd).toString('utf-8');
           if (!headerPart.startsWith('HTTP/1.1 101')) {
             if (headerPart.includes('403') && headerPart.includes('X-BGS-Revoked: 1')) {
               this.clientError = 'Terminal access was revoked by Host PC.';
@@ -1442,17 +1496,21 @@ export class LanSyncService {
           this.clientSocket = socket;
           this.clientConnected = true;
           this.clientError = null;
-          this.clientLastPongAt = Date.now();
+          const nowConnected = Date.now();
+          this.clientLastPongAt = nowConnected;
+          this.clientLastLanSuccessAt = nowConnected;
           this.clientReconnectAttempts = 0;
-          syncEventBus.emit('status-changed');
+          this.scheduleStatusChangedEmit();
 
-          const remaining = Buffer.from(handshakeBuf.slice(headerEnd + 4), 'utf-8');
+          const remaining = handshakeRaw.subarray(headerEnd + 4);
           attachWsFrameParser(
             socket,
             (text) => this.handleClientWsMessage(text),
             () => this.handleClientDisconnect(),
             () => {
-              this.clientLastPongAt = Date.now();
+              const nowPong = Date.now();
+              this.clientLastPongAt = nowPong;
+              this.clientLastLanSuccessAt = nowPong;
             },
             true
           );
@@ -1498,7 +1556,9 @@ export class LanSyncService {
 
   private static handleClientWsMessage(text: string): void {
     try {
-      this.clientLastPongAt = Date.now();
+      const nowMsg = Date.now();
+      this.clientLastPongAt = nowMsg;
+      this.clientLastLanSuccessAt = nowMsg;
       const msg = JSON.parse(text);
       const cfg = SecureVaultService.getSyncConfig();
       if (msg?.type === 'REVOKE_AND_WIPE') {
@@ -1597,7 +1657,7 @@ export class LanSyncService {
       clearInterval(this.clientHeartbeatTimer);
       this.clientHeartbeatTimer = null;
     }
-    syncEventBus.emit('status-changed');
+    this.scheduleStatusChangedEmit();
     this.scheduleClientReconnect();
   }
 
@@ -1723,7 +1783,9 @@ export class LanSyncService {
 
       this.clientLatencyMs = Math.max(1, Date.now() - startedMs);
       this.clientError = null;
-      this.clientLastPongAt = Date.now();
+      const nowOk = Date.now();
+      this.clientLastPongAt = nowOk;
+      this.clientLastLanSuccessAt = nowOk;
       this.lanLastSyncUtc = new Date().toISOString();
 
       // If WS dropped while HTTP recovered, trigger fast WS reconnect
@@ -1731,16 +1793,17 @@ export class LanSyncService {
         this.clientReconnectAttempts = 0;
         void this.connectClient(db);
       } else if (pending.length > 0 || pulledCount > 0) {
-        syncEventBus.emit('status-changed');
+        this.scheduleStatusChangedEmit();
       }
 
       return { pushed: pending.length, pulled: pulledCount, ok: true };
     } catch (err: any) {
-      if (!this.clientConnected) {
+      const stale = !this.clientLastLanSuccessAt || Date.now() - this.clientLastLanSuccessAt >= LAN_HYSTERESIS_MS;
+      if (!this.clientConnected && stale) {
         this.clientError = err?.name === 'AbortError'
           ? `Timeout connecting to ${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}`
           : err?.message || 'LAN Host unreachable';
-        syncEventBus.emit('status-changed');
+        this.scheduleStatusChangedEmit();
       }
       return { pushed: 0, pulled: 0, ok: false };
     } finally {
@@ -2025,6 +2088,7 @@ export class LanSyncService {
     this.clientConnected = false;
     if (clearReconnect) {
       this.clientLatencyMs = null;
+      this.clientLastLanSuccessAt = 0;
     }
     syncEventBus.emit('status-changed');
   }
@@ -2044,26 +2108,76 @@ export class LanSyncService {
     clientLatencyMs: number | null;
     clientError: string | null;
     lanLastSyncUtc: string | null;
+    clientLastLanSuccessAt: number;
   } {
     const cfg = SecureVaultService.getSyncConfig();
-    const terminals = Array.from(this.connectedClientsByDeviceId.values())
-      .filter((c) => c.deviceId && c.deviceId !== cfg.deviceId)
-      .map((c) => ({
+    const nowMs = Date.now();
+    const revokedSet = new Set(cfg.revokedDeviceIds || []);
+    const terminalMap = new Map<string, {
+      deviceId: string;
+      deviceName: string;
+      ip: string;
+      transport: 'WS' | 'HTTP';
+      lastPingAtUtc: string;
+    }>();
+
+    for (const c of this.connectedClientsByDeviceId.values()) {
+      if (!c.deviceId || c.deviceId === cfg.deviceId || revokedSet.has(c.deviceId)) continue;
+      if (!c.socket && nowMs - c.lastPingAt >= LAN_HYSTERESIS_MS) continue;
+      terminalMap.set(c.deviceId, {
         deviceId: c.deviceId,
         deviceName: c.deviceName,
         ip: c.ip,
-        transport: c.transport,
+        transport: c.socket && !c.socket.destroyed ? 'WS' : c.transport,
         lastPingAtUtc: new Date(c.lastPingAt).toISOString(),
-      }));
+      });
+    }
+
+    // Include recently active HTTP LAN peers seen within 20s hysteresis window
+    if (this.server && cfg.lanRole === 'HOST') {
+      try {
+        const peers = SyncEngineService.listPeerDevices();
+        for (const p of peers) {
+          if (!p.device_id || p.device_id === cfg.deviceId || revokedSet.has(p.device_id)) continue;
+          if (p.transport !== 'LAN' || p.status === 'REVOKED') continue;
+          const seenMs = Date.parse(String(p.last_seen_utc || ''));
+          if (Number.isNaN(seenMs) || nowMs - seenMs >= LAN_HYSTERESIS_MS) continue;
+          if (!terminalMap.has(p.device_id)) {
+            terminalMap.set(p.device_id, {
+              deviceId: p.device_id,
+              deviceName: p.device_name || 'LAN Terminal',
+              ip: p.ip_address || '',
+              transport: 'HTTP',
+              lastPingAtUtc: new Date(seenMs).toISOString(),
+            });
+          }
+        }
+      } catch {}
+    }
+
+    const terminals = Array.from(terminalMap.values());
+    const hasBlockingErr = Boolean(
+      this.clientError &&
+        /revoked|pin|rejected/i.test(this.clientError)
+    );
+    const effectiveClientConnected = Boolean(
+      this.clientConnected ||
+        (!hasBlockingErr &&
+          Boolean(cfg.pairedHostIp) &&
+          this.clientLastLanSuccessAt > 0 &&
+          nowMs - this.clientLastLanSuccessAt < LAN_HYSTERESIS_MS)
+    );
+
     return {
       hostRunning: Boolean(this.server),
       hostIps: this.server ? this.getLocalIpv4Addresses() : [],
       connectedClientsCount: terminals.length,
       connectedTerminals: terminals,
-      clientConnected: this.clientConnected,
+      clientConnected: effectiveClientConnected,
       clientLatencyMs: this.clientLatencyMs,
-      clientError: this.clientError,
+      clientError: effectiveClientConnected ? null : this.clientError,
       lanLastSyncUtc: this.lanLastSyncUtc,
+      clientLastLanSuccessAt: this.clientLastLanSuccessAt,
     };
   }
 
