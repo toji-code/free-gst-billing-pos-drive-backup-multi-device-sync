@@ -48,6 +48,8 @@ export interface SyncTransferProgressEvent {
   percent: number;
   rowsProcessed?: number;
   totalRows?: number;
+  cleared?: boolean;
+  idle?: boolean;
 }
 
 export interface SyncOutboxEvent {

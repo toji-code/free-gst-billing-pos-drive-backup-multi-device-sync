@@ -87,7 +87,8 @@ function attachWsFrameParser(
   socket: Duplex,
   onMessage: (text: string) => void,
   onClose: () => void,
-  onPong?: (payload: Buffer) => void
+  onPong?: (payload: Buffer) => void,
+  maskOutgoing = false
 ): void {
   let buffer = Buffer.alloc(0);
 
@@ -133,7 +134,7 @@ function attachWsFrameParser(
         return;
       } else if (opcode === 0x9) {
         // Ping -> reply Pong & mark active
-        if (!socket.destroyed) socket.write(encodeWsControlFrame(0x0a, payload, false));
+        if (!socket.destroyed) socket.write(encodeWsControlFrame(0x0a, payload, maskOutgoing));
         onPong?.(payload);
       } else if (opcode === 0x0a) {
         // Pong frame
@@ -178,6 +179,41 @@ export class LanSyncService {
   private static discoveredHosts: Map<string, DiscoveredLanHost> = new Map();
   private static outboxHookRegistered = false;
   private static isBootstrapping = false;
+  private static clientProgressSeq = 0;
+  private static activeHostBootstrapByDeviceId: Map<
+    string,
+    { peerName: string; maxPercent: number; lastSeq: number; updatedAt: number }
+  > = new Map();
+
+  private static clearHostBootstrapProgress(deviceId?: string, peerNameFallback?: string): void {
+    if (deviceId) {
+      const existing = this.activeHostBootstrapByDeviceId.get(deviceId);
+      if (!existing) return;
+      this.activeHostBootstrapByDeviceId.delete(deviceId);
+      syncEventBus.emit('transfer-progress', {
+        direction: 'SEND',
+        peerName: existing.peerName || peerNameFallback || 'LAN Terminal',
+        stage: 'idle',
+        percent: 100,
+        cleared: true,
+        idle: true,
+      });
+      return;
+    }
+
+    if (this.activeHostBootstrapByDeviceId.size > 0) {
+      const first = Array.from(this.activeHostBootstrapByDeviceId.values())[0];
+      this.activeHostBootstrapByDeviceId.clear();
+      syncEventBus.emit('transfer-progress', {
+        direction: 'SEND',
+        peerName: first?.peerName || peerNameFallback || 'LAN Terminal',
+        stage: 'idle',
+        percent: 100,
+        cleared: true,
+        idle: true,
+      });
+    }
+  }
 
   private static resolveHostDb(dbOverride?: SQLiteConnection): SQLiteConnection | null {
     if (dbOverride && dbOverride.isOpen()) return dbOverride;
@@ -360,7 +396,18 @@ export class LanSyncService {
       const now = Date.now();
       let changed = false;
 
+      // Auto-expire orphaned bootstrap progress bars on Host if no update arrived for 12s
+      for (const [devId, prog] of this.activeHostBootstrapByDeviceId.entries()) {
+        if (now - prog.updatedAt > 12_000) {
+          this.clearHostBootstrapProgress(devId, prog.peerName);
+        }
+      }
+
       for (const [devId, client] of this.connectedClientsByDeviceId.entries()) {
+        // Suppress idle watchdog teardown while client is actively bootstrapping a snapshot
+        if (this.activeHostBootstrapByDeviceId.has(devId)) {
+          client.lastPingAt = now;
+        }
         if (now - client.lastPingAt > WS_STALE_TIMEOUT_MS) {
           if (client.socket && !client.socket.destroyed) {
             try {
@@ -542,6 +589,9 @@ export class LanSyncService {
         }
 
         if (req.method === 'POST' && parsedUrl.pathname === '/api/sync/heartbeat') {
+          if (clientIdHeader) {
+            this.clearHostBootstrapProgress(clientIdHeader, clientNameHeader || 'LAN Terminal');
+          }
           syncEventBus.emit('status-changed');
           res.end(
             JSON.stringify({
@@ -557,25 +607,89 @@ export class LanSyncService {
 
         if (req.method === 'POST' && parsedUrl.pathname === '/api/sync/progress') {
           const body = await this.readJsonBody(req);
+          const peerName = String(body.peerName || clientNameHeader || 'Terminal');
+          const stage = String(body.stage || 'Syncing...');
+          const percent = Number(body.percent || 0);
+          const seq = Number(body.seq || 0);
+          const isCleared = Boolean(body.cleared || body.idle || stage === 'idle' || percent >= 100);
+          const key = clientIdHeader || peerName;
+
+          if (clientIdHeader) {
+            const curClient = this.connectedClientsByDeviceId.get(clientIdHeader);
+            if (curClient) curClient.lastPingAt = Date.now();
+          }
+
+          if (isCleared) {
+            this.activeHostBootstrapByDeviceId.delete(key);
+            syncEventBus.emit('transfer-progress', {
+              direction: 'SEND',
+              peerName,
+              stage: 'idle',
+              percent: 100,
+              cleared: true,
+              idle: true,
+            });
+            res.end(JSON.stringify({ success: true, cleared: true }));
+            return;
+          }
+
+          const existingProg = this.activeHostBootstrapByDeviceId.get(key);
+          // Drop stale out-of-order HTTP progress packets arriving behind a newer stage
+          if (
+            existingProg &&
+            ((seq > 0 && existingProg.lastSeq > 0 && seq < existingProg.lastSeq) ||
+              percent < existingProg.maxPercent)
+          ) {
+            existingProg.updatedAt = Date.now();
+            res.end(JSON.stringify({ success: true, ignoredStale: true }));
+            return;
+          }
+
+          this.activeHostBootstrapByDeviceId.set(key, {
+            peerName,
+            maxPercent: Math.max(existingProg?.maxPercent ?? 0, percent),
+            lastSeq: Math.max(existingProg?.lastSeq ?? 0, seq),
+            updatedAt: Date.now(),
+          });
+
           syncEventBus.emit('transfer-progress', {
             direction: 'SEND',
-            peerName: String(body.peerName || 'Terminal'),
-            stage: String(body.stage || 'Syncing...'),
-            percent: Number(body.percent || 0),
+            peerName,
+            stage,
+            percent,
           });
           res.end(JSON.stringify({ success: true }));
           return;
         }
 
         if (req.method === 'GET' && parsedUrl.pathname === '/api/sync/bootstrap') {
+          const bootKey = clientIdHeader || 'lan-terminal';
+          const bootName = clientNameHeader || 'LAN Terminal';
+          if (clientIdHeader) {
+            const curClient = this.connectedClientsByDeviceId.get(clientIdHeader);
+            if (curClient) curClient.lastPingAt = Date.now();
+          }
+          this.activeHostBootstrapByDeviceId.set(bootKey, {
+            peerName: bootName,
+            maxPercent: 15,
+            lastSeq: 0,
+            updatedAt: Date.now(),
+          });
           syncEventBus.emit('transfer-progress', {
             direction: 'SEND',
-            peerName: 'LAN Terminal',
+            peerName: bootName,
             stage: 'Exporting Company Snapshot',
             percent: 15,
           });
-          const snapshot = SyncEngineService.exportFullCompanySnapshot(db);
-          res.end(JSON.stringify({ success: true, snapshot }));
+          try {
+            const snapshot = SyncEngineService.exportFullCompanySnapshot(db);
+            const curProg = this.activeHostBootstrapByDeviceId.get(bootKey);
+            if (curProg) curProg.updatedAt = Date.now();
+            res.end(JSON.stringify({ success: true, snapshot }));
+          } catch (bootErr) {
+            this.clearHostBootstrapProgress(bootKey, bootName);
+            throw bootErr;
+          }
           return;
         }
 
@@ -605,6 +719,9 @@ export class LanSyncService {
           const events = Array.isArray(body.events) ? (body.events as SyncOutboxEvent[]) : [];
           const sourceDevId = String(body.sourceDeviceId || clientIdHeader || '').trim();
           const sourceDevName = String(body.sourceDeviceName || clientNameHeader || 'LAN Client').trim();
+          if (sourceDevId) {
+            this.clearHostBootstrapProgress(sourceDevId, sourceDevName);
+          }
           const result = SyncEngineService.applyRemoteSyncBatch(
             events,
             {
@@ -636,6 +753,9 @@ export class LanSyncService {
           const incoming = Array.isArray(body.events) ? (body.events as SyncOutboxEvent[]) : [];
           const sourceDevId = String(body.sourceDeviceId || clientIdHeader || '').trim();
           const sourceDevName = String(body.sourceDeviceName || clientNameHeader || 'LAN Client').trim();
+          if (sourceDevId) {
+            this.clearHostBootstrapProgress(sourceDevId, sourceDevName);
+          }
           let pushRes = { applied: 0, skipped: 0, deferred: 0 };
           if (incoming.length > 0) {
             pushRes = SyncEngineService.applyRemoteSyncBatch(
@@ -759,11 +879,13 @@ export class LanSyncService {
             touchClient();
             try {
               const msg = JSON.parse(text);
-              if (msg?.type === 'PING') {
+              if (msg?.type === 'PING' || msg?.type === 'HELLO' || msg?.type === 'HEARTBEAT') {
+                this.clearHostBootstrapProgress(clientDeviceId, clientDeviceName);
                 if (!socket.destroyed) {
-                  socket.write(encodeWsTextFrame(JSON.stringify({ type: 'PONG', ts: msg.ts }), false));
+                  socket.write(encodeWsTextFrame(JSON.stringify({ type: 'PONG', ts: msg.ts || Date.now() }), false));
                 }
               } else if (msg?.type === 'PUSH_EVENTS' && Array.isArray(msg.events)) {
+                this.clearHostBootstrapProgress(clientDeviceId, clientDeviceName);
                 const targetDb = this.resolveHostDb();
                 if (!targetDb) return;
                 const res = SyncEngineService.applyRemoteSyncBatch(
@@ -801,6 +923,7 @@ export class LanSyncService {
             const cur = this.connectedClientsByDeviceId.get(clientDeviceId);
             if (cur && cur.connId === connId) {
               this.connectedClientsByDeviceId.delete(clientDeviceId);
+              this.clearHostBootstrapProgress(clientDeviceId, clientDeviceName);
               syncEventBus.emit('status-changed');
             }
           },
@@ -916,6 +1039,7 @@ export class LanSyncService {
       }
     }
     this.connectedClientsByDeviceId.clear();
+    this.clearHostBootstrapProgress();
     if (this.server) {
       const srv = this.server;
       this.server = null;
@@ -1053,13 +1177,18 @@ export class LanSyncService {
     };
   }
 
-  private static async notifyProgress(stage: string, percent: number): Promise<void> {
+  private static async notifyProgress(stage: string, percent: number, cleared = false): Promise<void> {
     const cfg = SecureVaultService.getSyncConfig();
+    const seq = ++this.clientProgressSeq;
+    const isIdle = cleared || stage === 'idle' || percent >= 100;
+    this.clientLastPongAt = Date.now();
     syncEventBus.emit('transfer-progress', {
       direction: 'RECEIVE',
       peerName: cfg.pairedHostName || 'Host PC',
-      stage,
-      percent,
+      stage: isIdle ? 'idle' : stage,
+      percent: isIdle ? 100 : percent,
+      cleared: isIdle,
+      idle: isIdle,
     });
     if (cfg.pairedHostIp && cfg.pairedHostToken) {
       try {
@@ -1069,11 +1198,15 @@ export class LanSyncService {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${cfg.pairedHostToken}`,
             'x-device-id': cfg.deviceId,
+            'x-device-name': cfg.deviceName,
           },
           body: JSON.stringify({
             peerName: cfg.deviceName,
-            stage,
-            percent,
+            stage: isIdle ? 'idle' : stage,
+            percent: isIdle ? 100 : percent,
+            seq,
+            cleared: isIdle,
+            idle: isIdle,
           }),
         });
       } catch {
@@ -1096,6 +1229,8 @@ export class LanSyncService {
 
     this.isBootstrapping = true;
     this.clientDbOverride = null;
+    this.clientLastPongAt = Date.now();
+    let succeeded = false;
     try {
       await this.notifyProgress('Downloading Company Snapshot', 15);
       const res = await fetch(
@@ -1104,6 +1239,7 @@ export class LanSyncService {
           headers: {
             Authorization: `Bearer ${cfg.pairedHostToken}`,
             'x-device-id': cfg.deviceId,
+            'x-device-name': cfg.deviceName,
           },
         }
       );
@@ -1113,6 +1249,7 @@ export class LanSyncService {
       }
 
       const onStage = (stage: string, percent: number) => {
+        this.clientLastPongAt = Date.now();
         void this.notifyProgress(stage, percent);
       };
 
@@ -1128,7 +1265,7 @@ export class LanSyncService {
         if (hasActiveDatabaseConnection()) {
           this.clientDbOverride = getDatabaseConnection();
         }
-        await this.notifyProgress('Sync Complete', 100);
+        succeeded = true;
         return { success: true, upsertedRows: applied.upsertedRows };
       }
 
@@ -1137,10 +1274,35 @@ export class LanSyncService {
         return { success: false, upsertedRows: 0, error: 'Database not initialized yet — skipping bootstrap.' };
       }
       const applied = SyncEngineService.applyFullCompanySnapshot(json.snapshot, db, onStage);
-      await this.notifyProgress('Sync Complete', 100);
+      succeeded = true;
       return { success: true, upsertedRows: applied.upsertedRows };
     } finally {
       this.isBootstrapping = false;
+      this.clientLastPongAt = Date.now();
+      await this.notifyProgress('idle', 100, true);
+
+      if (succeeded) {
+        // Send immediate post-bootstrap HELLO/HEARTBEAT + delta exchange so client stabilizes instantly
+        if (this.clientConnected && this.clientSocket && !this.clientSocket.destroyed) {
+          try {
+            const liveCfg = SecureVaultService.getSyncConfig();
+            this.clientSocket.write(
+              encodeWsTextFrame(
+                JSON.stringify({
+                  type: 'HEARTBEAT',
+                  deviceId: liveCfg.deviceId,
+                  deviceName: liveCfg.deviceName,
+                  ts: Date.now(),
+                }),
+                true
+              )
+            );
+          } catch {
+            this.handleClientDisconnect();
+          }
+        }
+        void this.runClientHttpDeltaExchange();
+      }
     }
   }
 
@@ -1235,13 +1397,30 @@ export class LanSyncService {
             () => this.handleClientDisconnect(),
             () => {
               this.clientLastPongAt = Date.now();
-            }
+            },
+            true
           );
           if (remaining.length > 0) {
             socket.emit('data', remaining);
           }
 
-          // Immediately flush outbox & catch up deltas, then keep WS heartbeat active
+          // Send immediate HELLO + post-connect delta exchange & keep WS heartbeat active
+          try {
+            const liveCfg = SecureVaultService.getSyncConfig();
+            socket.write(
+              encodeWsTextFrame(
+                JSON.stringify({
+                  type: 'HELLO',
+                  deviceId: liveCfg.deviceId,
+                  deviceName: liveCfg.deviceName,
+                  ts: Date.now(),
+                }),
+                true
+              )
+            );
+          } catch {
+            // ignore
+          }
           void this.runClientHttpDeltaExchange();
           this.startClientHeartbeat();
           done();
@@ -1272,6 +1451,14 @@ export class LanSyncService {
         this.clientLatencyMs = Math.max(1, Date.now() - msg.ts);
         syncEventBus.emit('status-changed');
       } else if (msg?.type === 'ACK_EVENTS' && Array.isArray(msg.eventUuids)) {
+        syncEventBus.emit('transfer-progress', {
+          direction: 'RECEIVE',
+          peerName: cfg.pairedHostName || 'Host PC',
+          stage: 'idle',
+          percent: 100,
+          cleared: true,
+          idle: true,
+        });
         const deferredSet = new Set<string>(Array.isArray(msg.deferredEventUuids) ? msg.deferredEventUuids : []);
         const syncedUuids = (msg.eventUuids as string[]).filter((id) => !deferredSet.has(id));
         if (syncedUuids.length > 0) {
@@ -1347,6 +1534,11 @@ export class LanSyncService {
     this.clientLastPongAt = Date.now();
     const sendPing = () => {
       if (!this.clientSocket || this.clientSocket.destroyed || !this.clientConnected) return;
+      if (this.isBootstrapping) {
+        // Suppress idle pong watchdog teardown while snapshot transfer/import is running
+        this.clientLastPongAt = Date.now();
+        return;
+      }
       if (Date.now() - this.clientLastPongAt > WS_STALE_TIMEOUT_MS) {
         try {
           this.clientSocket.destroy();
@@ -1450,6 +1642,7 @@ export class LanSyncService {
 
       this.clientLatencyMs = Math.max(1, Date.now() - startedMs);
       this.clientError = null;
+      this.clientLastPongAt = Date.now();
       this.lanLastSyncUtc = new Date().toISOString();
 
       // If WS dropped while HTTP recovered, trigger fast WS reconnect

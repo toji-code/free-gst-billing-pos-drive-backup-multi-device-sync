@@ -160,8 +160,9 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
       setStatus(next);
     });
     const unsubProgress = window.api.onSyncTransferProgress?.((prog) => {
-      setTransferProgress(prog.percent >= 100 ? null : prog);
-      if (prog.percent >= 100) {
+      const done = Boolean(prog.cleared || prog.idle || prog.stage === 'idle' || prog.percent >= 100);
+      setTransferProgress(done ? null : prog);
+      if (done) {
         void refreshStatus();
       }
     });
@@ -184,6 +185,13 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
       clearInterval(timer);
     };
   }, [refreshStatus, onFeedback]);
+
+  // Safety auto-clear if a streaming banner does not receive an update within 12s
+  useEffect(() => {
+    if (!transferProgress) return;
+    const timeout = setTimeout(() => setTransferProgress(null), 12_000);
+    return () => clearTimeout(timeout);
+  }, [transferProgress]);
 
   const updateCfg = async (partial: Record<string, any>, message?: string) => {
     if (!isOwner) {
