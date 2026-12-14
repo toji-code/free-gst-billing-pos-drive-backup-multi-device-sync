@@ -19,32 +19,49 @@ import {
  */
 export function sanitizePhoneForWhatsApp(rawPhone: string, defaultCountryCode = '91'): string | null {
   if (!rawPhone || typeof rawPhone !== 'string') return null;
-  const trimmed = rawPhone.trim();
-  const hasPlus = trimmed.startsWith('+');
-  let digits = trimmed.replace(/\D/g, '');
-  if (!digits) return null;
 
-  // Strip leading 00 international exit prefix if entered without +
-  if (!hasPlus && digits.startsWith('00') && digits.length > 10) {
-    digits = digits.slice(2);
+  // Support party fields that store multiple slash/comma separated phone numbers by picking the first valid candidate
+  const segments = rawPhone
+    .split(/[,;/|\r\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const segment of segments.length > 0 ? segments : [rawPhone.trim()]) {
+    const hasPlus = segment.startsWith('+');
+    let digits = segment.replace(/\D/g, '');
+    if (!digits) continue;
+
+    // Strip leading 00 international exit prefix if entered without +
+    if (!hasPlus && digits.startsWith('00') && digits.length > 10) {
+      digits = digits.slice(2);
+    }
+
+    // Strip single leading trunk 0 on 11-digit Indian number (e.g., 09876543210 -> 9876543210)
+    if (!hasPlus && digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+
+    // Fix accidental trunk 0 after India country code (e.g., 9109876543210 -> 919876543210)
+    if (defaultCountryCode === '91' && digits.length === 13 && digits.startsWith('910')) {
+      digits = `91${digits.slice(3)}`;
+    }
+
+    // Prepend default country code (91) for 10-digit non-zero numbers
+    if (/^0+$/.test(digits)) {
+      continue;
+    }
+
+    if (digits.length === 10) {
+      digits = `${defaultCountryCode}${digits}`;
+    }
+
+    // Valid E.164 numbers are between 10 and 15 digits
+    if (digits.length >= 10 && digits.length <= 15) {
+      return digits;
+    }
   }
 
-  // Strip single leading trunk 0 on 11-digit Indian number (e.g., 09876543210 -> 9876543210)
-  if (!hasPlus && digits.length === 11 && digits.startsWith('0')) {
-    digits = digits.slice(1);
-  }
-
-  // Prepend default Indian country code (91) for 10-digit numbers
-  if (digits.length === 10) {
-    digits = `${defaultCountryCode}${digits}`;
-  }
-
-  // Valid E.164 numbers are between 10 and 15 digits
-  if (digits.length < 10 || digits.length > 15) {
-    return null;
-  }
-
-  return digits;
+  return null;
 }
 
 export function buildWhatsAppChatId(rawPhone: string, defaultCountryCode = '91'): string | null {

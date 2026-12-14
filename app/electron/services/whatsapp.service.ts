@@ -90,6 +90,8 @@ interface SlotRuntime {
   clientId: string;
   client: any | null;
   initPromise: Promise<WhatsAppSessionState> | null;
+  recoveryPromise: Promise<boolean> | null;
+  dispatchQueue: Promise<unknown>;
   status: WhatsAppConnectionStatus;
   phoneNumber: string;
   pushName: string;
@@ -99,6 +101,82 @@ interface SlotRuntime {
   profilePicUrl: string | null;
   battery: number | null;
   platform: string | null;
+}
+
+const MAX_WHATSAPP_MEDIA_BYTES = 64 * 1024 * 1024;
+const WHATSAPP_SEND_TIMEOUT_MS = 45000;
+const WHATSAPP_RECOVERY_TIMEOUT_MS = 35000;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+export function isTransientPuppeteerFrameError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /detached frame|frame was detached|execution context was destroyed|cannot find context|target closed|session closed|protocol error|browser has disconnected|inspector\.detached|markedUnread|navigation failed/i.test(
+    msg
+  );
+}
+
+export function formatWhatsAppDispatchError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const trimmed = raw.trim();
+  if (!trimmed) return 'WhatsApp dispatch failed.';
+  if (/data:text\/html/i.test(trimmed) || (/ERR_INVALID_URL/i.test(trimmed) && trimmed.length > 180)) {
+    return 'Failed to generate document layout for WhatsApp PDF.';
+  }
+  if (/markedUnread/i.test(trimmed)) {
+    return 'WhatsApp Web rejected mark-seen state. Click Reconnect in Marketing → WhatsApp Connect and retry.';
+  }
+  if (/No LID for user|invalid wid/i.test(trimmed)) {
+    return 'WhatsApp could not open a chat for this phone number. Verify the 10-digit WhatsApp number or message this contact once from your phone.';
+  }
+  if (isTransientPuppeteerFrameError(trimmed)) {
+    return 'WhatsApp Web session frame disconnected temporarily. Please click Send again (or Reconnect QR in Marketing → WhatsApp Connect).';
+  }
+  return trimmed.length > 260 ? `${trimmed.slice(0, 220)}…` : trimmed;
+}
+
+export async function resolveRecipientChatId(
+  client: any,
+  sanitizedDigits: string
+): Promise<{ chatId: string; registered: boolean }> {
+  const fallbackChatId = `${sanitizedDigits}@c.us`;
+  if (!client || typeof client.getNumberId !== 'function') {
+    return { chatId: fallbackChatId, registered: true };
+  }
+
+  try {
+    const numberId = await withTimeout(
+      Promise.resolve(client.getNumberId(sanitizedDigits)),
+      6000,
+      'WhatsApp recipient lookup timed out'
+    );
+    if (numberId && typeof numberId === 'object' && numberId._serialized) {
+      return { chatId: String(numberId._serialized), registered: true };
+    }
+    if (numberId === null) {
+      return { chatId: fallbackChatId, registered: false };
+    }
+    return { chatId: fallbackChatId, registered: true };
+  } catch (err) {
+    if (isTransientPuppeteerFrameError(err)) {
+      throw err;
+    }
+    return { chatId: fallbackChatId, registered: true };
+  }
 }
 
 const DEFAULT_ACCOUNT_META: PersistedWaAccountMeta = {
@@ -310,6 +388,8 @@ class WhatsAppServiceImpl {
         clientId: meta.clientId,
         client: null,
         initPromise: null,
+        recoveryPromise: null,
+        dispatchQueue: Promise.resolve(),
         status: 'DISCONNECTED',
         phoneNumber: '',
         pushName: '',
@@ -602,25 +682,22 @@ class WhatsAppServiceImpl {
     }
   }
 
-  public async initSession(accountId?: string): Promise<WhatsAppSessionState> {
+  public async initSession(accountId?: string, force = false): Promise<WhatsAppSessionState> {
     this.syncSlotsWithSettings();
     const targetId = accountId && this.slots.has(accountId) ? accountId : this.getPrimaryAccountId();
     const slot = this.slots.get(targetId) || this.ensureSlotRuntime(DEFAULT_ACCOUNT_META);
 
-    if (slot.status === 'CONNECTED' && slot.client) {
+    if (!force && slot.status === 'CONNECTED' && slot.client) {
       return this.getStatus();
     }
     if (slot.initPromise) {
       return slot.initPromise;
     }
-    if (
-      (slot.status === 'CONNECTING' || slot.status === 'QR_READY' || slot.status === 'AUTHENTICATED') &&
-      slot.client
-    ) {
+    if (slot.client) {
       try {
         await slot.client.destroy();
       } catch {
-        // ignore stale handle when regenerating QR
+        // ignore stale handle when regenerating session
       }
       slot.client = null;
     }
@@ -791,6 +868,26 @@ class WhatsAppServiceImpl {
       slot.profilePicUrl = profilePicUrl;
       slot.battery = battery;
       slot.platform = platform;
+
+      const handleUnexpectedTeardown = (why: string) => {
+        if (slot.client !== client) return;
+        console.warn(`[WhatsApp] ${why} for slot "${slot.label}" — marking disconnected.`);
+        slot.client = null;
+        slot.status = 'DISCONNECTED';
+        slot.qrDataUrl = null;
+        slot.lastError = why;
+        this.emitState();
+      };
+      try {
+        client.pupBrowser?.once?.('disconnected', () =>
+          handleUnexpectedTeardown('WhatsApp background browser closed unexpectedly')
+        );
+        client.pupPage?.once?.('close', () =>
+          handleUnexpectedTeardown('WhatsApp Web tab closed unexpectedly')
+        );
+      } catch {
+        // Ignore if Puppeteer emitters are unavailable
+      }
 
       this.safeRecordSessionLog({
         eventType: 'CONNECTED',
@@ -1084,14 +1181,227 @@ class WhatsAppServiceImpl {
     return { success: res.success, error: res.error };
   }
 
+  private hasSavedSessionFolder(slot: SlotRuntime): boolean {
+    try {
+      const slotSessionFolder = path.join(getSessionStorageDir(), `session-${slot.clientId}`);
+      return fs.existsSync(slotSessionFolder);
+    } catch {
+      return false;
+    }
+  }
+
+  private enqueueSlotDispatch<T>(slot: SlotRuntime, task: () => Promise<T>): Promise<T> {
+    const run = slot.dispatchQueue.then(task, task);
+    slot.dispatchQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  private async isSlotClientHealthy(slot: SlotRuntime): Promise<boolean> {
+    const client = slot.client;
+    if (!client || slot.status !== 'CONNECTED') return false;
+
+    try {
+      const pupPage = client.pupPage;
+      if (pupPage) {
+        if (typeof pupPage.isClosed === 'function' && pupPage.isClosed()) {
+          return false;
+        }
+        const mainFrame = typeof pupPage.mainFrame === 'function' ? pupPage.mainFrame() : null;
+        if (mainFrame && typeof mainFrame.isDetached === 'function' && mainFrame.isDetached()) {
+          return false;
+        }
+        if (typeof pupPage.evaluate === 'function') {
+          const alive = await withTimeout(
+            pupPage.evaluate('Boolean(typeof document !== "undefined" && document.body)'),
+            2500,
+            'WhatsApp Web frame ping timed out'
+          );
+          if (!alive) return false;
+        }
+      }
+
+      if (typeof client.getState === 'function') {
+        const waState = await withTimeout(
+          Promise.resolve(client.getState()),
+          2500,
+          'WhatsApp state probe timed out'
+        );
+        if (waState === 'UNPAIRED' || waState === 'UNPAIRED_IDLE') {
+          return false;
+        }
+      }
+      return true;
+    } catch (err) {
+      console.warn(`[WhatsApp] Health check failed for "${slot.label}":`, err);
+      return false;
+    }
+  }
+
+  private async recoverSlotSession(slot: SlotRuntime): Promise<boolean> {
+    if (slot.recoveryPromise) {
+      return slot.recoveryPromise;
+    }
+
+    slot.recoveryPromise = (async () => {
+      if (!this.hasSavedSessionFolder(slot)) {
+        return false;
+      }
+
+      const oldClient = slot.client;
+      slot.client = null;
+      if (oldClient) {
+        try {
+          await withTimeout(oldClient.destroy(), 5000, 'Destroy stale WhatsApp client timed out');
+        } catch {
+          // Proceed with process lock cleanup even if destroy hung
+        }
+      }
+
+      const slotSessionFolder = path.join(getSessionStorageDir(), `session-${slot.clientId}`);
+      await releaseStaleBrowserLockForSessionDir(slotSessionFolder);
+
+      this.safeRecordSessionLog({
+        eventType: 'SESSION_RECOVERING',
+        status: 'WARNING',
+        phoneNumber: slot.phoneNumber,
+        pushName: slot.pushName,
+        details: `[${slot.label}] Detected detached WhatsApp Web frame; auto-reconnecting saved session...`,
+      });
+
+      slot.initPromise = null;
+      void this.initSession(slot.id, true);
+
+      const deadline = Date.now() + WHATSAPP_RECOVERY_TIMEOUT_MS;
+      while (Date.now() < deadline) {
+        if (slot.status === 'CONNECTED' && slot.client) {
+          this.safeRecordSessionLog({
+            eventType: 'SESSION_RECOVERED',
+            status: 'SUCCESS',
+            phoneNumber: slot.phoneNumber,
+            pushName: slot.pushName,
+            details: `[${slot.label}] Auto-recovered WhatsApp Web session cleanly.`,
+          });
+          return true;
+        }
+        if (slot.status === 'QR_READY') {
+          slot.lastError =
+            'WhatsApp pairing expired or was logged out on phone. Scan QR code in Marketing → WhatsApp Connect.';
+          return false;
+        }
+        if (slot.initPromise === null && (slot.status === 'ERROR' || slot.status === 'DISCONNECTED')) {
+          return false;
+        }
+        await new Promise((r) => setTimeout(r, 350));
+      }
+
+      return false;
+    })().finally(() => {
+      slot.recoveryPromise = null;
+    });
+
+    return slot.recoveryPromise;
+  }
+
   private buildMessageMedia(media?: WhatsAppMediaPayload | null): any | null {
     if (!media || !media.base64Data) return null;
-    const cleanBase64 = stripBase64Prefix(media.base64Data);
+    const cleanBase64 = stripBase64Prefix(String(media.base64Data)).replace(/\s+/g, '');
+    if (!cleanBase64) {
+      throw new Error('Attachment payload is empty and cannot be sent on WhatsApp.');
+    }
+    const approxBytes = Buffer.byteLength(cleanBase64, 'base64');
+    if (approxBytes === 0) {
+      throw new Error('Attachment binary payload is empty.');
+    }
+    if (approxBytes > MAX_WHATSAPP_MEDIA_BYTES) {
+      throw new Error('Attachment exceeds WhatsApp 64 MB document limit.');
+    }
     return new MessageMedia(
       media.mimeType || 'application/octet-stream',
       cleanBase64,
       media.filename || 'attachment'
     );
+  }
+
+  private async sendOnSlotWithRetry(
+    slot: SlotRuntime,
+    sanitizedDigits: string,
+    req: WhatsAppSendSingleRequest
+  ): Promise<void> {
+    await this.enqueueSlotDispatch(slot, async () => {
+      const mediaObj = this.buildMessageMedia(req.media);
+      const captionOrText = req.message || '';
+      if (!mediaObj && !captionOrText.trim()) {
+        throw new Error('Cannot send an empty WhatsApp message.');
+      }
+
+      const executeAttempt = async (): Promise<void> => {
+        const client = slot.client;
+        if (!client || slot.status !== 'CONNECTED') {
+          throw new Error(slot.lastError || 'WhatsApp Web session is not connected.');
+        }
+
+        const { chatId, registered } = await resolveRecipientChatId(client, sanitizedDigits);
+        if (!registered) {
+          throw new Error(`Phone number +${sanitizedDigits} is not registered on WhatsApp.`);
+        }
+
+        if (mediaObj) {
+          const isDoc =
+            req.media?.mimeType === 'application/pdf' ||
+            !String(req.media?.mimeType || '').startsWith('image/');
+          await withTimeout(
+            Promise.resolve(
+              client.sendMessage(chatId, mediaObj, {
+                caption: captionOrText,
+                sendMediaAsDocument: isDoc,
+                sendSeen: false,
+              })
+            ),
+            WHATSAPP_SEND_TIMEOUT_MS,
+            'WhatsApp attachment dispatch timed out'
+          );
+        } else {
+          await withTimeout(
+            Promise.resolve(
+              client.sendMessage(chatId, captionOrText, {
+                sendSeen: false,
+              })
+            ),
+            WHATSAPP_SEND_TIMEOUT_MS,
+            'WhatsApp message dispatch timed out'
+          );
+        }
+      };
+
+      // Pre-flight Puppeteer frame check avoids hitting detached Frame errors on stale sessions
+      const healthy = await this.isSlotClientHealthy(slot);
+      if (!healthy) {
+        const recovered = await this.recoverSlotSession(slot);
+        if (!recovered) {
+          throw new Error(
+            slot.lastError ||
+              'WhatsApp Web session disconnected. Please reconnect in Marketing → WhatsApp Connect.'
+          );
+        }
+      }
+
+      try {
+        await executeAttempt();
+      } catch (err) {
+        if (isTransientPuppeteerFrameError(err)) {
+          console.warn(`[WhatsApp] Transient frame error on "${slot.label}"; recovering and retrying once...`);
+          const recovered = await this.recoverSlotSession(slot);
+          if (recovered) {
+            await executeAttempt();
+            return;
+          }
+        }
+        throw err;
+      }
+    });
   }
 
   public async sendTextMessage(phoneNumber: string, text: string): Promise<{
@@ -1138,13 +1448,34 @@ class WhatsAppServiceImpl {
 
     const primaryId = this.getPrimaryAccountId();
     const multiEnabled = this.isMultiAccountEnabled();
-    const candidateSlots = resolveDispatchSlotsPriority(
+    let candidateSlots = resolveDispatchSlotsPriority(
       Array.from(this.slots.values())
         .filter((s) => Boolean(s.client))
         .map((s) => ({ ...s, isPrimary: s.id === primaryId })),
       primaryId,
       multiEnabled
     );
+
+    // If background Puppeteer died while a saved LocalAuth pairing still exists, recover transparently before failing
+    if (candidateSlots.length === 0) {
+      const recoverableSlots = Array.from(this.slots.values()).filter(
+        (s) =>
+          (multiEnabled || s.id === primaryId) &&
+          s.status !== 'QR_READY' &&
+          this.hasSavedSessionFolder(s)
+      );
+      for (const s of recoverableSlots) {
+        const ok = await this.recoverSlotSession(s);
+        if (ok) break;
+      }
+      candidateSlots = resolveDispatchSlotsPriority(
+        Array.from(this.slots.values())
+          .filter((s) => Boolean(s.client))
+          .map((s) => ({ ...s, isPrimary: s.id === primaryId })),
+        primaryId,
+        multiEnabled
+      );
+    }
 
     if (candidateSlots.length === 0) {
       const logId = repo.createCampaignLog({
@@ -1172,18 +1503,7 @@ class WhatsAppServiceImpl {
       const slot = candidateSlots[idx];
       const isFailover = slot.id !== primaryId && multiEnabled;
       try {
-        const mediaObj = this.buildMessageMedia(req.media);
-        if (mediaObj) {
-          const isDoc =
-            req.media?.mimeType === 'application/pdf' ||
-            !String(req.media?.mimeType || '').startsWith('image/');
-          await slot.client.sendMessage(chatId, mediaObj, {
-            caption: req.message || '',
-            sendMediaAsDocument: isDoc,
-          });
-        } else {
-          await slot.client.sendMessage(chatId, req.message || '');
-        }
+        await this.sendOnSlotWithRetry(slot, sanitized, req);
 
         if (isFailover) {
           this.safeRecordSessionLog({
@@ -1229,7 +1549,10 @@ class WhatsAppServiceImpl {
           failoverUsed: isFailover,
         };
       } catch (err: any) {
-        lastErr = err?.message || String(err);
+        lastErr = formatWhatsAppDispatchError(err);
+        if (/not registered on WhatsApp/i.test(lastErr)) {
+          break;
+        }
       }
     }
 
@@ -1261,9 +1584,18 @@ class WhatsAppServiceImpl {
     sizeBytes?: number;
     error?: string;
   }> {
+    const safeName = (params.fileName || 'Document').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'Document';
+    if (!params.htmlContent || !params.htmlContent.trim()) {
+      return {
+        success: false,
+        mimeType: 'application/pdf',
+        filename: `${safeName}.pdf`,
+        error: 'Document HTML layout is empty and cannot be converted to PDF.',
+      };
+    }
+
     const tempDir = path.join(app.getPath('temp'), 'bgs-wa-pdfs');
     fs.mkdirSync(tempDir, { recursive: true });
-    const safeName = (params.fileName || 'Document').replace(/[<>:"/\\|?*]+/g, '_');
     const outPath = path.join(tempDir, `${safeName}-${Date.now()}.pdf`);
 
     try {
@@ -1278,11 +1610,20 @@ class WhatsAppServiceImpl {
           success: false,
           mimeType: 'application/pdf',
           filename: `${safeName}.pdf`,
-          error: pdfRes.error || 'Failed to render PDF attachment.',
+          error: formatWhatsAppDispatchError(pdfRes.error || 'Failed to render PDF attachment.'),
         };
       }
 
       const pdfBuffer = fs.readFileSync(pdfRes.filePath);
+      if (pdfBuffer.byteLength === 0) {
+        return {
+          success: false,
+          mimeType: 'application/pdf',
+          filename: `${safeName}.pdf`,
+          error: 'Generated PDF file is empty.',
+        };
+      }
+
       return {
         success: true,
         base64Data: pdfBuffer.toString('base64'),
@@ -1295,7 +1636,7 @@ class WhatsAppServiceImpl {
         success: false,
         mimeType: 'application/pdf',
         filename: `${safeName}.pdf`,
-        error: err?.message || String(err),
+        error: formatWhatsAppDispatchError(err),
       };
     } finally {
       try {
@@ -1318,9 +1659,17 @@ class WhatsAppServiceImpl {
     refNumber: string;
     messageType?: WhatsAppSendSingleRequest['messageType'];
   }): Promise<{ success: boolean; error?: string; pdfPath?: string; failoverUsed?: boolean }> {
+    const sanitized = sanitizePhoneForWhatsApp(params.phoneNumber);
+    if (!sanitized) {
+      return { success: false, error: 'Invalid phone number for WhatsApp (must have 10–15 digits).' };
+    }
+    if (!params.htmlContent || !params.htmlContent.trim()) {
+      return { success: false, error: 'Invoice HTML layout is empty and cannot be rendered to PDF.' };
+    }
+
     const tempDir = path.join(app.getPath('temp'), 'bgs-wa-pdfs');
     fs.mkdirSync(tempDir, { recursive: true });
-    const safeName = params.fileName.replace(/[<>:"/\\|?*]+/g, '_');
+    const safeName = (params.fileName || 'Document').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'Document';
     const outPath = path.join(tempDir, `${safeName}-${Date.now()}.pdf`);
 
     try {
@@ -1331,14 +1680,21 @@ class WhatsAppServiceImpl {
       });
 
       if (!pdfRes.success || !pdfRes.filePath || !fs.existsSync(pdfRes.filePath)) {
-        return { success: false, error: pdfRes.error || 'Failed to render invoice PDF' };
+        return {
+          success: false,
+          error: formatWhatsAppDispatchError(pdfRes.error || 'Failed to render invoice PDF'),
+        };
       }
 
       const pdfBuffer = fs.readFileSync(pdfRes.filePath);
+      if (pdfBuffer.byteLength === 0) {
+        return { success: false, error: 'Rendered invoice PDF file is empty.' };
+      }
+
       const sendRes = await this.sendMessage({
         partyId: params.partyId,
         partyName: params.partyName,
-        phoneNumber: params.phoneNumber,
+        phoneNumber: sanitized,
         message: params.message,
         messageType: params.messageType || 'INVOICE_PDF',
         refNumber: params.refNumber,
@@ -1356,7 +1712,7 @@ class WhatsAppServiceImpl {
         failoverUsed: sendRes.failoverUsed,
       };
     } catch (err: any) {
-      return { success: false, error: err?.message || String(err) };
+      return { success: false, error: formatWhatsAppDispatchError(err) };
     } finally {
       try {
         if (fs.existsSync(outPath)) fs.unlinkSync(outPath);

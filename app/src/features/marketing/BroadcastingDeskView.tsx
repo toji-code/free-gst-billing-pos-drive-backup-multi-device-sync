@@ -576,6 +576,8 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
           ? `Sent reminder${media ? ' + UPI QR' : ''} to ${party.full_name}`
           : res.error || 'Send failed'
       );
+    } catch (err: any) {
+      showToast('error', err?.message || 'WhatsApp reminder dispatch failed.');
     } finally {
       setRowBusyId(null);
     }
@@ -728,6 +730,9 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
         );
       }
       return Boolean(res.success);
+    } catch (err: any) {
+      if (!silent) showToast('error', err?.message || 'WhatsApp PDF dispatch failed.');
+      return false;
     } finally {
       setRowBusyId(null);
     }
@@ -797,6 +802,9 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
         );
       }
       return Boolean(res.success);
+    } catch (err: any) {
+      if (!silent) showToast('error', err?.message || 'Receipt PDF dispatch failed.');
+      return false;
     } finally {
       setRowBusyId(null);
     }

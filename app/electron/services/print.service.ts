@@ -1,5 +1,7 @@
-import { BrowserWindow, dialog, WebContents } from 'electron';
+import { app, BrowserWindow, dialog, WebContents } from 'electron';
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
 export interface NativePrintHtmlOptions {
   silent?: boolean;
@@ -74,7 +76,77 @@ function resolvePdfPageSize(options: ExportPdfOptions):
   return 'A4';
 }
 
+const PRINT_HTML_TEMP_SUBDIR = 'bgs-print-html';
+const STALE_TEMP_HTML_MAX_AGE_MS = 60 * 60 * 1000;
+
+export function getPrintHtmlTempDir(): string {
+  try {
+    return path.join(app.getPath('temp'), PRINT_HTML_TEMP_SUBDIR);
+  } catch {
+    return path.join(os.tmpdir(), PRINT_HTML_TEMP_SUBDIR);
+  }
+}
+
+export function cleanupTempPrintFile(filePath?: string | null): void {
+  if (!filePath) return;
+  try {
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch {
+    // Ignore transient Windows file lock during temp cleanup
+  }
+}
+
+function pruneStaleTempPrintHtmlFiles(dirPath: string): void {
+  try {
+    const cutoff = Date.now() - STALE_TEMP_HTML_MAX_AGE_MS;
+    for (const entry of fs.readdirSync(dirPath)) {
+      if (!entry.endsWith('.html')) continue;
+      const fullPath = path.join(dirPath, entry);
+      try {
+        const stat = fs.statSync(fullPath);
+        if (stat.mtimeMs < cutoff) fs.unlinkSync(fullPath);
+      } catch {
+        // Ignore locked or already-removed entries
+      }
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+export function writeTempPrintHtmlFile(htmlContent: string, tempDirOverride?: string): string {
+  if (typeof htmlContent !== 'string' || htmlContent.trim().length === 0) {
+    throw new Error('Document HTML layout is empty and cannot be rendered.');
+  }
+
+  const tempDir = tempDirOverride || getPrintHtmlTempDir();
+  fs.mkdirSync(tempDir, { recursive: true });
+  pruneStaleTempPrintHtmlFiles(tempDir);
+
+  const uniqueName = `bgs-print-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.html`;
+  const tempPath = path.join(tempDir, uniqueName);
+  fs.writeFileSync(tempPath, htmlContent, 'utf8');
+  return tempPath;
+}
+
+export function sanitizeRenderErrorMessage(err: unknown, fallback = 'PDF rendering failed'): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  // Never dump huge HTML or data: URLs back into UI banners
+  if (/data:text\/html/i.test(trimmed) || trimmed.length > 260) {
+    if (/ERR_INVALID_URL/i.test(trimmed)) {
+      return 'Failed to load document layout for PDF rendering. Please try again.';
+    }
+    return `${trimmed.slice(0, 220)}…`;
+  }
+  return trimmed;
+}
+
 async function createHiddenRenderWindow(htmlContent: string): Promise<BrowserWindow> {
+  const tempHtmlPath = writeTempPrintHtmlFile(htmlContent);
   const printWindow = new BrowserWindow({
     show: false,
     width: 1024,
@@ -86,29 +158,46 @@ async function createHiddenRenderWindow(htmlContent: string): Promise<BrowserWin
     },
   });
 
-  const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`;
-  await printWindow.loadURL(dataUrl);
+  printWindow.once('closed', () => cleanupTempPrintFile(tempHtmlPath));
 
-  // Ensure fonts and embedded data: images (logos, signatures, QR codes) finish decoding before print/PDF
-  await printWindow.webContents.executeJavaScript(`
-    (async () => {
-      if (document.fonts && document.fonts.ready) {
-        await document.fonts.ready;
-      }
-      const imgs = Array.from(document.images || []);
-      await Promise.all(imgs.map((img) => {
-        if (img.complete) return Promise.resolve();
-        return new Promise((res) => {
-          img.addEventListener('load', res, { once: true });
-          img.addEventListener('error', res, { once: true });
-          setTimeout(res, 1500);
-        });
-      }));
-      await new Promise((r) => setTimeout(r, 120));
-    })()
-  `);
+  try {
+    // Load via UTF-8 temp file rather than a data: URL so Chromium never fails with ERR_INVALID_URL (-300) on large templates
+    await printWindow.loadFile(tempHtmlPath);
 
-  return printWindow;
+    // Ensure fonts and embedded data: images (logos, signatures, QR codes) finish decoding before print/PDF
+    await printWindow.webContents.executeJavaScript(`
+      (async () => {
+        try {
+          if (document.fonts && document.fonts.ready) {
+            await Promise.race([
+              document.fonts.ready,
+              new Promise((r) => setTimeout(r, 1200))
+            ]);
+          }
+          const imgs = Array.from(document.images || []);
+          await Promise.all(imgs.map((img) => {
+            if (img.complete) return Promise.resolve();
+            return new Promise((res) => {
+              img.addEventListener('load', res, { once: true });
+              img.addEventListener('error', res, { once: true });
+              setTimeout(res, 1500);
+            });
+          }));
+          await new Promise((r) => setTimeout(r, 100));
+        } catch {
+          // Proceed with render even if optional font/image loading times out offline
+        }
+      })()
+    `);
+
+    return printWindow;
+  } catch (err) {
+    cleanupTempPrintFile(tempHtmlPath);
+    if (!printWindow.isDestroyed()) {
+      printWindow.destroy();
+    }
+    throw new Error(sanitizeRenderErrorMessage(err, 'Failed to prepare print/PDF preview window.'));
+  }
 }
 
 export class PrintService {
@@ -195,7 +284,7 @@ export class PrintService {
       );
 
       const mmToInches = (mm: number) => Math.max(0, Number((mm / 25.4).toFixed(3)));
-      return await printWindow.webContents.printToPDF({
+      const pdfBuffer = await printWindow.webContents.printToPDF({
         printBackground: true,
         landscape: isThermal ? false : options.orientation === 'landscape',
         pageSize: resolvePdfPageSize(options) as any,
@@ -209,6 +298,10 @@ export class PrintService {
             },
         preferCSSPageSize: false,
       });
+      if (!pdfBuffer || pdfBuffer.byteLength === 0) {
+        throw new Error('Rendered PDF document is empty.');
+      }
+      return pdfBuffer;
     } finally {
       if (printWindow && !printWindow.isDestroyed()) {
         printWindow.close();
@@ -238,6 +331,7 @@ export class PrintService {
       }
 
       const pdfBuffer = await this.renderHtmlToPdfBuffer(htmlContent, options);
+      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
       fs.writeFileSync(targetPath, pdfBuffer);
       return {
         success: true,
@@ -245,7 +339,7 @@ export class PrintService {
         byteLength: pdfBuffer.byteLength,
       };
     } catch (err: any) {
-      return { success: false, error: err?.message || 'PDF export failed' };
+      return { success: false, error: sanitizeRenderErrorMessage(err, 'PDF export failed') };
     }
   }
 }

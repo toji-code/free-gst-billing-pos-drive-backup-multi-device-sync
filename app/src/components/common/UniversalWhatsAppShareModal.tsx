@@ -552,7 +552,7 @@ export const UniversalWhatsAppShareModal: React.FC = () => {
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* LEFT COLUMN: Recipients (Parties + Custom Numbers) */}
-          <div className="lg:col-span-5 flex flex-col gap-3">
+          <div className="lg:col-span-5 flex flex-col gap-3 min-w-0">
             {/* Active Selected Recipients Chips */}
             <div className="border border-border rounded-lg p-3 bg-muted/20">
               <div className="flex items-center justify-between mb-2">
@@ -737,8 +737,8 @@ export const UniversalWhatsAppShareModal: React.FC = () => {
           </div>
 
           {/* RIGHT COLUMN: Message Editor, PDF Attachment & UPI Options */}
-          <div className="lg:col-span-7 flex flex-col gap-3">
-            <div className="border border-border rounded-lg p-3.5 bg-card space-y-2 flex-1 flex flex-col">
+          <div className="lg:col-span-7 flex flex-col gap-3 min-w-0">
+            <div className="border border-border rounded-lg p-3.5 bg-card space-y-2 flex-1 flex flex-col min-w-0">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   WhatsApp Message Text
@@ -850,7 +850,7 @@ export const UniversalWhatsAppShareModal: React.FC = () => {
 
             {feedback && (
               <div
-                className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
+                className={`p-3 rounded-lg border text-xs flex items-start gap-2 min-w-0 max-w-full max-h-36 overflow-y-auto ${
                   feedback.kind === 'success'
                     ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
                     : feedback.kind === 'error'
@@ -863,7 +863,9 @@ export const UniversalWhatsAppShareModal: React.FC = () => {
                 ) : (
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 )}
-                <span>{feedback.text}</span>
+                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                  {feedback.text}
+                </span>
               </div>
             )}
           </div>
