@@ -102,6 +102,27 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
     }
   });
 
+  ipcMain.handle('migration:exportTallyMastersXmlFile', async (_, outputPath: string) => {
+    try {
+      const res = await TallyXmlService.exportMastersXmlToFile(outputPath);
+      return { success: true, ...res };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle(
+    'migration:exportTallyVouchersXmlFile',
+    async (_, outputPath: string, options?: { fromDate?: string; toDate?: string; txnTypes?: number[] }) => {
+      try {
+        const res = await TallyXmlService.exportVouchersXmlToFile(outputPath, options);
+        return { success: true, ...res };
+      } catch (err: any) {
+        return { success: false, error: err.message };
+      }
+    }
+  );
+
   // 4. Excel Import & Template Handlers
   ipcMain.handle('migration:downloadExcelTemplate', async (_, entityType: 'items' | 'parties', savePath: string) => {
     try {

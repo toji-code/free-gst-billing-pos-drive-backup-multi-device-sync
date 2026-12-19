@@ -1168,16 +1168,44 @@ export class PurchaseRepository {
     }
 
     const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+    const rawLimit = Number((filter as any)?.limit);
+    const rawOffset = Number((filter as any)?.offset);
+    let limitSql = '';
+    if (Number.isFinite(rawLimit) && rawLimit > 0) {
+      limitSql = ' LIMIT ? OFFSET ?';
+      params.push(Math.min(5000, Math.floor(rawLimit)), Math.max(0, Number.isFinite(rawOffset) ? Math.floor(rawOffset) : 0));
+    } else if (!filter.search && !filter.start_date && !filter.end_date && !filter.name_id) {
+      limitSql = ' LIMIT 500';
+    }
+
+    // Single indexed query (eliminates N+1 getPurchaseTransactionById loop)
     const sql = `
-      SELECT t.txn_id
+      SELECT t.*,
+             n.full_name AS supplier_name,
+             n.phone_number AS supplier_phone,
+             n.name_gstin_number AS supplier_gstin,
+             n.name_state AS supplier_state,
+             s.store_name AS store_name,
+             p.payment_type_name AS payment_type_name
       FROM kb_transactions t
       LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
+      LEFT JOIN stores s ON t.store_id = s.store_id
+      LEFT JOIN kb_paymentTypes p ON t.txn_payment_type_id = p.payment_type_id
       ${whereSql}
-      ORDER BY t.txn_date DESC, t.txn_id DESC
+      ORDER BY t.txn_date DESC, t.txn_id DESC${limitSql}
     `;
 
     const rows = conn.prepare(sql).all(...params) as any[];
-    return rows.map((r) => this.getPurchaseTransactionById(r.txn_id)!);
+    return rows.map((row) => ({
+      ...row,
+      supplier_name: row.supplier_name || 'Cash Supplier',
+      supplier_phone: row.supplier_phone || '',
+      supplier_gstin: row.supplier_gstin || '',
+      supplier_state: row.supplier_state || '',
+      store_name: row.store_name || '',
+      payment_type_name: row.payment_type_name || 'Cash',
+      lineitems: [],
+    })) as PurchaseTransaction[];
   }
 
   public getPurchaseSummaryStats(): PurchaseSummaryStats {

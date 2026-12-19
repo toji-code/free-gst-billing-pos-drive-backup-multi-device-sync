@@ -49,9 +49,22 @@ export class SQLiteConnection {
     }
 
     const conn = new SQLiteConnection(SQL, db, dbPath);
-    // Enforce required pragmas
-    conn.exec('PRAGMA foreign_keys = ON;');
-    conn.exec('PRAGMA synchronous = NORMAL;');
+    // Apply performance & integrity PRAGMAs directly without triggering redundant full-DB persist() on open
+    const startupPragmas = [
+      'PRAGMA foreign_keys = ON;',
+      'PRAGMA journal_mode = WAL;',
+      'PRAGMA synchronous = NORMAL;',
+      'PRAGMA cache_size = -64000;',
+      'PRAGMA temp_store = MEMORY;',
+      'PRAGMA mmap_size = 268435456;',
+    ];
+    for (const pragma of startupPragmas) {
+      try {
+        db.run(pragma);
+      } catch {
+        // Ignore unsupported VFS pragmas (e.g., WAL/mmap under WASM memory VFS)
+      }
+    }
     return conn;
   }
 

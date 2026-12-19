@@ -83,11 +83,75 @@ function normalizeDateStr(val: any): string {
   return m ? m[1] : s;
 }
 
+function secondsToHms(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.min(86399, Math.floor(totalSeconds)));
+  const hh = String(Math.floor(clamped / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((clamped % 3600) / 60)).padStart(2, '0');
+  const ss = String(clamped % 60).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+function resolveBillDateTime(txnDate: any, txnTime: any, txnDateCreated: any): { dateOnly: string; dateTime: string } {
+  const dateOnly = normalizeDateStr(txnDate || txnDateCreated);
+  const rawTime = Number(txnTime);
+  if (Number.isFinite(rawTime) && rawTime > 0 && rawTime < 86400) {
+    return { dateOnly, dateTime: `${dateOnly} ${secondsToHms(rawTime)}` };
+  }
+  const createdStr = txnDateCreated ? String(txnDateCreated).trim() : '';
+  const timeMatch = createdStr.match(/\b(\d{2}:\d{2}:\d{2})\b/);
+  if (timeMatch && timeMatch[1] !== '00:00:00') {
+    return { dateOnly, dateTime: `${dateOnly} ${timeMatch[1]}` };
+  }
+  return { dateOnly, dateTime: `${dateOnly} 00:00:00` };
+}
+
+function round2(n: number): number {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function normalizeStateKey(s: any): string {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/^\d{1,2}\s*[-–]\s*/, '')
+    .trim();
+}
+
 function firstDefined(...values: any[]): any {
   for (const v of values) {
     if (v !== undefined && v !== null) return v;
   }
   return undefined;
+}
+
+/**
+ * Fast post-import reconciliation pass:
+ * - Reconciles transaction payment status flags (1=Unpaid, 2=Partial, 3=Paid) using voucher balances and linked payments.
+ * - Preserves exact source party balances (kb_names.amount) and runs ANALYZE for instant query plans.
+ */
+function reconcileAllAfterImport(targetConn: SQLiteConnection): void {
+  try {
+    // Derive payment status cleanly from txn_cash_amount / txn_balance_amount / txn_total_amount
+    // when status is missing/invalid (keep cancelled = 4 untouched).
+    targetConn.exec(`
+      UPDATE kb_transactions
+      SET txn_status = CASE
+        WHEN txn_status = 4 THEN 4
+        WHEN txn_type IN (1, 2) AND txn_balance_amount <= 0.01 AND txn_total_amount > 0 THEN 3
+        WHEN txn_type IN (1, 2) AND txn_cash_amount > 0.01 AND txn_balance_amount > 0.01 THEN 2
+        WHEN txn_type IN (1, 2) AND txn_cash_amount <= 0.01 AND txn_balance_amount > 0.01 THEN 1
+        ELSE COALESCE(txn_status, 3)
+      END
+      WHERE txn_status IS NULL OR txn_status NOT IN (1, 2, 3, 4);
+    `);
+  } catch {
+    // non-fatal
+  }
+
+  try {
+    targetConn.exec('ANALYZE;');
+  } catch {
+    // non-fatal
+  }
 }
 
 export class VypMigrationService {
@@ -1134,6 +1198,8 @@ export class VypMigrationService {
                     targetConn.exec('DELETE FROM kb_linked_transactions WHERE link_id > 0;');
                   }
                   const txnIdMap = new Map<number, number>();
+                  const txnInterStateMap = new Map<number, boolean>();
+                  const firmStateKey = normalizeStateKey(sourceFirm.firm_state);
                   const txns = getAll(sourceDb, 'SELECT * FROM kb_transactions');
                   onProgress?.('transactions', 62, `Importing ${txns.length} transactions...`);
 
@@ -1151,12 +1217,39 @@ export class VypMigrationService {
                     }
                     const mappedPartyId = t.txn_name_id ? partyIdMap.get(Number(t.txn_name_id)) ?? t.txn_name_id : null;
                     const mappedStoreId = t.store_id ? storeIdMap.get(Number(t.store_id)) ?? defaultTargetStoreId : defaultTargetStoreId;
-                    const cashAmt = Number(t.txn_cash_amount) || 0;
-                    const balAmt = Number(t.txn_balance_amount) || 0;
+                    const cashAmt = round2(Number(t.txn_cash_amount) || 0);
+                    const balAmt = round2(Number(t.txn_balance_amount) || 0);
                     const totalAmt =
                       t.txn_total_amount != null
-                        ? Number(t.txn_total_amount) || 0
-                        : Math.round((cashAmt + balAmt) * 100) / 100;
+                        ? round2(Number(t.txn_total_amount) || 0)
+                        : round2(cashAmt + balAmt);
+
+                    const { dateOnly, dateTime } = resolveBillDateTime(t.txn_date, t.txn_time, t.txn_date_created);
+                    const posKey = normalizeStateKey(t.txn_place_of_supply);
+                    const isInterState = Boolean(firmStateKey && posKey && firmStateKey !== posKey);
+                    const taxAmt = round2(Number(t.txn_tax_amount) || 0);
+                    let cgstAmt = round2(Number(t.txn_cgst_amount) || 0);
+                    let sgstAmt = round2(Number(t.txn_sgst_amount) || 0);
+                    let igstAmt = round2(Number(t.txn_igst_amount) || 0);
+                    if (taxAmt > 0 && cgstAmt === 0 && sgstAmt === 0 && igstAmt === 0) {
+                      if (isInterState) {
+                        igstAmt = taxAmt;
+                      } else {
+                        cgstAmt = round2(taxAmt / 2);
+                        sgstAmt = round2(taxAmt - cgstAmt);
+                      }
+                    }
+
+                    // Preserve Vyapar txn_payment_status (1=Unpaid, 2=Partial, 3=Paid) directly in txn_status
+                    const rawPayStatus = Number(t.txn_payment_status);
+                    const resolvedTxnStatus =
+                      rawPayStatus === 1 || rawPayStatus === 2 || rawPayStatus === 3 || rawPayStatus === 4
+                        ? rawPayStatus
+                        : balAmt <= 0.01
+                          ? 3
+                          : cashAmt > 0.01
+                            ? 2
+                            : 1;
 
                     const insTxn = targetConn
                       .prepare(`
@@ -1172,8 +1265,8 @@ export class VypMigrationService {
                       `)
                       .run(
                         isCleanCompany ? t.txn_id : null,
-                        t.txn_date_created || new Date().toISOString(),
-                        t.txn_date_modified || new Date().toISOString(),
+                        dateTime,
+                        t.txn_date_modified || dateTime,
                         mappedPartyId,
                         t.txn_firm_id ?? 1,
                         cashAmt,
@@ -1181,20 +1274,20 @@ export class VypMigrationService {
                         totalAmt,
                         t.txn_type ?? 1,
                         t.txn_sub_type ?? 1,
-                        normalizeDateStr(t.txn_date),
+                        dateOnly,
                         t.txn_due_date ? normalizeDateStr(t.txn_due_date) : null,
                         Number(t.txn_discount_percent) || 0,
-                        Number(t.txn_discount_amount) || 0,
-                        Number(t.txn_tax_amount) || 0,
-                        Number(t.txn_cgst_amount) || 0,
-                        Number(t.txn_sgst_amount) || 0,
-                        Number(t.txn_igst_amount) || 0,
-                        Number(t.txn_cess_amount) || 0,
+                        round2(Number(t.txn_discount_amount) || 0),
+                        taxAmt,
+                        cgstAmt,
+                        sgstAmt,
+                        igstAmt,
+                        round2(Number(t.txn_cess_amount) || 0),
                         ref,
-                        t.txn_status ?? 1,
+                        resolvedTxnStatus,
                         t.txn_reverse_charge ?? 0,
                         t.txn_place_of_supply || null,
-                        Number(t.txn_round_off_amount) || 0,
+                        round2(Number(t.txn_round_off_amount) || 0),
                         t.txn_itc_applicable ?? 1,
                         t.txn_eway_bill_number || null,
                         t.txn_irn_number || null,
@@ -1205,7 +1298,9 @@ export class VypMigrationService {
                         t.txn_notes || '',
                         t.txn_terms || ''
                       );
-                    txnIdMap.set(Number(t.txn_id), isCleanCompany ? Number(t.txn_id) : Number(insTxn.lastInsertRowid));
+                    const newTxnId = isCleanCompany ? Number(t.txn_id) : Number(insTxn.lastInsertRowid);
+                    txnIdMap.set(Number(t.txn_id), newTxnId);
+                    txnInterStateMap.set(newTxnId, isInterState);
                     stats.transactions++;
                   }
 
@@ -1239,6 +1334,24 @@ export class VypMigrationService {
                         (l.item_name && String(l.item_name).trim()) ||
                         (srcItemId != null ? itemNameBySrcId.get(srcItemId) : undefined) ||
                         'Item';
+                      const liTotal = Number(l.total_amount) || 0;
+                      const liTax = Number(l.lineitem_tax_amount) || 0;
+                      const liTaxable =
+                        l.lineitem_taxable_amount != null
+                          ? Number(l.lineitem_taxable_amount) || 0
+                          : round2(liTotal - liTax);
+                      const isInter = txnInterStateMap.get(mappedTxnId) || false;
+                      let liCgst = Number(l.lineitem_cgst_amount) || 0;
+                      let liSgst = Number(l.lineitem_sgst_amount) || 0;
+                      let liIgst = Number(l.lineitem_igst_amount) || 0;
+                      if (liTax > 0 && liCgst === 0 && liSgst === 0 && liIgst === 0) {
+                        if (isInter) {
+                          liIgst = round2(liTax);
+                        } else {
+                          liCgst = round2(liTax / 2);
+                          liSgst = round2(liTax - liCgst);
+                        }
+                      }
 
                       targetConn
                         .prepare(`
@@ -1259,13 +1372,13 @@ export class VypMigrationService {
                           resolvedItemName,
                           l.quantity != null ? Number(l.quantity) : 0,
                           Number(l.priceperunit) || 0,
-                          Number(l.total_amount) || 0,
-                          Number(l.lineitem_tax_amount) || 0,
+                          liTotal,
+                          liTax,
                           l.lineitem_tax_type ?? 1,
-                          Number(l.lineitem_cgst_amount) || 0,
-                          Number(l.lineitem_sgst_amount) || 0,
-                          Number(l.lineitem_igst_amount) || 0,
-                          Number(l.lineitem_taxable_amount) || 0,
+                          liCgst,
+                          liSgst,
+                          liIgst,
+                          liTaxable,
                           Number(l.lineitem_discount_amount) || 0,
                           Number(l.lineitem_discount_percent) || 0,
                           mappedUnitId,
@@ -1329,11 +1442,31 @@ export class VypMigrationService {
                   }
                 }
 
-                // 7. Reconcile multi-warehouse stock parity & log audit
+                // 7. Reconcile multi-warehouse stock parity, payment status, ANALYZE & audit log
                 if (selections.items) {
                   onProgress?.('reconciling', 95, 'Reconciling stock & balances...');
                   reconcileAllWarehouseStock(targetConn);
                 }
+
+                // Backfill txn_tax_amount on transactions from imported line items when source txn_tax_amount was 0/null
+                if (selections.historicalTransactions && historicalMode === 'full_history') {
+                  targetConn.exec(`
+                    UPDATE kb_transactions
+                    SET txn_tax_amount = COALESCE((
+                      SELECT ROUND(SUM(li.lineitem_tax_amount), 2)
+                      FROM kb_lineitems li
+                      WHERE li.lineitem_txn_id = kb_transactions.txn_id
+                    ), 0)
+                    WHERE COALESCE(txn_tax_amount, 0) = 0
+                      AND EXISTS (
+                        SELECT 1 FROM kb_lineitems li
+                        WHERE li.lineitem_txn_id = kb_transactions.txn_id
+                          AND li.lineitem_tax_amount > 0
+                      );
+                  `);
+                }
+
+                reconcileAllAfterImport(targetConn);
 
                 try {
                   ActivityLoggerService.log(

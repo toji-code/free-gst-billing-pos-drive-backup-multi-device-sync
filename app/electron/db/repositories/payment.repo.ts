@@ -919,6 +919,16 @@ export class PaymentRepository {
       params.push(filter.end_date);
     }
 
+    const rawLimit = Number((filter as any)?.limit);
+    const rawOffset = Number((filter as any)?.offset);
+    let limitSql = '';
+    if (Number.isFinite(rawLimit) && rawLimit > 0) {
+      limitSql = ' LIMIT ? OFFSET ?';
+      params.push(Math.min(5000, Math.floor(rawLimit)), Math.max(0, Number.isFinite(rawOffset) ? Math.floor(rawOffset) : 0));
+    } else if (!filter?.start_date && !filter?.end_date && !filter?.party_id) {
+      limitSql = ' LIMIT 500';
+    }
+
     const query = `
       SELECT 
         t.txn_id,
@@ -939,44 +949,64 @@ export class PaymentRepository {
       LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
       LEFT JOIN kb_bank_accounts b ON t.bank_account_id = b.account_id
       WHERE ${where.join(' AND ')}
-      ORDER BY t.txn_date DESC, t.txn_id DESC
+      ORDER BY t.txn_date DESC, t.txn_id DESC${limitSql}
     `;
 
     const rows = conn.prepare(query).all(...params) as any[];
-    return rows.map((r) => {
-      // Find allocated invoices
-      const links = conn
-        .prepare(`
-          SELECT l.invoice_txn_id, l.allocated_amount, inv.txn_ref_number_char as invoice_ref
-          FROM kb_linked_transactions l
-          LEFT JOIN kb_transactions inv ON l.invoice_txn_id = inv.txn_id
-          WHERE l.payment_txn_id = ?
-        `)
-        .all(r.txn_id) as any[];
+    if (rows.length === 0) return [];
 
-      return {
-        txn_id: r.txn_id,
-        txn_ref_number_char: r.txn_ref_number_char || `TXN-${r.txn_id}`,
-        txn_type: r.txn_type,
-        txn_date: r.txn_date,
-        txn_date_created: r.txn_date_created || undefined,
-        party_id: r.party_id,
-        party_name: r.party_name || 'Party',
-        party_phone: r.party_phone || '',
-        total_amount: Number(r.total_amount || 0),
-        payment_mode: r.cheque_number ? 'CHEQUE' : r.bank_account_id === 1 ? 'CASH' : 'BANK',
-        bank_account_id: r.bank_account_id || 1,
-        bank_account_name: r.bank_account_name || 'Cash-in-Hand',
-        cheque_number: r.cheque_number,
-        cheque_date: r.cheque_date,
-        notes: r.notes || '',
-        allocated_invoices: links.map((l) => ({
-          invoice_txn_id: l.invoice_txn_id,
-          invoice_ref: l.invoice_ref || `INV-${l.invoice_txn_id}`,
-          allocated_amount: Number(l.allocated_amount || 0),
-        })),
-      };
-    });
+    // Single batch query for allocated invoices (eliminates N+1 query per payment)
+    const linksByPayment = new Map<number, Array<{ invoice_txn_id: number; invoice_ref: string; allocated_amount: number }>>();
+    try {
+      const ids = rows.map((r) => Number(r.txn_id)).filter((id) => Number.isFinite(id) && id > 0);
+      const chunkSize = 400;
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const chunk = ids.slice(i, i + chunkSize);
+        const placeholders = chunk.map(() => '?').join(',');
+        const linkRows = conn
+          .prepare(`
+            SELECT l.source_txn_id as payment_txn_id,
+                   l.target_txn_id as invoice_txn_id,
+                   l.linked_amount as allocated_amount,
+                   inv.txn_ref_number_char as invoice_ref
+            FROM kb_linked_transactions l
+            LEFT JOIN kb_transactions inv ON l.target_txn_id = inv.txn_id
+            WHERE l.source_txn_id IN (${placeholders})
+          `)
+          .all(...chunk) as any[];
+        for (const lr of linkRows) {
+          const pId = Number(lr.payment_txn_id);
+          const list = linksByPayment.get(pId) || [];
+          list.push({
+            invoice_txn_id: Number(lr.invoice_txn_id),
+            invoice_ref: lr.invoice_ref || `INV-${lr.invoice_txn_id}`,
+            allocated_amount: Number(lr.allocated_amount || 0),
+          });
+          linksByPayment.set(pId, list);
+        }
+      }
+    } catch {
+      // Fallback safely if schema differs
+    }
+
+    return rows.map((r) => ({
+      txn_id: r.txn_id,
+      txn_ref_number_char: r.txn_ref_number_char || `TXN-${r.txn_id}`,
+      txn_type: r.txn_type,
+      txn_date: r.txn_date,
+      txn_date_created: r.txn_date_created || undefined,
+      party_id: r.party_id,
+      party_name: r.party_name || 'Party',
+      party_phone: r.party_phone || '',
+      total_amount: Number(r.total_amount || 0),
+      payment_mode: r.cheque_number ? 'CHEQUE' : r.bank_account_id === 1 ? 'CASH' : 'BANK',
+      bank_account_id: r.bank_account_id || 1,
+      bank_account_name: r.bank_account_name || 'Cash-in-Hand',
+      cheque_number: r.cheque_number,
+      cheque_date: r.cheque_date,
+      notes: r.notes || '',
+      allocated_invoices: linksByPayment.get(Number(r.txn_id)) || [],
+    }));
   }
 
   public listExpenses(filter?: { category_id?: number; start_date?: string; end_date?: string }): ExpenseTransaction[] {

@@ -1113,6 +1113,16 @@ export class SalesRepository {
 
     query += ' ORDER BY t.txn_date DESC, t.txn_id DESC';
 
+    const rawLimit = Number((filter as any)?.limit);
+    const rawOffset = Number((filter as any)?.offset);
+    if (Number.isFinite(rawLimit) && rawLimit > 0) {
+      query += ' LIMIT ? OFFSET ?';
+      params.push(Math.min(5000, Math.floor(rawLimit)), Math.max(0, Number.isFinite(rawOffset) ? Math.floor(rawOffset) : 0));
+    } else if (!filter?.search && !filter?.start_date && !filter?.end_date && !filter?.name_id) {
+      // Prevent accidentally pulling 15,000+ rows into renderer memory on initial unfiltered load
+      query += ' LIMIT 500';
+    }
+
     const rows = conn.prepare(query).all(...params) as any[];
 
     return rows.map((row) => {

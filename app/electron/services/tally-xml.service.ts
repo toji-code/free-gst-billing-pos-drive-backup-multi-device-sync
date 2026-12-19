@@ -1,6 +1,83 @@
+import fs from 'fs';
+import path from 'path';
 import { XMLParser } from 'fast-xml-parser';
-import { getDatabaseConnection } from '../db/connection';
+import { getDatabaseConnection, SQLiteConnection } from '../db/connection';
 import { TallyExportOptions, TallyImportResult } from '../../src/types/migration';
+
+function round2(n: number): number {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function round5(n: number): number {
+  return Math.round((Number(n) || 0) * 100000) / 100000;
+}
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatTallyDate(dateStr: string): string {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}${m[2]}${m[3]}`;
+  return new Date().toISOString().slice(0, 10).replace(/-/g, '');
+}
+
+function formatTallyDateTime(dateStr: string, dateCreated?: string): string {
+  const m = String(dateStr || dateCreated || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const tm = String(dateCreated || '').match(/\b(\d{2}):(\d{2})/);
+  const hhmm = tm ? `${tm[1]}:${tm[2]}` : '00:00';
+  if (!m) return `1-Jan-2026 at ${hhmm}`;
+  const yr = m[1];
+  const mo = MONTHS_SHORT[Math.max(0, Math.min(11, Number(m[2]) - 1))];
+  const day = String(Number(m[3]));
+  return `${day}-${mo}-${yr} at ${hhmm}`;
+}
+
+function writeChunk(stream: fs.WriteStream, chunk: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (stream.write(chunk, 'utf8')) {
+      resolve();
+      return;
+    }
+    const onDrain = () => {
+      stream.removeListener('error', onError);
+      resolve();
+    };
+    const onError = (err: Error) => {
+      stream.removeListener('drain', onDrain);
+      reject(err);
+    };
+    stream.once('drain', onDrain);
+    stream.once('error', onError);
+  });
+}
+
+function closeStream(stream: fs.WriteStream): Promise<void> {
+  return new Promise((resolve, reject) => {
+    stream.once('error', reject);
+    stream.end(() => resolve());
+  });
+}
+
+function voucherTypeNameForTally(txnType: number): string {
+  switch (Number(txnType)) {
+    case 1:
+    case 10:
+      return 'Sales';
+    case 2:
+      return 'Purchase';
+    case 3:
+      return 'Receipt';
+    case 4:
+      return 'Payment';
+    case 5:
+      return 'Debit Note';
+    case 6:
+      return 'Credit Note';
+    case 7:
+      return 'Payment';
+    default:
+      return 'Sales';
+  }
+}
 
 function escapeXml(str: string | number | null | undefined): string {
   if (str === null || str === undefined) return '';
@@ -367,6 +444,274 @@ export class TallyXmlService {
         importedItems: 0,
         errors: [err.message || 'Failed to parse Tally XML file'],
       };
+    }
+  }
+
+  /**
+   * Stream-writes a TallyPrime-compatible master.xml directly to disk (constant low RAM footprint).
+   * Matches Vyapar master.xml structure: CURRENCY, UNIT (GSTREPUOM), STOCKITEM, and LEDGER masters.
+   */
+  public static async exportMastersXmlToFile(
+    outputPath: string,
+    explicitConn?: SQLiteConnection
+  ): Promise<{ filePath: string; units: number; stockItems: number; ledgers: number }> {
+    const conn = explicitConn || getDatabaseConnection();
+    const dir = path.dirname(outputPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+    let companyName = 'My Business Enterprise';
+    let firmState = 'Karnataka';
+    try {
+      const firm = conn.prepare('SELECT firm_name, firm_state FROM kb_firms LIMIT 1').get() as any;
+      if (firm?.firm_name) companyName = String(firm.firm_name);
+      if (firm?.firm_state) firmState = String(firm.firm_state);
+    } catch {
+      // ignore
+    }
+
+    const stream = fs.createWriteStream(outputPath, { encoding: 'utf8', highWaterMark: 128 * 1024 });
+    let unitCount = 0;
+    let stockCount = 0;
+    let ledgerCount = 0;
+
+    try {
+      await writeChunk(
+        stream,
+        `<ENVELOPE>\n  <HEADER>\n    <TALLYREQUEST>Import Data</TALLYREQUEST>\n  </HEADER>\n  <BODY>\n    <IMPORTDATA>\n      <REQUESTDESC>\n        <REPORTNAME>All Masters</REPORTNAME>\n        <STATICVARIABLES>\n          <SVCURRENTCOMPANY>${escapeXml(companyName)}</SVCURRENTCOMPANY>\n        </STATICVARIABLES>\n      </REQUESTDESC>\n      <REQUESTDATA>\n`
+      );
+
+      // 1. Currency Master
+      await writeChunk(
+        stream,
+        `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <CURRENCY NAME="₹" RESERVEDNAME="">\n            <MAILINGNAME>INR</MAILINGNAME>\n            <ORIGINALNAME>₹</ORIGINALNAME>\n            <EXPANDEDSYMBOL>INR</EXPANDEDSYMBOL>\n            <DECIMALSYMBOL>paise</DECIMALSYMBOL>\n            <ISUPDATINGTARGETID>No</ISUPDATINGTARGETID>\n            <ASORIGINAL>Yes</ASORIGINAL>\n            <ISSUFFIX>No</ISSUFFIX>\n            <HASSPACE>Yes</HASSPACE>\n            <INMILLIONS>No</INMILLIONS>\n            <DECIMALPLACES>2</DECIMALPLACES>\n            <DECIMALPLACESFORPRINTING>2</DECIMALPLACESFORPRINTING>\n          </CURRENCY>\n        </TALLYMESSAGE>\n`
+      );
+
+      // 2. Unit Masters
+      const units = conn.prepare('SELECT * FROM kb_item_units ORDER BY unit_short_name ASC').all() as any[];
+      for (const u of units) {
+        const shortName = String(u.unit_short_name || u.unit_name || 'UNT').trim();
+        const fullName = String(u.unit_name || shortName).trim().toUpperCase();
+        await writeChunk(
+          stream,
+          `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <UNIT NAME="${escapeXml(shortName)}" RESERVEDNAME="">\n            <NAME>${escapeXml(shortName)}</NAME>\n            <GSTREPUOM>${escapeXml(`${shortName}-${fullName}`)}</GSTREPUOM>\n            <ISUPDATINGTARGETID>No</ISUPDATINGTARGETID>\n            <ASORIGINAL>Yes</ASORIGINAL>\n            <ISGSTEXCLUDED>No</ISGSTEXCLUDED>\n            <ISSIMPLEUNIT>Yes</ISSIMPLEUNIT>\n            <DECIMALPLACES>2</DECIMALPLACES>\n          </UNIT>\n        </TALLYMESSAGE>\n`
+        );
+        unitCount++;
+      }
+
+      // 3. Stock Items
+      const items = conn
+        .prepare(`
+          SELECT i.*, u.unit_short_name, tc.tax_rate
+          FROM kb_items i
+          LEFT JOIN kb_item_units u ON i.base_unit_id = u.unit_id
+          LEFT JOIN kb_tax_code tc ON i.item_tax_id = tc.tax_code_id
+          WHERE COALESCE(i.item_is_active, 1) = 1
+          ORDER BY i.item_name ASC
+        `)
+        .all() as any[];
+
+      for (const it of items) {
+        const name = String(it.item_name || 'Item').trim();
+        const unit = String(it.unit_short_name || 'Pcs').trim();
+        const qty = round5(Number(it.item_stock_quantity) || 0);
+        const rate = round5(Number(it.item_purchase_unit_price) || Number(it.item_sale_unit_price) || 0);
+        const val = round2(Number(it.item_stock_value) || qty * rate);
+        const taxRate = Number(it.tax_rate) || 0;
+        const taxability = taxRate > 0 ? 'Taxable' : 'Nil Rated';
+        const halfRate = round2(taxRate / 2);
+
+        await writeChunk(
+          stream,
+          `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <STOCKITEM NAME="${escapeXml(name)}" RESERVEDNAME="">\n            <GSTAPPLICABLE>&#4; Applicable</GSTAPPLICABLE>\n            <GSTTYPEOFSUPPLY>Goods</GSTTYPEOFSUPPLY>\n            <BASEUNITS>${escapeXml(unit)}</BASEUNITS>\n            <COSTINGMETHOD>Avg. Cost</COSTINGMETHOD>\n            <VALUATIONMETHOD>Avg. Price</VALUATIONMETHOD>\n            <ISBATCHWISEON>No</ISBATCHWISEON>\n            <OPENINGBALANCE>${qty} ${escapeXml(unit)}</OPENINGBALANCE>\n            <OPENINGRATE>${rate}/${escapeXml(unit)}</OPENINGRATE>\n            <OPENINGVALUE>${-Math.abs(val)}</OPENINGVALUE>\n            <HSNCODE>${escapeXml(it.item_hsn_sac_code || '')}</HSNCODE>\n            <GSTDETAILS.LIST>\n              <TAXABILITY>${taxability}</TAXABILITY>\n              <HSNCODE>${escapeXml(it.item_hsn_sac_code || '')}</HSNCODE>\n              <STATEWISEDETAILS.LIST>\n                <STATENAME>&#4; Any</STATENAME>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>Central Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${halfRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>State Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${halfRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${taxRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n              </STATEWISEDETAILS.LIST>\n            </GSTDETAILS.LIST>\n            <BATCHALLOCATIONS.LIST>\n              <GODOWNNAME>Main Location</GODOWNNAME>\n              <BATCHNAME>Primary Batch</BATCHNAME>\n              <OPENINGBALANCE>${qty} ${escapeXml(unit)}</OPENINGBALANCE>\n              <OPENINGVALUE>${-Math.abs(val)}</OPENINGVALUE>\n              <OPENINGRATE>${rate}/${escapeXml(unit)}</OPENINGRATE>\n            </BATCHALLOCATIONS.LIST>\n          </STOCKITEM>\n        </TALLYMESSAGE>\n`
+        );
+        stockCount++;
+      }
+
+      // 4. Party Ledgers
+      const parties = conn
+        .prepare('SELECT * FROM kb_names WHERE COALESCE(name_is_active, 1) = 1 ORDER BY full_name ASC')
+        .all() as any[];
+
+      for (const p of parties) {
+        const name = String(p.full_name || 'Party').trim();
+        const parentGroup = Number(p.name_type) === 2 ? 'Sundry Creditors' : 'Sundry Debtors';
+        const gstin = String(p.name_gstin_number || '').trim();
+        const regType = gstin ? 'Regular' : 'Unregistered';
+        const state = String(p.name_state || firmState).trim();
+        const bal = round2(Number(p.amount) || 0);
+        // Tally convention: negative = Debit (receivable), positive = Credit (payable)
+        const tallyBal = bal >= 0 ? -Math.abs(bal) : Math.abs(bal);
+
+        await writeChunk(
+          stream,
+          `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <LEDGER NAME="${escapeXml(name)}" RESERVEDNAME="">\n            <MAILINGNAME.LIST TYPE="String">\n              <MAILINGNAME>${escapeXml(name)}</MAILINGNAME>\n            </MAILINGNAME.LIST>\n            <CURRENCYNAME>₹</CURRENCYNAME>\n            <PINCODE>${escapeXml(p.pincode || '')}</PINCODE>\n            <COUNTRYNAME>India</COUNTRYNAME>\n            <GSTREGISTRATIONTYPE>${regType}</GSTREGISTRATIONTYPE>\n            <VATDEALERTYPE>Regular</VATDEALERTYPE>\n            <PARENT>${parentGroup}</PARENT>\n            <PARTYGSTIN>${escapeXml(gstin)}</PARTYGSTIN>\n            <LEDSTATENAME>${escapeXml(state)}</LEDSTATENAME>\n            <ISBILLWISEON>Yes</ISBILLWISEON>\n            <OPENINGBALANCE>${tallyBal}</OPENINGBALANCE>\n            <ADDRESS.LIST TYPE="String">\n              <ADDRESS>${escapeXml(p.address || '')}</ADDRESS>\n            </ADDRESS.LIST>\n          </LEDGER>\n        </TALLYMESSAGE>\n`
+        );
+        ledgerCount++;
+      }
+
+      await writeChunk(stream, `      </REQUESTDATA>\n    </IMPORTDATA>\n  </BODY>\n</ENVELOPE>\n`);
+      await closeStream(stream);
+      return { filePath: outputPath, units: unitCount, stockItems: stockCount, ledgers: ledgerCount };
+    } catch (err) {
+      stream.destroy();
+      throw err;
+    }
+  }
+
+  /**
+   * Stream-writes a TallyPrime-compatible voucher.xml directly to disk (handles 16k+ vouchers & 70k+ line items in constant RAM).
+   */
+  public static async exportVouchersXmlToFile(
+    outputPath: string,
+    options: { fromDate?: string; toDate?: string; txnTypes?: number[] } = {},
+    explicitConn?: SQLiteConnection
+  ): Promise<{ filePath: string; vouchers: number; lineItems: number }> {
+    const conn = explicitConn || getDatabaseConnection();
+    const dir = path.dirname(outputPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+    let companyName = 'My Business Enterprise';
+    let firmState = 'Karnataka';
+    try {
+      const firm = conn.prepare('SELECT firm_name, firm_state FROM kb_firms LIMIT 1').get() as any;
+      if (firm?.firm_name) companyName = String(firm.firm_name);
+      if (firm?.firm_state) firmState = String(firm.firm_state);
+    } catch {
+      // ignore
+    }
+
+    const where: string[] = ['COALESCE(t.is_deleted, 0) = 0', 'COALESCE(t.txn_status, 0) != 4'];
+    const params: any[] = [];
+    if (options.fromDate) {
+      where.push('substr(t.txn_date, 1, 10) >= ?');
+      params.push(options.fromDate.slice(0, 10));
+    }
+    if (options.toDate) {
+      where.push('substr(t.txn_date, 1, 10) <= ?');
+      params.push(options.toDate.slice(0, 10));
+    }
+    if (options.txnTypes && options.txnTypes.length > 0) {
+      where.push(`t.txn_type IN (${options.txnTypes.map(() => '?').join(',')})`);
+      params.push(...options.txnTypes);
+    } else {
+      where.push('t.txn_type IN (1, 2, 3, 4, 5, 6, 10)');
+    }
+
+    const stream = fs.createWriteStream(outputPath, { encoding: 'utf8', highWaterMark: 256 * 1024 });
+    let voucherCount = 0;
+    let lineItemCount = 0;
+
+    try {
+      await writeChunk(
+        stream,
+        `<ENVELOPE>\n  <HEADER>\n    <TALLYREQUEST>Import Data</TALLYREQUEST>\n  </HEADER>\n  <BODY>\n    <IMPORTDATA>\n      <REQUESTDESC>\n        <REPORTNAME>Vouchers</REPORTNAME>\n        <STATICVARIABLES>\n          <SVCURRENTCOMPANY>${escapeXml(companyName)}</SVCURRENTCOMPANY>\n        </STATICVARIABLES>\n      </REQUESTDESC>\n      <REQUESTDATA>\n`
+      );
+
+      // Stream vouchers in paginated chunks to keep RAM flat
+      const pageSize = 500;
+      let offset = 0;
+      const whereSql = where.join(' AND ');
+
+      while (true) {
+        const txns = conn
+          .prepare(`
+            SELECT t.*, n.full_name AS party_name, n.name_state AS party_state
+            FROM kb_transactions t
+            LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
+            WHERE ${whereSql}
+            ORDER BY t.txn_date ASC, t.txn_id ASC
+            LIMIT ? OFFSET ?
+          `)
+          .all(...params, pageSize, offset) as any[];
+
+        if (txns.length === 0) break;
+
+        // Batch-load line items for this chunk in ONE query (no N+1!)
+        const txnIds = txns.map((t) => Number(t.txn_id));
+        const placeholders = txnIds.map(() => '?').join(',');
+        const liRows = conn
+          .prepare(`
+            SELECT li.*, u.unit_short_name
+            FROM kb_lineitems li
+            LEFT JOIN kb_item_units u ON li.lineitem_unit_id = u.unit_id
+            WHERE li.lineitem_txn_id IN (${placeholders})
+            ORDER BY li.lineitem_id ASC
+          `)
+          .all(...txnIds) as any[];
+
+        const liByTxn = new Map<number, any[]>();
+        for (const li of liRows) {
+          const tid = Number(li.lineitem_txn_id);
+          const arr = liByTxn.get(tid) || [];
+          arr.push(li);
+          liByTxn.set(tid, arr);
+        }
+
+        for (const t of txns) {
+          const vchType = voucherTypeNameForTally(t.txn_type);
+          const isSaleSide = Number(t.txn_type) === 1 || Number(t.txn_type) === 10 || Number(t.txn_type) === 5;
+          const partyName = String(t.party_name || 'Cash').trim();
+          const state = String(t.party_state || t.txn_place_of_supply || firmState).trim();
+          const tallyDate = formatTallyDate(t.txn_date);
+          const tallyDateTime = formatTallyDateTime(t.txn_date, t.txn_date_created);
+          const refNo = String(t.txn_ref_number_char || t.txn_id);
+          const totalAmt = round2(Number(t.txn_total_amount) || (Number(t.txn_cash_amount) || 0) + (Number(t.txn_balance_amount) || 0));
+          const partySignedAmt = isSaleSide ? -Math.abs(totalAmt) : Math.abs(totalAmt);
+          const partyDeemedPos = isSaleSide ? 'Yes' : 'No';
+          const itemDeemedPos = isSaleSide ? 'No' : 'Yes';
+          const acctLedger = isSaleSide ? 'Sales' : 'Purchase';
+
+          const cgst = round2(Number(t.txn_cgst_amount) || 0);
+          const sgst = round2(Number(t.txn_sgst_amount) || 0);
+          const igst = round2(Number(t.txn_igst_amount) || 0);
+          const roundOff = round2(Number(t.txn_round_off_amount) || 0);
+
+          let buf = `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <VOUCHER REMOTEID="" VCHKEY="" VCHTYPE="${vchType}" ACTION="Create" OBJVIEW="Invoice Voucher View">\n            <DATE>${tallyDate}</DATE>\n            <EFFECTIVEDATE>${tallyDate}</EFFECTIVEDATE>\n            <STATENAME>${escapeXml(state)}</STATENAME>\n            <COUNTRYOFRESIDENCE>India</COUNTRYOFRESIDENCE>\n            <PARTYNAME>${escapeXml(partyName)}</PARTYNAME>\n            <VOUCHERTYPENAME>${vchType}</VOUCHERTYPENAME>\n            <REFERENCE>${escapeXml(refNo)}</REFERENCE>\n            <VOUCHERNUMBER>${escapeXml(refNo)}</VOUCHERNUMBER>\n            <PARTYLEDGERNAME>${escapeXml(partyName)}</PARTYLEDGERNAME>\n            <BASICBASEPARTYNAME>${escapeXml(partyName)}</BASICBASEPARTYNAME>\n            <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>\n            <PLACEOFSUPPLY>${escapeXml(state)}</PLACEOFSUPPLY>\n            <BASICBUYERNAME>${escapeXml(partyName)}</BASICBUYERNAME>\n            <BASICDATETIMEOFINVOICE>${escapeXml(tallyDateTime)}</BASICDATETIMEOFINVOICE>\n            <BASICDATETIMEOFREMOVAL>${escapeXml(tallyDateTime)}</BASICDATETIMEOFREMOVAL>\n            <ISINVOICE>Yes</ISINVOICE>\n            <NARRATION>${escapeXml(t.txn_description || '')}</NARRATION>\n            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>${escapeXml(partyName)}</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${partyDeemedPos}</ISDEEMEDPOSITIVE>\n              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>\n              <AMOUNT>${partySignedAmt}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
+
+          if (cgst > 0) {
+            const signed = isSaleSide ? Math.abs(cgst) : -Math.abs(cgst);
+            buf += `            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>CGST</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n              <AMOUNT>${signed}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
+          }
+          if (sgst > 0) {
+            const signed = isSaleSide ? Math.abs(sgst) : -Math.abs(sgst);
+            buf += `            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>SGST</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n              <AMOUNT>${signed}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
+          }
+          if (igst > 0) {
+            const signed = isSaleSide ? Math.abs(igst) : -Math.abs(igst);
+            buf += `            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>IGST</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n              <AMOUNT>${signed}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
+          }
+          if (Math.abs(roundOff) > 0.001) {
+            buf += `            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>Round Off</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n              <AMOUNT>${roundOff}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
+          }
+
+          const items = liByTxn.get(Number(t.txn_id)) || [];
+          for (const li of items) {
+            const unit = String(li.unit_short_name || 'Pcs').trim();
+            const qty = round5(Number(li.quantity) || 0);
+            const liAmt = round2((Number(li.total_amount) || 0) - (Number(li.lineitem_tax_amount) || 0));
+            const signedLiAmt = isSaleSide ? Math.abs(liAmt) : -Math.abs(liAmt);
+            const rate = qty > 0 ? round5(Math.abs(liAmt) / qty) : round5(Number(li.priceperunit) || 0);
+            const itemName = String(li.item_name || 'Item').trim();
+
+            buf += `            <ALLINVENTORYENTRIES.LIST>\n              <STOCKITEMNAME>${escapeXml(itemName)}</STOCKITEMNAME>\n              <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n              <RATE>${rate}/${escapeXml(unit)}</RATE>\n              <DISCOUNT>${round2(Number(li.lineitem_discount_percent) || 0)}</DISCOUNT>\n              <AMOUNT>${signedLiAmt}</AMOUNT>\n              <ACTUALQTY> ${qty} ${escapeXml(unit)}</ACTUALQTY>\n              <BILLEDQTY> ${qty} ${escapeXml(unit)}</BILLEDQTY>\n              <BATCHALLOCATIONS.LIST>\n                <GODOWNNAME>Main Location</GODOWNNAME>\n                <BATCHNAME>Primary Batch</BATCHNAME>\n                <AMOUNT>${signedLiAmt}</AMOUNT>\n                <ACTUALQTY> ${qty} ${escapeXml(unit)}</ACTUALQTY>\n                <BILLEDQTY> ${qty} ${escapeXml(unit)}</BILLEDQTY>\n              </BATCHALLOCATIONS.LIST>\n              <ACCOUNTINGALLOCATIONS.LIST>\n                <LEDGERNAME>${acctLedger}</LEDGERNAME>\n                <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n                <AMOUNT>${signedLiAmt}</AMOUNT>\n              </ACCOUNTINGALLOCATIONS.LIST>\n            </ALLINVENTORYENTRIES.LIST>\n`;
+            lineItemCount++;
+          }
+
+          buf += `          </VOUCHER>\n        </TALLYMESSAGE>\n`;
+          await writeChunk(stream, buf);
+          voucherCount++;
+        }
+
+        if (txns.length < pageSize) break;
+        offset += pageSize;
+      }
+
+      await writeChunk(stream, `      </REQUESTDATA>\n    </IMPORTDATA>\n  </BODY>\n</ENVELOPE>\n`);
+      await closeStream(stream);
+      return { filePath: outputPath, vouchers: voucherCount, lineItems: lineItemCount };
+    } catch (err) {
+      stream.destroy();
+      throw err;
     }
   }
 }
