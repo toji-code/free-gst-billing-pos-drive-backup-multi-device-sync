@@ -24,7 +24,7 @@ import {
 import { CHEQUE_STATUS_PENDING } from '../../../src/types/banking';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { SyncEngineService } from '../../services/sync-engine.service';
-import { resolveUniqueVoucherNumber } from './voucher-number';
+import { ensureVoucherSequenceCurrent, resolveUniqueVoucherNumber } from './voucher-number';
 import { SettingsRepository } from './settings.repo';
 import {
   deleteJournalsByTxnId,
@@ -90,27 +90,19 @@ export class PaymentRepository {
 
     return conn.transaction(() => {
       new SettingsRepository(conn).assertDateNotLocked(input.payment_date);
-      // 1. Voucher sequence
+      // 1. Voucher sequence (self-heals stale kb_prefix after Vyapar import)
       const prefixType = input.txn_type;
-      let prefixRow = conn
-        .prepare('SELECT prefix_val, sequence_num FROM kb_prefix WHERE voucher_type = ?')
-        .get(prefixType) as any;
+      const defaultPrefix = input.txn_type === TXN_TYPE_PAYMENT_IN ? 'RCPT-' : 'PAY-';
+      const prefixRow = ensureVoucherSequenceCurrent(conn, prefixType, 1, defaultPrefix);
 
-      if (!prefixRow) {
-        const defaultPrefix = input.txn_type === TXN_TYPE_PAYMENT_IN ? 'RCPT-' : 'PAY-';
-        conn
-          .prepare('INSERT INTO kb_prefix (voucher_type, prefix_val, sequence_num) VALUES (?, ?, 1)')
-          .run(prefixType, defaultPrefix);
-        prefixRow = { prefix_val: defaultPrefix, sequence_num: 1 };
-      }
-
-      const candidateRef = `${prefixRow.prefix_val}${String(prefixRow.sequence_num || 1).padStart(4, '0')}`;
+      const padLen = prefixRow.padLen > 0 ? prefixRow.padLen : 4;
+      const candidateRef = `${prefixRow.prefix_val}${String(prefixRow.sequence_num || 1).padStart(padLen, '0')}`;
       const uniquePay = resolveUniqueVoucherNumber(conn, {
         firmId: 1,
         txnType: prefixType,
         candidateRef,
         prefixVal: prefixRow.prefix_val,
-        padLength: 4,
+        padLength: padLen,
       });
       const refNumber = uniquePay.refNumber;
       if (!uniquePay.collided) {

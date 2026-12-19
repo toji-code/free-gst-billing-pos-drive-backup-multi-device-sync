@@ -25,7 +25,7 @@ import { applyBatchStockDelta, applyWarehouseStockDelta, getPrimaryStoreId } fro
 import { SettingsRepository } from './settings.repo';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { SyncEngineService } from '../../services/sync-engine.service';
-import { resolveUniqueVoucherNumber } from './voucher-number';
+import { ensureVoucherSequenceCurrent, resolveUniqueVoucherNumber } from './voucher-number';
 import {
   deleteJournalsByTxnId,
   postBalancedJournal,
@@ -72,30 +72,20 @@ export class SalesRepository {
 
   public getNextVoucherNumber(txnType: number): { refNumber: string; prefixVal: string } {
     const conn = this.getConn();
-    let prefixRow = conn
-      .prepare('SELECT prefix_val, sequence_num FROM kb_prefix WHERE voucher_type = ?')
-      .get(txnType) as any;
+    let defaultPrefix = '';
+    if (txnType === TXN_TYPE_SALE_INVOICE) defaultPrefix = '';
+    else if (txnType === TXN_TYPE_ESTIMATE) defaultPrefix = 'EST-';
+    else if (txnType === TXN_TYPE_SALE_ORDER) defaultPrefix = 'SO-';
+    else if (txnType === TXN_TYPE_DELIVERY_CHALLAN) defaultPrefix = 'DC-';
+    else if (txnType === TXN_TYPE_SALE_RETURN) defaultPrefix = 'CN-';
+    else if (txnType === TXN_TYPE_PROFORMA_INVOICE) defaultPrefix = 'PI-';
+    else if (txnType === TXN_TYPE_POS_SALE) defaultPrefix = 'POS-';
 
-    if (!prefixRow) {
-      let defaultPrefix = '';
-      if (txnType === TXN_TYPE_SALE_INVOICE) defaultPrefix = '';
-      else if (txnType === TXN_TYPE_ESTIMATE) defaultPrefix = 'EST-';
-      else if (txnType === TXN_TYPE_SALE_ORDER) defaultPrefix = 'SO-';
-      else if (txnType === TXN_TYPE_DELIVERY_CHALLAN) defaultPrefix = 'DC-';
-      else if (txnType === TXN_TYPE_SALE_RETURN) defaultPrefix = 'CN-';
-      else if (txnType === TXN_TYPE_PROFORMA_INVOICE) defaultPrefix = 'PI-';
-      else if (txnType === TXN_TYPE_POS_SALE) defaultPrefix = 'POS-';
+    const prefixRow = ensureVoucherSequenceCurrent(conn, txnType, 1, defaultPrefix);
 
-      conn
-        .prepare('INSERT INTO kb_prefix (voucher_type, prefix_val, sequence_num) VALUES (?, ?, ?)')
-        .run(txnType, defaultPrefix, 1);
-
-      prefixRow = { prefix_val: defaultPrefix, sequence_num: 1 };
-    }
-
-    // Standard 5-digit zero-padded sequential auto-increment: 00001, 00002, 00003...
     const seq = prefixRow.sequence_num || 1;
-    const padded = String(seq).padStart(5, '0');
+    const padLen = prefixRow.padLen > 0 ? prefixRow.padLen : 5;
+    const padded = String(seq).padStart(padLen, '0');
     const baseRef = prefixRow.prefix_val ? `${prefixRow.prefix_val}${padded}` : padded;
     const terminalPrefix = SyncEngineService.getTerminalVoucherPrefix();
     const rawCandidate =
@@ -105,7 +95,7 @@ export class SalesRepository {
       txnType,
       candidateRef: rawCandidate,
       prefixVal: terminalPrefix ? `${terminalPrefix}${prefixRow.prefix_val || ''}` : prefixRow.prefix_val || '',
-      padLength: 5,
+      padLength: padLen,
       syncPrefixSequence: false,
     });
     return { refNumber: resolved.refNumber, prefixVal: prefixRow.prefix_val || '' };

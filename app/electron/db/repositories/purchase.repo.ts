@@ -21,7 +21,7 @@ import { applyBatchStockDelta, applyWarehouseStockDelta, getPrimaryStoreId } fro
 import { SettingsRepository } from './settings.repo';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { SyncEngineService } from '../../services/sync-engine.service';
-import { resolveUniqueVoucherNumber } from './voucher-number';
+import { ensureVoucherSequenceCurrent, resolveUniqueVoucherNumber } from './voucher-number';
 import {
   deleteJournalsByTxnId,
   postBalancedJournal,
@@ -68,29 +68,21 @@ export class PurchaseRepository {
 
   public getNextVoucherNumber(txnType: number): { refNumber: string; prefixVal: string } {
     const conn = this.getConn();
-    let prefixRow = conn
-      .prepare('SELECT prefix_val, sequence_num FROM kb_prefix WHERE voucher_type = ?')
-      .get(txnType) as any;
+    let defaultPrefix = 'PB-';
+    if (txnType === TXN_TYPE_PURCHASE_ORDER) defaultPrefix = 'PO-';
+    else if (txnType === TXN_TYPE_PURCHASE_RETURN) defaultPrefix = 'DN-';
 
-    if (!prefixRow) {
-      let defaultPrefix = 'PB-';
-      if (txnType === TXN_TYPE_PURCHASE_ORDER) defaultPrefix = 'PO-';
-      else if (txnType === TXN_TYPE_PURCHASE_RETURN) defaultPrefix = 'DN-';
-
-      conn
-        .prepare('INSERT INTO kb_prefix (voucher_type, prefix_val, sequence_num) VALUES (?, ?, ?)')
-        .run(txnType, defaultPrefix, 1);
-      prefixRow = { prefix_val: defaultPrefix, sequence_num: 1 };
-    }
+    const prefixRow = ensureVoucherSequenceCurrent(conn, txnType, 1, defaultPrefix);
 
     const nextSeq = prefixRow.sequence_num || 1;
-    const rawCandidate = `${prefixRow.prefix_val}${String(nextSeq).padStart(4, '0')}`;
+    const padLen = prefixRow.padLen > 0 ? prefixRow.padLen : 4;
+    const rawCandidate = `${prefixRow.prefix_val}${String(nextSeq).padStart(padLen, '0')}`;
     const resolved = resolveUniqueVoucherNumber(conn, {
       firmId: 1,
       txnType,
       candidateRef: rawCandidate,
       prefixVal: prefixRow.prefix_val,
-      padLength: 4,
+      padLength: padLen,
       syncPrefixSequence: false,
     });
     return { refNumber: resolved.refNumber, prefixVal: prefixRow.prefix_val };

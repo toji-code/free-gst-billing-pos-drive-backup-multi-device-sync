@@ -5,6 +5,7 @@ import { getDatabaseConnection, SQLiteConnection } from '../db/connection';
 import { VypReconciler } from '../db/migration-vyp/vyp-reconciler';
 import { withResolvedVyaparSqlite } from '../db/migration-vyp/vyb-archive';
 import { applyWarehouseStockDelta, getPrimaryStoreId, reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
+import { resyncVoucherSequencesFromTransactions } from '../db/repositories/voucher-number';
 import { ActivityLoggerService } from './activity-logger.service';
 import { CompanyProfile } from '../../src/types/company';
 import {
@@ -143,6 +144,12 @@ function reconcileAllAfterImport(targetConn: SQLiteConnection): void {
       END
       WHERE txn_status IS NULL OR txn_status NOT IN (1, 2, 3, 4);
     `);
+  } catch {
+    // non-fatal
+  }
+
+  try {
+    resyncVoucherSequencesFromTransactions(targetConn);
   } catch {
     // non-fatal
   }
