@@ -38,17 +38,28 @@ export class VypReconciler {
     };
   }
 
-  private static auditPartyBalance(sourceDb: any, targetConn: SQLiteConnection): VypReconciliationAuditItem {
-    let sourceTotal = 0;
+  private static getColumnSet(db: any, tableName: string): Set<string> {
     try {
-      const stmt = sourceDb.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM kb_names WHERE name_is_active = 1');
-      if (stmt.step()) {
-        sourceTotal = Math.round((Number(stmt.getAsObject().total) || 0) * 100) / 100;
+      const stmt = db.prepare(`PRAGMA table_info("${tableName.replace(/"/g, '""')}")`);
+      const cols = new Set<string>();
+      while (stmt.step()) {
+        const obj = stmt.getAsObject();
+        if (obj.name) cols.add(String(obj.name).toLowerCase());
       }
       stmt.free();
+      return cols;
     } catch {
+      return new Set<string>();
+    }
+  }
+
+  private static auditPartyBalance(sourceDb: any, targetConn: SQLiteConnection): VypReconciliationAuditItem {
+    let sourceTotal = 0;
+    const srcCols = this.getColumnSet(sourceDb, 'kb_names');
+    if (srcCols.has('amount')) {
+      const whereClause = srcCols.has('name_is_active') ? ' WHERE name_is_active = 1' : '';
       try {
-        const stmt = sourceDb.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM kb_names');
+        const stmt = sourceDb.prepare(`SELECT COALESCE(SUM(amount), 0) as total FROM kb_names${whereClause}`);
         if (stmt.step()) {
           sourceTotal = Math.round((Number(stmt.getAsObject().total) || 0) * 100) / 100;
         }
@@ -87,20 +98,13 @@ export class VypReconciler {
   ): { qtyAudit: VypReconciliationAuditItem; valAudit: VypReconciliationAuditItem } {
     let sourceQty = 0;
     let sourceVal = 0;
-    try {
-      const stmt = sourceDb.prepare(
-        'SELECT COALESCE(SUM(item_stock_quantity), 0) as total_qty, COALESCE(SUM(item_stock_value), 0) as total_val FROM kb_items WHERE item_is_active = 1'
-      );
-      if (stmt.step()) {
-        const res = stmt.getAsObject();
-        sourceQty = Math.round((Number(res.total_qty) || 0) * 100) / 100;
-        sourceVal = Math.round((Number(res.total_val) || 0) * 100) / 100;
-      }
-      stmt.free();
-    } catch {
+    const srcCols = this.getColumnSet(sourceDb, 'kb_items');
+    if (srcCols.has('item_stock_quantity')) {
+      const valExpr = srcCols.has('item_stock_value') ? 'COALESCE(SUM(item_stock_value), 0)' : '0';
+      const whereClause = srcCols.has('item_is_active') ? ' WHERE item_is_active = 1' : '';
       try {
         const stmt = sourceDb.prepare(
-          'SELECT COALESCE(SUM(item_stock_quantity), 0) as total_qty, COALESCE(SUM(item_stock_value), 0) as total_val FROM kb_items'
+          `SELECT COALESCE(SUM(item_stock_quantity), 0) as total_qty, ${valExpr} as total_val FROM kb_items${whereClause}`
         );
         if (stmt.step()) {
           const res = stmt.getAsObject();

@@ -23,6 +23,7 @@ import {
 import { TallyXmlService } from '../../services/tally-xml.service';
 import { GstComplianceRepository } from './gst-compliance.repo';
 import { BankingRepository } from './banking.repo';
+import { withResolvedVyaparSqlite } from '../migration-vyp/vyb-archive';
 import { SettingsRepository } from './settings.repo';
 import { SyncEngineService } from '../../services/sync-engine.service';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
@@ -1262,11 +1263,12 @@ export class UtilitiesRepository {
       return { success: false, companyName: '', items: [], error: 'File not found' };
     }
     try {
-      const SQL = await initSqlJs();
-      // Strictly read-only in-memory load — NEVER touches the original .vyp file!
-      const buf = fs.readFileSync(vypFilePath);
-      const srcDb = new SQL.Database(buf);
-      try {
+      return await withResolvedVyaparSqlite(vypFilePath, async (resolved) => {
+        const SQL = await initSqlJs();
+        // Strictly read-only in-memory load — NEVER touches the original .vyb/.vyp file!
+        const buf = fs.readFileSync(resolved.sqlitePath);
+        const srcDb = new SQL.Database(buf);
+        try {
         let companyName = path.basename(vypFilePath);
         try {
           const fsStmt = srcDb.prepare('SELECT firm_name FROM kb_firms LIMIT 1');
@@ -1342,6 +1344,7 @@ export class UtilitiesRepository {
       } finally {
         srcDb.close();
       }
+      });
     } catch (err: any) {
       return {
         success: false,

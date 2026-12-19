@@ -92,8 +92,8 @@ export const UtilitiesImportView: React.FC = () => {
     },
     {
       id: 'vyapar',
-      label: 'Import From Vyapar (.vyp)',
-      desc: 'Zero-Touch Read-Only .vyp Migration Engine',
+      label: 'Import From Vyapar (.vyb / .vyp)',
+      desc: 'Read-Only .vyb, .vyp & .zip Migration Engine',
       icon: <Database className="w-4 h-4" />,
     },
   ];
@@ -101,7 +101,7 @@ export const UtilitiesImportView: React.FC = () => {
   return (
     <UtilitiesPageShell
       title="Import Data Hub"
-      subtitle="Bulk import items, customers & suppliers, TallyPrime XML ledgers, or migrate complete companies from Vyapar (.vyp) snapshots."
+      subtitle="Bulk import items, customers & suppliers, TallyPrime XML ledgers, or migrate complete companies from Vyapar (.vyb / .vyp / .zip) backups."
       icon={<UploadCloud className="w-5 h-5" />}
       iconBgClass="bg-blue-500/15 text-blue-600 dark:text-blue-400"
       feedback={feedback}

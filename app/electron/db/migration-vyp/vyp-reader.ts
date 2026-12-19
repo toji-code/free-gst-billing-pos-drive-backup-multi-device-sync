@@ -1,11 +1,14 @@
 import { VypPreviewSummary } from '../../../src/types/migration';
-import { VypMigrationService } from '../../services/vyp-migration.service';
+import { VypMigrationService, VypProgressCallback } from '../../services/vyp-migration.service';
 
 /**
- * Delegates to VypMigrationService to inspect a .vyp SQLite file strictly read-only in memory.
+ * Delegates to VypMigrationService to inspect a .vyb (ZIP), .zip, or .vyp SQLite file strictly read-only.
  */
 export class VypReader {
-  public static async inspect(vypFilePath: string): Promise<VypPreviewSummary> {
-    return VypMigrationService.inspectVypFile(vypFilePath);
+  public static async inspect(
+    vypFilePath: string,
+    onProgress?: VypProgressCallback
+  ): Promise<VypPreviewSummary> {
+    return VypMigrationService.inspectVypFile(vypFilePath, onProgress);
   }
 }

@@ -87,7 +87,7 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
         );
       } else {
         setPreview(null);
-        setInspectError(summary.error || 'Selected file is not a valid Vyapar (.vyp) database.');
+        setInspectError(summary.error || 'Selected file is not a valid Vyapar (.vyb / .vyp / .zip) backup.');
       }
     } catch (err: any) {
       setIsInspecting(false);
@@ -132,7 +132,7 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
   };
 
   const stepLabels = [
-    { num: 1, title: '1. Select & Inspect .vyp' },
+    { num: 1, title: '1. Select & Inspect Backup' },
     { num: 2, title: '2. Choose Data Scope' },
     { num: 3, title: '3. Conflict Resolution' },
     { num: 4, title: '4. Execution & Audit' },
@@ -177,16 +177,16 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
               <div>
                 <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                   <Database className="w-5 h-5 text-primary" />
-                  Read-Only Vyapar (.vyp) Backup Inspector
+                  Read-Only Vyapar (.vyb / .vyp / .zip) Backup Inspector
                 </h2>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Opens your Vyapar <code>.vyp</code> database strictly in read-only memory. Your source{' '}
-                  <code>.vyp</code> file is never modified or locked.
+                  Accepts Vyapar <code>.vyb</code> (ZIP), <code>.vyp</code>, and <code>.zip</code> backups in strict read-only mode.
+                  Your original backup file is never modified or locked.
                 </p>
               </div>
               <Button type="button" onClick={handleBrowseVyp} disabled={isInspecting} className="gap-2">
                 {isInspecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderOpen className="w-4 h-4" />}
-                {selectedPath ? 'Choose Another .vyp File' : 'Browse .vyp File'}
+                {selectedPath ? 'Choose Another Backup' : 'Browse .vyb / .vyp File'}
               </Button>
             </div>
 
@@ -208,9 +208,11 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
                 <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <Badge variant="success">Valid SQLite .vyp File</Badge>
+                      <Badge variant="success">Valid Vyapar Backup</Badge>
                       <span className="text-[11px] font-mono text-muted-foreground">
-                        {(preview.fileSizeBytes / 1024).toFixed(1)} KB
+                        {preview.fileSizeBytes >= 1024 * 1024
+                          ? `${(preview.fileSizeBytes / (1024 * 1024)).toFixed(2)} MB`
+                          : `${(preview.fileSizeBytes / 1024).toFixed(1)} KB`}
                       </span>
                     </div>
                     <h3 className="text-lg font-extrabold text-foreground mt-1.5">{preview.companyName}</h3>

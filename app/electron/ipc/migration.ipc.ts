@@ -20,7 +20,7 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
   ipcMain.handle('migration:openFileDialog', async (_, filterType: 'vyp' | 'xml' | 'xlsx' | 'bgsbak' | 'backup_any') => {
     let filters: { name: string; extensions: string[] }[] = [];
     if (filterType === 'vyp') {
-      filters = [{ name: 'Vyapar Backup Database', extensions: ['vyp', 'sqlite', 'db'] }];
+      filters = [{ name: 'Vyapar Backup (.vyb / .vyp / .zip)', extensions: ['vyb', 'vyp', 'zip', 'sqlite', 'db'] }];
     } else if (filterType === 'xml') {
       filters = [{ name: 'Tally XML File', extensions: ['xml'] }];
     } else if (filterType === 'xlsx') {
@@ -28,7 +28,7 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
     } else if (filterType === 'bgsbak') {
       filters = [{ name: 'Encrypted Backup Package', extensions: ['bgsbak'] }];
     } else if (filterType === 'backup_any') {
-      filters = [{ name: 'Backup / Vyapar / SQLite Files', extensions: ['bgsbak', 'sqlite', 'db', 'vyp'] }];
+      filters = [{ name: 'Backup / Vyapar / SQLite Files', extensions: ['bgsbak', 'vyb', 'vyp', 'zip', 'sqlite', 'db'] }];
     }
 
     const result = await dialog.showOpenDialog({
@@ -53,13 +53,21 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
     return result;
   });
 
-  // 2. Vyapar .vyp Handlers
-  ipcMain.handle('migration:inspectVyp', async (_, filePath: string) => {
-    return await VypReader.inspect(filePath);
+  // 2. Vyapar .vyb / .vyp / .zip Handlers
+  ipcMain.handle('migration:inspectVyp', async (event, filePath: string) => {
+    return await VypReader.inspect(filePath, (stage, percent, detail) => {
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('migration:progress', { stage, percent, detail });
+      }
+    });
   });
 
-  ipcMain.handle('migration:importVyp', async (_, options: VypImportOptions) => {
-    return await VypImporter.importVyp(options, companyManager);
+  ipcMain.handle('migration:importVyp', async (event, options: VypImportOptions) => {
+    return await VypImporter.importVyp(options, companyManager, (stage, percent, detail) => {
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('migration:progress', { stage, percent, detail });
+      }
+    });
   });
 
   // 3. Tally XML Handlers
@@ -136,9 +144,9 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
 
   ipcMain.handle('migration:restoreBackup', async (_, options: RestoreBackupOptions) => {
     const filePath = (options.backupFilePath || '').toLowerCase();
-    if (filePath.endsWith('.vyp')) {
-      const targetName =
-        options.targetCompanyName || `Imported_${path.basename(options.backupFilePath || 'Vyapar', '.vyp')}`;
+    if (filePath.endsWith('.vyb') || filePath.endsWith('.vyp') || filePath.endsWith('.zip')) {
+      const baseName = path.basename(options.backupFilePath || 'Vyapar').replace(/\.(vyb|vyp|zip)$/i, '');
+      const targetName = options.targetCompanyName || `Imported_${baseName}`;
       const vypRes = await VypImporter.importVyp(
         { vypFilePath: options.backupFilePath!, targetCompanyName: targetName, setAsActive: true },
         companyManager
