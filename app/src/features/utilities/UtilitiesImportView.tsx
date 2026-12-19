@@ -9,10 +9,11 @@ import { VyaparMigrationWorkspace } from './VyaparMigrationWorkspace';
 type ImportTab = 'items' | 'parties' | 'tally' | 'vyapar';
 
 function resolveInitialImportTab(route: string): ImportTab {
+  if (route === 'utilities-import-items') return 'items';
   if (route === 'utilities-import-parties') return 'parties';
   if (route === 'utilities-import-tally') return 'tally';
   if (route === 'utilities-import-vyapar') return 'vyapar';
-  return 'items';
+  return 'vyapar';
 }
 
 export const UtilitiesImportView: React.FC = () => {
@@ -73,6 +74,12 @@ export const UtilitiesImportView: React.FC = () => {
 
   const tabs: Array<{ id: ImportTab; label: string; desc: string; icon: React.ReactNode }> = [
     {
+      id: 'vyapar',
+      label: 'Import From Vyapar (.vyb / .vyp / .zip)',
+      desc: 'Read-Only .vyb, .vyp & .zip Migration Engine',
+      icon: <Database className="w-4 h-4" />,
+    },
+    {
       id: 'items',
       label: 'Import Items',
       desc: 'Excel / CSV, Barcode Scanner & Store Stock',
@@ -89,12 +96,6 @@ export const UtilitiesImportView: React.FC = () => {
       label: 'Import From Tally',
       desc: 'TallyPrime XML Masters & Ledgers',
       icon: <FileCode className="w-4 h-4" />,
-    },
-    {
-      id: 'vyapar',
-      label: 'Import From Vyapar (.vyb / .vyp)',
-      desc: 'Read-Only .vyb, .vyp & .zip Migration Engine',
-      icon: <Database className="w-4 h-4" />,
     },
   ];
 
