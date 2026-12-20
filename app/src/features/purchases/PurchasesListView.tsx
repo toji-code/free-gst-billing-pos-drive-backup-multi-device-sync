@@ -144,6 +144,18 @@ export const PurchasesListView: React.FC = () => {
     }
   }, [isEditorOpen]);
 
+  // History-safe Back guard: pressing global Back / Alt+Left / swipe closes inline editor first
+  useEffect(() => {
+    if (!isEditorOpen) return;
+    useUIStore.getState().setBackInterceptor(() => {
+      closeEditor();
+      return true;
+    });
+    return () => {
+      useUIStore.getState().setBackInterceptor(null);
+    };
+  }, [isEditorOpen, closeEditor]);
+
   useEffect(() => {
     if (initialSnapFilters && typeof initialSnapFilters.search === 'string') {
       setFilter({ search: initialSnapFilters.search });

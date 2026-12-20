@@ -30,6 +30,7 @@ export interface RouteHistoryEntry {
   params?: Record<string, unknown>;
   pageAnalyticsContext?: PageAnalyticsContext | null;
   analyticsMode?: 'sales' | 'purchase';
+  analyticsDrilldownView?: string | null;
 }
 
 export interface ScrollSnapshot {
@@ -129,6 +130,8 @@ interface UIState {
   forwardHistory: RouteHistoryEntry[];
   pendingScrollRestore: PendingScrollRestore | null;
   analyticsMode: 'sales' | 'purchase';
+  analyticsDrilldownView: string | null;
+  backInterceptor: (() => boolean) | null;
   pageAnalyticsContext: PageAnalyticsContext | null;
   upiBankFilterId: number | null;
   companyHubTargetTab: 'profile' | 'health' | 'security' | 'social' | null;
@@ -177,7 +180,10 @@ interface UIState {
   goBack: (fallback?: AppRoute) => void;
   goForward: () => void;
   returnHome: () => void;
-  setAnalyticsMode: (mode: 'sales' | 'purchase') => void;
+  setAnalyticsMode: (mode: 'sales' | 'purchase', options?: { pushHistory?: boolean }) => void;
+  openAnalyticsDrilldown: (view: string) => void;
+  setAnalyticsDrilldownView: (view: string | null) => void;
+  setBackInterceptor: (fn: (() => boolean) | null) => void;
   openPageAnalytics: (ctx: PageAnalyticsContext) => void;
   setUpiBankFilterId: (bankId: number | null) => void;
   navigateToBusinessUpiForBank: (bankId: number | null) => void;
@@ -239,6 +245,8 @@ export const useUIStore = create<UIState>((set) => ({
   forwardHistory: [],
   pendingScrollRestore: null,
   analyticsMode: 'sales',
+  analyticsDrilldownView: null,
+  backInterceptor: null,
   pageAnalyticsContext: null,
   upiBankFilterId: null,
   companyHubTargetTab: null,
@@ -506,6 +514,7 @@ export const useUIStore = create<UIState>((set) => ({
                   innerScrolls: domSnap.innerScrolls,
                   pageAnalyticsContext: state.pageAnalyticsContext,
                   analyticsMode: state.analyticsMode,
+                  analyticsDrilldownView: state.analyticsDrilldownView,
                   ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
                   ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
                   ...(providerSnap.lastInteractedId !== undefined
@@ -522,6 +531,7 @@ export const useUIStore = create<UIState>((set) => ({
               innerScrolls: domSnap.innerScrolls,
               pageAnalyticsContext: state.pageAnalyticsContext,
               analyticsMode: state.analyticsMode,
+              analyticsDrilldownView: state.analyticsDrilldownView,
               ...providerSnap,
             },
           ];
@@ -534,6 +544,7 @@ export const useUIStore = create<UIState>((set) => ({
           subTab: options?.subTab,
           filters: options?.filters,
           params: options?.params,
+          analyticsDrilldownView: route === 'sales-analytics' ? null : state.analyticsDrilldownView,
         },
       ].slice(-50);
 
@@ -543,12 +554,17 @@ export const useUIStore = create<UIState>((set) => ({
         routeHistory: nextHistory,
         forwardHistory: [],
         pendingScrollRestore: null,
+        ...(route !== 'sales-analytics' ? { analyticsDrilldownView: null } : { analyticsDrilldownView: null }),
         sidebarCollapsed: nextCollapsed,
         sidebarCollapsedBeforeSettings: nextSavedBefore,
       };
     });
   },
   goBack: (_fallback: AppRoute = 'dashboard') => {
+    const interceptor = useUIStore.getState().backInterceptor;
+    if (interceptor && interceptor()) {
+      return;
+    }
     const domSnap = readDomScrollSnapshot();
     set((state) => {
       // Never force-redirect to Home when already at root of history stack
@@ -561,6 +577,7 @@ export const useUIStore = create<UIState>((set) => ({
         innerScrolls: domSnap.innerScrolls,
         pageAnalyticsContext: state.pageAnalyticsContext,
         analyticsMode: state.analyticsMode,
+        analyticsDrilldownView: state.analyticsDrilldownView,
         ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
         ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
         ...(providerSnap.lastInteractedId !== undefined
@@ -616,6 +633,8 @@ export const useUIStore = create<UIState>((set) => ({
         ...(targetEntry.analyticsMode !== undefined
           ? { analyticsMode: targetEntry.analyticsMode }
           : {}),
+        analyticsDrilldownView:
+          targetRoute === 'sales-analytics' ? (targetEntry.analyticsDrilldownView ?? null) : null,
         ...(targetRoute === 'my-company' && targetEntry.subTab
           ? { companyHubTargetTab: targetEntry.subTab as UIState['companyHubTargetTab'] }
           : {}),
@@ -641,6 +660,7 @@ export const useUIStore = create<UIState>((set) => ({
                   innerScrolls: domSnap.innerScrolls,
                   pageAnalyticsContext: state.pageAnalyticsContext,
                   analyticsMode: state.analyticsMode,
+                  analyticsDrilldownView: state.analyticsDrilldownView,
                   ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
                   ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
                   ...(providerSnap.lastInteractedId !== undefined
@@ -657,6 +677,7 @@ export const useUIStore = create<UIState>((set) => ({
               innerScrolls: domSnap.innerScrolls,
               pageAnalyticsContext: state.pageAnalyticsContext,
               analyticsMode: state.analyticsMode,
+              analyticsDrilldownView: state.analyticsDrilldownView,
               ...providerSnap,
             },
           ];
@@ -684,6 +705,8 @@ export const useUIStore = create<UIState>((set) => ({
         ...(nextEntry.analyticsMode !== undefined
           ? { analyticsMode: nextEntry.analyticsMode }
           : {}),
+        analyticsDrilldownView:
+          nextEntry.route === 'sales-analytics' ? (nextEntry.analyticsDrilldownView ?? null) : null,
         ...(nextEntry.route === 'my-company' && nextEntry.subTab
           ? { companyHubTargetTab: nextEntry.subTab as UIState['companyHubTargetTab'] }
           : {}),
@@ -694,57 +717,113 @@ export const useUIStore = create<UIState>((set) => ({
     });
   },
   returnHome: () => {
+    // Non-destructive: preserve outgoing page snapshot & full history so Back returns right where user left off
+    useUIStore.getState().setCurrentRoute('dashboard');
+  },
+  setBackInterceptor: (fn: (() => boolean) | null) => set({ backInterceptor: fn }),
+  setAnalyticsDrilldownView: (view: string | null) => set({ analyticsDrilldownView: view }),
+  openAnalyticsDrilldown: (view: string) => {
+    const domSnap = readDomScrollSnapshot();
     set((state) => {
-      if (state.currentRoute === 'dashboard') return {};
-      let matchIdx = -1;
-      for (let i = state.routeHistory.length - 2; i >= 0; i--) {
-        if (state.routeHistory[i].route === 'dashboard') {
-          matchIdx = i;
-          break;
-        }
+      if (state.currentRoute === 'sales-analytics' && state.analyticsDrilldownView === view) {
+        return {};
       }
-      const trimmed: RouteHistoryEntry[] =
-        matchIdx >= 0
-          ? state.routeHistory.slice(0, matchIdx + 1)
-          : [{ route: 'dashboard', scrollTop: 0 }];
-      const targetEntry = trimmed[trimmed.length - 1];
-      const prevAfter = trimmed.length > 1 ? trimmed[trimmed.length - 2].route : null;
-
-      const autoCollapsePref =
-        typeof localStorage !== 'undefined'
-          ? localStorage.getItem('setting_settings_auto_collapse_sidebar')
-          : null;
-      const autoCollapseEnabled = autoCollapsePref !== '0';
-
-      let nextCollapsed = state.sidebarCollapsed;
-      let nextSavedBefore = state.sidebarCollapsedBeforeSettings;
-      if (state.currentRoute === 'settings') {
-        if (autoCollapseEnabled) {
-          nextCollapsed = state.sidebarCollapsedBeforeSettings === true ? true : false;
-        }
-        nextSavedBefore = null;
-      }
-
+      const providerSnap = readRegisteredViewState(state.currentRoute);
+      const outgoingHistory: RouteHistoryEntry[] = state.routeHistory.length
+        ? state.routeHistory.map((entry, idx) =>
+            idx === state.routeHistory.length - 1
+              ? {
+                  ...entry,
+                  scrollTop: domSnap.scrollTop,
+                  innerScrolls: domSnap.innerScrolls,
+                  analyticsMode: state.analyticsMode,
+                  analyticsDrilldownView: state.analyticsDrilldownView,
+                  ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
+                  ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
+                }
+              : entry
+          )
+        : [
+            {
+              route: state.currentRoute,
+              scrollTop: domSnap.scrollTop,
+              innerScrolls: domSnap.innerScrolls,
+              analyticsMode: state.analyticsMode,
+              analyticsDrilldownView: state.analyticsDrilldownView,
+              ...providerSnap,
+            },
+          ];
       return {
-        currentRoute: 'dashboard',
-        previousRoute: prevAfter,
-        routeHistory: trimmed,
-        pendingScrollRestore: {
-          route: 'dashboard',
-          scrollTop: targetEntry.scrollTop,
-          innerScrolls: targetEntry.innerScrolls,
-          subTab: targetEntry.subTab,
-          filters: targetEntry.filters,
-          lastInteractedId: targetEntry.lastInteractedId,
-          params: targetEntry.params,
-          nonce: Date.now() + Math.random(),
-        },
-        sidebarCollapsed: nextCollapsed,
-        sidebarCollapsedBeforeSettings: nextSavedBefore,
+        currentRoute: 'sales-analytics' as const,
+        previousRoute: state.currentRoute,
+        analyticsDrilldownView: view,
+        routeHistory: [
+          ...outgoingHistory,
+          {
+            route: 'sales-analytics' as const,
+            scrollTop: 0,
+            analyticsMode: state.analyticsMode,
+            analyticsDrilldownView: view,
+          },
+        ].slice(-50),
+        forwardHistory: [],
+        pendingScrollRestore: null,
       };
     });
   },
-  setAnalyticsMode: (mode: 'sales' | 'purchase') => set({ analyticsMode: mode }),
+  setAnalyticsMode: (mode: 'sales' | 'purchase', options?: { pushHistory?: boolean }) => {
+    if (!options?.pushHistory) {
+      set({ analyticsMode: mode });
+      return;
+    }
+    const domSnap = readDomScrollSnapshot();
+    set((state) => {
+      if (state.analyticsMode === mode) return {};
+      if (state.currentRoute !== 'sales-analytics') {
+        return { analyticsMode: mode };
+      }
+      const providerSnap = readRegisteredViewState(state.currentRoute);
+      const outgoingHistory: RouteHistoryEntry[] = state.routeHistory.length
+        ? state.routeHistory.map((entry, idx) =>
+            idx === state.routeHistory.length - 1
+              ? {
+                  ...entry,
+                  scrollTop: domSnap.scrollTop,
+                  innerScrolls: domSnap.innerScrolls,
+                  analyticsMode: state.analyticsMode,
+                  analyticsDrilldownView: state.analyticsDrilldownView,
+                  ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
+                  ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
+                }
+              : entry
+          )
+        : [
+            {
+              route: state.currentRoute,
+              scrollTop: domSnap.scrollTop,
+              innerScrolls: domSnap.innerScrolls,
+              analyticsMode: state.analyticsMode,
+              analyticsDrilldownView: state.analyticsDrilldownView,
+              ...providerSnap,
+            },
+          ];
+      return {
+        analyticsMode: mode,
+        analyticsDrilldownView: null,
+        routeHistory: [
+          ...outgoingHistory,
+          {
+            route: 'sales-analytics' as const,
+            scrollTop: 0,
+            analyticsMode: mode,
+            analyticsDrilldownView: null,
+          },
+        ].slice(-50),
+        forwardHistory: [],
+        pendingScrollRestore: null,
+      };
+    });
+  },
   openPageAnalytics: (ctx: PageAnalyticsContext) => {
     const domSnap = readDomScrollSnapshot();
     set((state) => {

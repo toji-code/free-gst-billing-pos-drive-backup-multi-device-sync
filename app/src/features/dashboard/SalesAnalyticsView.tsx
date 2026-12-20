@@ -53,7 +53,21 @@ type ItemTab = 'top' | 'profit' | 'slow';
 
 export const SalesAnalyticsView: React.FC = () => {
   useActiveCurrencySymbol();
-  const { setCurrentRoute, goBack, previousRoute, analyticsMode, setAnalyticsMode, openPageAnalytics } = useUIStore();
+  const {
+    setCurrentRoute,
+    goBack,
+    previousRoute,
+    analyticsMode,
+    setAnalyticsMode,
+    analyticsDrilldownView,
+    openAnalyticsDrilldown,
+    openPageAnalytics,
+  } = useUIStore();
+  const drilldownView = analyticsDrilldownView as DrilldownViewKey | null;
+  const setDrilldownView = (view: DrilldownViewKey | null) => {
+    if (view) openAnalyticsDrilldown(view);
+    else goBack('sales-analytics');
+  };
   const { activeCompany } = useCompanyStore();
   const isPurchaseMode = analyticsMode === 'purchase';
 
@@ -75,7 +89,6 @@ export const SalesAnalyticsView: React.FC = () => {
   const [activeChip, setActiveChip] = useState<DatePresetKey | 'custom'>(
     () => (initialSnapFilters?.activeChip as any) || 'this_month'
   );
-  const [drilldownView, setDrilldownView] = useState<DrilldownViewKey | null>(null);
 
   // View state
   const [analytics, setAnalytics] = useState<DeepBusinessAnalytics | null>(null);
@@ -148,14 +161,13 @@ export const SalesAnalyticsView: React.FC = () => {
       const ui = useUIStore.getState();
       if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
       if (document.querySelector('[role="dialog"]')) return;
-      if (drilldownView) return;
       e.preventDefault();
       e.stopPropagation();
       goBack('dashboard');
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [goBack, drilldownView]);
+  }, [goBack]);
 
   // Quick Date Filter Handlers (shared timezone-safe helper including This Fiscal Year)
   const handleQuickFilter = (type: DatePresetKey) => {
@@ -236,7 +248,7 @@ export const SalesAnalyticsView: React.FC = () => {
           setStartDate(nextS);
           setEndDate(nextE);
           setActiveChip(nextP);
-          setDrilldownView(null);
+          goBack('sales-analytics');
         }}
       />
     );
@@ -277,7 +289,7 @@ export const SalesAnalyticsView: React.FC = () => {
           <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium">
             <button
               type="button"
-              onClick={() => setAnalyticsMode('sales')}
+              onClick={() => setAnalyticsMode('sales', { pushHistory: true })}
               className={`px-3 py-1 rounded-md transition-all ${
                 !isPurchaseMode
                   ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold'
@@ -288,7 +300,7 @@ export const SalesAnalyticsView: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setAnalyticsMode('purchase')}
+              onClick={() => setAnalyticsMode('purchase', { pushHistory: true })}
               className={`px-3 py-1 rounded-md transition-all ${
                 isPurchaseMode
                   ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold'

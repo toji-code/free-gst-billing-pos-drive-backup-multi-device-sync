@@ -46,7 +46,7 @@ function detectPresetFromRange(start: string, end: string): StandardDatePreset {
 }
 
 export const PageAnalyticsView: React.FC = () => {
-  const { pageAnalyticsContext, goBack, setCurrentRoute } = useUIStore();
+  const { pageAnalyticsContext, goBack } = useUIStore();
 
   const todayStr = useMemo(() => toLocalYMD(new Date()), []);
   const monthStartStr = useMemo(() => {
@@ -526,20 +526,12 @@ export const PageAnalyticsView: React.FC = () => {
                     tabIndex={0}
                     onClick={() => {
                       if (hasActiveTextSelection()) return;
-                      if (sourceRoute && sourceRoute !== 'page-analytics') {
-                        setCurrentRoute(sourceRoute);
-                      } else {
-                        goBack('dashboard');
-                      }
+                      goBack(sourceRoute || 'dashboard');
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
-                        if (sourceRoute && sourceRoute !== 'page-analytics') {
-                          setCurrentRoute(sourceRoute);
-                        } else {
-                          goBack('dashboard');
-                        }
+                        goBack(sourceRoute || 'dashboard');
                       }
                     }}
                     title={`Click to open ${sourceLabel}`}
