@@ -18,7 +18,7 @@ export type RegisterIndicatorFn = (
 // Configurable gesture & haptic thresholds
 const THRESHOLD = 120; // px
 const HYSTERESIS_RESET = 0.88;
-const WHEEL_IDLE_MS = 280; // Conservative fallback so pausing fingers on trackpad never fires prematurely
+const WHEEL_IDLE_MS = 350; // Silence cancels & retracts cleanly — NEVER auto-commits on pause
 const COOLDOWN_MS = 380; // Swallows decaying OS momentum tail after commit
 
 const MAX_OFFSET_PX = 52;
@@ -506,13 +506,13 @@ export function useNavigationGestures(): { registerIndicator: RegisterIndicatorF
         return;
       }
 
-      // When native scroll-touch-end is available, do NOT prematurely commit on pause;
-      // otherwise use conservative WHEEL_IDLE_MS (280ms) fallback.
+      // When native scroll-touch-end is absent (e.g., Windows Precision Touchpad),
+      // silence timeout MUST cancel & smoothly retract — NEVER auto-commit while fingers pause.
       clearIdleTimer();
       if (!hasNativeTouchLifecycle) {
         idleTimer = window.setTimeout(() => {
           idleTimer = null;
-          releaseAndCommit();
+          resetState(true);
         }, WHEEL_IDLE_MS);
       }
     };
