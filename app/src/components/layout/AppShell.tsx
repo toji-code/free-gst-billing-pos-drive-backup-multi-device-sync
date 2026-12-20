@@ -62,7 +62,7 @@ const dispatchShortcutAction = (action: string) => {
 };
 
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
-  const navGesture = useNavigationGestures();
+  const { registerIndicator } = useNavigationGestures();
   useKeyboardNavigation();
   const { companies, activeCompany, fetchCompanies, switchCompany, setCreateModalOpen, setFiscalYearModalOpen } = useCompanyStore();
   const {
@@ -874,7 +874,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       <GlobalQrLightboxModal />
 
       {/* Subtle Brave-style Back/Forward Edge Chevron Indicator */}
-      <NavigationGestureIndicator gesture={navGesture} />
+      <NavigationGestureIndicator registerIndicator={registerIndicator} />
     </div>
   );
 };

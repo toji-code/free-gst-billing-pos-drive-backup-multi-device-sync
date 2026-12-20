@@ -1,52 +1,46 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useUIStore } from '../store/ui.store';
 import { isEditableElement } from '../utils/dom';
 
 export type GestureDirection = 'back' | 'forward';
-export type GesturePhase = 'idle' | 'pulling' | 'armed' | 'commit' | 'cancel' | 'flash';
 
-export interface NavigationGestureState {
-  direction: GestureDirection | null;
-  /** Normalized progress 0..1 (elastic-damped; never reaches 1 when bounded). */
-  progress: number;
-  /** Inward edge displacement in px (max ~48px valid, ~14px when bounded). */
-  offsetPx: number;
-  /** True once drag/wheel crosses threshold and history allows navigation. */
-  isArmed: boolean;
-  /** False when swiping past the start/end of navigation history. */
-  canNavigate: boolean;
-  phase: GesturePhase;
-  /** Incremented each time the gesture crosses into armed state (triggers snap pop). */
-  snapNonce: number;
+export interface IndicatorRegistration {
+  el: HTMLDivElement | null;
+  ringEl: SVGCircleElement | null;
 }
 
-const IDLE_STATE: NavigationGestureState = {
-  direction: null,
-  progress: 0,
-  offsetPx: 0,
-  isArmed: false,
-  canNavigate: true,
-  phase: 'idle',
-  snapNonce: 0,
-};
+export type RegisterIndicatorFn = (
+  side: GestureDirection,
+  el: HTMLDivElement | null,
+  ringEl: SVGCircleElement | null
+) => void;
 
-const DRAG_THRESHOLD_PX = 96;
-const WHEEL_THRESHOLD_PX = 108;
+// Configurable gesture & haptic thresholds
+const THRESHOLD = 140; // px
+const HYSTERESIS_RESET = 0.9;
+const IDLE_END_MS = 140;
+const COOLDOWN_MS = 380;
+
 const MAX_OFFSET_PX = 48;
-const BOUNDED_MAX_OFFSET_PX = 14;
-const WHEEL_RELEASE_MS = 160;
-const WHEEL_COOLDOWN_MS = 400;
-const CANCEL_DURATION_MS = 180;
-const COMMIT_DURATION_MS = 180;
-const FLASH_DURATION_MS = 180;
+const RING_RADIUS = 17;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const RETRACT_DURATION_MS = 160;
+const COMMIT_FADE_MS = 160;
+const FLASH_DURATION_MS = 160;
 
-function hasHorizontalScrollAncestor(target: EventTarget | null): boolean {
+/**
+ * Overscroll disambiguation:
+ * Returns true if any ancestor between target and body can still scroll horizontally
+ * in the direction the user is swiping.
+ */
+function canAncestorScrollHorizontally(target: EventTarget | null, deltaX: number): boolean {
   let el = target instanceof HTMLElement ? target : null;
   while (el && el !== document.body) {
-    if (el.scrollWidth > el.clientWidth + 4) {
+    if (el.scrollWidth > el.clientWidth + 2) {
       const style = window.getComputedStyle(el);
       if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
-        return true;
+        if (deltaX < 0 && el.scrollLeft > 0) return true;
+        if (deltaX > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
       }
     }
     el = el.parentElement;
@@ -54,13 +48,10 @@ function hasHorizontalScrollAncestor(target: EventTarget | null): boolean {
   return false;
 }
 
-function easeOutRubber(rawPx: number, thresholdPx: number, maxPx: number): number {
-  const abs = Math.max(0, rawPx);
-  // Smooth elastic resistance curve that asymptotically approaches maxPx
-  const normalized = abs / thresholdPx;
+function easeOutRubber(rawPx: number): number {
+  const normalized = Math.max(0, rawPx) / THRESHOLD;
   const eased = 1 - Math.exp(-normalized * 1.65);
-  const clamped = Math.min(1, eased);
-  return clamped * maxPx;
+  return Math.min(1, eased) * MAX_OFFSET_PX;
 }
 
 function fireSubtleHaptic(): void {
@@ -74,55 +65,37 @@ function fireSubtleHaptic(): void {
 }
 
 /**
- * Brave-style in-app Back/Forward navigation gestures with subtle visual haptic feedback:
- * - Alt + ArrowLeft / ArrowRight (subtle edge chevron flash)
- * - Mouse side buttons (button 3 Back / button 4 Forward, subtle edge chevron flash)
- * - Trackpad horizontal swipe (wheel deltaX) with live progress & ~160ms idle commit/cancel
- * - Edge-drag (outer 24px left/right edge), right-click drag, or Alt-drag with live progress
+ * Zero-rerender Brave/Chromium-style Back/Forward overscroll navigation.
+ * Updates registered DOM nodes strictly via requestAnimationFrame + direct style/dataset
+ * mutations — zero React state updates during wheel/pointermove.
  */
-export function useNavigationGestures(): NavigationGestureState {
-  const [gesture, setGesture] = useState<NavigationGestureState>(IDLE_STATE);
+export function useNavigationGestures(): { registerIndicator: RegisterIndicatorFn } {
+  const indicatorsRef = useRef<Record<GestureDirection, IndicatorRegistration>>({
+    back: { el: null, ringEl: null },
+    forward: { el: null, ringEl: null },
+  });
+
+  const registerIndicator = useCallback<RegisterIndicatorFn>((side, el, ringEl) => {
+    indicatorsRef.current[side] = { el, ringEl };
+  }, []);
 
   useEffect(() => {
-    let lastNavAt = 0;
-    let wheelAccumX = 0;
-    let wheelDirection: GestureDirection | null = null;
-    let wheelArmed = false;
-    let wheelIdleTimer: number | null = null;
-    let phaseClearTimer: number | null = null;
-    let snapCounter = 0;
+    let overscrollX = 0;
+    let progress = 0;
+    let direction: GestureDirection | null = null;
+    let isArmed = false;
+    let cooldownUntil = 0;
+    let idleTimer: number | null = null;
+    let finishTimer: number | null = null;
+    let rafId: number | null = null;
+    let suppressNextContextMenu = false;
 
-    let dragState: {
+    let dragStart: {
       x: number;
       y: number;
       button: number;
       engaged: boolean;
-      armed: boolean;
-      direction: GestureDirection | null;
     } | null = null;
-    let suppressNextContextMenu = false;
-
-    const clearPhaseTimer = () => {
-      if (phaseClearTimer !== null) {
-        window.clearTimeout(phaseClearTimer);
-        phaseClearTimer = null;
-      }
-    };
-
-    const clearWheelTimer = () => {
-      if (wheelIdleTimer !== null) {
-        window.clearTimeout(wheelIdleTimer);
-        wheelIdleTimer = null;
-      }
-    };
-
-    const scheduleIdleReset = (delayMs: number) => {
-      clearPhaseTimer();
-      phaseClearTimer = window.setTimeout(() => {
-        phaseClearTimer = null;
-        setGesture(IDLE_STATE);
-      }, delayMs);
-    };
 
     const canNavigateDir = (dir: GestureDirection): boolean => {
       const state = useUIStore.getState();
@@ -142,192 +115,326 @@ export function useNavigationGestures(): NavigationGestureState {
       return false;
     };
 
-    const triggerFlash = (dir: GestureDirection) => {
-      const allowed = canNavigateDir(dir);
-      if (allowed) {
-        performNavigation(dir);
-        lastNavAt = Date.now();
-        clearPhaseTimer();
-        setGesture({
-          direction: dir,
-          progress: 1,
-          offsetPx: MAX_OFFSET_PX * 0.72,
-          isArmed: true,
-          canNavigate: true,
-          phase: 'flash',
-          snapNonce: ++snapCounter,
-        });
-        scheduleIdleReset(FLASH_DURATION_MS);
-      } else {
-        // Subtle bounded nudge at start/end of history
-        clearPhaseTimer();
-        setGesture({
-          direction: dir,
-          progress: 0.2,
-          offsetPx: BOUNDED_MAX_OFFSET_PX * 0.85,
-          isArmed: false,
-          canNavigate: false,
-          phase: 'cancel',
-          snapNonce: snapCounter,
-        });
-        scheduleIdleReset(CANCEL_DURATION_MS);
+    const cancelRaf = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
       }
     };
 
-    const updatePullState = (
-      dir: GestureDirection,
-      rawDistance: number,
-      thresholdPx: number,
-      wasArmed: boolean
-    ): boolean => {
-      const allowed = canNavigateDir(dir);
-      const rawProgress = Math.min(1, Math.max(0, rawDistance / thresholdPx));
-      const isArmed = allowed && rawProgress >= 1;
-      const offsetPx = allowed
-        ? easeOutRubber(rawDistance, thresholdPx, MAX_OFFSET_PX)
-        : easeOutRubber(rawDistance, thresholdPx * 1.4, BOUNDED_MAX_OFFSET_PX);
+    const clearIdleTimer = () => {
+      if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
 
-      let nextSnap = snapCounter;
-      if (isArmed && !wasArmed) {
-        nextSnap = ++snapCounter;
+    const clearFinishTimer = () => {
+      if (finishTimer !== null) {
+        window.clearTimeout(finishTimer);
+        finishTimer = null;
+      }
+    };
+
+    const hideIndicatorImmediate = (side: GestureDirection) => {
+      const { el, ringEl } = indicatorsRef.current[side];
+      if (!el) return;
+      el.dataset.phase = 'idle';
+      el.dataset.armed = 'false';
+      el.style.transition = 'none';
+      el.style.opacity = '0';
+      el.style.transform =
+        side === 'back'
+          ? 'translate3d(-100%, -50%, 0) scale(0.82)'
+          : 'translate3d(100%, -50%, 0) scale(0.82)';
+      if (ringEl) {
+        ringEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+      }
+    };
+
+    const paintFrame = () => {
+      rafId = null;
+      const activeDir = direction;
+      const otherDir: GestureDirection | null =
+        activeDir === 'back' ? 'forward' : activeDir === 'forward' ? 'back' : null;
+
+      if (otherDir) {
+        hideIndicatorImmediate(otherDir);
+      }
+
+      if (!activeDir || !canNavigateDir(activeDir)) {
+        if (activeDir) hideIndicatorImmediate(activeDir);
+        return;
+      }
+
+      const { el, ringEl } = indicatorsRef.current[activeDir];
+      if (!el) return;
+
+      const clampedP = Math.min(1.2, Math.max(0, progress));
+      const ringP = Math.min(1, clampedP);
+      const offsetPx = easeOutRubber(Math.abs(overscrollX));
+      const tx = activeDir === 'back' ? offsetPx : -offsetPx;
+      const scale = 0.82 + Math.min(1, clampedP) * 0.18 + Math.max(0, clampedP - 1) * 0.12;
+      const opacity = Math.min(0.96, Math.max(0.18, ringP * 1.15));
+
+      el.dataset.phase = isArmed ? 'armed' : 'pulling';
+      el.dataset.armed = isArmed ? 'true' : 'false';
+      el.style.transition = 'opacity 70ms linear';
+      el.style.opacity = opacity.toFixed(3);
+      el.style.transform =
+        activeDir === 'back'
+          ? `translate3d(calc(-100% + ${tx.toFixed(1)}px), -50%, 0) scale(${scale.toFixed(3)})`
+          : `translate3d(calc(100% + ${tx.toFixed(1)}px), -50%, 0) scale(${scale.toFixed(3)})`;
+
+      if (ringEl) {
+        const dashOffset = RING_CIRCUMFERENCE * (1 - ringP);
+        ringEl.style.strokeDashoffset = dashOffset.toFixed(2);
+      }
+    };
+
+    const schedulePaint = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(paintFrame);
+      }
+    };
+
+    const resetState = (retract = false) => {
+      clearIdleTimer();
+      cancelRaf();
+      const prevDir = direction;
+      overscrollX = 0;
+      progress = 0;
+      direction = null;
+      isArmed = false;
+
+      if (!prevDir) return;
+
+      if (retract) {
+        const { el, ringEl } = indicatorsRef.current[prevDir];
+        if (el) {
+          el.dataset.phase = 'retract';
+          el.dataset.armed = 'false';
+          el.style.transition = `transform ${RETRACT_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${RETRACT_DURATION_MS}ms ease-out`;
+          el.style.opacity = '0';
+          el.style.transform =
+            prevDir === 'back'
+              ? 'translate3d(-100%, -50%, 0) scale(0.82)'
+              : 'translate3d(100%, -50%, 0) scale(0.82)';
+          if (ringEl) {
+            ringEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+          }
+          clearFinishTimer();
+          finishTimer = window.setTimeout(() => {
+            finishTimer = null;
+            hideIndicatorImmediate(prevDir);
+          }, RETRACT_DURATION_MS + 20);
+        }
+      } else {
+        hideIndicatorImmediate(prevDir);
+      }
+    };
+
+    const commitOrRetract = () => {
+      clearIdleTimer();
+      cancelRaf();
+      const dir = direction;
+      const committedP = progress;
+      const wasArmed = isArmed;
+
+      overscrollX = 0;
+      progress = 0;
+      direction = null;
+      isArmed = false;
+
+      if (!dir) return;
+
+      if ((committedP >= 1 || wasArmed) && canNavigateDir(dir)) {
+        performNavigation(dir);
+        cooldownUntil = Date.now() + COOLDOWN_MS;
+        const { el, ringEl } = indicatorsRef.current[dir];
+        if (el) {
+          el.dataset.phase = 'commit';
+          el.dataset.armed = 'true';
+          if (ringEl) ringEl.style.strokeDashoffset = '0';
+          el.style.transition = `transform ${COMMIT_FADE_MS}ms ease-out, opacity ${COMMIT_FADE_MS}ms ease-out`;
+          el.style.opacity = '0';
+          el.style.transform =
+            dir === 'back'
+              ? `translate3d(calc(-100% + ${(MAX_OFFSET_PX * 0.88).toFixed(1)}px), -50%, 0) scale(0.92)`
+              : `translate3d(calc(100% - ${(MAX_OFFSET_PX * 0.88).toFixed(1)}px), -50%, 0) scale(0.92)`;
+          clearFinishTimer();
+          finishTimer = window.setTimeout(() => {
+            finishTimer = null;
+            hideIndicatorImmediate(dir);
+          }, COMMIT_FADE_MS + 20);
+        }
+      } else {
+        const { el, ringEl } = indicatorsRef.current[dir];
+        if (el) {
+          el.dataset.phase = 'retract';
+          el.dataset.armed = 'false';
+          el.style.transition = `transform ${RETRACT_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${RETRACT_DURATION_MS}ms ease-out`;
+          el.style.opacity = '0';
+          el.style.transform =
+            dir === 'back'
+              ? 'translate3d(-100%, -50%, 0) scale(0.82)'
+              : 'translate3d(100%, -50%, 0) scale(0.82)';
+          if (ringEl) ringEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+          clearFinishTimer();
+          finishTimer = window.setTimeout(() => {
+            finishTimer = null;
+            hideIndicatorImmediate(dir);
+          }, RETRACT_DURATION_MS + 20);
+        }
+      }
+    };
+
+    const flashNavigate = (dir: GestureDirection) => {
+      if (!canNavigateDir(dir)) return;
+      performNavigation(dir);
+      cooldownUntil = Date.now() + COOLDOWN_MS;
+      clearFinishTimer();
+      clearIdleTimer();
+      cancelRaf();
+
+      const { el, ringEl } = indicatorsRef.current[dir];
+      if (!el) return;
+
+      el.dataset.phase = 'flash';
+      el.dataset.armed = 'true';
+      if (ringEl) ringEl.style.strokeDashoffset = '0';
+      el.style.transition = 'none';
+      el.style.opacity = '0.92';
+      el.style.transform =
+        dir === 'back'
+          ? `translate3d(calc(-100% + ${(MAX_OFFSET_PX * 0.72).toFixed(1)}px), -50%, 0) scale(1)`
+          : `translate3d(calc(100% - ${(MAX_OFFSET_PX * 0.72).toFixed(1)}px), -50%, 0) scale(1)`;
+
+      // Force reflow so transition out plays cleanly
+      void el.offsetWidth;
+      el.style.transition = `opacity ${FLASH_DURATION_MS}ms ease-out, transform ${FLASH_DURATION_MS}ms ease-out`;
+      el.style.opacity = '0';
+      el.style.transform =
+        dir === 'back'
+          ? `translate3d(calc(-100% + ${(MAX_OFFSET_PX * 0.85).toFixed(1)}px), -50%, 0) scale(0.92)`
+          : `translate3d(calc(100% - ${(MAX_OFFSET_PX * 0.85).toFixed(1)}px), -50%, 0) scale(0.92)`;
+
+      finishTimer = window.setTimeout(() => {
+        finishTimer = null;
+        hideIndicatorImmediate(dir);
+      }, FLASH_DURATION_MS + 24);
+    };
+
+    const applyOverscroll = (dir: GestureDirection, absDist: number) => {
+      if (!canNavigateDir(dir)) {
+        resetState(false);
+        return;
+      }
+      clearFinishTimer();
+      direction = dir;
+      overscrollX = dir === 'back' ? absDist : -absDist;
+      progress = Math.min(absDist / THRESHOLD, 1.2);
+
+      // Hysteresis: arm at >= 1.0, unarm only when dropping below HYSTERESIS_RESET (0.9)
+      if (!isArmed && progress >= 1.0) {
+        isArmed = true;
         fireSubtleHaptic();
+      } else if (isArmed && progress < HYSTERESIS_RESET) {
+        isArmed = false;
       }
 
-      clearPhaseTimer();
-      setGesture({
-        direction: dir,
-        progress: allowed ? rawProgress : Math.min(0.28, rawProgress * 0.3),
-        offsetPx,
-        isArmed,
-        canNavigate: allowed,
-        phase: isArmed ? 'armed' : 'pulling',
-        snapNonce: nextSnap,
-      });
-
-      return isArmed;
-    };
-
-    const commitOrCancel = (dir: GestureDirection, isArmed: boolean, lastOffsetPx: number) => {
-      if (isArmed && canNavigateDir(dir)) {
-        performNavigation(dir);
-        lastNavAt = Date.now();
-        setGesture({
-          direction: dir,
-          progress: 1,
-          offsetPx: lastOffsetPx,
-          isArmed: true,
-          canNavigate: true,
-          phase: 'commit',
-          snapNonce: snapCounter,
-        });
-        scheduleIdleReset(COMMIT_DURATION_MS);
-      } else {
-        setGesture((prev) => ({
-          direction: prev.direction ?? dir,
-          progress: 0,
-          offsetPx: 0,
-          isArmed: false,
-          canNavigate: canNavigateDir(dir),
-          phase: 'cancel',
-          snapNonce: prev.snapNonce,
-        }));
-        scheduleIdleReset(CANCEL_DURATION_MS);
-      }
+      schedulePaint();
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (dragStart || direction) {
+          dragStart = null;
+          resetState(true);
+        }
+        return;
+      }
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (isEditableElement(e.target)) return;
-      if (e.key === 'ArrowLeft') {
-        if (canNavigateDir('back')) {
-          e.preventDefault();
-          triggerFlash('back');
-        }
-      } else if (e.key === 'ArrowRight') {
-        if (canNavigateDir('forward')) {
-          e.preventDefault();
-          triggerFlash('forward');
-        }
+      if (e.key === 'ArrowLeft' && canNavigateDir('back')) {
+        e.preventDefault();
+        flashNavigate('back');
+      } else if (e.key === 'ArrowRight' && canNavigateDir('forward')) {
+        e.preventDefault();
+        flashNavigate('forward');
       }
     };
 
-    const onMouseDown = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       if (isEditableElement(e.target)) return;
+      if (Date.now() < cooldownUntil) return;
       const inOuterEdge = e.clientX <= 24 || e.clientX >= window.innerWidth - 24;
       const isGestureStart = e.button === 2 || e.altKey || (e.button === 0 && inOuterEdge);
       if (isGestureStart) {
-        dragState = {
+        dragStart = {
           x: e.clientX,
           y: e.clientY,
           button: e.button,
           engaged: false,
-          armed: false,
-          direction: null,
         };
       }
     };
 
-    const onMouseMove = (e: MouseEvent) => {
-      if (!dragState) return;
-      const dx = e.clientX - dragState.x;
-      const dy = e.clientY - dragState.y;
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragStart) return;
+      if (Date.now() < cooldownUntil) {
+        dragStart = null;
+        return;
+      }
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
       const absX = Math.abs(dx);
       const absY = Math.abs(dy);
 
-      if (!dragState.engaged) {
+      if (!dragStart.engaged) {
         if (absX < 10) return;
-        // Abort if user is dragging vertically
-        if (absX <= absY * 1.6) {
-          dragState = null;
+        if (absX <= absY * 1.55) {
+          dragStart = null;
           return;
         }
-        dragState.engaged = true;
+        dragStart.engaged = true;
       }
 
-      if (absX <= absY * 1.25 && absX > 16) {
-        dragState.armed = false;
-        setGesture((prev) =>
-          prev.phase === 'pulling' || prev.phase === 'armed'
-            ? { ...prev, progress: 0, offsetPx: 0, isArmed: false, phase: 'cancel' }
-            : prev
-        );
+      if (absX <= absY * 1.25) {
+        resetState(true);
         return;
       }
 
       const dir: GestureDirection = dx > 0 ? 'back' : 'forward';
-      dragState.direction = dir;
-      dragState.armed = updatePullState(dir, absX, DRAG_THRESHOLD_PX, dragState.armed);
+      applyOverscroll(dir, absX);
     };
 
-    const onMouseUp = (e: MouseEvent) => {
+    const onPointerUp = (e: PointerEvent) => {
       if (e.button === 3) {
         e.preventDefault();
-        triggerFlash('back');
+        flashNavigate('back');
         return;
       }
       if (e.button === 4) {
         e.preventDefault();
-        triggerFlash('forward');
+        flashNavigate('forward');
         return;
       }
-      if (!dragState) return;
-      const current = dragState;
-      dragState = null;
+      if (!dragStart) return;
+      const current = dragStart;
+      dragStart = null;
 
-      if (!current.engaged || !current.direction) return;
+      if (!current.engaged) return;
       const dx = e.clientX - current.x;
-      const dy = e.clientY - current.y;
-      const validAxis = Math.abs(dx) > Math.abs(dy) * 1.5;
-
-      if (current.button === 2 && (Math.abs(dx) > 24 || current.armed)) {
+      if (current.button === 2 && (Math.abs(dx) > 20 || isArmed)) {
         suppressNextContextMenu = true;
       }
+      commitOrRetract();
+    };
 
-      const lastOffset = canNavigateDir(current.direction)
-        ? easeOutRubber(Math.abs(dx), DRAG_THRESHOLD_PX, MAX_OFFSET_PX)
-        : BOUNDED_MAX_OFFSET_PX;
-
-      commitOrCancel(current.direction, current.armed && validAxis, lastOffset);
+    const onPointerCancel = () => {
+      dragStart = null;
+      resetState(true);
     };
 
     const onContextMenu = (e: MouseEvent) => {
@@ -338,71 +445,68 @@ export function useNavigationGestures(): NavigationGestureState {
     };
 
     const onWheel = (e: WheelEvent) => {
-      const now = Date.now();
-      if (now - lastNavAt < WHEEL_COOLDOWN_MS) return;
-
+      if (Date.now() < cooldownUntil) return;
       const absX = Math.abs(e.deltaX);
       const absY = Math.abs(e.deltaY);
-      if (absX < 4) return;
+      if (absX < 3) return;
       if (absX <= absY * 1.45) return;
-      if (hasHorizontalScrollAncestor(e.target)) return;
+      if (canAncestorScrollHorizontally(e.target, e.deltaX)) return;
 
-      wheelAccumX += e.deltaX;
+      const nextOverscroll = overscrollX - e.deltaX;
       // Ignore tiny micro-jitter before showing edge chevron
-      if (Math.abs(wheelAccumX) < 12) return;
+      if (Math.abs(nextOverscroll) < 10 && !direction) {
+        overscrollX = nextOverscroll;
+        clearIdleTimer();
+        idleTimer = window.setTimeout(() => {
+          idleTimer = null;
+          overscrollX = 0;
+        }, IDLE_END_MS);
+        return;
+      }
 
-      const dir: GestureDirection = wheelAccumX < 0 ? 'back' : 'forward';
-      wheelDirection = dir;
-      wheelArmed = updatePullState(dir, Math.abs(wheelAccumX), WHEEL_THRESHOLD_PX, wheelArmed);
+      const dir: GestureDirection = nextOverscroll > 0 ? 'back' : 'forward';
+      if (!canNavigateDir(dir)) {
+        resetState(false);
+        return;
+      }
 
-      clearWheelTimer();
-      wheelIdleTimer = window.setTimeout(() => {
-        wheelIdleTimer = null;
-        const committedDir = wheelDirection;
-        const wasArmed = wheelArmed;
-        const dist = Math.abs(wheelAccumX);
-        wheelAccumX = 0;
-        wheelDirection = null;
-        wheelArmed = false;
+      applyOverscroll(dir, Math.abs(nextOverscroll));
 
-        if (!committedDir) return;
-        const lastOffset = canNavigateDir(committedDir)
-          ? easeOutRubber(dist, WHEEL_THRESHOLD_PX, MAX_OFFSET_PX)
-          : BOUNDED_MAX_OFFSET_PX;
-        commitOrCancel(committedDir, wasArmed, lastOffset);
-      }, WHEEL_RELEASE_MS);
+      clearIdleTimer();
+      idleTimer = window.setTimeout(() => {
+        idleTimer = null;
+        commitOrRetract();
+      }, IDLE_END_MS);
     };
 
     const onWindowBlur = () => {
-      dragState = null;
-      wheelAccumX = 0;
-      wheelDirection = null;
-      wheelArmed = false;
-      clearWheelTimer();
-      clearPhaseTimer();
-      setGesture(IDLE_STATE);
+      dragStart = null;
+      resetState(false);
     };
 
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
     window.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('blur', onWindowBlur);
 
     return () => {
-      clearWheelTimer();
-      clearPhaseTimer();
+      clearIdleTimer();
+      clearFinishTimer();
+      cancelRaf();
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('blur', onWindowBlur);
     };
   }, []);
 
-  return gesture;
+  return { registerIndicator };
 }
