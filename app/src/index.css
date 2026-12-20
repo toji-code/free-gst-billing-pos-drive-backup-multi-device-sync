@@ -230,3 +230,36 @@ input[type="checkbox"] {
 .bgs-row-flash {
   animation: bgsRowHighlightFlash 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+/* Subtle Brave-style Back/Forward edge chevron haptic feedback */
+@keyframes navGestureSnap {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes navGesturePulse {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(0.92);
+  }
+}
+
+.nav-gesture-snap {
+  animation: navGestureSnap 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-gesture-pulse {
+  animation: navGesturePulse 160ms ease-out forwards;
+}
