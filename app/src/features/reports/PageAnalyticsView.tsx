@@ -35,6 +35,16 @@ import { PrintPreviewTarget } from '../../types/print';
 
 type ChartMode = 'spline' | 'bar' | 'pie';
 
+function detectPresetFromRange(start: string, end: string): StandardDatePreset {
+  for (const p of PRESET_LABELS) {
+    const r = getPresetDateRange(p.id);
+    if (r.startDate === start && r.endDate === end) {
+      return p.id;
+    }
+  }
+  return 'custom';
+}
+
 export const PageAnalyticsView: React.FC = () => {
   const { pageAnalyticsContext, goBack, setCurrentRoute } = useUIStore();
 
@@ -44,10 +54,14 @@ export const PageAnalyticsView: React.FC = () => {
     return toLocalYMD(new Date(d.getFullYear(), d.getMonth(), 1));
   }, []);
 
-  const [startDate, setStartDate] = useState(pageAnalyticsContext?.dateFrom || monthStartStr);
-  const [endDate, setEndDate] = useState(pageAnalyticsContext?.dateTo || todayStr);
-  const [activePreset, setActivePreset] = useState<StandardDatePreset>(
-    pageAnalyticsContext?.dateFrom ? 'custom' : 'this_month'
+  const initialStart = pageAnalyticsContext?.dateFrom || monthStartStr;
+  const initialEnd = pageAnalyticsContext?.dateTo || todayStr;
+  const [startDate, setStartDate] = useState(initialStart);
+  const [endDate, setEndDate] = useState(initialEnd);
+  const [activePreset, setActivePreset] = useState<StandardDatePreset>(() =>
+    pageAnalyticsContext?.dateFrom && pageAnalyticsContext?.dateTo
+      ? detectPresetFromRange(initialStart, initialEnd)
+      : 'this_month'
   );
   const [chartMode, setChartMode] = useState<ChartMode>('spline');
   const [loading, setLoading] = useState(false);
@@ -59,9 +73,16 @@ export const PageAnalyticsView: React.FC = () => {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   useEffect(() => {
-    if (pageAnalyticsContext?.dateFrom) setStartDate(pageAnalyticsContext.dateFrom);
-    if (pageAnalyticsContext?.dateTo) setEndDate(pageAnalyticsContext.dateTo);
-  }, [pageAnalyticsContext?.module, pageAnalyticsContext?.dateFrom, pageAnalyticsContext?.dateTo]);
+    const nextStart = pageAnalyticsContext?.dateFrom || monthStartStr;
+    const nextEnd = pageAnalyticsContext?.dateTo || todayStr;
+    setStartDate(nextStart);
+    setEndDate(nextEnd);
+    setActivePreset(
+      pageAnalyticsContext?.dateFrom && pageAnalyticsContext?.dateTo
+        ? detectPresetFromRange(nextStart, nextEnd)
+        : 'this_month'
+    );
+  }, [pageAnalyticsContext?.module, pageAnalyticsContext?.dateFrom, pageAnalyticsContext?.dateTo, monthStartStr, todayStr]);
 
   const module = pageAnalyticsContext?.module || 'SALE_INVOICES';
   const sourceRoute = pageAnalyticsContext?.sourceRoute || 'dashboard';
@@ -171,7 +192,7 @@ export const PageAnalyticsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-150">
+    <div className="w-full max-w-full min-w-0 overflow-x-hidden space-y-5 animate-in fade-in duration-150">
       <StandardPageHeader
         icon={<BarChart3 className="w-5 h-5" />}
         iconClassName="bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20"
@@ -279,7 +300,7 @@ export const PageAnalyticsView: React.FC = () => {
       )}
 
       {/* 4 Contextual KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 min-w-0">
         {(
           data?.kpis ||
           (['Metric 1', 'Metric 2', 'Metric 3', 'Metric 4'].map(
@@ -294,7 +315,7 @@ export const PageAnalyticsView: React.FC = () => {
                   }
           ))
         ).map((k, idx) => (
-          <Card key={idx} className="p-4 bg-card border-border rounded-xl shadow-xs">
+          <Card key={idx} className="p-4 bg-card border-border rounded-xl shadow-xs min-w-0 overflow-hidden">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground truncate">
               {k.label}
             </div>
@@ -319,18 +340,18 @@ export const PageAnalyticsView: React.FC = () => {
       </div>
 
       {/* Interactive Trend & Distribution Chart */}
-      <Card className="p-5 bg-card border-border rounded-xl shadow-xs">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-border mb-4">
-          <div>
+      <Card className="p-5 bg-card border-border rounded-xl shadow-xs min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 pb-3 border-b border-border mb-4 min-w-0">
+          <div className="min-w-0">
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground flex items-center gap-2">
-              <LineChart className="w-4 h-4 text-primary" />
-              <span>{data?.trendTitle || 'Trend & Distribution'}</span>
+              <LineChart className="w-4 h-4 text-primary shrink-0" />
+              <span className="truncate">{data?.trendTitle || 'Trend & Distribution'}</span>
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
               Window: {startDate} to {endDate} • {(data?.trendSeries || []).length} data point(s)
             </p>
           </div>
-          <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium">
+          <div className="inline-flex items-center shrink-0 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium">
             {(
               [
                 ['spline', LineChart, 'Spline'],

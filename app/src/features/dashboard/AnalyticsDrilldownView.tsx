@@ -18,6 +18,7 @@ import {
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
+import { ModernSelect } from '../../components/common/ModernSelect';
 import {
   AnalyticsDrilldownResult,
   AnalyticsDrilldownView as DrilldownViewKey,
@@ -450,13 +451,14 @@ export const AnalyticsDrilldownView: React.FC<Props> = ({
             </div>
 
             {meta.hasCategory && (
-              <select
+              <ModernSelect
+                aria-label="Filter by category"
                 value={category}
                 onChange={(e) => {
                   setCategory(e.target.value);
                   setPage(0);
                 }}
-                className="bg-secondary/40 border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none"
+                className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-foreground min-w-[148px]"
               >
                 <option value="all">All Categories</option>
                 {(result?.categories || []).map((c) => (
@@ -464,7 +466,7 @@ export const AnalyticsDrilldownView: React.FC<Props> = ({
                     {c}
                   </option>
                 ))}
-              </select>
+              </ModernSelect>
             )}
 
             {meta.hasMetricToggle && (

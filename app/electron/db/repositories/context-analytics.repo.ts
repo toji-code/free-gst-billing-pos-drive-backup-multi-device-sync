@@ -437,16 +437,45 @@ function _buildContextAnalyticsInner(
     const txnDelPlain = schema.notDeleted('kb_transactions');
     const nameJoin = hasNamesTbl ? 'LEFT JOIN kb_names n ON t.txn_name_id = n.name_id' : '';
     const partyExpr = hasNamesTbl ? "COALESCE(n.full_name, 'Walk-in / Cash Party')" : "'Walk-in / Cash Party'";
+    const hasPtTbl =
+      schema.hasTable('kb_paymentTypes') && schema.hasColumn('kb_transactions', 'txn_payment_type_id');
+    const ptJoin = hasPtTbl ? 'LEFT JOIN kb_paymentTypes pt ON t.txn_payment_type_id = pt.payment_type_id' : '';
+    const ptExpr = hasPtTbl ? "COALESCE(pt.payment_type, 'Cash / Other')" : "'Cash / Other'";
+    const hasTaxCol = schema.hasColumn('kb_transactions', 'txn_tax_amount');
+    const taxExpr = hasTaxCol ? 'COALESCE(t.txn_tax_amount, 0)' : '0';
+
+    // Exact query parity with sales.repo.ts (POS_BILLS includes txn_type=1 + txn_sub_type=3; SALE_ORDERS excludes online orders)
+    const moduleWhereT =
+      module === 'POS_BILLS'
+        ? schema.hasColumn('kb_transactions', 'txn_sub_type')
+          ? `(t.txn_type = 101 OR (t.txn_type = 1 AND t.txn_sub_type = 3))`
+          : `t.txn_type = 101`
+        : module === 'SALE_ORDERS' && schema.hasColumn('kb_transactions', 'is_online_order')
+        ? `t.txn_type = 24 AND COALESCE(t.is_online_order, 0) = 0`
+        : `t.txn_type IN (${typeList})`;
+
+    const moduleWherePlain =
+      module === 'POS_BILLS'
+        ? schema.hasColumn('kb_transactions', 'txn_sub_type')
+          ? `(txn_type = 101 OR (txn_type = 1 AND txn_sub_type = 3))`
+          : `txn_type = 101`
+        : module === 'SALE_ORDERS' && schema.hasColumn('kb_transactions', 'is_online_order')
+        ? `txn_type = 24 AND COALESCE(is_online_order, 0) = 0`
+        : `txn_type IN (${typeList})`;
+
     const txns = hasTxnsTbl
       ? schema.safeAll<any>(
           `SELECT t.txn_id, t.txn_date, t.txn_ref_number_char,
                   ${txnTotalCol('t')} as txn_total_amount,
                   COALESCE(t.txn_cash_amount, 0) as txn_cash_amount,
                   COALESCE(t.txn_balance_amount, 0) as txn_balance_amount,
-                  t.txn_status, ${partyExpr} as party_name
+                  ${taxExpr} as txn_tax_amount,
+                  t.txn_status, ${partyExpr} as party_name,
+                  ${ptExpr} as payment_mode
            FROM kb_transactions t
            ${nameJoin}
-           WHERE t.txn_type IN (${typeList})
+           ${ptJoin}
+           WHERE ${moduleWhereT}
              AND COALESCE(t.txn_status, 1) != 4
              ${txnDelT}
              AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
@@ -460,7 +489,7 @@ function _buildContextAnalyticsInner(
       ? schema.safeGet<any>(
           `SELECT COALESCE(SUM(${txnTotalExpr()}), 0.0) as prev_total
            FROM kb_transactions
-           WHERE txn_type IN (${typeList})
+           WHERE ${moduleWherePlain}
              AND COALESCE(txn_status, 1) != 4
              ${txnDelPlain}
              AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)`,
@@ -472,7 +501,9 @@ function _buildContextAnalyticsInner(
     let totalVal = 0;
     let totalCash = 0;
     let totalBal = 0;
+    let totalTax = 0;
     const byParty = new Map<string, { value: number; count: number; cash: number }>();
+    const byMode = new Map<string, { value: number; count: number }>();
 
     for (const t of txns) {
       const amt = Number(t.txn_total_amount) || Number(t.txn_cash_amount || 0) + Number(t.txn_balance_amount || 0);
@@ -481,6 +512,7 @@ function _buildContextAnalyticsInner(
       totalVal += amt;
       totalCash += cash;
       totalBal += bal;
+      totalTax += Number(t.txn_tax_amount || 0);
       addBucketPoint(bucketMap, isDaily, t.txn_date, amt, cash, 1);
 
       const pName = String(t.party_name || 'Walk-in / Cash Party');
@@ -489,47 +521,120 @@ function _buildContextAnalyticsInner(
       cur.cash += cash;
       cur.count += 1;
       byParty.set(pName, cur);
+
+      const mode = String(t.payment_mode || 'Cash / Other');
+      const mCur = byMode.get(mode) || { value: 0, count: 0 };
+      mCur.value += amt;
+      mCur.count += 1;
+      byMode.set(mode, mCur);
     }
 
     const avgVal = txns.length > 0 ? totalVal / txns.length : 0;
     const growth = calcGrowth(totalVal, Number(prevRow?.prev_total || 0));
 
     const sortedParties = Array.from(byParty.entries()).sort((a, b) => b[1].value - a[1].value);
-    const distribution = buildPercentages(
-      sortedParties.slice(0, 8).map(([name, d]) => ({
-        name,
-        subLabel: `${d.count} voucher(s)`,
-        value: d.value,
-      }))
-    );
+    const sortedModes = Array.from(byMode.entries()).sort((a, b) => b[1].value - a[1].value);
 
-    const kpis: [ContextAnalyticsKpi, ContextAnalyticsKpi, ContextAnalyticsKpi, ContextAnalyticsKpi] = [
-      {
-        label: 'Total Period Volume',
-        value: formatINR(totalVal),
-        subLabel: `${growth >= 0 ? '+' : ''}${growth}% vs prior period`,
-        growthPercent: growth,
-        tone: 'primary',
-      },
-      {
-        label: cfg.cashLabel,
-        value: formatINR(totalCash),
-        subLabel: totalVal > 0 ? `${round2((totalCash / totalVal) * 100)}% realization` : 'No inflows yet',
-        tone: 'emerald',
-      },
-      {
-        label: cfg.balLabel,
-        value: formatINR(totalBal),
-        subLabel: `${txns.filter((x) => Number(x.txn_balance_amount || 0) > 0.01).length} open voucher(s)`,
-        tone: 'rose',
-      },
-      {
-        label: 'Voucher Count & Avg',
-        value: formatNum(txns.length),
-        subLabel: `Avg: ${formatINR(avgVal)}`,
-        tone: 'violet',
-      },
-    ];
+    const isTenderModule = module === 'POS_BILLS' || module === 'PAYMENT_IN' || module === 'PAYMENT_OUT';
+    const distribution = isTenderModule
+      ? buildPercentages(
+          sortedModes.slice(0, 8).map(([name, d]) => ({
+            name,
+            subLabel: `${d.count} bill(s)`,
+            value: d.value,
+          }))
+        )
+      : buildPercentages(
+          sortedParties.slice(0, 8).map(([name, d]) => ({
+            name,
+            subLabel: `${d.count} voucher(s)`,
+            value: d.value,
+          }))
+        );
+
+    const kpis: [ContextAnalyticsKpi, ContextAnalyticsKpi, ContextAnalyticsKpi, ContextAnalyticsKpi] =
+      module === 'POS_BILLS'
+        ? [
+            {
+              label: 'Total POS Sales',
+              value: formatINR(totalVal),
+              subLabel: `${growth >= 0 ? '+' : ''}${growth}% vs prior period`,
+              growthPercent: growth,
+              tone: 'primary',
+            },
+            {
+              label: 'Collected (Cash / UPI)',
+              value: formatINR(totalCash),
+              subLabel: sortedModes[0] ? `Top: ${sortedModes[0][0]}` : 'No tenders yet',
+              tone: 'emerald',
+            },
+            {
+              label: 'POS Bill Count',
+              value: formatNum(txns.length),
+              subLabel: `${txns.filter((x) => Number(x.txn_balance_amount || 0) > 0.01).length} pending credit bill(s)`,
+              tone: 'violet',
+            },
+            {
+              label: 'Avg Basket Value',
+              value: formatINR(avgVal),
+              subLabel: totalTax > 0 ? `Tax included: ${formatINR(totalTax)}` : 'Per counter bill',
+              tone: 'amber',
+            },
+          ]
+        : [
+            {
+              label:
+                module === 'SALE_INVOICES'
+                  ? 'Period Revenue'
+                  : module === 'PURCHASES'
+                  ? 'Period Purchases'
+                  : module === 'CREDIT_NOTES' || module === 'DEBIT_NOTES'
+                  ? 'Total Return Value'
+                  : 'Total Period Volume',
+              value: formatINR(totalVal),
+              subLabel: `${growth >= 0 ? '+' : ''}${growth}% vs prior period`,
+              growthPercent: growth,
+              tone: 'primary',
+            },
+            {
+              label: cfg.cashLabel,
+              value: formatINR(totalCash),
+              subLabel: totalVal > 0 ? `${round2((totalCash / totalVal) * 100)}% realization` : 'No inflows yet',
+              tone: 'emerald',
+            },
+            {
+              label:
+                module === 'PAYMENT_IN' || module === 'PAYMENT_OUT'
+                  ? 'Top Payment Mode'
+                  : module === 'CREDIT_NOTES' || module === 'DEBIT_NOTES'
+                  ? 'Tax Reversed / ITC'
+                  : cfg.balLabel,
+              value:
+                module === 'PAYMENT_IN' || module === 'PAYMENT_OUT'
+                  ? sortedModes[0]?.[0] || 'None'
+                  : module === 'CREDIT_NOTES' || module === 'DEBIT_NOTES'
+                  ? formatINR(totalTax)
+                  : formatINR(totalBal),
+              subLabel:
+                module === 'PAYMENT_IN' || module === 'PAYMENT_OUT'
+                  ? sortedModes[0]
+                    ? `${sortedModes[0][1].count} voucher(s) • ${formatINR(sortedModes[0][1].value)}`
+                    : 'No vouchers'
+                  : `${txns.filter((x) => Number(x.txn_balance_amount || 0) > 0.01).length} open voucher(s)`,
+              tone: module === 'PAYMENT_IN' || module === 'PAYMENT_OUT' ? 'amber' : 'rose',
+            },
+            {
+              label:
+                module === 'SALE_INVOICES'
+                  ? 'Invoices & AOV'
+                  : module === 'PURCHASES'
+                  ? 'Bills & Avg Bill'
+                  : 'Voucher Count & Avg',
+              value: formatNum(txns.length),
+              subLabel: `Avg: ${formatINR(avgVal)}`,
+              tone: 'violet',
+            },
+          ];
 
     return {
       module,
@@ -538,18 +643,21 @@ function _buildContextAnalyticsInner(
       startDate: sDate,
       endDate: eDate,
       kpis,
-      trendTitle: 'Period Value & Realization Trend',
+      trendTitle:
+        module === 'POS_BILLS'
+          ? 'POS Sales Velocity & Tender Collections'
+          : 'Period Value & Realization Trend',
       trendSeries: buckets,
-      distributionTitle: `Top ${cfg.partyRole}s Share`,
+      distributionTitle: isTenderModule ? 'Payment Mode / Tender Split' : `Top ${cfg.partyRole}s Share`,
       distribution,
-      tableTitle: `Top ${cfg.partyRole} Breakdown`,
+      tableTitle: module === 'POS_BILLS' ? 'POS Customer & Counter Breakdown' : `Top ${cfg.partyRole} Breakdown`,
       columns: [
         { key: 'party', label: cfg.partyRole },
         { key: 'vouchers', label: 'Vouchers', align: 'right', isMono: true },
         { key: 'settled', label: cfg.cashLabel, align: 'right', isCurrency: true },
         { key: 'total', label: 'Total Amount (₹)', align: 'right', isCurrency: true },
       ],
-      rows: sortedParties.slice(0, 15).map(([name, d]) => ({
+      rows: sortedParties.slice(0, 20).map(([name, d]) => ({
         party: name,
         vouchers: d.count,
         settled: formatINR(d.cash),

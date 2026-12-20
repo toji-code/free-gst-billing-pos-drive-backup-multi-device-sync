@@ -234,6 +234,16 @@ input[type="checkbox"] {
 }
 
 /* Subtle Brave-style Back/Forward edge chevron haptic feedback (zero-rerender CSS driven) */
+.nav-gesture-shell[data-dragging="true"],
+.nav-gesture-shell[data-dragging="true"] .nav-gesture-disc,
+.nav-gesture-shell[data-dragging="true"] .nav-gesture-ring {
+  transition: none !important;
+}
+
+.nav-gesture-shell[data-dragging="false"] {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out;
+}
+
 .nav-gesture-shell .nav-gesture-disc {
   background-color: rgba(255, 255, 255, 0.76);
   border-color: rgba(226, 232, 240, 0.82);

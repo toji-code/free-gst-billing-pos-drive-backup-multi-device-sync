@@ -11,8 +11,8 @@ interface NavigationGestureIndicatorProps {
 
 /**
  * Static, zero-rerender Brave/Chromium-style edge chevron shells.
- * Driven entirely by direct DOM ref updates inside requestAnimationFrame
- * and CSS [data-armed="true"] transitions.
+ * Driven strictly by direct DOM ref updates inside requestAnimationFrame.
+ * [data-dragging="true"] disables CSS transitions for 1:1 finger/mouse tracking.
  */
 export const NavigationGestureIndicator: React.FC<NavigationGestureIndicatorProps> = React.memo(
   ({ registerIndicator }) => {
@@ -36,11 +36,12 @@ export const NavigationGestureIndicator: React.FC<NavigationGestureIndicatorProp
         <div
           ref={backElRef}
           aria-hidden="true"
+          data-dragging="false"
           data-phase="idle"
           data-armed="false"
           className="nav-gesture-shell fixed top-1/2 left-0 z-[120] pointer-events-none select-none"
           style={{
-            transform: 'translate3d(-100%, -50%, 0) scale(0.82)',
+            transform: 'translate3d(-100%, -50%, 0) scale(0.78)',
             opacity: 0,
             willChange: 'transform, opacity',
           }}
@@ -82,11 +83,12 @@ export const NavigationGestureIndicator: React.FC<NavigationGestureIndicatorProp
         <div
           ref={forwardElRef}
           aria-hidden="true"
+          data-dragging="false"
           data-phase="idle"
           data-armed="false"
           className="nav-gesture-shell fixed top-1/2 right-0 z-[120] pointer-events-none select-none"
           style={{
-            transform: 'translate3d(100%, -50%, 0) scale(0.82)',
+            transform: 'translate3d(100%, -50%, 0) scale(0.78)',
             opacity: 0,
             willChange: 'transform, opacity',
           }}

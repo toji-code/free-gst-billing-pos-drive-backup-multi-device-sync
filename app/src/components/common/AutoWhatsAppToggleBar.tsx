@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
+import { ModernSelect } from './ModernSelect';
 import { useAppSettingsStore } from '../../store/settings.store';
 import {
   AUTO_WHATSAPP_DELAY_OPTIONS,
@@ -103,21 +104,21 @@ export const AutoWhatsAppToggleBar: React.FC<AutoWhatsAppToggleBarProps> = ({
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-muted-foreground">After</span>
-          <select
+          <ModernSelect
             aria-label={`Delay days for ${subjectLabel}`}
             value={rule.delayDays}
             disabled={saving}
             onChange={(e) =>
               void persistRule({ delayDays: Number(e.target.value) as AutoWhatsAppDelayDays })
             }
-            className="bg-background border border-border rounded-md px-2 py-1 text-xs font-mono font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="h-7 w-[72px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-mono font-semibold text-foreground"
           >
             {AUTO_WHATSAPP_DELAY_OPTIONS.map((days) => (
               <option key={days} value={days}>
                 {days}
               </option>
             ))}
-          </select>
+          </ModernSelect>
           <span className="text-muted-foreground">days</span>
         </div>
       </div>
