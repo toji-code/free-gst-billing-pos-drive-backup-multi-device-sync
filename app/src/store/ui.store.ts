@@ -28,6 +28,8 @@ export interface RouteHistoryEntry {
   filters?: Record<string, unknown>;
   lastInteractedId?: string | number;
   params?: Record<string, unknown>;
+  pageAnalyticsContext?: PageAnalyticsContext | null;
+  analyticsMode?: 'sales' | 'purchase';
 }
 
 export interface ScrollSnapshot {
@@ -502,6 +504,8 @@ export const useUIStore = create<UIState>((set) => ({
                   ...entry,
                   scrollTop: domSnap.scrollTop,
                   innerScrolls: domSnap.innerScrolls,
+                  pageAnalyticsContext: state.pageAnalyticsContext,
+                  analyticsMode: state.analyticsMode,
                   ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
                   ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
                   ...(providerSnap.lastInteractedId !== undefined
@@ -516,6 +520,8 @@ export const useUIStore = create<UIState>((set) => ({
               route: state.currentRoute,
               scrollTop: domSnap.scrollTop,
               innerScrolls: domSnap.innerScrolls,
+              pageAnalyticsContext: state.pageAnalyticsContext,
+              analyticsMode: state.analyticsMode,
               ...providerSnap,
             },
           ];
@@ -542,15 +548,29 @@ export const useUIStore = create<UIState>((set) => ({
       };
     });
   },
-  goBack: (fallback: AppRoute = 'dashboard') => {
+  goBack: (_fallback: AppRoute = 'dashboard') => {
+    const domSnap = readDomScrollSnapshot();
     set((state) => {
-      const hasParent = state.routeHistory.length > 1;
-      const popped = hasParent ? state.routeHistory[state.routeHistory.length - 1] : null;
-      const trimmed: RouteHistoryEntry[] = hasParent
-        ? state.routeHistory.slice(0, state.routeHistory.length - 1)
-        : [{ route: fallback, scrollTop: 0 }];
-      const nextForward = popped ? [popped, ...state.forwardHistory].slice(0, 50) : state.forwardHistory;
-      const targetEntry = trimmed[trimmed.length - 1] || { route: fallback, scrollTop: 0 };
+      // Never force-redirect to Home when already at root of history stack
+      if (state.routeHistory.length <= 1) return {};
+      const providerSnap = readRegisteredViewState(state.currentRoute);
+      const currentEntry = state.routeHistory[state.routeHistory.length - 1];
+      const outgoingEntry: RouteHistoryEntry = {
+        ...currentEntry,
+        scrollTop: domSnap.scrollTop,
+        innerScrolls: domSnap.innerScrolls,
+        pageAnalyticsContext: state.pageAnalyticsContext,
+        analyticsMode: state.analyticsMode,
+        ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
+        ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
+        ...(providerSnap.lastInteractedId !== undefined
+          ? { lastInteractedId: providerSnap.lastInteractedId }
+          : {}),
+        ...(providerSnap.params !== undefined ? { params: providerSnap.params } : {}),
+      };
+      const trimmed: RouteHistoryEntry[] = state.routeHistory.slice(0, state.routeHistory.length - 1);
+      const nextForward = [outgoingEntry, ...state.forwardHistory].slice(0, 50);
+      const targetEntry = trimmed[trimmed.length - 1];
       const targetRoute = targetEntry.route;
       const prevAfter = trimmed.length > 1 ? trimmed[trimmed.length - 2].route : null;
 
@@ -590,6 +610,12 @@ export const useUIStore = create<UIState>((set) => ({
           params: targetEntry.params,
           nonce: Date.now() + Math.random(),
         },
+        ...(targetEntry.pageAnalyticsContext !== undefined
+          ? { pageAnalyticsContext: targetEntry.pageAnalyticsContext }
+          : {}),
+        ...(targetEntry.analyticsMode !== undefined
+          ? { analyticsMode: targetEntry.analyticsMode }
+          : {}),
         ...(targetRoute === 'my-company' && targetEntry.subTab
           ? { companyHubTargetTab: targetEntry.subTab as UIState['companyHubTargetTab'] }
           : {}),
@@ -602,10 +628,40 @@ export const useUIStore = create<UIState>((set) => ({
     });
   },
   goForward: () => {
+    const domSnap = readDomScrollSnapshot();
     set((state) => {
       if (state.forwardHistory.length === 0) return {};
+      const providerSnap = readRegisteredViewState(state.currentRoute);
+      const updatedCurrentHistory: RouteHistoryEntry[] = state.routeHistory.length
+        ? state.routeHistory.map((entry, idx) =>
+            idx === state.routeHistory.length - 1
+              ? {
+                  ...entry,
+                  scrollTop: domSnap.scrollTop,
+                  innerScrolls: domSnap.innerScrolls,
+                  pageAnalyticsContext: state.pageAnalyticsContext,
+                  analyticsMode: state.analyticsMode,
+                  ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
+                  ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
+                  ...(providerSnap.lastInteractedId !== undefined
+                    ? { lastInteractedId: providerSnap.lastInteractedId }
+                    : {}),
+                  ...(providerSnap.params !== undefined ? { params: providerSnap.params } : {}),
+                }
+              : entry
+          )
+        : [
+            {
+              route: state.currentRoute,
+              scrollTop: domSnap.scrollTop,
+              innerScrolls: domSnap.innerScrolls,
+              pageAnalyticsContext: state.pageAnalyticsContext,
+              analyticsMode: state.analyticsMode,
+              ...providerSnap,
+            },
+          ];
       const [nextEntry, ...restForward] = state.forwardHistory;
-      const nextHistory = [...state.routeHistory, nextEntry].slice(-50);
+      const nextHistory = [...updatedCurrentHistory, nextEntry].slice(-50);
       const prevAfter = nextHistory.length > 1 ? nextHistory[nextHistory.length - 2].route : null;
       return {
         currentRoute: nextEntry.route,
@@ -622,6 +678,12 @@ export const useUIStore = create<UIState>((set) => ({
           params: nextEntry.params,
           nonce: Date.now() + Math.random(),
         },
+        ...(nextEntry.pageAnalyticsContext !== undefined
+          ? { pageAnalyticsContext: nextEntry.pageAnalyticsContext }
+          : {}),
+        ...(nextEntry.analyticsMode !== undefined
+          ? { analyticsMode: nextEntry.analyticsMode }
+          : {}),
         ...(nextEntry.route === 'my-company' && nextEntry.subTab
           ? { companyHubTargetTab: nextEntry.subTab as UIState['companyHubTargetTab'] }
           : {}),
@@ -684,8 +746,62 @@ export const useUIStore = create<UIState>((set) => ({
   },
   setAnalyticsMode: (mode: 'sales' | 'purchase') => set({ analyticsMode: mode }),
   openPageAnalytics: (ctx: PageAnalyticsContext) => {
-    set({ pageAnalyticsContext: ctx });
-    useUIStore.getState().setCurrentRoute('page-analytics');
+    const domSnap = readDomScrollSnapshot();
+    set((state) => {
+      const providerSnap = readRegisteredViewState(state.currentRoute);
+      // Skip duplicate push if already viewing the exact same analytics module
+      if (
+        state.currentRoute === 'page-analytics' &&
+        state.pageAnalyticsContext?.module === ctx.module &&
+        state.pageAnalyticsContext?.dateFrom === ctx.dateFrom &&
+        state.pageAnalyticsContext?.dateTo === ctx.dateTo
+      ) {
+        return { pageAnalyticsContext: ctx };
+      }
+      const outgoingHistory: RouteHistoryEntry[] = state.routeHistory.length
+        ? state.routeHistory.map((entry, idx) =>
+            idx === state.routeHistory.length - 1
+              ? {
+                  ...entry,
+                  scrollTop: domSnap.scrollTop,
+                  innerScrolls: domSnap.innerScrolls,
+                  pageAnalyticsContext: state.pageAnalyticsContext,
+                  analyticsMode: state.analyticsMode,
+                  ...(providerSnap.subTab !== undefined ? { subTab: providerSnap.subTab } : {}),
+                  ...(providerSnap.filters !== undefined ? { filters: providerSnap.filters } : {}),
+                  ...(providerSnap.lastInteractedId !== undefined
+                    ? { lastInteractedId: providerSnap.lastInteractedId }
+                    : {}),
+                  ...(providerSnap.params !== undefined ? { params: providerSnap.params } : {}),
+                }
+              : entry
+          )
+        : [
+            {
+              route: state.currentRoute,
+              scrollTop: domSnap.scrollTop,
+              innerScrolls: domSnap.innerScrolls,
+              pageAnalyticsContext: state.pageAnalyticsContext,
+              analyticsMode: state.analyticsMode,
+              ...providerSnap,
+            },
+          ];
+      return {
+        currentRoute: 'page-analytics',
+        previousRoute: state.currentRoute,
+        pageAnalyticsContext: ctx,
+        routeHistory: [
+          ...outgoingHistory,
+          {
+            route: 'page-analytics' as const,
+            scrollTop: 0,
+            pageAnalyticsContext: ctx,
+          },
+        ].slice(-50),
+        forwardHistory: [],
+        pendingScrollRestore: null,
+      };
+    });
   },
   setUpiBankFilterId: (bankId: number | null) => set({ upiBankFilterId: bankId }),
   navigateToBusinessUpiForBank: (bankId: number | null) => {
