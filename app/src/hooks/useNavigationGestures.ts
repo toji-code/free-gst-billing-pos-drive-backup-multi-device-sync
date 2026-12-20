@@ -18,7 +18,7 @@ export type RegisterIndicatorFn = (
 // Configurable gesture & haptic thresholds
 const THRESHOLD = 120; // px
 const HYSTERESIS_RESET = 0.88;
-const WHEEL_IDLE_MS = 70; // Tight gap so trackpad finger-lift feels instant
+const WHEEL_IDLE_MS = 280; // Conservative fallback so pausing fingers on trackpad never fires prematurely
 const COOLDOWN_MS = 380; // Swallows decaying OS momentum tail after commit
 
 const MAX_OFFSET_PX = 52;
@@ -82,6 +82,9 @@ export function useNavigationGestures(): { registerIndicator: RegisterIndicatorF
     let overscrollX = 0;
     let progress = 0;
     let peakDeltaX = 0;
+    let lastAbsDeltaX = 0;
+    let consecutiveDecayTicks = 0;
+    let hasNativeTouchLifecycle = false;
     let direction: GestureDirection | null = null;
     let isArmed = false;
     let cooldownUntil = 0;
@@ -206,6 +209,8 @@ export function useNavigationGestures(): { registerIndicator: RegisterIndicatorF
       overscrollX = 0;
       progress = 0;
       peakDeltaX = 0;
+      lastAbsDeltaX = 0;
+      consecutiveDecayTicks = 0;
       direction = null;
       isArmed = false;
 
@@ -246,6 +251,8 @@ export function useNavigationGestures(): { registerIndicator: RegisterIndicatorF
       overscrollX = 0;
       progress = 0;
       peakDeltaX = 0;
+      lastAbsDeltaX = 0;
+      consecutiveDecayTicks = 0;
       direction = null;
       isArmed = false;
 
@@ -471,30 +478,65 @@ export function useNavigationGestures(): { registerIndicator: RegisterIndicatorF
         return;
       }
 
-      // Track peak velocity to distinguish active push from decaying finger-lift momentum tail
-      if (absX > peakDeltaX) {
+      // Track peak velocity & consecutive strictly-decaying ticks for momentum-tail release detection
+      if (absX >= peakDeltaX) {
         peakDeltaX = absX;
+        consecutiveDecayTicks = 0;
+      } else if (absX < lastAbsDeltaX) {
+        consecutiveDecayTicks += 1;
+      } else {
+        consecutiveDecayTicks = 0;
       }
+      lastAbsDeltaX = absX;
 
       applyOverscroll(dir, Math.abs(nextOverscroll));
 
-      // Finger-lift momentum tail detection: armed AND sharp deceleration drop
-      if (isArmed && progress >= 1.0 && peakDeltaX >= 10 && absX < peakDeltaX * 0.28 && absX < 6) {
+      // Fallback release detection only when OS does NOT emit native scroll-touch-end:
+      // Require armed state + >=2 consecutive strictly decaying ticks dropping sharply below peak
+      if (
+        !hasNativeTouchLifecycle &&
+        isArmed &&
+        progress >= 1.0 &&
+        consecutiveDecayTicks >= 2 &&
+        peakDeltaX >= 12 &&
+        absX < peakDeltaX * 0.35 &&
+        absX < 10
+      ) {
         releaseAndCommit();
         return;
       }
 
+      // When native scroll-touch-end is available, do NOT prematurely commit on pause;
+      // otherwise use conservative WHEEL_IDLE_MS (280ms) fallback.
       clearIdleTimer();
-      idleTimer = window.setTimeout(() => {
-        idleTimer = null;
-        releaseAndCommit();
-      }, WHEEL_IDLE_MS);
+      if (!hasNativeTouchLifecycle) {
+        idleTimer = window.setTimeout(() => {
+          idleTimer = null;
+          releaseAndCommit();
+        }, WHEEL_IDLE_MS);
+      }
     };
 
     const onWindowBlur = () => {
       dragStart = null;
       resetState(false);
     };
+
+    // Wire native Electron/Chromium trackpad gesture lifecycle events
+    const unsubBegin = window.api?.onNavGestureBegin?.(() => {
+      hasNativeTouchLifecycle = true;
+      clearIdleTimer();
+    });
+    const unsubEnd = window.api?.onNavGestureEnd?.(() => {
+      hasNativeTouchLifecycle = true;
+      if (direction) {
+        releaseAndCommit();
+      }
+    });
+    const unsubSwipe = window.api?.onNavSwipe?.((swipeDir) => {
+      if (Date.now() < cooldownUntil) return;
+      flashNavigate(swipeDir === 'left' ? 'back' : 'forward');
+    });
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pointerdown', onPointerDown);
@@ -509,6 +551,9 @@ export function useNavigationGestures(): { registerIndicator: RegisterIndicatorF
       clearIdleTimer();
       clearFinishTimer();
       cancelRaf();
+      unsubBegin?.();
+      unsubEnd?.();
+      unsubSwipe?.();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);

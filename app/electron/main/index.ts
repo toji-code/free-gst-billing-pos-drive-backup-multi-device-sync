@@ -304,6 +304,31 @@ async function createWindow(): Promise<BrowserWindow> {
     }, 2500);
   });
 
+  // Forward native Chromium/OS trackpad scroll-phase events for true finger-lift navigation
+  const wc = mainWindow.webContents as any;
+  wc.on('scroll-touch-begin', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('nav:gesture-begin');
+    }
+  });
+  wc.on('scroll-touch-end', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('nav:gesture-end');
+    }
+  });
+  wc.on('scroll-touch-edge', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('nav:gesture-end');
+    }
+  });
+  (mainWindow as any).on('swipe', (_event: unknown, swipeDirection: string) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (swipeDirection === 'left' || swipeDirection === 'right') {
+        mainWindow.webContents.send('nav:swipe', swipeDirection);
+      }
+    }
+  });
+
   // If in dev mode, load Vite dev server; otherwise load built dist/index.html
   const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
 

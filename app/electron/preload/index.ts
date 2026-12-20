@@ -701,6 +701,21 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('app:updateProgress', handler);
     return () => ipcRenderer.removeListener('app:updateProgress', handler);
   },
+  onNavGestureBegin: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('nav:gesture-begin', handler);
+    return () => ipcRenderer.removeListener('nav:gesture-begin', handler);
+  },
+  onNavGestureEnd: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('nav:gesture-end', handler);
+    return () => ipcRenderer.removeListener('nav:gesture-end', handler);
+  },
+  onNavSwipe: (callback: (direction: 'left' | 'right') => void) => {
+    const handler = (_: any, direction: 'left' | 'right') => callback(direction);
+    ipcRenderer.on('nav:swipe', handler);
+    return () => ipcRenderer.removeListener('nav:swipe', handler);
+  },
 });
 
 contextBridge.exposeInMainWorld('electronAPI', {
