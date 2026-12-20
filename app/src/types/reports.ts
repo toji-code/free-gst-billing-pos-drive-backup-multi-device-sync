@@ -717,7 +717,55 @@ export type SalesGraphPeriod =
   | 'last_month'
   | 'this_quarter'
   | 'half_year'
-  | 'this_year';
+  | 'this_year'
+  | 'this_fiscal_year';
+
+export type AnalyticsDrilldownView =
+  | 'item-performance'
+  | 'top-performing'
+  | 'most-profitable'
+  | 'slow-moving'
+  | 'top-customers'
+  | 'inactive-customers'
+  | 'receivables-ledger'
+  | 'purchased-items'
+  | 'top-purchased'
+  | 'highest-spend'
+  | 'low-stock-alert'
+  | 'top-suppliers'
+  | 'inactive-suppliers'
+  | 'payables-ledger';
+
+export interface AnalyticsDrilldownRequest {
+  view: AnalyticsDrilldownView;
+  mode: 'sales' | 'purchase';
+  startDate: string;
+  endDate: string;
+  search?: string;
+  category?: string;
+  minMargin?: number;
+  maxQty?: number;
+  inactiveDays?: string; // 'all' | '30' | '60' | '90' | 'never'
+  agingBucket?: string; // 'all' | '0-30' | '31-60' | '61-90' | '90+'
+  sortBy?: string;
+  sortDir?: 'asc' | 'desc';
+  limit?: number;
+  offset?: number;
+}
+
+export interface AnalyticsDrilldownResult {
+  view: AnalyticsDrilldownView;
+  mode: 'sales' | 'purchase';
+  rows: Record<string, any>[];
+  totalCount: number;
+  categories: string[];
+  kpis: {
+    label: string;
+    value: string | number;
+    subtext?: string;
+    tone?: 'blue' | 'emerald' | 'amber' | 'rose' | 'purple' | 'slate';
+  }[];
+}
 
 export interface SalesGraphBucket {
   key: string;       // ISO date '2026-11-28' or month '2026-11'

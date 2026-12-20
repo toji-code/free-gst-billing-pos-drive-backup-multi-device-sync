@@ -122,6 +122,8 @@ import {
   SalesGraphPeriod,
   SalesGraphResponse,
   DeepBusinessAnalytics,
+  AnalyticsDrilldownRequest,
+  AnalyticsDrilldownResult,
   GSTR1Report,
   GSTR2Report,
   GSTR3BSummary,
@@ -398,6 +400,7 @@ export interface ElectronAPI {
   getDashboardMetrics: () => Promise<{ success: boolean; data?: DashboardMetrics; error?: string }>;
   getSalesGraphData: (period?: SalesGraphPeriod) => Promise<{ success: boolean; data?: SalesGraphResponse; error?: string }>;
   getDeepBusinessAnalytics: (filter?: { startDate?: string; endDate?: string; mode?: 'sales' | 'purchase' }) => Promise<{ success: boolean; data?: DeepBusinessAnalytics; error?: string }>;
+  getAnalyticsDrilldown: (req: AnalyticsDrilldownRequest) => Promise<{ success: boolean; data?: AnalyticsDrilldownResult; error?: string }>;
   getContextAnalytics: (input: { module: AnalyticsModuleId; dateFrom?: string; dateTo?: string; statusFilter?: string }) => Promise<{ success: boolean; data?: ContextAnalyticsResult; error?: string }>;
 
   // Statutory GST Compliance APIs

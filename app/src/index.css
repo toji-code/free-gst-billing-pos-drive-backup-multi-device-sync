@@ -57,8 +57,28 @@ html {
 
 body {
   font-family: var(--app-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
-  user-select: none;
+  user-select: text;
   overflow: hidden;
+}
+
+/* Global accessible keyboard focus-visible ring */
+:focus-visible {
+  outline: 2px solid hsl(var(--primary) / 0.85);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* Keep icons, buttons, and drag handles clean while data stays selectable */
+button,
+button *,
+[data-drag-handle] {
+  user-select: none;
+}
+
+table td,
+table th,
+[data-selectable="true"] {
+  user-select: text;
 }
 
 [data-table-density="compact"] table tbody td,

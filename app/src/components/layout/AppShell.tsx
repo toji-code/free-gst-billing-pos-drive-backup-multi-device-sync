@@ -40,6 +40,8 @@ import { GlobalQrLightboxModal } from '../shared/InteractiveQrCode';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { applySettingsToDocument, useAppSettingsStore } from '../../store/settings.store';
 import { parseCustomShortcuts, matchesShortcutCombo } from '../../utils/keyboard-shortcuts';
+import { useNavigationGestures } from '../../hooks/useNavigationGestures';
+import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -59,6 +61,8 @@ const dispatchShortcutAction = (action: string) => {
 };
 
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
+  const { gestureIndicator } = useNavigationGestures();
+  useKeyboardNavigation();
   const { companies, activeCompany, fetchCompanies, switchCompany, setCreateModalOpen, setFiscalYearModalOpen } = useCompanyStore();
   const {
     currentRoute,
@@ -867,6 +871,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       <UniversalWhatsAppShareModal />
       <UniversalEmailInvoiceModal />
       <GlobalQrLightboxModal />
+
+      {/* Subtle Brave-style Back/Forward Gesture Pill */}
+      {gestureIndicator && (
+        <div
+          className={`fixed top-1/2 -translate-y-1/2 z-[120] pointer-events-none px-4 py-2 rounded-full bg-slate-900/90 text-white text-xs font-bold shadow-xl backdrop-blur-sm border border-white/15 flex items-center gap-1.5 select-none ${
+            gestureIndicator === 'back' ? 'left-4' : 'right-4'
+          }`}
+        >
+          <span>{gestureIndicator === 'back' ? '← Back' : 'Forward →'}</span>
+        </div>
+      )}
     </div>
   );
 };

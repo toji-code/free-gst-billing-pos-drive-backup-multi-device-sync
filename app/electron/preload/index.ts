@@ -236,6 +236,7 @@ contextBridge.exposeInMainWorld('api', {
   getDashboardMetrics: () => ipcRenderer.invoke('reports:getDashboardMetrics'),
   getSalesGraphData: (period?: any) => ipcRenderer.invoke('reports:getSalesGraphData', { period }),
   getDeepBusinessAnalytics: (filter?: any) => ipcRenderer.invoke('reports:getDeepBusinessAnalytics', filter),
+  getAnalyticsDrilldown: (req: any) => ipcRenderer.invoke('reports:getAnalyticsDrilldown', req),
   getContextAnalytics: (input: { module: string; dateFrom?: string; dateTo?: string; statusFilter?: string }) =>
     ipcRenderer.invoke('reports:getContextAnalytics', input),
 

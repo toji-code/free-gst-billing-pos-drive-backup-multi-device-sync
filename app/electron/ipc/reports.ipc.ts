@@ -133,6 +133,16 @@ export function registerReportsIPC(db?: SQLiteConnection): void {
     }
   });
 
+  ipcMain.handle('reports:getAnalyticsDrilldown', async (_event, req: any) => {
+    try {
+      const data = reportsRepo.getAnalyticsDrilldown(req);
+      return { success: true, data };
+    } catch (err: any) {
+      console.error('[IPC] reports:getAnalyticsDrilldown error:', err);
+      return { success: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('reports:getContextAnalytics', async (_event, input: { module: any; dateFrom?: string; dateTo?: string; statusFilter?: string }) => {
     try {
       const data = reportsRepo.getContextAnalytics(input);

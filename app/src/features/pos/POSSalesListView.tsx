@@ -42,6 +42,7 @@ import {
   getPresetDateRange,
   useConfiguredDateRangeState,
 } from '../../components/common/TransactionFilterBar';
+import { AutoWhatsAppToggleBar } from '../../components/common/AutoWhatsAppToggleBar';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
@@ -470,6 +471,12 @@ export const POSSalesListView: React.FC = () => {
       </div>
 
       {/* Standardized Filter & Action Icons Bar */}
+      <AutoWhatsAppToggleBar
+        scopeKey="pos_bills"
+        subjectLabel="POS bills"
+        dateAnchorLabel="bill date"
+        className="mb-3"
+      />
       <TransactionFilterBar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}

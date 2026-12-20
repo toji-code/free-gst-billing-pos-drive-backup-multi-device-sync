@@ -28,16 +28,25 @@ import { useCompanyStore } from '../../store/company.store';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Card } from '../../components/ui/card';
-import { DeepBusinessAnalytics } from '../../types/reports';
+import {
+  AnalyticsDrilldownView as DrilldownViewKey,
+  DeepBusinessAnalytics,
+} from '../../types/reports';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import {
   InteractiveSplineChart,
   InteractiveBarChart,
   InteractivePieChart,
 } from '../../components/charts/AnalyticsCharts';
-import { toLocalYMD } from '../../utils/date';
+import {
+  DATE_PRESET_OPTIONS,
+  DatePresetKey,
+  getDateRangeForPreset,
+  toLocalYMD,
+} from '../../utils/date';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { AnalyticsDrilldownView } from './AnalyticsDrilldownView';
 
 type ChartMode = 'spline' | 'bar' | 'pie';
 type ItemTab = 'top' | 'profit' | 'slow';
@@ -63,9 +72,10 @@ export const SalesAnalyticsView: React.FC = () => {
   const [endDate, setEndDate] = useState(
     () => (typeof initialSnapFilters?.endDate === 'string' ? initialSnapFilters.endDate : todayStr)
   );
-  const [activeChip, setActiveChip] = useState<'today' | 'this_week' | 'this_month' | 'last_month' | 'this_quarter' | 'half_year' | 'this_year' | 'custom'>(
+  const [activeChip, setActiveChip] = useState<DatePresetKey | 'custom'>(
     () => (initialSnapFilters?.activeChip as any) || 'this_month'
   );
+  const [drilldownView, setDrilldownView] = useState<DrilldownViewKey | null>(null);
 
   // View state
   const [analytics, setAnalytics] = useState<DeepBusinessAnalytics | null>(null);
@@ -138,49 +148,21 @@ export const SalesAnalyticsView: React.FC = () => {
       const ui = useUIStore.getState();
       if (ui.isSearchOpen || ui.isCompanyProfileModalOpen || ui.globalEditorTarget) return;
       if (document.querySelector('[role="dialog"]')) return;
+      if (drilldownView) return;
       e.preventDefault();
       e.stopPropagation();
       goBack('dashboard');
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [goBack]);
+  }, [goBack, drilldownView]);
 
-  // Quick Date Filter Handlers (timezone-safe local dates)
-  const handleQuickFilter = (type: 'today' | 'this_week' | 'this_month' | 'last_month' | 'this_quarter' | 'half_year' | 'this_year') => {
-    const now = new Date();
+  // Quick Date Filter Handlers (shared timezone-safe helper including This Fiscal Year)
+  const handleQuickFilter = (type: DatePresetKey) => {
     setActiveChip(type);
-    let s = '';
-    let e = todayStr;
-
-    if (type === 'today') {
-      s = todayStr;
-      e = todayStr;
-    } else if (type === 'this_week') {
-      const oneWeekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
-      s = toLocalYMD(oneWeekAgo);
-      e = todayStr;
-    } else if (type === 'this_month') {
-      s = toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1));
-      e = todayStr;
-    } else if (type === 'last_month') {
-      s = toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-      e = toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 0));
-    } else if (type === 'this_quarter') {
-      const currentQuarter = Math.floor(now.getMonth() / 3);
-      s = toLocalYMD(new Date(now.getFullYear(), currentQuarter * 3, 1));
-      e = todayStr;
-    } else if (type === 'half_year') {
-      const halfYearAgo = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate());
-      s = toLocalYMD(halfYearAgo);
-      e = todayStr;
-    } else if (type === 'this_year') {
-      s = `${now.getFullYear()}-01-01`;
-      e = todayStr;
-    }
-
-    setStartDate(s);
-    setEndDate(e);
+    const range = getDateRangeForPreset(type);
+    setStartDate(range.startDate);
+    setEndDate(range.endDate);
   };
 
   // Excel Export Handler (Generates clean CSV / Excel-ready file)
@@ -241,8 +223,27 @@ export const SalesAnalyticsView: React.FC = () => {
     [buckets]
   );
 
+  if (drilldownView) {
+    return (
+      <AnalyticsDrilldownView
+        view={drilldownView}
+        mode={analyticsMode}
+        initialStartDate={startDate}
+        initialEndDate={endDate}
+        initialPreset={activeChip}
+        companyName={activeCompany?.name}
+        onBack={(nextS, nextE, nextP) => {
+          setStartDate(nextS);
+          setEndDate(nextE);
+          setActiveChip(nextP);
+          setDrilldownView(null);
+        }}
+      />
+    );
+  }
+
   return (
-    <div className="space-y-5 text-foreground select-none">
+    <div className="space-y-5 text-foreground select-text">
       {/* =========================================================================
           TOP EXECUTIVE HEADER & EXPORT CONTROLS
       ========================================================================= */}
@@ -381,64 +382,22 @@ export const SalesAnalyticsView: React.FC = () => {
           TIME FILTERING & DUAL CALENDAR BAR (Below Annual Cumulative Pace)
       ========================================================================= */}
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 bg-card border border-border rounded-xl p-3 shadow-xs">
-        {/* Quick Filter Chips */}
+        {/* Quick Filter Chips (includes This Fiscal Year) */}
         <div className="inline-flex flex-wrap items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium">
-          <button
-            onClick={() => handleQuickFilter('today')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              activeChip === 'today' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Today
-          </button>
-          <button
-            onClick={() => handleQuickFilter('this_week')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              activeChip === 'this_week' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            This Week
-          </button>
-          <button
-            onClick={() => handleQuickFilter('this_month')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              activeChip === 'this_month' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            This Month
-          </button>
-          <button
-            onClick={() => handleQuickFilter('last_month')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              activeChip === 'last_month' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Last Month
-          </button>
-          <button
-            onClick={() => handleQuickFilter('this_quarter')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              activeChip === 'this_quarter' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            This Quarter
-          </button>
-          <button
-            onClick={() => handleQuickFilter('half_year')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              activeChip === 'half_year' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Half Year
-          </button>
-          <button
-            onClick={() => handleQuickFilter('this_year')}
-            className={`px-3 py-1.5 rounded-md transition-all ${
-              activeChip === 'this_year' ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            This Year
-          </button>
+          {DATE_PRESET_OPTIONS.map((preset) => (
+            <button
+              key={preset.key}
+              type="button"
+              onClick={() => handleQuickFilter(preset.key)}
+              className={`px-3 py-1.5 rounded-md transition-all ${
+                activeChip === preset.key
+                  ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
         </div>
 
         {/* Custom From / To Calendar Range Selectors (2 clickable Calendar Symbols) */}
@@ -457,9 +416,9 @@ export const SalesAnalyticsView: React.FC = () => {
       </div>
 
       {/* =========================================================================
-          SELECTED PERIOD KPIS (5 Cards)
+          SELECTED PERIOD KPIS (4 Equal Cards; Growth % inline on Period Revenue/Purchases)
       ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card
           onClick={() =>
             openPageAnalytics({
@@ -479,8 +438,27 @@ export const SalesAnalyticsView: React.FC = () => {
           <div className="text-2xl font-bold font-mono text-blue-600 dark:text-blue-400 mt-1">
             {getActiveCurrencySymbol()} {(analytics?.periodKPIs.sales || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
-          <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1 font-medium">
-            <span>{isPurchaseMode ? 'Purchased in period' : 'Billed in period'}</span>
+          <div className="text-xs mt-1.5 flex items-center flex-wrap gap-1.5 font-medium">
+            <span
+              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-mono font-bold text-[11px] ${
+                (analytics?.periodKPIs.growthPercent || 0) >= 0
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                  : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
+              }`}
+            >
+              {(analytics?.periodKPIs.growthPercent || 0) >= 0 ? (
+                <TrendingUp className="w-3 h-3 stroke-[2.5]" />
+              ) : (
+                <TrendingDown className="w-3 h-3 stroke-[2.5]" />
+              )}
+              <span>
+                {(analytics?.periodKPIs.growthPercent || 0) >= 0 ? '+' : '-'}
+                {Math.abs(analytics?.periodKPIs.growthPercent || 0)}%
+              </span>
+            </span>
+            <span className="text-muted-foreground text-[11px] truncate">
+              {analytics?.periodKPIs.comparisonText || 'vs previous period'}
+            </span>
           </div>
         </Card>
 
@@ -555,41 +533,6 @@ export const SalesAnalyticsView: React.FC = () => {
             {isPurchaseMode ? 'ABV' : 'AOV'}: {getActiveCurrencySymbol()} {(analytics?.periodKPIs.averageOrderValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
           </div>
         </Card>
-
-        <Card
-          onClick={() =>
-            openPageAnalytics({
-              module: isPurchaseMode ? 'PURCHASES' : 'ONLINE_ORDERS',
-              title: isPurchaseMode ? 'Spend Velocity Analytics' : 'Online & Storefront Velocity Analytics',
-              sourceRoute: 'sales-analytics',
-              sourceLabel: 'Sales Analytics',
-              dateFrom: startDate,
-              dateTo: endDate,
-            })
-          }
-          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-emerald-500/50 transition-all"
-        >
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {isPurchaseMode ? 'Spend Velocity' : 'Velocity Growth'}
-          </div>
-          <div
-            className={`text-2xl font-bold font-mono mt-1 flex items-center gap-1 ${
-              (analytics?.periodKPIs.growthPercent || 0) >= 0
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400'
-            }`}
-          >
-            {(analytics?.periodKPIs.growthPercent || 0) >= 0 ? (
-              <TrendingUp className="w-5 h-5 stroke-[2.5]" />
-            ) : (
-              <TrendingDown className="w-5 h-5 stroke-[2.5]" />
-            )}
-            <span>{Math.abs(analytics?.periodKPIs.growthPercent || 0)}%</span>
-          </div>
-          <div className="text-xs text-muted-foreground mt-1 truncate">
-            {analytics?.periodKPIs.comparisonText || 'vs previous period'}
-          </div>
-        </Card>
       </div>
 
       {/* =========================================================================
@@ -639,14 +582,14 @@ export const SalesAnalyticsView: React.FC = () => {
           </div>
         </div>
 
-        {/* Chart Render Area */}
+        {/* Chart Render Area (Enlarged 370px) */}
         {loading ? (
-          <div className="h-72 flex items-center justify-center text-xs text-muted-foreground">
+          <div className="h-[370px] flex items-center justify-center text-xs text-muted-foreground">
             <RefreshCw className="w-5 h-5 animate-spin mr-2" />
             Synthesizing SQLite data...
           </div>
         ) : buckets.length === 0 ? (
-          <div className="h-72 flex items-center justify-center text-xs text-muted-foreground">
+          <div className="h-[370px] flex items-center justify-center text-xs text-muted-foreground">
             No {isPurchaseMode ? 'purchase' : 'sales'} transactions found in selected period.
           </div>
         ) : chartMode === 'spline' ? (
@@ -656,7 +599,7 @@ export const SalesAnalyticsView: React.FC = () => {
             secondaryLabel={isPurchaseMode ? 'Paid' : 'Profit'}
             countLabel={isPurchaseMode ? 'Bills' : 'Invoices'}
             accentColor={isPurchaseMode ? '#4F46E5' : '#2563EB'}
-            height={290}
+            height={370}
           />
         ) : chartMode === 'bar' ? (
           <InteractiveBarChart
@@ -665,7 +608,7 @@ export const SalesAnalyticsView: React.FC = () => {
             secondaryLabel={isPurchaseMode ? 'Paid' : 'Profit'}
             countLabel={isPurchaseMode ? 'Bills' : 'Invoices'}
             accentColor={isPurchaseMode ? '#4F46E5' : '#2563EB'}
-            height={290}
+            height={370}
           />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-1">
@@ -700,15 +643,22 @@ export const SalesAnalyticsView: React.FC = () => {
       ========================================================================= */}
       <Card className="p-5 bg-card border-border shadow-xs">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-border mb-3">
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDrilldownView(isPurchaseMode ? 'purchased-items' : 'item-performance')}
+            className="flex items-center gap-2 group cursor-pointer text-left"
+          >
             <Package className="w-4 h-4 text-primary" />
-            <span className="text-sm font-bold text-foreground">
+            <span className="text-sm font-bold text-foreground group-hover:text-blue-600 transition-colors">
               {isPurchaseMode ? 'Purchased Items & Procurement Intelligence' : 'Item Performance & Inventory Intelligence'}
             </span>
-          </div>
+            <span className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold opacity-80 group-hover:opacity-100 inline-flex items-center gap-0.5 ml-1">
+              View Full Analytics <ArrowUpRight className="w-3 h-3" />
+            </span>
+          </button>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            {/* Tabs */}
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            {/* Tabs (double-click or click View link to open dedicated drill-down) */}
             <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium">
               <button
                 onClick={() => setActiveItemTab('top')}
@@ -735,6 +685,28 @@ export const SalesAnalyticsView: React.FC = () => {
                 {isPurchaseMode ? `Low Stock Alert (${analytics?.slowMovingItems.length || 0})` : `Slow-Moving (${analytics?.slowMovingItems.length || 0})`}
               </button>
             </div>
+
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                const target: DrilldownViewKey = isPurchaseMode
+                  ? activeItemTab === 'top'
+                    ? 'top-purchased'
+                    : activeItemTab === 'profit'
+                      ? 'highest-spend'
+                      : 'low-stock-alert'
+                  : activeItemTab === 'top'
+                    ? 'top-performing'
+                    : activeItemTab === 'profit'
+                      ? 'most-profitable'
+                      : 'slow-moving';
+                setDrilldownView(target);
+              }}
+              className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 h-7 px-2"
+            >
+              Open Tab Page &rarr;
+            </Button>
 
             <div className="relative w-44">
               <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2" />
@@ -860,14 +832,17 @@ export const SalesAnalyticsView: React.FC = () => {
       ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Top 10 Customers / Suppliers */}
-        <Card className="p-5 bg-card border-border shadow-xs">
+        <Card
+          onClick={() => setDrilldownView(isPurchaseMode ? 'top-suppliers' : 'top-customers')}
+          className="p-5 bg-card border-border shadow-xs cursor-pointer hover:border-blue-500/50 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <Users className="w-4 h-4 text-blue-600" />
               <span>{isPurchaseMode ? 'Top Suppliers' : 'Top Customers'}</span>
             </h3>
-            <span className="text-[11px] text-muted-foreground font-mono">
-              {analytics?.topCustomers.length || 0} Listed
+            <span className="text-[11px] text-blue-600 font-semibold">
+              View Full Analytics &rarr;
             </span>
           </div>
 
@@ -898,14 +873,17 @@ export const SalesAnalyticsView: React.FC = () => {
         </Card>
 
         {/* Inactive Customers / Suppliers */}
-        <Card className="p-5 bg-card border-border shadow-xs">
+        <Card
+          onClick={() => setDrilldownView(isPurchaseMode ? 'inactive-suppliers' : 'inactive-customers')}
+          className="p-5 bg-card border-border shadow-xs cursor-pointer hover:border-amber-500/50 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-500" />
               <span>{isPurchaseMode ? 'Inactive Suppliers' : 'Inactive Customers'}</span>
             </h3>
-            <span className="text-[11px] text-muted-foreground font-mono">
-              0 {isPurchaseMode ? 'Bills' : 'Sales'} in Period
+            <span className="text-[11px] text-amber-600 font-semibold">
+              View Full Analytics &rarr;
             </span>
           </div>
 
@@ -933,7 +911,10 @@ export const SalesAnalyticsView: React.FC = () => {
         </Card>
 
         {/* Receivables / Payables Ledger */}
-        <Card className="p-5 bg-card border-border shadow-xs">
+        <Card
+          onClick={() => setDrilldownView(isPurchaseMode ? 'payables-ledger' : 'receivables-ledger')}
+          className="p-5 bg-card border-border shadow-xs cursor-pointer hover:border-rose-500/50 hover:shadow-md transition-all"
+        >
           <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-rose-600" />
@@ -942,10 +923,13 @@ export const SalesAnalyticsView: React.FC = () => {
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => setCurrentRoute('parties')}
-              className="text-[11px] text-blue-600 hover:text-blue-700 h-6 px-1.5"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDrilldownView(isPurchaseMode ? 'payables-ledger' : 'receivables-ledger');
+              }}
+              className="text-[11px] text-rose-600 hover:text-rose-700 h-6 px-1.5 font-semibold"
             >
-              All Parties &rarr;
+              View Full Analytics &rarr;
             </Button>
           </div>
 

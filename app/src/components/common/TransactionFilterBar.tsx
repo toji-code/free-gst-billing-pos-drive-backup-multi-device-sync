@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, FileSpreadsheet, Printer, Search, X } from 'lucide-react';
 import { DateRangePickers } from './CalendarDatePicker';
-import { toLocalYMD } from '../../utils/date';
+import { getDateRangeForPreset } from '../../utils/date';
 
 export type StandardDatePreset =
   | 'today'
@@ -11,6 +11,7 @@ export type StandardDatePreset =
   | 'this_quarter'
   | 'half_year'
   | 'this_year'
+  | 'this_fiscal_year'
   | 'custom';
 
 export const PRESET_LABELS: { id: Exclude<StandardDatePreset, 'custom'>; label: string }[] = [
@@ -21,46 +22,16 @@ export const PRESET_LABELS: { id: Exclude<StandardDatePreset, 'custom'>; label: 
   { id: 'this_quarter', label: 'This Quarter' },
   { id: 'half_year', label: 'Half Year' },
   { id: 'this_year', label: 'This Year' },
+  { id: 'this_fiscal_year', label: 'This Fiscal Year' },
 ];
 
-/** Compute timezone-safe local YYYY-MM-DD bounds for a preset */
+/** Compute timezone-safe local YYYY-MM-DD bounds for a preset (shared with Dashboard & Analytics) */
 export function getPresetDateRange(preset: Exclude<StandardDatePreset, 'custom'>): {
   startDate: string;
   endDate: string;
 } {
-  const now = new Date();
-  const todayStr = toLocalYMD(now);
-
-  switch (preset) {
-    case 'today': {
-      return { startDate: todayStr, endDate: todayStr };
-    }
-    case 'this_week': {
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
-      return { startDate: toLocalYMD(start), endDate: todayStr };
-    }
-    case 'this_month': {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      return { startDate: toLocalYMD(start), endDate: todayStr };
-    }
-    case 'last_month': {
-      const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const end = new Date(now.getFullYear(), now.getMonth(), 0);
-      return { startDate: toLocalYMD(start), endDate: toLocalYMD(end) };
-    }
-    case 'this_quarter': {
-      const q = Math.floor(now.getMonth() / 3);
-      const start = new Date(now.getFullYear(), q * 3, 1);
-      return { startDate: toLocalYMD(start), endDate: todayStr };
-    }
-    case 'half_year': {
-      const start = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate());
-      return { startDate: toLocalYMD(start), endDate: todayStr };
-    }
-    case 'this_year': {
-      return { startDate: `${now.getFullYear()}-01-01`, endDate: todayStr };
-    }
-  }
+  const { startDate, endDate } = getDateRangeForPreset(preset);
+  return { startDate, endDate };
 }
 
 const VALID_STANDARD_PRESETS: ReadonlySet<string> = new Set([
@@ -71,6 +42,7 @@ const VALID_STANDARD_PRESETS: ReadonlySet<string> = new Set([
   'this_quarter',
   'half_year',
   'this_year',
+  'this_fiscal_year',
 ]);
 
 export function resolveConfiguredDatePreset(

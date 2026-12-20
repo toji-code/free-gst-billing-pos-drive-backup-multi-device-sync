@@ -38,6 +38,7 @@ import { LanSyncService } from '../services/lan-sync.service';
 import { DriveDeltaSyncService } from '../services/drive-delta-sync.service';
 import { StoreOrderSyncService } from '../services/store-order-sync.service';
 import { WhatsAppService } from '../services/whatsapp.service';
+import { AutoWhatsAppSchedulerService } from '../services/auto-whatsapp-scheduler.service';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { StorageHiveService, hiveEventBus } from '../services/storage-hive.service';
 
@@ -384,6 +385,9 @@ app.whenReady().then(async () => {
     void WhatsAppService.autoReconnectOnStartup();
   }, 2200);
 
+  // Start safe background Auto-WhatsApp scheduler (no-ops unless a scope toggle is ON)
+  AutoWhatsAppSchedulerService.start();
+
   // Initialize Multi-PC Sync runtime + relay status/data-changed events to Renderer windows
   await applySyncRuntimeFromConfig().catch((err) =>
     console.warn('[Sync] Failed initializing Multi-PC sync runtime:', err)
@@ -557,6 +561,7 @@ app.on('before-quit', async (event) => {
   }
   DriveDeltaSyncService.stopPolling();
   StoreOrderSyncService.stopBackgroundPolling();
+  AutoWhatsAppSchedulerService.stop();
   void WhatsAppService.shutdownAll().catch(() => undefined);
   LanSyncService.disconnectClient();
   LanSyncService.stopLanDiscoveryListener();

@@ -23,6 +23,8 @@ import {
   SalesGraphPeriod,
   SalesGraphResponse,
   DeepBusinessAnalytics,
+  AnalyticsDrilldownRequest,
+  AnalyticsDrilldownResult,
   ReportFilterParams,
   ReportQueryResult,
   ReportType,
@@ -1260,6 +1262,27 @@ export class ReportsRepository {
         break;
       }
 
+      case 'this_fiscal_year': {
+        const fyStartYear = currentMonth >= 3 ? currentYear : currentYear - 1;
+        const fyEndYear = fyStartYear + 1;
+        periodLabel = `This Fiscal Year (FY ${fyStartYear}-${String(fyEndYear).slice(2)})`;
+        comparisonBase = `than FY ${fyStartYear - 1}-${String(fyStartYear).slice(2)}`;
+        isDaily = false;
+        startDate = `${fyStartYear}-04-01`;
+        endDate = `${fyEndYear}-03-31`;
+
+        prevStartDate = `${fyStartYear - 1}-04-01`;
+        prevEndDate = `${fyStartYear}-03-31`;
+
+        for (let i = 0; i < 12; i++) {
+          const mIdx = (3 + i) % 12; // Apr (3) .. Mar (2)
+          const yr = i < 9 ? fyStartYear : fyEndYear;
+          const key = `${yr}-${String(mIdx + 1).padStart(2, '0')}`;
+          buckets.push({ key, label: monthNames[mIdx], revenue: 0, invoiceCount: 0 });
+        }
+        break;
+      }
+
       case 'this_year':
       default: {
         periodLabel = 'This Year';
@@ -1802,7 +1825,23 @@ export class ReportsRepository {
     }));
 
     // 9. Inactive Customers / Suppliers (Zero transactions in period)
-    const inactivePartyTypes = isPurchase ? '(2, 3)' : '(1, 3)';
+    // For Purchase mode: strictly include only actual suppliers (name_type = 2) or dual parties (name_type = 3)
+    // who have prior purchase history, so customer-only parties never appear in Inactive Suppliers.
+    const inactivePartyFilter = isPurchase
+      ? `AND (n.name_type = 2 OR (n.name_type = 3 AND EXISTS (
+            SELECT 1 FROM kb_transactions tp
+            WHERE tp.txn_name_id = n.name_id
+              AND tp.txn_type IN (${primaryTypesSql})
+              AND tp.txn_status != 4
+              AND COALESCE(tp.is_deleted, 0) = 0
+         )))`
+      : `AND (n.name_type = 1 OR (n.name_type = 3 AND EXISTS (
+            SELECT 1 FROM kb_transactions ts
+            WHERE ts.txn_name_id = n.name_id
+              AND ts.txn_type IN (${primaryTypesSql})
+              AND ts.txn_status != 4
+              AND COALESCE(ts.is_deleted, 0) = 0
+         )))`;
     const inactiveRows = conn.prepare(`
       SELECT 
         n.name_id as partyId,
@@ -1813,7 +1852,7 @@ export class ReportsRepository {
       FROM kb_names n
       LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id AND t.txn_type IN (${primaryTypesSql}) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
       WHERE n.name_is_active = 1 AND COALESCE(n.is_deleted, 0) = 0
-        AND n.name_type IN ${inactivePartyTypes}
+        ${inactivePartyFilter}
         AND n.name_id NOT IN (
           SELECT DISTINCT t2.txn_name_id 
           FROM kb_transactions t2 
@@ -1898,5 +1937,513 @@ export class ReportsRepository {
     statusFilter?: string;
   }): ContextAnalyticsResult {
     return buildContextAnalytics(this.getConn(), input);
+  }
+
+  /**
+   * Fast SQLite-backed drill-down analytics powering all 14 dedicated Sales & Purchase analytics sub-pages.
+   * Uses indexed SQL aggregations + strict LIMIT/OFFSET pagination (never loads full tables into renderer).
+   */
+  public getAnalyticsDrilldown(req: AnalyticsDrilldownRequest): AnalyticsDrilldownResult {
+    const conn = this.getConn();
+    const isPurchase = req.mode === 'purchase';
+    const primaryTypesSql = isPurchase ? '2' : '1, 10';
+    const sDate = cleanYMD(req.startDate) || todayLocalYMD();
+    const eDate = cleanYMD(req.endDate) || todayLocalYMD();
+    const search = String(req.search || '').trim();
+    const searchLike = `%${search}%`;
+    const categoryFilter = String(req.category || '').trim();
+    const limit = Math.max(10, Math.min(200, Number(req.limit) || 50));
+    const offset = Math.max(0, Number(req.offset) || 0);
+    const sortDir = req.sortDir === 'asc' ? 'ASC' : 'DESC';
+
+    const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+
+    // Fetch distinct categories once for item-based drill-downs
+    const categories = (
+      conn
+        .prepare('SELECT category_name FROM kb_item_categories WHERE TRIM(COALESCE(category_name, \'\')) != \'\' ORDER BY category_name ASC')
+        .all() as Array<{ category_name: string }>
+    ).map((c) => c.category_name);
+
+    const view = req.view;
+
+    // =========================================================================
+    // A. ITEM-BASED DRILL-DOWNS (Sales & Purchase)
+    // =========================================================================
+    if (
+      view === 'item-performance' ||
+      view === 'top-performing' ||
+      view === 'most-profitable' ||
+      view === 'slow-moving' ||
+      view === 'purchased-items' ||
+      view === 'top-purchased' ||
+      view === 'highest-spend'
+    ) {
+      const catClause = categoryFilter && categoryFilter !== 'all' ? 'AND COALESCE(c.category_name, \'General\') = ?' : '';
+      const searchClause = search ? 'AND (i.item_name LIKE ? OR COALESCE(i.item_code, \'\') LIKE ? OR COALESCE(c.category_name, \'\') LIKE ?)' : '';
+      const baseParams: any[] = [sDate, eDate];
+      if (categoryFilter && categoryFilter !== 'all') baseParams.push(categoryFilter);
+      if (search) baseParams.push(searchLike, searchLike, searchLike);
+
+      const maxQtyThresh = req.maxQty !== undefined && Number.isFinite(Number(req.maxQty)) ? Number(req.maxQty) : 5;
+      const minMarginVal = req.minMargin !== undefined && Number.isFinite(Number(req.minMargin)) ? Number(req.minMargin) : 0;
+
+      let havingClause = '';
+      if (view === 'slow-moving') {
+        havingClause = `HAVING qty_moved <= ${Math.max(0, maxQtyThresh)}`;
+      } else if (view === 'top-performing' || view === 'top-purchased' || view === 'highest-spend') {
+        havingClause = 'HAVING qty_moved > 0 OR amount_total > 0';
+      } else if (view === 'most-profitable') {
+        havingClause = `HAVING amount_total > 0 AND (CASE WHEN amount_total > 0 THEN ((amount_total - cost_total) / amount_total) * 100 ELSE 0 END) >= ${minMarginVal}`;
+      }
+
+      const sortMap: Record<string, string> = {
+        name: 'item_name',
+        category: 'category_name',
+        qty: 'qty_moved',
+        revenue: 'amount_total',
+        spend: 'amount_total',
+        cost: 'cost_total',
+        tax: 'tax_total',
+        profit: 'profit_total',
+        margin: 'margin_pct',
+        stock: 'current_stock',
+        stockValue: 'stock_value',
+        lastDate: 'last_txn_date',
+      };
+      const defaultSort =
+        view === 'top-purchased'
+          ? 'qty_moved'
+          : view === 'most-profitable'
+            ? 'profit_total'
+            : view === 'slow-moving'
+              ? 'stock_value'
+              : view === 'highest-spend'
+                ? 'amount_total'
+                : 'amount_total';
+      const orderCol = sortMap[req.sortBy || ''] || defaultSort;
+
+      const cteSql = `
+        WITH item_agg AS (
+          SELECT
+            i.item_id,
+            i.item_name,
+            COALESCE(i.item_code, '') AS item_code,
+            COALESCE(c.category_name, 'General') AS category_name,
+            COALESCE(i.item_stock_quantity, 0) AS current_stock,
+            COALESCE(i.item_stock_value, 0) AS stock_value,
+            COALESCE(i.item_purchase_unit_price, 0) AS purchase_price,
+            COALESCE(i.item_sale_unit_price, 0) AS sale_price,
+            COALESCE(SUM(li.quantity), 0) AS qty_moved,
+            COALESCE(SUM(li.total_amount), 0) AS amount_total,
+            COALESCE(SUM(li.lineitem_tax_amount), 0) AS tax_total,
+            COALESCE(SUM(li.quantity * COALESCE(i.item_purchase_unit_price, 0)), 0) AS cost_total,
+            MAX(SUBSTR(t.txn_date, 1, 10)) AS last_txn_date
+          FROM kb_items i
+          LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
+          LEFT JOIN kb_lineitems li ON li.item_id = i.item_id
+          LEFT JOIN kb_transactions t ON t.txn_id = li.lineitem_txn_id
+            AND t.txn_type IN (${primaryTypesSql})
+            AND t.txn_status != 4
+            AND COALESCE(t.is_deleted, 0) = 0
+            AND SUBSTR(t.txn_date, 1, 10) >= ?
+            AND SUBSTR(t.txn_date, 1, 10) <= ?
+          WHERE i.item_is_active = 1 AND COALESCE(i.is_deleted, 0) = 0
+            ${catClause}
+            ${searchClause}
+          GROUP BY i.item_id
+          ${havingClause}
+        )
+        SELECT
+          *,
+          (amount_total - tax_total) AS taxable_total,
+          (amount_total - cost_total) AS profit_total,
+          CASE WHEN amount_total > 0 THEN ((amount_total - cost_total) / amount_total) * 100 ELSE 0 END AS margin_pct,
+          CASE WHEN amount_total > 0 THEN (tax_total / amount_total) * 100 ELSE 0 END AS tax_pct
+        FROM item_agg
+      `;
+
+      const countRow = conn.prepare(`SELECT COUNT(*) AS cnt FROM (${cteSql})`).get(...baseParams) as any;
+      const kpiRow = conn
+        .prepare(
+          `SELECT COALESCE(SUM(qty_moved), 0) AS total_qty,
+                  COALESCE(SUM(amount_total), 0) AS total_amt,
+                  COALESCE(SUM(tax_total), 0) AS total_tax,
+                  COALESCE(SUM(profit_total), 0) AS total_profit,
+                  COALESCE(SUM(stock_value), 0) AS total_stock_val
+           FROM (${cteSql})`
+        )
+        .get(...baseParams) as any;
+
+      const rawRows = conn
+        .prepare(`${cteSql} ORDER BY ${orderCol} ${sortDir}, item_name ASC LIMIT ? OFFSET ?`)
+        .all(...baseParams, limit, offset) as any[];
+
+      const rows = rawRows.map((r) => ({
+        itemId: r.item_id,
+        itemName: r.item_name,
+        itemCode: r.item_code,
+        categoryName: r.category_name,
+        qty: r2(r.qty_moved),
+        revenue: r2(r.amount_total),
+        taxable: r2(r.taxable_total),
+        cost: r2(r.cost_total),
+        tax: r2(r.tax_total),
+        taxPercent: r2(r.tax_pct),
+        profit: r2(r.profit_total),
+        marginPercent: r2(r.margin_pct),
+        currentStock: r2(r.current_stock),
+        stockValue: r2(r.stock_value),
+        lastTxnDate: r.last_txn_date || 'Never',
+      }));
+
+      return {
+        view,
+        mode: req.mode,
+        rows,
+        totalCount: Number(countRow?.cnt || 0),
+        categories,
+        kpis: isPurchase
+          ? [
+              { label: 'Matching Items', value: Number(countRow?.cnt || 0), tone: 'blue' },
+              { label: 'Total Qty Purchased', value: r2(kpiRow?.total_qty || 0), tone: 'slate' },
+              { label: 'Total Spend', value: r2(kpiRow?.total_amt || 0), subtext: 'currency', tone: 'purple' },
+              { label: 'Input GST / Tax', value: r2(kpiRow?.total_tax || 0), subtext: 'currency', tone: 'emerald' },
+            ]
+          : [
+              { label: 'Matching Items', value: Number(countRow?.cnt || 0), tone: 'blue' },
+              { label: view === 'slow-moving' ? 'Stock Value Tied Up' : 'Total Qty Sold', value: view === 'slow-moving' ? r2(kpiRow?.total_stock_val || 0) : r2(kpiRow?.total_qty || 0), subtext: view === 'slow-moving' ? 'currency' : undefined, tone: view === 'slow-moving' ? 'amber' : 'slate' },
+              { label: 'Total Revenue', value: r2(kpiRow?.total_amt || 0), subtext: 'currency', tone: 'blue' },
+              { label: 'Gross Profit', value: r2(kpiRow?.total_profit || 0), subtext: 'currency', tone: 'emerald' },
+            ],
+      };
+    }
+
+    // =========================================================================
+    // B. LOW STOCK ALERT (Purchase)
+    // =========================================================================
+    if (view === 'low-stock-alert') {
+      const catClause = categoryFilter && categoryFilter !== 'all' ? 'AND COALESCE(c.category_name, \'General\') = ?' : '';
+      const searchClause = search ? 'AND (i.item_name LIKE ? OR COALESCE(i.item_code, \'\') LIKE ? OR COALESCE(c.category_name, \'\') LIKE ?)' : '';
+      const params: any[] = [];
+      if (categoryFilter && categoryFilter !== 'all') params.push(categoryFilter);
+      if (search) params.push(searchLike, searchLike, searchLike);
+
+      const whereSql = `
+        WHERE i.item_is_active = 1
+          AND COALESCE(i.is_deleted, 0) = 0
+          AND i.item_type = 1
+          AND (COALESCE(i.item_stock_quantity, 0) <= COALESCE(i.item_min_stock_quantity, 0) OR COALESCE(i.item_stock_quantity, 0) <= 5)
+          ${catClause}
+          ${searchClause}
+      `;
+
+      const countRow = conn
+        .prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(i.item_stock_value, 0)), 0) AS total_val FROM kb_items i LEFT JOIN kb_item_categories c ON i.category_id = c.category_id ${whereSql}`)
+        .get(...params) as any;
+
+      const sortMap: Record<string, string> = {
+        name: 'i.item_name',
+        category: 'category_name',
+        stock: 'current_stock',
+        minStock: 'min_stock',
+        reorder: 'suggested_reorder',
+        stockValue: 'stock_value',
+      };
+      const orderCol = sortMap[req.sortBy || ''] || 'current_stock';
+      const actualDir = req.sortBy ? sortDir : 'ASC';
+
+      const rawRows = conn
+        .prepare(`
+          SELECT
+            i.item_id,
+            i.item_name,
+            COALESCE(i.item_code, '') AS item_code,
+            COALESCE(c.category_name, 'General') AS category_name,
+            COALESCE(i.item_stock_quantity, 0) AS current_stock,
+            COALESCE(i.item_min_stock_quantity, 0) AS min_stock,
+            MAX(0, MAX(COALESCE(i.item_min_stock_quantity, 0), 5) - COALESCE(i.item_stock_quantity, 0)) AS suggested_reorder,
+            COALESCE(i.item_stock_value, 0) AS stock_value,
+            COALESCE(i.item_purchase_unit_price, 0) AS purchase_price
+          FROM kb_items i
+          LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
+          ${whereSql}
+          ORDER BY ${orderCol} ${actualDir}, i.item_name ASC
+          LIMIT ? OFFSET ?
+        `)
+        .all(...params, limit, offset) as any[];
+
+      const outOfStock = rawRows.filter((r) => Number(r.current_stock) <= 0).length;
+
+      return {
+        view,
+        mode: req.mode,
+        rows: rawRows.map((r) => ({
+          itemId: r.item_id,
+          itemName: r.item_name,
+          itemCode: r.item_code,
+          categoryName: r.category_name,
+          currentStock: r2(r.current_stock),
+          minStock: r2(r.min_stock),
+          suggestedReorder: r2(r.suggested_reorder),
+          stockValue: r2(r.stock_value),
+          purchasePrice: r2(r.purchase_price),
+        })),
+        totalCount: Number(countRow?.cnt || 0),
+        categories,
+        kpis: [
+          { label: 'Low Stock Items', value: Number(countRow?.cnt || 0), tone: 'amber' },
+          { label: 'Out of Stock (Page)', value: outOfStock, tone: 'rose' },
+          { label: 'Stock Value', value: r2(countRow?.total_val || 0), subtext: 'currency', tone: 'blue' },
+          { label: 'Mode', value: 'Reorder Alert', tone: 'slate' },
+        ],
+      };
+    }
+
+    // =========================================================================
+    // C. TOP CUSTOMERS / TOP SUPPLIERS
+    // =========================================================================
+    if (view === 'top-customers' || view === 'top-suppliers') {
+      const searchClause = search ? 'AND (n.full_name LIKE ? OR COALESCE(n.phone_number, \'\') LIKE ?)' : '';
+      const params: any[] = [sDate, eDate];
+      if (search) params.push(searchLike, searchLike);
+
+      const cteSql = `
+        SELECT
+          n.name_id AS party_id,
+          n.full_name AS party_name,
+          COALESCE(n.phone_number, '') AS phone,
+          COUNT(t.txn_id) AS bill_count,
+          COALESCE(SUM(t.txn_total_amount), 0) AS total_amount,
+          CASE WHEN COUNT(t.txn_id) > 0 THEN COALESCE(SUM(t.txn_total_amount), 0) / COUNT(t.txn_id) ELSE 0 END AS avg_bill,
+          MAX(SUBSTR(t.txn_date, 1, 10)) AS last_txn_date,
+          ABS(COALESCE(n.amount, 0)) AS balance
+        FROM kb_transactions t
+        INNER JOIN kb_names n ON t.txn_name_id = n.name_id
+        WHERE t.txn_type IN (${primaryTypesSql})
+          AND t.txn_status != 4
+          AND COALESCE(t.is_deleted, 0) = 0
+          AND SUBSTR(t.txn_date, 1, 10) >= ?
+          AND SUBSTR(t.txn_date, 1, 10) <= ?
+          ${searchClause}
+        GROUP BY n.name_id
+      `;
+
+      const countRow = conn.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount), 0) AS sum_amt, COALESCE(SUM(bill_count), 0) AS sum_bills FROM (${cteSql})`).get(...params) as any;
+      const sortMap: Record<string, string> = {
+        name: 'party_name',
+        total: 'total_amount',
+        bills: 'bill_count',
+        avgBill: 'avg_bill',
+        lastDate: 'last_txn_date',
+        balance: 'balance',
+      };
+      const orderCol = sortMap[req.sortBy || ''] || 'total_amount';
+
+      const rawRows = conn
+        .prepare(`${cteSql} ORDER BY ${orderCol} ${sortDir}, party_name ASC LIMIT ? OFFSET ?`)
+        .all(...params, limit, offset) as any[];
+
+      return {
+        view,
+        mode: req.mode,
+        rows: rawRows.map((r) => ({
+          partyId: r.party_id,
+          partyName: r.party_name,
+          phone: r.phone,
+          billCount: Number(r.bill_count || 0),
+          totalAmount: r2(r.total_amount),
+          avgBill: r2(r.avg_bill),
+          lastTxnDate: r.last_txn_date || '-',
+          balance: r2(r.balance),
+        })),
+        totalCount: Number(countRow?.cnt || 0),
+        categories: [],
+        kpis: [
+          { label: isPurchase ? 'Active Suppliers' : 'Active Customers', value: Number(countRow?.cnt || 0), tone: 'blue' },
+          { label: isPurchase ? 'Total Spend' : 'Total Revenue', value: r2(countRow?.sum_amt || 0), subtext: 'currency', tone: 'emerald' },
+          { label: isPurchase ? 'Total Bills' : 'Total Invoices', value: Number(countRow?.sum_bills || 0), tone: 'purple' },
+          { label: isPurchase ? 'Avg Bill' : 'Avg Order Value', value: Number(countRow?.sum_bills || 0) > 0 ? r2(Number(countRow?.sum_amt || 0) / Number(countRow?.sum_bills || 1)) : 0, subtext: 'currency', tone: 'slate' },
+        ],
+      };
+    }
+
+    // =========================================================================
+    // D. INACTIVE CUSTOMERS / INACTIVE SUPPLIERS
+    // =========================================================================
+    if (view === 'inactive-customers' || view === 'inactive-suppliers') {
+      const searchClause = search ? 'AND (n.full_name LIKE ? OR COALESCE(n.phone_number, \'\') LIKE ?)' : '';
+      const inactivePartyFilter = isPurchase
+        ? `AND (n.name_type = 2 OR (n.name_type = 3 AND EXISTS (
+              SELECT 1 FROM kb_transactions tp
+              WHERE tp.txn_name_id = n.name_id
+                AND tp.txn_type IN (${primaryTypesSql})
+                AND tp.txn_status != 4
+                AND COALESCE(tp.is_deleted, 0) = 0
+           )))`
+        : `AND (n.name_type = 1 OR (n.name_type = 3 AND EXISTS (
+              SELECT 1 FROM kb_transactions ts
+              WHERE ts.txn_name_id = n.name_id
+                AND ts.txn_type IN (${primaryTypesSql})
+                AND ts.txn_status != 4
+                AND COALESCE(ts.is_deleted, 0) = 0
+           )))`;
+
+      const inactiveDays = String(req.inactiveDays || 'all');
+      let daysHaving = '';
+      if (inactiveDays === 'never') {
+        daysHaving = 'HAVING last_txn_date IS NULL';
+      } else if (inactiveDays === '30' || inactiveDays === '60' || inactiveDays === '90') {
+        daysHaving = `HAVING last_txn_date IS NULL OR days_inactive >= ${Number(inactiveDays)}`;
+      }
+
+      const params: any[] = [sDate, eDate];
+      if (search) params.push(searchLike, searchLike);
+
+      const cteSql = `
+        SELECT
+          n.name_id AS party_id,
+          n.full_name AS party_name,
+          COALESCE(n.phone_number, '') AS phone,
+          MAX(SUBSTR(t.txn_date, 1, 10)) AS last_txn_date,
+          COALESCE(SUM(t.txn_total_amount), 0) AS lifetime_value,
+          ${isPurchase ? 'ABS(MIN(0, COALESCE(n.amount, 0.0)))' : 'MAX(0, COALESCE(n.amount, 0.0))'} AS balance,
+          CASE
+            WHEN MAX(t.txn_date) IS NULL THEN 99999
+            ELSE CAST(julianday('now') - julianday(MAX(SUBSTR(t.txn_date, 1, 10))) AS INTEGER)
+          END AS days_inactive
+        FROM kb_names n
+        LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id
+          AND t.txn_type IN (${primaryTypesSql})
+          AND t.txn_status != 4
+          AND COALESCE(t.is_deleted, 0) = 0
+        WHERE n.name_is_active = 1 AND COALESCE(n.is_deleted, 0) = 0
+          ${inactivePartyFilter}
+          AND n.name_id NOT IN (
+            SELECT DISTINCT t2.txn_name_id
+            FROM kb_transactions t2
+            WHERE t2.txn_type IN (${primaryTypesSql})
+              AND t2.txn_status != 4
+              AND COALESCE(t2.is_deleted, 0) = 0
+              AND SUBSTR(t2.txn_date, 1, 10) >= ?
+              AND SUBSTR(t2.txn_date, 1, 10) <= ?
+              AND t2.txn_name_id IS NOT NULL
+          )
+          ${searchClause}
+        GROUP BY n.name_id
+        ${daysHaving}
+      `;
+
+      const countRow = conn.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(balance), 0) AS sum_bal, COALESCE(SUM(lifetime_value), 0) AS sum_ltv FROM (${cteSql})`).get(...params) as any;
+      const sortMap: Record<string, string> = {
+        name: 'party_name',
+        balance: 'balance',
+        lifetime: 'lifetime_value',
+        daysInactive: 'days_inactive',
+        lastDate: 'last_txn_date',
+      };
+      const orderCol = sortMap[req.sortBy || ''] || 'balance';
+
+      const rawRows = conn
+        .prepare(`${cteSql} ORDER BY ${orderCol} ${sortDir}, party_name ASC LIMIT ? OFFSET ?`)
+        .all(...params, limit, offset) as any[];
+
+      return {
+        view,
+        mode: req.mode,
+        rows: rawRows.map((r) => ({
+          partyId: r.party_id,
+          partyName: r.party_name,
+          phone: r.phone,
+          lastTxnDate: r.last_txn_date || 'Never',
+          daysInactive: r.days_inactive >= 99999 ? null : Number(r.days_inactive || 0),
+          lifetimeValue: r2(r.lifetime_value),
+          balance: r2(r.balance),
+        })),
+        totalCount: Number(countRow?.cnt || 0),
+        categories: [],
+        kpis: [
+          { label: isPurchase ? 'Inactive Suppliers' : 'Inactive Customers', value: Number(countRow?.cnt || 0), tone: 'amber' },
+          { label: isPurchase ? 'Pending Payable' : 'Pending Receivable', value: r2(countRow?.sum_bal || 0), subtext: 'currency', tone: 'rose' },
+          { label: 'Lifetime Value', value: r2(countRow?.sum_ltv || 0), subtext: 'currency', tone: 'blue' },
+          { label: 'Filter', value: inactiveDays === 'all' ? 'All Inactive' : inactiveDays === 'never' ? 'Never Billed' : `${inactiveDays}+ Days`, tone: 'slate' },
+        ],
+      };
+    }
+
+    // =========================================================================
+    // E. RECEIVABLES LEDGER / PAYABLES LEDGER (with Aging Buckets)
+    // =========================================================================
+    const searchClause = search ? 'AND (n.full_name LIKE ? OR COALESCE(n.phone_number, \'\') LIKE ?)' : '';
+    const params: any[] = [];
+    if (search) params.push(searchLike, searchLike);
+
+    const aging = String(req.agingBucket || 'all');
+    let agingHaving = '';
+    if (aging === '0-30') agingHaving = 'HAVING overdue_days <= 30';
+    else if (aging === '31-60') agingHaving = 'HAVING overdue_days BETWEEN 31 AND 60';
+    else if (aging === '61-90') agingHaving = 'HAVING overdue_days BETWEEN 61 AND 90';
+    else if (aging === '90+') agingHaving = 'HAVING overdue_days > 90';
+
+    const cteSql = `
+      SELECT
+        n.name_id AS party_id,
+        n.full_name AS party_name,
+        COALESCE(n.phone_number, '') AS phone,
+        ABS(COALESCE(n.amount, 0.0)) AS due_amount,
+        COUNT(CASE WHEN t.txn_type IN (${primaryTypesSql}) AND t.txn_status IN (1, 2) AND COALESCE(t.is_deleted, 0) = 0 THEN 1 END) AS pending_bills,
+        MIN(CASE WHEN t.txn_type IN (${primaryTypesSql}) AND t.txn_status IN (1, 2) AND COALESCE(t.is_deleted, 0) = 0 THEN SUBSTR(t.txn_date, 1, 10) END) AS oldest_due_date,
+        COALESCE(
+          CAST(
+            julianday('now') - julianday(
+              MIN(CASE WHEN t.txn_type IN (${primaryTypesSql}) AND t.txn_status IN (1, 2) AND COALESCE(t.is_deleted, 0) = 0 THEN SUBSTR(t.txn_date, 1, 10) END)
+            ) AS INTEGER
+          ),
+          0
+        ) AS overdue_days
+      FROM kb_names n
+      LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id
+      WHERE n.name_is_active = 1
+        AND COALESCE(n.is_deleted, 0) = 0
+        AND ${isPurchase ? 'n.amount < -0.01' : 'n.amount > 0.01'}
+        ${searchClause}
+      GROUP BY n.name_id
+      ${agingHaving}
+    `;
+
+    const countRow = conn.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(due_amount), 0) AS sum_due, COALESCE(SUM(pending_bills), 0) AS sum_bills FROM (${cteSql})`).get(...params) as any;
+    const sortMap: Record<string, string> = {
+      name: 'party_name',
+      due: 'due_amount',
+      pendingBills: 'pending_bills',
+      overdueDays: 'overdue_days',
+    };
+    const orderCol = sortMap[req.sortBy || ''] || 'due_amount';
+
+    const rawRows = conn
+      .prepare(`${cteSql} ORDER BY ${orderCol} ${sortDir}, party_name ASC LIMIT ? OFFSET ?`)
+      .all(...params, limit, offset) as any[];
+
+    return {
+      view,
+      mode: req.mode,
+      rows: rawRows.map((r) => ({
+        partyId: r.party_id,
+        partyName: r.party_name,
+        phone: r.phone,
+        dueAmount: r2(r.due_amount),
+        pendingBills: Number(r.pending_bills || 0),
+        oldestDueDate: r.oldest_due_date || '-',
+        overdueDays: Math.max(0, Number(r.overdue_days || 0)),
+      })),
+      totalCount: Number(countRow?.cnt || 0),
+      categories: [],
+      kpis: [
+        { label: isPurchase ? 'Suppliers Pending' : 'Customers Pending', value: Number(countRow?.cnt || 0), tone: 'blue' },
+        { label: isPurchase ? 'Total Payable' : 'Total Receivable', value: r2(countRow?.sum_due || 0), subtext: 'currency', tone: 'rose' },
+        { label: 'Pending Bills', value: Number(countRow?.sum_bills || 0), tone: 'amber' },
+        { label: 'Aging Filter', value: aging === 'all' ? 'All Buckets' : `${aging}d`, tone: 'slate' },
+      ],
+    };
   }
 }

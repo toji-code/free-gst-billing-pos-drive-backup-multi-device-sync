@@ -578,7 +578,7 @@ export const DashboardView: React.FC = () => {
           {/* Real-Time SQLite Sales Graph Generator (Point 3 / Phase 12)
               Cubic Bezier Spline salesSplinePath, Bar & Pie Modes with 6 Periods (This Week, This Month, Last Month, This Quarter, Half Year, This Year)
               Links to sales-analytics on click */}
-          <SalesGraphWidget enableDrillDown={true} />
+          <SalesGraphWidget enableDrillDown={true} height={350} className="min-h-[340px]" />
         </div>
 
         {/* RIGHT COLUMN: Dedicated Vertical Stack (As of Now FY Cumulative Cards) */}

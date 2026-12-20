@@ -53,6 +53,8 @@ import { PrintPreviewTarget } from '../../types/print';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
+import { AutoWhatsAppToggleBar } from '../../components/common/AutoWhatsAppToggleBar';
+import { AutoWhatsAppScopeKey } from '../../utils/auto-whatsapp-rules';
 import {
   PRESET_LABELS,
   StandardDatePreset,
@@ -582,6 +584,25 @@ export const SalesListView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Per-Tab Independent Auto-WhatsApp Toggle (defaults to OFF) */}
+      {(() => {
+        const waMap: Record<number, { scopeKey: AutoWhatsAppScopeKey; subject: string; anchor: string }> = {
+          [TXN_TYPE_SALE_INVOICE]: { scopeKey: 'sales_invoices', subject: 'unpaid sale invoices', anchor: 'invoice date' },
+          [TXN_TYPE_ESTIMATE]: { scopeKey: 'estimates', subject: 'estimates & quotations', anchor: 'estimate date' },
+          [TXN_TYPE_SALE_ORDER]: { scopeKey: 'sale_orders', subject: 'sale orders', anchor: 'order date' },
+          [TXN_TYPE_DELIVERY_CHALLAN]: { scopeKey: 'delivery_challans', subject: 'delivery challans', anchor: 'challan date' },
+          [TXN_TYPE_SALE_RETURN]: { scopeKey: 'credit_notes', subject: 'credit notes / sale returns', anchor: 'return date' },
+        };
+        const cfg = waMap[activeDocType] || { scopeKey: 'sales_invoices' as const, subject: 'unpaid sale invoices', anchor: 'invoice date' };
+        return (
+          <AutoWhatsAppToggleBar
+            scopeKey={cfg.scopeKey}
+            subjectLabel={cfg.subject}
+            dateAnchorLabel={cfg.anchor}
+          />
+        );
+      })()}
 
       {/* Compact Two-Row Sales Filter & Action Bar */}
       <div className="bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-xs space-y-2">

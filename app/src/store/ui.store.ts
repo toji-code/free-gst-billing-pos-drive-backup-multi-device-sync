@@ -124,6 +124,7 @@ interface UIState {
   currentRoute: AppRoute;
   previousRoute: AppRoute | null;
   routeHistory: RouteHistoryEntry[];
+  forwardHistory: RouteHistoryEntry[];
   pendingScrollRestore: PendingScrollRestore | null;
   analyticsMode: 'sales' | 'purchase';
   pageAnalyticsContext: PageAnalyticsContext | null;
@@ -172,6 +173,7 @@ interface UIState {
     }
   ) => void;
   goBack: (fallback?: AppRoute) => void;
+  goForward: () => void;
   returnHome: () => void;
   setAnalyticsMode: (mode: 'sales' | 'purchase') => void;
   openPageAnalytics: (ctx: PageAnalyticsContext) => void;
@@ -232,6 +234,7 @@ export const useUIStore = create<UIState>((set) => ({
   currentRoute: 'dashboard',
   previousRoute: null,
   routeHistory: [{ route: 'dashboard', scrollTop: 0 }],
+  forwardHistory: [],
   pendingScrollRestore: null,
   analyticsMode: 'sales',
   pageAnalyticsContext: null,
@@ -526,12 +529,13 @@ export const useUIStore = create<UIState>((set) => ({
           filters: options?.filters,
           params: options?.params,
         },
-      ].slice(-25);
+      ].slice(-50);
 
       return {
         currentRoute: route,
         previousRoute: state.currentRoute,
         routeHistory: nextHistory,
+        forwardHistory: [],
         pendingScrollRestore: null,
         sidebarCollapsed: nextCollapsed,
         sidebarCollapsedBeforeSettings: nextSavedBefore,
@@ -541,9 +545,11 @@ export const useUIStore = create<UIState>((set) => ({
   goBack: (fallback: AppRoute = 'dashboard') => {
     set((state) => {
       const hasParent = state.routeHistory.length > 1;
+      const popped = hasParent ? state.routeHistory[state.routeHistory.length - 1] : null;
       const trimmed: RouteHistoryEntry[] = hasParent
         ? state.routeHistory.slice(0, state.routeHistory.length - 1)
         : [{ route: fallback, scrollTop: 0 }];
+      const nextForward = popped ? [popped, ...state.forwardHistory].slice(0, 50) : state.forwardHistory;
       const targetEntry = trimmed[trimmed.length - 1] || { route: fallback, scrollTop: 0 };
       const targetRoute = targetEntry.route;
       const prevAfter = trimmed.length > 1 ? trimmed[trimmed.length - 2].route : null;
@@ -573,6 +579,7 @@ export const useUIStore = create<UIState>((set) => ({
         currentRoute: targetRoute,
         previousRoute: prevAfter,
         routeHistory: trimmed,
+        forwardHistory: nextForward,
         pendingScrollRestore: {
           route: targetRoute,
           scrollTop: targetEntry.scrollTop,
@@ -591,6 +598,36 @@ export const useUIStore = create<UIState>((set) => ({
           : {}),
         sidebarCollapsed: nextCollapsed,
         sidebarCollapsedBeforeSettings: nextSavedBefore,
+      };
+    });
+  },
+  goForward: () => {
+    set((state) => {
+      if (state.forwardHistory.length === 0) return {};
+      const [nextEntry, ...restForward] = state.forwardHistory;
+      const nextHistory = [...state.routeHistory, nextEntry].slice(-50);
+      const prevAfter = nextHistory.length > 1 ? nextHistory[nextHistory.length - 2].route : null;
+      return {
+        currentRoute: nextEntry.route,
+        previousRoute: prevAfter,
+        routeHistory: nextHistory,
+        forwardHistory: restForward,
+        pendingScrollRestore: {
+          route: nextEntry.route,
+          scrollTop: nextEntry.scrollTop,
+          innerScrolls: nextEntry.innerScrolls,
+          subTab: nextEntry.subTab,
+          filters: nextEntry.filters,
+          lastInteractedId: nextEntry.lastInteractedId,
+          params: nextEntry.params,
+          nonce: Date.now() + Math.random(),
+        },
+        ...(nextEntry.route === 'my-company' && nextEntry.subTab
+          ? { companyHubTargetTab: nextEntry.subTab as UIState['companyHubTargetTab'] }
+          : {}),
+        ...(nextEntry.route === 'settings' && nextEntry.subTab
+          ? { settingsTargetTab: nextEntry.subTab }
+          : {}),
       };
     });
   },

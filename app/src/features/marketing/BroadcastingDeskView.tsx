@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { Button } from '../../components/ui/button';
+import { AutoWhatsAppToggleBar } from '../../components/common/AutoWhatsAppToggleBar';
 import { usePartyStore } from '../../store/party.store';
 import { useMarketingSharedStore } from '../../store/marketing.store';
 import { useQrLightboxStore } from '../../store/qr-lightbox.store';
@@ -1476,6 +1477,11 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
       ===================================================================== */}
       {activeTab === 'reminders' && (
         <div className="space-y-4">
+          <AutoWhatsAppToggleBar
+            scopeKey="reminders"
+            subjectLabel="payment reminders"
+            dateAnchorLabel="due date"
+          />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="bg-card border border-border rounded-xl p-4 shadow-xs">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Pending Debtors</div>
@@ -1653,6 +1659,28 @@ export const BroadcastingDeskView: React.FC<BroadcastingDeskViewProps> = ({ init
       ===================================================================== */}
       {activeTab === 'documents' && (
         <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+          <div className="px-5 py-2.5 border-b border-border bg-card/60">
+            {docKind === 'invoices' ? (
+              <AutoWhatsAppToggleBar
+                scopeKey="broadcast_invoices"
+                subjectLabel="unpaid invoices & POS bills"
+                dateAnchorLabel="invoice date"
+              />
+            ) : docKind === 'estimates' ? (
+              <AutoWhatsAppToggleBar
+                scopeKey="broadcast_estimates"
+                subjectLabel="estimates & quotations"
+                dateAnchorLabel="estimate date"
+              />
+            ) : (
+              <AutoWhatsAppToggleBar
+                scopeKey="broadcast_payments"
+                subjectLabel="payment receipts"
+                dateAnchorLabel="receipt date"
+              />
+            )}
+          </div>
+
           {/* Primary Toolbar: Doc Type Switcher + Search + Refresh */}
           <div className="px-5 py-4 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-muted/40 p-1.5 rounded-xl border border-border w-full lg:flex-1">

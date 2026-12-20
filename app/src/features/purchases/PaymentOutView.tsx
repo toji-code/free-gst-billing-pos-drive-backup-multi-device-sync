@@ -33,6 +33,7 @@ import {
   getPresetDateRange,
   useConfiguredDateRangeState,
 } from '../../components/common/TransactionFilterBar';
+import { AutoWhatsAppToggleBar } from '../../components/common/AutoWhatsAppToggleBar';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
@@ -525,6 +526,12 @@ export const PaymentOutView: React.FC = () => {
       </div>
 
       {/* Standardized Filter and Search Bar */}
+      <AutoWhatsAppToggleBar
+        scopeKey="payment_out_receipts"
+        subjectLabel="payment-out vouchers"
+        dateAnchorLabel="payment date"
+        className="mb-3"
+      />
       <TransactionFilterBar
         searchQuery={searchTerm}
         onSearchChange={setSearchTerm}

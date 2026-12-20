@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  ArrowUpDown,
   BarChart2,
   BarChart3,
   FileSpreadsheet,
@@ -8,6 +11,7 @@ import {
   PieChart as PieChartIcon,
   Printer,
   RefreshCw,
+  Search,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
@@ -24,6 +28,7 @@ import {
 import { PRESET_LABELS, StandardDatePreset, getPresetDateRange } from '../../components/common/TransactionFilterBar';
 import { ContextAnalyticsKpi, ContextAnalyticsResult } from '../../types/reports';
 import { toLocalYMD } from '../../utils/date';
+import { hasActiveTextSelection } from '../../utils/dom';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { PrintPreviewTarget } from '../../types/print';
@@ -31,7 +36,7 @@ import { PrintPreviewTarget } from '../../types/print';
 type ChartMode = 'spline' | 'bar' | 'pie';
 
 export const PageAnalyticsView: React.FC = () => {
-  const { pageAnalyticsContext, goBack } = useUIStore();
+  const { pageAnalyticsContext, goBack, setCurrentRoute } = useUIStore();
 
   const todayStr = useMemo(() => toLocalYMD(new Date()), []);
   const monthStartStr = useMemo(() => {
@@ -49,6 +54,9 @@ export const PageAnalyticsView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<ContextAnalyticsResult | null>(null);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const [tableSearch, setTableSearch] = useState('');
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   useEffect(() => {
     if (pageAnalyticsContext?.dateFrom) setStartDate(pageAnalyticsContext.dateFrom);
@@ -376,45 +384,150 @@ export const PageAnalyticsView: React.FC = () => {
 
       {/* Top Breakdown Table */}
       <div className="bg-card border border-border rounded-xl shadow-xs overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
-            {data?.tableTitle || 'Detailed Breakdown'}
-          </h2>
-          <span className="text-xs text-muted-foreground font-mono tabular-nums">
-            {(data?.rows || []).length} row(s)
-          </span>
+        <div className="px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
+              {data?.tableTitle || 'Detailed Breakdown'}
+            </h2>
+            <span className="text-xs text-muted-foreground font-mono tabular-nums">
+              {(() => {
+                const rawRows = data?.rows || [];
+                const q = tableSearch.trim().toLowerCase();
+                const filtered = q
+                  ? rawRows.filter((r) =>
+                      (data?.columns || []).some((c) =>
+                        String(r[c.key] ?? '').toLowerCase().includes(q)
+                      )
+                    )
+                  : rawRows;
+                return `${filtered.length} row(s)`;
+              })()}
+            </span>
+          </div>
+          <div className="relative w-64">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search breakdown rows..."
+              value={tableSearch}
+              onChange={(e) => setTableSearch(e.target.value)}
+              className="w-full bg-secondary/40 border border-border rounded-lg pl-8 pr-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-slate-500 dark:text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">
               <tr>
-                {(data?.columns || []).map((col) => (
-                  <th
-                    key={col.key}
-                    className={`py-3 px-4 ${col.align === 'right' ? 'text-right' : 'text-left'}`}
-                  >
-                    {col.label}
-                  </th>
-                ))}
+                {(data?.columns || []).map((col) => {
+                  const isSorted = sortKey === col.key;
+                  return (
+                    <th
+                      key={col.key}
+                      onClick={() => {
+                        if (sortKey === col.key) {
+                          setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+                        } else {
+                          setSortKey(col.key);
+                          setSortDir(col.align === 'right' ? 'desc' : 'asc');
+                        }
+                      }}
+                      className={`py-3 px-4 cursor-pointer hover:text-foreground transition-colors ${col.align === 'right' ? 'text-right' : 'text-left'}`}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>{col.label}</span>
+                        {!isSorted ? (
+                          <ArrowUpDown className="w-3 h-3 opacity-40" />
+                        ) : sortDir === 'asc' ? (
+                          <ArrowUp className="w-3 h-3 text-blue-600" />
+                        ) : (
+                          <ArrowDown className="w-3 h-3 text-blue-600" />
+                        )}
+                      </span>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
-              {!data || data.rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={Math.max(1, data?.columns.length || 4)}
-                    className="py-10 text-center text-muted-foreground text-xs"
+              {(() => {
+                if (!data || data.rows.length === 0) {
+                  return (
+                    <tr>
+                      <td
+                        colSpan={Math.max(1, data?.columns.length || 4)}
+                        className="py-10 text-center text-muted-foreground text-xs"
+                      >
+                        No records matched this date range. Try widening your filter dates.
+                      </td>
+                    </tr>
+                  );
+                }
+                const q = tableSearch.trim().toLowerCase();
+                let visibleRows = q
+                  ? data.rows.filter((r) =>
+                      data.columns.some((c) => String(r[c.key] ?? '').toLowerCase().includes(q))
+                    )
+                  : [...data.rows];
+                if (sortKey) {
+                  const parseVal = (val: unknown): number | string => {
+                    if (typeof val === 'number') return val;
+                    const s = String(val ?? '').trim();
+                    const cleaned = s.replace(/[₹$,%\s,]/g, '');
+                    if (cleaned !== '' && !Number.isNaN(Number(cleaned))) return Number(cleaned);
+                    return s.toLowerCase();
+                  };
+                  visibleRows.sort((a, b) => {
+                    const av = parseVal(a[sortKey]);
+                    const bv = parseVal(b[sortKey]);
+                    let cmp = 0;
+                    if (typeof av === 'number' && typeof bv === 'number') cmp = av - bv;
+                    else cmp = String(av).localeCompare(String(bv));
+                    return sortDir === 'asc' ? cmp : -cmp;
+                  });
+                }
+                if (visibleRows.length === 0) {
+                  return (
+                    <tr>
+                      <td
+                        colSpan={Math.max(1, data.columns.length)}
+                        className="py-10 text-center text-muted-foreground text-xs"
+                      >
+                        No rows matched &ldquo;{tableSearch}&rdquo;.
+                      </td>
+                    </tr>
+                  );
+                }
+                return visibleRows.map((row, rIdx) => (
+                  <tr
+                    key={rIdx}
+                    data-nav-row=""
+                    tabIndex={0}
+                    onClick={() => {
+                      if (hasActiveTextSelection()) return;
+                      if (sourceRoute && sourceRoute !== 'page-analytics') {
+                        setCurrentRoute(sourceRoute);
+                      } else {
+                        goBack('dashboard');
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (sourceRoute && sourceRoute !== 'page-analytics') {
+                          setCurrentRoute(sourceRoute);
+                        } else {
+                          goBack('dashboard');
+                        }
+                      }
+                    }}
+                    title={`Click to open ${sourceLabel}`}
+                    className="hover:bg-secondary/40 transition-colors cursor-pointer"
                   >
-                    No records matched this date range. Try widening your filter dates.
-                  </td>
-                </tr>
-              ) : (
-                data.rows.map((row, rIdx) => (
-                  <tr key={rIdx} className="hover:bg-secondary/35 transition-colors">
                     {data.columns.map((col, cIdx) => (
                       <td
                         key={col.key}
-                        className={`py-3 px-4 text-[13.5px] tabular-nums ${
+                        className={`py-3 px-4 text-[13.5px] tabular-nums select-text ${
                           col.align === 'right' ? 'text-right font-semibold' : ''
                         } ${cIdx === 0 ? 'font-medium text-foreground' : 'text-slate-700 dark:text-slate-300'} ${
                           col.isMono ? 'font-mono text-xs' : ''
@@ -424,8 +537,8 @@ export const PageAnalyticsView: React.FC = () => {
                       </td>
                     ))}
                   </tr>
-                ))
-              )}
+                ));
+              })()}
             </tbody>
           </table>
         </div>

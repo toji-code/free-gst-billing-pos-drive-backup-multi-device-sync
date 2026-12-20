@@ -128,3 +128,79 @@ export function formatVoucherDateTimePrint(
   const timePart = formatVoucherTime(timestamp);
   return timePart ? `${datePart} • ${timePart}` : datePart;
 }
+
+export type DatePresetKey =
+  | 'today'
+  | 'this_week'
+  | 'this_month'
+  | 'last_month'
+  | 'this_quarter'
+  | 'half_year'
+  | 'this_year'
+  | 'this_fiscal_year';
+
+export const DATE_PRESET_OPTIONS: Array<{ key: DatePresetKey; label: string }> = [
+  { key: 'today', label: 'Today' },
+  { key: 'this_week', label: 'This Week' },
+  { key: 'this_month', label: 'This Month' },
+  { key: 'last_month', label: 'Last Month' },
+  { key: 'this_quarter', label: 'This Quarter' },
+  { key: 'half_year', label: 'Half Year' },
+  { key: 'this_year', label: 'This Year' },
+  { key: 'this_fiscal_year', label: 'This Fiscal Year' },
+];
+
+/**
+ * Shared timezone-safe date range resolver.
+ * Indian Fiscal Year (`this_fiscal_year`): Apr 1 -> Mar 31.
+ */
+export function getDateRangeForPreset(
+  preset: DatePresetKey,
+  now: Date = new Date()
+): { startDate: string; endDate: string; label: string } {
+  const todayStr = toLocalYMD(now);
+  const year = now.getFullYear();
+  const month = now.getMonth(); // 0-indexed (0=Jan..11=Dec)
+
+  switch (preset) {
+    case 'today':
+      return { startDate: todayStr, endDate: todayStr, label: 'Today' };
+    case 'this_week': {
+      const oneWeekAgo = new Date(year, month, now.getDate() - 7);
+      return { startDate: toLocalYMD(oneWeekAgo), endDate: todayStr, label: 'This Week' };
+    }
+    case 'this_month':
+      return { startDate: toLocalYMD(new Date(year, month, 1)), endDate: todayStr, label: 'This Month' };
+    case 'last_month':
+      return {
+        startDate: toLocalYMD(new Date(year, month - 1, 1)),
+        endDate: toLocalYMD(new Date(year, month, 0)),
+        label: 'Last Month',
+      };
+    case 'this_quarter': {
+      const qStartMonth = Math.floor(month / 3) * 3;
+      return {
+        startDate: toLocalYMD(new Date(year, qStartMonth, 1)),
+        endDate: todayStr,
+        label: 'This Quarter',
+      };
+    }
+    case 'half_year': {
+      const halfYearAgo = new Date(year, month - 6, now.getDate());
+      return { startDate: toLocalYMD(halfYearAgo), endDate: todayStr, label: 'Half Year' };
+    }
+    case 'this_year':
+      return { startDate: `${year}-01-01`, endDate: todayStr, label: 'This Year' };
+    case 'this_fiscal_year': {
+      const fyStartYear = month >= 3 ? year : year - 1;
+      const fyEndYear = fyStartYear + 1;
+      return {
+        startDate: `${fyStartYear}-04-01`,
+        endDate: `${fyEndYear}-03-31`,
+        label: `FY ${fyStartYear}-${String(fyEndYear).slice(2)}`,
+      };
+    }
+    default:
+      return { startDate: toLocalYMD(new Date(year, month, 1)), endDate: todayStr, label: 'This Month' };
+  }
+}

@@ -153,10 +153,11 @@ const PERIOD_OPTIONS: { id: SalesGraphPeriod; label: string }[] = [
   { id: 'this_quarter', label: 'This Quarter' },
   { id: 'half_year', label: 'Half Year' },
   { id: 'this_year', label: 'This Year' },
+  { id: 'this_fiscal_year', label: 'This Fiscal Year' },
 ];
 
 export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
-  height = 250,
+  height = 350,
   enableDrillDown = true,
   className = '',
 }) => {
@@ -200,10 +201,10 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
   // Chart Dimensions
   const chartWidth = 620;
   const chartHeight = height;
-  const paddingLeft = 45;
-  const paddingRight = 20;
-  const paddingTop = 20;
-  const paddingBottom = 30;
+  const paddingLeft = 44;
+  const paddingRight = 16;
+  const paddingTop = 12;
+  const paddingBottom = 26;
 
   const innerWidth = chartWidth - paddingLeft - paddingRight;
   const innerHeight = chartHeight - paddingTop - paddingBottom;
