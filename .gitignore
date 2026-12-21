@@ -21,17 +21,26 @@ app/release/
 
 # Local Databases & Business Data (CRITICAL - Never commit company data)
 *.vyp
+*.vyb
 *.sqlite
 *.sqlite3
 *.sqlite-wal
 *.sqlite-shm
 *.db
+*.db-wal
+*.db-shm
 *.bak
 *.bgsbak
 *.enc
 companies/
 .tmp-test/
 app/.tmp-test/
+
+# Local AI agent skills & MCP configs (never commit)
+.agents/
+.agent/
+mcp_config.json
+.mcp/
 
 # Internal temporary & generated data (NEVER commit)
 rea_tools/
