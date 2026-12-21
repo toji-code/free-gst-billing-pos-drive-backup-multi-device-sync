@@ -5,10 +5,13 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import {
   AUTO_WHATSAPP_DELAY_OPTIONS,
   AUTO_WHATSAPP_SETTINGS_KEY,
+  AUTO_WHATSAPP_VISIBILITY_KEY,
   AutoWhatsAppDelayDays,
   AutoWhatsAppScopeKey,
   getRuleForScope,
+  isAutoWhatsAppScopeVisible,
   parseAutoWhatsAppRules,
+  parseAutoWhatsAppVisibility,
 } from '../../utils/auto-whatsapp-rules';
 
 interface AutoWhatsAppToggleBarProps {
@@ -27,11 +30,18 @@ export const AutoWhatsAppToggleBar: React.FC<AutoWhatsAppToggleBarProps> = ({
   className = '',
 }) => {
   const rawJson = useAppSettingsStore((s) => s.settings[AUTO_WHATSAPP_SETTINGS_KEY]);
+  const rawVisibilityJson = useAppSettingsStore((s) => s.settings[AUTO_WHATSAPP_VISIBILITY_KEY]);
   const saveSetting = useAppSettingsStore((s) => s.setSetting);
   const [saving, setSaving] = useState(false);
 
+  const visibility = useMemo(() => parseAutoWhatsAppVisibility(rawVisibilityJson), [rawVisibilityJson]);
   const rulesMap = useMemo(() => parseAutoWhatsAppRules(rawJson), [rawJson]);
   const rule = useMemo(() => getRuleForScope(rulesMap, scopeKey), [rulesMap, scopeKey]);
+
+  // Hide UI toggle bar cleanly without mutating or deleting saved auto_whatsapp_rules_json
+  if (!isAutoWhatsAppScopeVisible(visibility, scopeKey)) {
+    return null;
+  }
 
   const persistRule = async (patch: { enabled?: boolean; delayDays?: AutoWhatsAppDelayDays }) => {
     setSaving(true);

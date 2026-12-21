@@ -197,7 +197,7 @@ function createEmptyCartTab(index: number): POSCartTab {
     label: `Cart #${index}`,
     cartItems: [],
     selectedCustomerId: null,
-    customerName: 'Walk-in / Cash Sale',
+    customerName: '',
     customerPhone: '',
     customerBalance: 0,
     customerLoyaltyPoints: 0,
@@ -717,7 +717,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
       updateActiveCart(state, (c) => ({
         ...c,
         selectedCustomerId: id,
-        customerName: name || 'Walk-in / Cash Sale',
+        customerName: name || '',
         customerPhone: phone || '',
         customerBalance: balance || 0,
         customerLoyaltyPoints: loyaltyPoints || 0,

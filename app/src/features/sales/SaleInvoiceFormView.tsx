@@ -31,6 +31,11 @@ import { useCompanyStore } from '../../store/company.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useUIStore } from '../../store/ui.store';
 import { useAuthStore } from '../../store/auth.store';
+import {
+  DEFAULT_PARTY_RULES_KEY,
+  getDefaultPartyForModule,
+  getDefaultPartyModuleForDocType,
+} from '../../utils/defaultParty';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useEmailShareStore } from '../../store/email-share.store';
 import { useAppSettingsStore } from '../../store/settings.store';
@@ -235,9 +240,9 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const [drafts, setDrafts] = useState<DraftSaleInvoice[]>([
     {
       id: 'draft-1',
-      tabTitle: initialSettingDefaults.isCashSale ? 'Cash Sale' : 'Sale #1',
+      tabTitle: 'Sale #1',
       selectedPartyId: null,
-      customerName: 'Cash Sale',
+      customerName: '',
       customerPhone: '',
       customerAddress: '',
       customerGstin: '',
@@ -542,20 +547,56 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       .slice(0, 30);
   }, [parties, partySearchQuery]);
 
+  // Apply configured per-module Default Party (A-Z first party by default — never forced 'Cash Sale')
+  const defaultPartyAppliedRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (editingTxn || defaultPartyAppliedRef.current || parties.length === 0) return;
+    defaultPartyAppliedRef.current = true;
+    const defParty = getDefaultPartyForModule(
+      getDefaultPartyModuleForDocType(docType),
+      parties,
+      appSettings[DEFAULT_PARTY_RULES_KEY]
+    );
+    if (!defParty) return;
+    const pid = defParty.name_id || (defParty as any).id;
+    setDrafts((prev) =>
+      prev.map((d, idx) =>
+        idx === 0 && !d.selectedPartyId && !d.customerName
+          ? {
+              ...d,
+              selectedPartyId: pid,
+              customerName: defParty.full_name,
+              customerPhone: defParty.phone_number || '',
+              customerAddress: defParty.address || '',
+              customerGstin: defParty.name_gstin_number || '',
+              placeOfSupply: defParty.name_state || d.placeOfSupply,
+              tabTitle: defParty.full_name,
+            }
+          : d
+      )
+    );
+  }, [editingTxn, parties, docType, appSettings]);
+
   // Add new draft tab
   const handleAddDraftTab = () => {
     const nextIdx = drafts.length + 1;
     const newId = `draft-${Date.now()}`;
     const d = getSettingDefaults();
+    const defParty = getDefaultPartyForModule(
+      getDefaultPartyModuleForDocType(docType),
+      parties,
+      appSettings[DEFAULT_PARTY_RULES_KEY]
+    );
+    const defPartyId = defParty ? (defParty.name_id || (defParty as any).id) : null;
     window.api.getNextVoucherNumber(docType).then((res) => {
       const newDraft: DraftSaleInvoice = {
         id: newId,
-        tabTitle: d.isCashSale ? `Cash #${nextIdx}` : `Sale #${nextIdx}`,
-        selectedPartyId: null,
-        customerName: d.isCashSale ? 'Cash Sale' : '',
-        customerPhone: '',
-        customerAddress: '',
-        customerGstin: '',
+        tabTitle: defParty?.full_name || `Sale #${nextIdx}`,
+        selectedPartyId: defPartyId,
+        customerName: defParty?.full_name || '',
+        customerPhone: defParty?.phone_number || '',
+        customerAddress: defParty?.address || '',
+        customerGstin: defParty?.name_gstin_number || '',
         placeOfSupply: activeCompany?.state || '29-Karnataka',
         storeId: d.storeId || stores.find((s) => s.is_default)?.store_id || stores[0]?.store_id || 1,
         salesmanId: null,
@@ -699,11 +740,11 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       updateActiveDraft((prev) => ({
         ...prev,
         selectedPartyId: null,
-        customerName: 'Cash Sale',
+        customerName: '',
         customerPhone: '',
         customerAddress: '',
         customerGstin: '',
-        tabTitle: 'Cash Sale',
+        tabTitle: `Sale #${drafts.findIndex((d) => d.id === activeDraftId) + 1 || 1}`,
       }));
       setPartySearchQuery('');
       setIsPartyDropdownOpen(false);
@@ -1589,7 +1630,7 @@ Thank you for your business!`;
                       onFocus={() => setIsPartyDropdownOpen(true)}
                       onBlur={() => setTimeout(() => setIsPartyDropdownOpen(false), 180)}
                       onKeyDown={handlePartyKeyDown}
-                      placeholder="Cash Sale / Search customer..."
+                      placeholder="Search customer..."
                       className="w-full bg-transparent text-sm text-slate-900 dark:text-white font-semibold outline-none placeholder:font-normal placeholder:text-slate-400"
                     />
                     <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 ml-1" />

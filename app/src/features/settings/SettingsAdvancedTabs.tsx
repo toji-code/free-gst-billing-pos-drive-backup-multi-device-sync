@@ -43,6 +43,21 @@ import { useLedgerStore } from '../../store/ledger.store';
 import { useBankingStore } from '../../store/banking.store';
 import { usePrintStore } from '../../store/print.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
+import { usePartyStore } from '../../store/party.store';
+import {
+  AUTO_WHATSAPP_SCOPE_META,
+  AUTO_WHATSAPP_VISIBILITY_KEY,
+  AutoWhatsAppScopeKey,
+  parseAutoWhatsAppVisibility,
+} from '../../utils/auto-whatsapp-rules';
+import {
+  DEFAULT_PARTY_MODULES,
+  DEFAULT_PARTY_RULES_KEY,
+  DefaultPartyChoice,
+  DefaultPartyModuleKey,
+  getDefaultPartyRule,
+  parseDefaultPartyRules,
+} from '../../utils/defaultParty';
 import { ForeignCurrencyConfig } from '../../types/settings';
 import { resolveEffectiveUpi } from '../../utils/print-calculations';
 import { BASE_CURRENCY_OPTIONS, getActiveCurrencySymbol } from '../../utils/currency';
@@ -213,6 +228,58 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
           </button>
         </CardContent>
       </Card>
+
+      {/* Auto-Send on WhatsApp Toggle Bar Visibility Controls */}
+      {(() => {
+        const rawVis = useAppSettingsStore.getState().settings[AUTO_WHATSAPP_VISIBILITY_KEY];
+        const vis = parseAutoWhatsAppVisibility(rawVis);
+        const saveVis = (next: { masterVisible: boolean; scopes: Partial<Record<AutoWhatsAppScopeKey, boolean>> }) => {
+          void setSetting(AUTO_WHATSAPP_VISIBILITY_KEY, JSON.stringify(next));
+        };
+        return (
+          <SettingsSectionCard
+            icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
+            title="Auto-Send Toggle Bar Visibility"
+            description="Show or hide the Auto-Send on WhatsApp toggle bar per page/tab. Hiding a bar never wipes its saved rule."
+          >
+            <SettingToggleRow
+              checked={vis.masterVisible}
+              onChange={(v) => saveVis({ ...vis, masterVisible: v })}
+              label="Show Auto-Send on WhatsApp bar across the app"
+              description="Master visibility switch (ON by default). Turn OFF to hide the bar on every page."
+            />
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-3 border-t border-slate-100 dark:border-border transition-opacity ${
+                vis.masterVisible ? 'opacity-100' : 'opacity-45 pointer-events-none'
+              }`}
+            >
+              {AUTO_WHATSAPP_SCOPE_META.map((item) => {
+                const isOn = vis.scopes[item.key] !== false;
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-secondary/20"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-foreground truncate">{item.label}</div>
+                      <div className="text-[10px] text-muted-foreground truncate">{item.group}</div>
+                    </div>
+                    <SettingToggleSwitch
+                      checked={isOn}
+                      onChange={(v) =>
+                        saveVis({
+                          ...vis,
+                          scopes: { ...vis.scopes, [item.key]: v },
+                        })
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </SettingsSectionCard>
+        );
+      })()}
 
       <div
         className={`grid grid-cols-1 lg:grid-cols-12 gap-6 items-start transition-opacity ${
@@ -596,10 +663,121 @@ export const MarketingStoreSettingsTab: React.FC<AdvProps> = ({ highlightKey }) 
 
 export const PartySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
   const { getBool, getVal, setSetting } = useAppSettingsStore();
+  const { parties, loadParties } = usePartyStore();
   const isHi = (k: string) => highlightKey === k;
+
+  useEffect(() => {
+    if (parties.length === 0) void loadParties();
+  }, [parties.length, loadParties]);
+
+  const rawDefaultPartyJson = useAppSettingsStore((s) => s.settings[DEFAULT_PARTY_RULES_KEY]);
+  const defaultPartyRules = useMemo(
+    () => parseDefaultPartyRules(rawDefaultPartyJson),
+    [rawDefaultPartyJson]
+  );
+
+  const sortedCustomers = useMemo(
+    () =>
+      [...parties]
+        .filter((p) => {
+          const t = Number(p.name_type ?? 0);
+          return t === 1 || t === 3 || t === 0;
+        })
+        .sort((a, b) =>
+          String(a.full_name || '').localeCompare(String(b.full_name || ''), undefined, {
+            sensitivity: 'base',
+          })
+        ),
+    [parties]
+  );
+
+  const sortedSuppliers = useMemo(
+    () =>
+      [...parties]
+        .filter((p) => {
+          const t = Number(p.name_type ?? 0);
+          return t === 2 || t === 3 || t === 0;
+        })
+        .sort((a, b) =>
+          String(a.full_name || '').localeCompare(String(b.full_name || ''), undefined, {
+            sensitivity: 'base',
+          })
+        ),
+    [parties]
+  );
+
+  const encodeChoice = (choice: DefaultPartyChoice): string => {
+    if (choice.mode === 'none') return 'none';
+    if (choice.mode === 'party') return `party:${choice.partyId}`;
+    return 'first_asc';
+  };
+
+  const decodeChoice = (val: string): DefaultPartyChoice => {
+    if (val === 'none') return { mode: 'none' };
+    if (val.startsWith('party:')) {
+      const id = Number(val.slice(6));
+      if (Number.isFinite(id) && id > 0) return { mode: 'party', partyId: id };
+    }
+    return { mode: 'first_asc' };
+  };
+
+  const saveDefaultPartyRule = (moduleKey: DefaultPartyModuleKey, rawVal: string) => {
+    const latest = parseDefaultPartyRules(
+      useAppSettingsStore.getState().settings[DEFAULT_PARTY_RULES_KEY]
+    );
+    const next = {
+      ...latest,
+      [moduleKey]: decodeChoice(rawVal),
+    };
+    void setSetting(DEFAULT_PARTY_RULES_KEY, JSON.stringify(next));
+  };
 
   return (
     <div className="space-y-5">
+      <SettingsSectionCard
+        icon={<Users className="w-4 h-4 text-primary" />}
+        title="Default Party Selection (Per Module)"
+        description="Choose which party auto-selects when creating a new Sale, POS bill, Purchase, or other voucher. Defaults to the first party alphabetically (A–Z) — never forces 'Cash Sale'."
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {DEFAULT_PARTY_MODULES.map((mod) => {
+            const rule = getDefaultPartyRule(defaultPartyRules, mod.key);
+            const candidates =
+              mod.partyKind === 'supplier'
+                ? sortedSuppliers.length > 0
+                  ? sortedSuppliers
+                  : parties
+                : sortedCustomers.length > 0
+                ? sortedCustomers
+                : parties;
+            return (
+              <div key={mod.key} className="space-y-1.5">
+                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block">
+                  {mod.label}
+                </label>
+                <ModernSelect
+                  aria-label={`Default party for ${mod.label}`}
+                  value={encodeChoice(rule)}
+                  onChange={(e) => saveDefaultPartyRule(mod.key, e.target.value)}
+                  className={SETTINGS_SELECT_CLASS}
+                >
+                  <option value="first_asc">Top party in list (A–Z)</option>
+                  <option value="none">None (leave blank)</option>
+                  {candidates.map((p) => {
+                    const pid = p.name_id ?? (p as any).id;
+                    return (
+                      <option key={pid} value={`party:${pid}`}>
+                        {p.full_name}
+                      </option>
+                    );
+                  })}
+                </ModernSelect>
+              </div>
+            );
+          })}
+        </div>
+      </SettingsSectionCard>
+
       <SettingsSectionCard
         icon={<Users className="w-4 h-4" />}
         title="Customer Loyalty & Rewards Engine"

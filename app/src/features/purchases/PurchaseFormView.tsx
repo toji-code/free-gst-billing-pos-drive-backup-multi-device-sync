@@ -33,6 +33,11 @@ import { useInventoryStore } from '../../store/inventory.store';
 import { useTaxStore } from '../../store/tax.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
+import {
+  DEFAULT_PARTY_RULES_KEY,
+  getDefaultPartyForModule,
+  getDefaultPartyModuleForDocType,
+} from '../../utils/defaultParty';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useEmailShareStore } from '../../store/email-share.store';
 import { useAppSettingsStore } from '../../store/settings.store';
@@ -175,6 +180,37 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   );
 
   const docType = initialDocType || editorDocType || TXN_TYPE_PURCHASE_BILL;
+
+  // Apply configured per-module Default Party for new Purchase / PO / Debit Note drafts
+  const defaultPurchasePartyAppliedRef = useRef(false);
+  useEffect(() => {
+    if (editingTxn || defaultPurchasePartyAppliedRef.current || parties.length === 0) return;
+    defaultPurchasePartyAppliedRef.current = true;
+    const rawRules = useAppSettingsStore.getState().settings[DEFAULT_PARTY_RULES_KEY];
+    const defParty = getDefaultPartyForModule(
+      getDefaultPartyModuleForDocType(docType),
+      parties,
+      rawRules
+    );
+    if (!defParty) return;
+    const pid = defParty.name_id || (defParty as any).id;
+    setDrafts((prev) =>
+      prev.map((d, idx) =>
+        idx === 0 && !d.selectedPartyId && !d.supplierName
+          ? {
+              ...d,
+              selectedPartyId: pid,
+              supplierName: defParty.full_name,
+              supplierPhone: defParty.phone_number || '',
+              supplierAddress: defParty.address || '',
+              supplierGstin: defParty.name_gstin_number || '',
+              placeOfSupply: defParty.name_state || d.placeOfSupply,
+              tabTitle: defParty.full_name,
+            }
+          : d
+      )
+    );
+  }, [editingTxn, parties, docType]);
 
   // Refs for keyboard navigation pipeline & auto-linking newly created items/parties
   const partyInputRef = useRef<HTMLInputElement>(null);

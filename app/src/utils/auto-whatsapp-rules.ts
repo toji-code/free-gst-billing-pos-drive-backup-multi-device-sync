@@ -26,6 +26,54 @@ export type AutoWhatsAppRulesMap = Partial<Record<AutoWhatsAppScopeKey, AutoWhat
 
 export const AUTO_WHATSAPP_SETTINGS_KEY = 'auto_whatsapp_rules_json';
 export const AUTO_WHATSAPP_SENT_LOG_KEY = 'auto_whatsapp_sent_log_json';
+export const AUTO_WHATSAPP_VISIBILITY_KEY = 'auto_whatsapp_visibility_json';
+
+export const AUTO_WHATSAPP_SCOPE_META: Array<{ key: AutoWhatsAppScopeKey; label: string; group: string }> = [
+  { key: 'reminders', label: 'Payment Reminders', group: 'Marketing / Broadcast' },
+  { key: 'broadcast_invoices', label: 'Broadcast Invoices & POS Bills', group: 'Marketing / Broadcast' },
+  { key: 'broadcast_estimates', label: 'Broadcast Estimates & Quotations', group: 'Marketing / Broadcast' },
+  { key: 'broadcast_payments', label: 'Broadcast Payment Receipts', group: 'Marketing / Broadcast' },
+  { key: 'sales_invoices', label: 'Sale Invoices', group: 'Sale' },
+  { key: 'pos_bills', label: 'POS Bills', group: 'Sale' },
+  { key: 'estimates', label: 'Estimates / Quotations', group: 'Sale' },
+  { key: 'sale_orders', label: 'Sale Orders', group: 'Sale' },
+  { key: 'delivery_challans', label: 'Delivery Challans', group: 'Sale' },
+  { key: 'credit_notes', label: 'Credit Notes (Sale Return)', group: 'Sale' },
+  { key: 'payment_in_receipts', label: 'Payment-In Receipts', group: 'Sale' },
+  { key: 'payment_out_receipts', label: 'Payment-Out Vouchers', group: 'Purchase' },
+];
+
+export interface AutoWhatsAppVisibility {
+  masterVisible: boolean;
+  scopes: Partial<Record<AutoWhatsAppScopeKey, boolean>>;
+}
+
+export function parseAutoWhatsAppVisibility(rawJson?: string | null): AutoWhatsAppVisibility {
+  const defaults: AutoWhatsAppVisibility = { masterVisible: true, scopes: {} };
+  if (!rawJson || typeof rawJson !== 'string') return defaults;
+  try {
+    const parsed = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return defaults;
+    const masterVisible = parsed.masterVisible !== false;
+    const scopes: Partial<Record<AutoWhatsAppScopeKey, boolean>> = {};
+    if (parsed.scopes && typeof parsed.scopes === 'object') {
+      for (const [k, v] of Object.entries(parsed.scopes)) {
+        scopes[k as AutoWhatsAppScopeKey] = v !== false;
+      }
+    }
+    return { masterVisible, scopes };
+  } catch {
+    return defaults;
+  }
+}
+
+export function isAutoWhatsAppScopeVisible(
+  visibility: AutoWhatsAppVisibility,
+  scopeKey: AutoWhatsAppScopeKey
+): boolean {
+  if (!visibility.masterVisible) return false;
+  return visibility.scopes[scopeKey] !== false;
+}
 
 export const DEFAULT_AUTO_WHATSAPP_RULE: AutoWhatsAppRule = {
   enabled: false,

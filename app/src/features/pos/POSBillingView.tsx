@@ -35,6 +35,10 @@ import { usePartyStore } from '../../store/party.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useUIStore } from '../../store/ui.store';
+import {
+  DEFAULT_PARTY_RULES_KEY,
+  getDefaultPartyForModule,
+} from '../../utils/defaultParty';
 import { useAuthStore } from '../../store/auth.store';
 import { useBankingStore } from '../../store/banking.store';
 import { usePrintStore } from '../../store/print.store';
@@ -488,6 +492,25 @@ export const POSBillingView: React.FC = () => {
       setTimeout(() => barcodeInputRef.current?.focus(), 80);
     }
   };
+
+  // Apply configured Default Party for High-Speed POS (first A-Z customer by default; never forced 'Cash Sale')
+  const posDefaultPartyAppliedRef = useRef(false);
+  useEffect(() => {
+    if (posDefaultPartyAppliedRef.current || parties.length === 0) return;
+    posDefaultPartyAppliedRef.current = true;
+    const st = usePOSStore.getState();
+    if (st.selectedCustomerId !== null || st.customerName.trim() !== '') return;
+    const rawRules = useAppSettingsStore.getState().settings[DEFAULT_PARTY_RULES_KEY];
+    const defParty = getDefaultPartyForModule('pos', parties, rawRules);
+    if (!defParty) return;
+    setCustomer(
+      defParty.name_id ?? (defParty as any).id ?? null,
+      defParty.full_name,
+      defParty.phone_number || '',
+      defParty.amount || 0,
+      0
+    );
+  }, [parties, setCustomer]);
 
   const handleQuickCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1192,7 +1215,7 @@ export const POSBillingView: React.FC = () => {
                   )}
                   <button
                     type="button"
-                    onClick={() => setCustomer(null, 'Walk-in / Cash Sale', '')}
+                    onClick={() => setCustomer(null, '', '')}
                     className="text-muted-foreground hover:text-foreground"
                     title="Reset to Walk-in Customer"
                   >
@@ -1993,7 +2016,7 @@ export const POSBillingView: React.FC = () => {
                     } else if (e.key === 'Enter') {
                       e.preventDefault();
                       if (modalCustomerIdx === 0) {
-                        setCustomer(null, 'Walk-in / Cash Sale', '');
+                        setCustomer(null, '', '');
                       } else {
                         const p = modalFilteredCustomers[modalCustomerIdx - 1];
                         if (p) {
@@ -2032,7 +2055,7 @@ export const POSBillingView: React.FC = () => {
                 }}
                 type="button"
                 onClick={() => {
-                  setCustomer(null, 'Walk-in / Cash Sale', '');
+                  setCustomer(null, '', '');
                   toggleCustomerModal(false);
                   barcodeInputRef.current?.focus();
                 }}
