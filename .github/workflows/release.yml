@@ -113,6 +113,17 @@ jobs:
             exit 1
           fi
 
+      - name: Clear existing release for tag (prevents ambiguous asset errors)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Deleting existing release for $TAG to ensure clean asset upload..."
+            gh release delete "$TAG" --yes
+          fi
+
       - name: Create GitHub Release & upload installers
         uses: softprops/action-gh-release@v3
         with:
