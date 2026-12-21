@@ -66,6 +66,11 @@ import {
 } from '../../utils/currency';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import {
+  PaymentStatusBadge,
+  getBalanceDueColorClass,
+  resolvePaymentStatus,
+} from '../../components/common/PaymentStatusBadge';
 
 type PurchaseSortCol = 'ref' | 'date' | 'supplier' | 'supplierInv' | 'warehouse' | 'total' | 'balance' | 'status';
 
@@ -791,24 +796,20 @@ export const PurchasesListView: React.FC = () => {
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono font-bold tabular-nums">
-                      {txn.txn_balance_amount > 0 ? (
-                        <div className="text-rose-600">
-                          <div>{balDisp.primaryText}</div>
-                          {balDisp.subText && (
-                            <div className="text-[10.5px] font-normal text-muted-foreground mt-0.5">
-                              {balDisp.subText}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-emerald-600">
-                          {fxMeta.isForeign && fxMeta.displayMode !== 'base_only' ? `${fxMeta.symbol}0.00` : `${getActiveCurrencySymbol()}0.00`}
-                        </span>
-                      )}
+                    <td className={`py-3 px-4 text-right font-mono tabular-nums ${getBalanceDueColorClass(txn.txn_balance_amount, txn.txn_cash_amount)}`}>
+                      <div>
+                        <div>{balDisp.primaryText}</div>
+                        {balDisp.subText && (
+                          <div className="text-[10.5px] font-normal text-muted-foreground mt-0.5">
+                            {balDisp.subText}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 text-center">
-                      {getStatusBadge(txn.txn_status)}
+                      <PaymentStatusBadge
+                        status={resolvePaymentStatus(txn.txn_balance_amount, txn.txn_cash_amount, txn.txn_status)}
+                      />
                     </td>
                     <td className="py-3 px-4 text-right relative" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">

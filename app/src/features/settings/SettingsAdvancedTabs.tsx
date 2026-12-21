@@ -45,9 +45,14 @@ import { usePrintStore } from '../../store/print.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { usePartyStore } from '../../store/party.store';
 import {
+  AUTO_WHATSAPP_DELAY_OPTIONS,
   AUTO_WHATSAPP_SCOPE_META,
+  AUTO_WHATSAPP_SETTINGS_KEY,
   AUTO_WHATSAPP_VISIBILITY_KEY,
+  AutoWhatsAppDelayDays,
   AutoWhatsAppScopeKey,
+  getRuleForScope,
+  parseAutoWhatsAppRules,
   parseAutoWhatsAppVisibility,
 } from '../../utils/auto-whatsapp-rules';
 import {
@@ -229,58 +234,6 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
         </CardContent>
       </Card>
 
-      {/* Auto-Send on WhatsApp Toggle Bar Visibility Controls */}
-      {(() => {
-        const rawVis = useAppSettingsStore.getState().settings[AUTO_WHATSAPP_VISIBILITY_KEY];
-        const vis = parseAutoWhatsAppVisibility(rawVis);
-        const saveVis = (next: { masterVisible: boolean; scopes: Partial<Record<AutoWhatsAppScopeKey, boolean>> }) => {
-          void setSetting(AUTO_WHATSAPP_VISIBILITY_KEY, JSON.stringify(next));
-        };
-        return (
-          <SettingsSectionCard
-            icon={<MessageSquare className="w-4 h-4 text-emerald-600" />}
-            title="Auto-Send Toggle Bar Visibility"
-            description="Show or hide the Auto-Send on WhatsApp toggle bar per page/tab. Hiding a bar never wipes its saved rule."
-          >
-            <SettingToggleRow
-              checked={vis.masterVisible}
-              onChange={(v) => saveVis({ ...vis, masterVisible: v })}
-              label="Show Auto-Send on WhatsApp bar across the app"
-              description="Master visibility switch (ON by default). Turn OFF to hide the bar on every page."
-            />
-            <div
-              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-3 border-t border-slate-100 dark:border-border transition-opacity ${
-                vis.masterVisible ? 'opacity-100' : 'opacity-45 pointer-events-none'
-              }`}
-            >
-              {AUTO_WHATSAPP_SCOPE_META.map((item) => {
-                const isOn = vis.scopes[item.key] !== false;
-                return (
-                  <div
-                    key={item.key}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-secondary/20"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-foreground truncate">{item.label}</div>
-                      <div className="text-[10px] text-muted-foreground truncate">{item.group}</div>
-                    </div>
-                    <SettingToggleSwitch
-                      checked={isOn}
-                      onChange={(v) =>
-                        saveVis({
-                          ...vis,
-                          scopes: { ...vis.scopes, [item.key]: v },
-                        })
-                      }
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </SettingsSectionCard>
-        );
-      })()}
-
       <div
         className={`grid grid-cols-1 lg:grid-cols-12 gap-6 items-start transition-opacity ${
           masterMsgEnabled ? 'opacity-100' : 'opacity-50 pointer-events-none select-none'
@@ -411,31 +364,115 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
             </div>
         </SettingsSectionCard>
 
-        {/* Triggers & Per-Document Templates */}
+        {/* Unified Auto-Send & Page Bar Rules Table */}
         <SettingsSectionCard
           icon={<FileText className="w-4 h-4 text-blue-600" />}
-          title="Automated / Prompted Event Triggers"
-          description="Choose which saved vouchers prompt WhatsApp or Email delivery"
+          title="Auto-Send & Page Bar Rules"
+          description="One simple place to control Auto-WhatsApp delay rules (default OFF) and toggle bar visibility per page (default ON)"
           bodyClassName="space-y-4"
         >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-              {[
-                { key: 'msg_trigger_sale_invoice', label: 'Sale Invoice Created', def: true },
-                { key: 'msg_trigger_pos_receipt', label: 'POS Receipt Completed', def: false },
-                { key: 'msg_trigger_payment_in', label: 'Payment-In Received', def: true },
-                { key: 'msg_trigger_payment_out', label: 'Payment-Out Made', def: false },
-                { key: 'msg_trigger_sale_order', label: 'Sale Order / Estimate Created', def: true },
-                { key: 'msg_trigger_challan', label: 'Delivery Challan Dispatched', def: true },
-                { key: 'msg_trigger_overdue_reminder', label: 'Overdue Receivable Reminder', def: true },
-              ].map((t) => (
-                <SettingToggleRow
-                  key={t.key}
-                  checked={getBool(t.key, t.def)}
-                  onChange={(v) => void setSetting(t.key, v)}
-                  label={t.label}
-                />
-              ))}
-            </div>
+          {(() => {
+            const rawRules = useAppSettingsStore.getState().settings[AUTO_WHATSAPP_SETTINGS_KEY];
+            const rulesMap = parseAutoWhatsAppRules(rawRules);
+            const rawVis = useAppSettingsStore.getState().settings[AUTO_WHATSAPP_VISIBILITY_KEY];
+            const vis = parseAutoWhatsAppVisibility(rawVis);
+
+            const saveRule = (scopeKey: AutoWhatsAppScopeKey, patch: { enabled?: boolean; delayDays?: AutoWhatsAppDelayDays }) => {
+              const latest = parseAutoWhatsAppRules(useAppSettingsStore.getState().settings[AUTO_WHATSAPP_SETTINGS_KEY]);
+              const current = getRuleForScope(latest, scopeKey);
+              void setSetting(
+                AUTO_WHATSAPP_SETTINGS_KEY,
+                JSON.stringify({ ...latest, [scopeKey]: { ...current, ...patch } })
+              );
+            };
+
+            const saveVis = (next: { masterVisible: boolean; scopes: Partial<Record<AutoWhatsAppScopeKey, boolean>> }) => {
+              void setSetting(AUTO_WHATSAPP_VISIBILITY_KEY, JSON.stringify(next));
+            };
+
+            return (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-border bg-secondary/25">
+                  <div>
+                    <div className="text-xs font-semibold text-foreground">Show Auto-Send Bar Across App</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Master visibility switch — turning OFF hides every page bar without wiping saved rules
+                    </div>
+                  </div>
+                  <SettingToggleSwitch
+                    checked={vis.masterVisible}
+                    onChange={(v) => saveVis({ ...vis, masterVisible: v })}
+                  />
+                </div>
+
+                <div className="overflow-x-auto rounded-lg border border-border">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="bg-secondary/50 text-muted-foreground uppercase text-[10.5px] font-semibold tracking-wider border-b border-border">
+                      <tr>
+                        <th className="py-2.5 px-3">Document / Trigger</th>
+                        <th className="py-2.5 px-3">Auto-Send on WhatsApp</th>
+                        <th className="py-2.5 px-3 text-right">Show Bar on Page</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/70">
+                      {AUTO_WHATSAPP_SCOPE_META.map((item) => {
+                        const rule = getRuleForScope(rulesMap, item.key);
+                        const barVisible = vis.masterVisible && vis.scopes[item.key] !== false;
+                        return (
+                          <tr key={item.key} className="hover:bg-secondary/25 transition-colors">
+                            <td className="py-2.5 px-3">
+                              <div className="font-semibold text-foreground">{item.label}</div>
+                              <div className="text-[10.5px] text-muted-foreground">{item.group}</div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="flex items-center gap-2.5 flex-wrap">
+                                <SettingToggleSwitch
+                                  checked={rule.enabled}
+                                  onChange={(v) => saveRule(item.key, { enabled: v })}
+                                />
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[11px] text-muted-foreground">after</span>
+                                  <ModernSelect
+                                    aria-label={`Delay days for ${item.label}`}
+                                    value={rule.delayDays}
+                                    onChange={(e) =>
+                                      saveRule(item.key, { delayDays: Number(e.target.value) as AutoWhatsAppDelayDays })
+                                    }
+                                    className="h-7 w-[68px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs font-mono font-semibold"
+                                  >
+                                    {AUTO_WHATSAPP_DELAY_OPTIONS.map((d) => (
+                                      <option key={d} value={d}>
+                                        {d}
+                                      </option>
+                                    ))}
+                                  </ModernSelect>
+                                  <span className="text-[11px] text-muted-foreground">days</span>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="flex justify-end">
+                                <SettingToggleSwitch
+                                  checked={barVisible}
+                                  disabled={!vis.masterVisible}
+                                  onChange={(v) =>
+                                    saveVis({
+                                      ...vis,
+                                      scopes: { ...vis.scopes, [item.key]: v },
+                                    })
+                                  }
+                                />
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
 
             <div className="pt-3 border-t border-slate-100 dark:border-border space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">

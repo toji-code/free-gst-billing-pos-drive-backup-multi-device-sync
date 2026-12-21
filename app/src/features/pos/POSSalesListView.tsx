@@ -43,6 +43,11 @@ import {
   useConfiguredDateRangeState,
 } from '../../components/common/TransactionFilterBar';
 import { AutoWhatsAppToggleBar } from '../../components/common/AutoWhatsAppToggleBar';
+import {
+  PaymentStatusBadge,
+  getBalanceDueColorClass,
+  resolvePaymentStatus,
+} from '../../components/common/PaymentStatusBadge';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
@@ -713,7 +718,7 @@ export const POSSalesListView: React.FC = () => {
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
+                      <td className={`py-3 px-4 text-right font-mono tabular-nums ${getBalanceDueColorClass(txn.txn_balance_amount, txn.txn_cash_amount)}`}>
                         <div>{balDisp.primaryText}</div>
                         {balDisp.subText && (
                           <div className="text-[10.5px] font-normal text-muted-foreground mt-0.5 tabular-nums">
@@ -722,26 +727,9 @@ export const POSSalesListView: React.FC = () => {
                         )}
                       </td>
                       <td className="py-3 px-4 text-center">
-                        {isPaid && (
-                          <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-[10px]">
-                            Paid
-                          </Badge>
-                        )}
-                        {isPartial && (
-                          <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/30 text-[10px]">
-                            Partial
-                          </Badge>
-                        )}
-                        {isUnpaid && (
-                          <Badge variant="outline" className="bg-rose-500/10 text-rose-600 border-rose-500/30 text-[10px]">
-                            Unpaid
-                          </Badge>
-                        )}
-                        {isCancelled && (
-                          <Badge variant="outline" className="bg-slate-500/10 text-slate-500 border-slate-500/30 text-[10px]">
-                            Cancelled
-                          </Badge>
-                        )}
+                        <PaymentStatusBadge
+                          status={resolvePaymentStatus(txn.txn_balance_amount, txn.txn_cash_amount, txn.txn_status)}
+                        />
                       </td>
                       <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5 relative">
