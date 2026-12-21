@@ -100,13 +100,32 @@ export function formatVoucherDateShort(ymd?: string | null): string {
 }
 
 /** Parse SQLite CURRENT_TIMESTAMP (UTC) or ISO string and return "HH:MM AM/PM" */
-export function formatVoucherTime(timestamp?: string | null): string {
-  if (!timestamp || typeof timestamp !== 'string') return '';
-  const trimmed = timestamp.trim();
-  if (!trimmed) return '';
-  const sqliteUtc = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(trimmed);
-  const normalized = sqliteUtc ? `${trimmed.replace(' ', 'T')}Z` : trimmed;
-  const d = new Date(normalized);
+export function formatVoucherTime(timestamp?: string | number | null): string {
+  if (timestamp === undefined || timestamp === null || timestamp === '') return '';
+
+  let d: Date;
+  if (typeof timestamp === 'number') {
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
+    if (timestamp < 86400) {
+      const secs = Math.floor(timestamp);
+      d = new Date(2000, 0, 1, Math.floor(secs / 3600), Math.floor((secs % 3600) / 60), secs % 60);
+    } else if (timestamp < 86400000) {
+      const secs = Math.floor(timestamp / 1000);
+      d = new Date(2000, 0, 1, Math.floor(secs / 3600), Math.floor((secs % 3600) / 60), secs % 60);
+    } else {
+      d = new Date(timestamp < 1e12 ? timestamp * 1000 : timestamp);
+    }
+  } else {
+    if (typeof timestamp !== 'string') return '';
+    const trimmed = timestamp.trim();
+    if (!trimmed) return '';
+    // Bare SQLite CURRENT_TIMESTAMP ("YYYY-MM-DD HH:MM:SS") has no Z/offset -> parse as UTC
+    const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+    const sqliteUtc = !hasTz && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(trimmed);
+    const normalized = sqliteUtc ? `${trimmed.replace(' ', 'T')}Z` : trimmed;
+    d = new Date(normalized);
+  }
+
   if (Number.isNaN(d.getTime())) return '';
   return d
     .toLocaleTimeString('en-US', {

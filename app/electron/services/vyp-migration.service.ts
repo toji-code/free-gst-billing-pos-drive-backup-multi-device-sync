@@ -92,18 +92,65 @@ function secondsToHms(totalSeconds: number): string {
   return `${hh}:${mm}:${ss}`;
 }
 
+function normalizeSqliteUtcIso(val: any): string | null {
+  if (!val) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  // Already has explicit timezone offset or Z — never double-convert
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)) return s;
+  // Bare SQLite CURRENT_TIMESTAMP ("YYYY-MM-DD HH:MM:SS" or "YYYY-MM-DDTHH:MM:SS") is UTC
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) {
+    return `${s.replace(' ', 'T')}Z`;
+  }
+  return s;
+}
+
+function localYmdHmsToUtcIso(dateOnly: string, secsSinceMidnight: number): string | null {
+  const m = dateOnly.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const clamped = Math.max(0, Math.min(86399, Math.floor(secsSinceMidnight)));
+  const hh = Math.floor(clamped / 3600);
+  const mm = Math.floor((clamped % 3600) / 60);
+  const ss = clamped % 60;
+  const local = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hh, mm, ss);
+  if (Number.isNaN(local.getTime())) return null;
+  return local.toISOString();
+}
+
 function resolveBillDateTime(txnDate: any, txnTime: any, txnDateCreated: any): { dateOnly: string; dateTime: string } {
   const dateOnly = normalizeDateStr(txnDate || txnDateCreated);
   const rawTime = Number(txnTime);
-  if (Number.isFinite(rawTime) && rawTime > 0 && rawTime < 86400) {
-    return { dateOnly, dateTime: `${dateOnly} ${secondsToHms(rawTime)}` };
+
+  if (Number.isFinite(rawTime) && rawTime > 0) {
+    // Seconds since midnight (local wall time) -> store as proper UTC ISO with Z
+    if (rawTime < 86400) {
+      const iso = localYmdHmsToUtcIso(dateOnly, rawTime);
+      if (iso) return { dateOnly, dateTime: iso };
+    }
+    // Milliseconds since midnight (local wall time)
+    if (rawTime < 86400000) {
+      const iso = localYmdHmsToUtcIso(dateOnly, rawTime / 1000);
+      if (iso) return { dateOnly, dateTime: iso };
+    }
+    // Unix epoch seconds or milliseconds
+    const epochMs = rawTime < 1e12 ? rawTime * 1000 : rawTime;
+    const d = new Date(epochMs);
+    if (!Number.isNaN(d.getTime())) {
+      return { dateOnly, dateTime: d.toISOString() };
+    }
   }
-  const createdStr = txnDateCreated ? String(txnDateCreated).trim() : '';
-  const timeMatch = createdStr.match(/\b(\d{2}:\d{2}:\d{2})\b/);
-  if (timeMatch && timeMatch[1] !== '00:00:00') {
-    return { dateOnly, dateTime: `${dateOnly} ${timeMatch[1]}` };
+
+  // Fallback to txn_date_created (Vyapar stores SQLite CURRENT_TIMESTAMP in UTC without 'Z')
+  const normalizedCreated = normalizeSqliteUtcIso(txnDateCreated);
+  if (normalizedCreated) {
+    const timeMatch = normalizedCreated.match(/[T ](\d{2}:\d{2}:\d{2})/);
+    if (timeMatch && timeMatch[1] !== '00:00:00') {
+      return { dateOnly, dateTime: normalizedCreated };
+    }
   }
-  return { dateOnly, dateTime: `${dateOnly} 00:00:00` };
+
+  // Midnight local fallback stored explicitly as UTC ISO
+  return { dateOnly, dateTime: localYmdHmsToUtcIso(dateOnly, 0) || `${dateOnly}T00:00:00.000Z` };
 }
 
 function round2(n: number): number {
@@ -1273,7 +1320,7 @@ export class VypMigrationService {
                       .run(
                         isCleanCompany ? t.txn_id : null,
                         dateTime,
-                        t.txn_date_modified || dateTime,
+                        normalizeSqliteUtcIso(t.txn_date_modified) || dateTime,
                         mappedPartyId,
                         t.txn_firm_id ?? 1,
                         cashAmt,
