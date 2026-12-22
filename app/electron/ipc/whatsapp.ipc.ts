@@ -1,4 +1,5 @@
-import { ipcMain, shell } from 'electron';
+import { ipcMain } from 'electron';
+import { openSafeExternalUrl } from '../utils/safe-url';
 import {
   WhatsAppAutomationSettings,
   WhatsAppSendBulkRequest,
@@ -162,7 +163,7 @@ export function registerWhatsAppIPC(): void {
       return { success: false, error: 'Invalid phone number (must be 10–15 digits).' };
     }
     const url = `https://wa.me/${sanitized}?text=${encodeURIComponent(payload.message || '')}`;
-    await shell.openExternal(url);
+    await openSafeExternalUrl(url);
     repo.createCampaignLog({
       partyId: payload.partyId ?? null,
       partyName: payload.partyName,

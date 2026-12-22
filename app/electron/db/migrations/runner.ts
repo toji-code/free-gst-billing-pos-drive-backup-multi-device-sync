@@ -1126,6 +1126,51 @@ export class MigrationRunner {
       console.log('[Migration] 033_voucher_audit_log applied successfully.');
     }
 
+    // Migration 034: Fix fts_names column mismatch (kb_names uses name_gstin_number, not gstin)
+    const applied034 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('034_fix_fts_names');
+    if (!applied034) {
+      console.log('[Migration] Applying 034_fix_fts_names...');
+      this.db.transaction(() => {
+        this.db.exec(`
+          DROP TRIGGER IF EXISTS trg_fts_names_ai;
+          DROP TRIGGER IF EXISTS trg_fts_names_ad;
+          DROP TRIGGER IF EXISTS trg_fts_names_au;
+          DROP TABLE IF EXISTS fts_names;
+          CREATE VIRTUAL TABLE fts_names USING fts5(
+            full_name,
+            phone_number,
+            email,
+            name_gstin_number,
+            content='kb_names',
+            content_rowid='name_id'
+          );
+          INSERT INTO fts_names(rowid, full_name, phone_number, email, name_gstin_number)
+          SELECT name_id, COALESCE(full_name, ''), COALESCE(phone_number, ''), COALESCE(email, ''), COALESCE(name_gstin_number, '')
+          FROM kb_names;
+          CREATE TRIGGER trg_fts_names_ai AFTER INSERT ON kb_names BEGIN
+            INSERT INTO fts_names(rowid, full_name, phone_number, email, name_gstin_number)
+            VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.name_gstin_number, ''));
+          END;
+          CREATE TRIGGER trg_fts_names_ad AFTER DELETE ON kb_names BEGIN
+            INSERT INTO fts_names(fts_names, rowid, full_name, phone_number, email, name_gstin_number)
+            VALUES ('delete', old.name_id, COALESCE(old.full_name, ''), COALESCE(old.phone_number, ''), COALESCE(old.email, ''), COALESCE(old.name_gstin_number, ''));
+          END;
+          CREATE TRIGGER trg_fts_names_au AFTER UPDATE ON kb_names BEGIN
+            INSERT INTO fts_names(fts_names, rowid, full_name, phone_number, email, name_gstin_number)
+            VALUES ('delete', old.name_id, COALESCE(old.full_name, ''), COALESCE(old.phone_number, ''), COALESCE(old.email, ''), COALESCE(old.name_gstin_number, ''));
+            INSERT INTO fts_names(rowid, full_name, phone_number, email, name_gstin_number)
+            VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.name_gstin_number, ''));
+          END;
+        `);
+      });
+      this.db
+        .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
+        .run('034_fix_fts_names');
+      console.log('[Migration] 034_fix_fts_names applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

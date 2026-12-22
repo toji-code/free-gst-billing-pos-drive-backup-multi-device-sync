@@ -1,4 +1,5 @@
-import { ipcMain, shell } from 'electron';
+import { ipcMain } from 'electron';
+import { openSafeExternalUrl } from '../utils/safe-url';
 import QRCode from 'qrcode';
 import {
   OnlineStoreConfig,
@@ -128,7 +129,7 @@ export function registerOnlineStoreIPC(): void {
         return { success: false, error: srv.error || 'Could not start preview server.' };
       }
       const previewFullUrl = `${srv.url}?local=1`;
-      await shell.openExternal(previewFullUrl);
+      await openSafeExternalUrl(previewFullUrl);
       return { success: true, url: previewFullUrl };
     } catch (err: any) {
       return { success: false, error: err?.message || String(err) };
@@ -139,7 +140,7 @@ export function registerOnlineStoreIPC(): void {
     try {
       const urls = DriveStoreService.buildShareUrls();
       const target = urls.hostedUrl || urls.compactLinkUrl;
-      await shell.openExternal(target);
+      await openSafeExternalUrl(target);
       return { success: true, url: target };
     } catch (err: any) {
       return { success: false, error: err?.message || String(err) };

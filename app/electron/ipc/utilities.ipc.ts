@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { openSafeExternalUrl } from '../utils/safe-url';
 import { UtilitiesRepository } from '../db/repositories/utilities.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { EmailDispatchService } from '../services/email-dispatch.service';
@@ -412,7 +413,7 @@ export function registerUtilitiesIPC(): void {
       const releaseUrl = payload?.releaseUrl || GITHUB_RELEASES_FALLBACK;
       const downloadUrl = (payload?.downloadUrl || '').trim();
       if (!downloadUrl) {
-        await shell.openExternal(releaseUrl);
+        await openSafeExternalUrl(releaseUrl);
         return { success: true, openedExternal: true };
       }
 
@@ -490,7 +491,7 @@ export function registerUtilitiesIPC(): void {
           totalBytes: 0,
           message,
         });
-        await shell.openExternal(releaseUrl).catch(() => undefined);
+        await openSafeExternalUrl(releaseUrl).catch(() => undefined);
         return { success: false, fallbackOpened: true, error: message };
       }
     }
