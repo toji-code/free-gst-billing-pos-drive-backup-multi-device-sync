@@ -31,6 +31,7 @@ import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { SalesGraphWidget } from './SalesGraphWidget';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { formatShortTxnDate, getTxnBadgeMeta } from '../../utils/txn-badge';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 
@@ -702,22 +703,22 @@ export const DashboardView: React.FC = () => {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                    <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
                       Recent Transactions
-                    </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">
+                    </h3>
+                    <span className="text-[10px] font-semibold font-mono px-2 py-0.5 rounded-md bg-secondary text-muted-foreground">
                       {txns.length}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <div className="inline-flex items-center bg-secondary/50 p-0.5 rounded-lg border border-border text-[10px] font-medium">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center bg-secondary/60 p-0.5 rounded-lg border border-border text-[10px] font-medium">
                       {(['ALL', 'SALES', 'PURCHASE', 'PAYMENT', 'EXPENSE'] as const).map((tab) => (
                         <button
                           key={tab}
                           type="button"
                           onClick={() => setRecentFilter(tab)}
-                          className={`px-2 py-0.5 rounded transition-all ${
+                          className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
                             recentFilter === tab
                               ? 'bg-card text-primary font-bold shadow-xs'
                               : 'text-muted-foreground hover:text-foreground'
@@ -746,18 +747,22 @@ export const DashboardView: React.FC = () => {
                               ? 'purchase-bills'
                               : recentFilter === 'PAYMENT'
                                 ? 'sales-payment-in'
-                                : 'sales-invoices'
+                                : recentFilter === 'SALES'
+                                  ? 'sales-invoices'
+                                  : 'all-transactions'
                         )
                       }
-                      className="text-[11px] font-semibold text-primary hover:underline whitespace-nowrap"
+                      className="text-[11px] font-semibold text-primary hover:underline whitespace-nowrap cursor-pointer"
                     >
                       {recentFilter === 'EXPENSE'
-                        ? 'Open Expenses List →'
+                        ? 'Expenses List →'
                         : recentFilter === 'PURCHASE'
-                          ? 'Open Purchases List →'
+                          ? 'Purchases List →'
                           : recentFilter === 'PAYMENT'
-                            ? 'Open Payments List →'
-                            : 'Open Transactions List →'}
+                            ? 'Payments List →'
+                            : recentFilter === 'SALES'
+                              ? 'Sales List →'
+                              : 'View All →'}
                     </button>
                   </div>
                 </div>
@@ -780,53 +785,73 @@ export const DashboardView: React.FC = () => {
                     )}
                   </div>
                 ) : (
-                  <div className="max-h-[340px] overflow-y-auto pr-1 divide-y divide-border/60 text-xs">
-                    {txns.map((txn) => (
-                      <div
-                        key={txn.txn_id}
-                        data-row-id={txn.txn_id}
-                        onClick={() => openEditableTransaction(txn.txn_id, txn.txn_type)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            openEditableTransaction(txn.txn_id, txn.txn_type);
-                          }
-                        }}
-                        title="Click to open editable bill / voucher"
-                        className="py-2.5 px-2.5 -mx-1 rounded-lg flex items-center justify-between cursor-pointer hover:bg-primary/5 transition-colors group"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Badge
-                            variant={txn.txn_type === 1 ? 'default' : txn.txn_type === 2 ? 'secondary' : 'outline'}
-                            className={`text-[10px] font-mono shrink-0 ${
-                              txn.txn_type === 7
-                                ? 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400'
-                                : ''
-                            }`}
-                          >
-                            {txn.voucher_name}
-                          </Badge>
-                          <div className="min-w-0">
-                            <div className="font-semibold text-foreground group-hover:text-primary transition-colors truncate">
-                              {txn.party_name}
+                  <div className="max-h-[340px] overflow-y-auto pr-1 divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {txns.map((txn) => {
+                      const meta = getTxnBadgeMeta(txn.txn_type);
+                      const Icon = meta.icon;
+                      const statusLabel =
+                        txn.status === 3 ? 'Paid' : txn.status === 2 ? 'Partial' : 'Open';
+                      const statusDotClass =
+                        txn.status === 3
+                          ? 'bg-emerald-500'
+                          : txn.status === 2
+                            ? 'bg-amber-500'
+                            : 'bg-slate-400';
+                      const statusTextClass =
+                        txn.status === 3
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : txn.status === 2
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-slate-500 dark:text-slate-400';
+
+                      return (
+                        <div
+                          key={txn.txn_id}
+                          data-row-id={txn.txn_id}
+                          onClick={() => openEditableTransaction(txn.txn_id, txn.txn_type)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openEditableTransaction(txn.txn_id, txn.txn_type);
+                            }
+                          }}
+                          title="Click to open editable bill / voucher"
+                          className="py-2.5 px-3 -mx-1 rounded-lg flex items-center justify-between gap-3 cursor-pointer hover:bg-secondary/50 transition-colors group"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div
+                              className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${meta.boxClass}`}
+                              title={txn.voucher_name || meta.label}
+                            >
+                              <Icon className="w-4 h-4" />
                             </div>
-                            <div className="text-[10px] text-muted-foreground font-mono">
-                              {txn.ref_number} • {txn.txn_date}
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 group-hover:text-primary transition-colors truncate">
+                                {txn.party_name}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {txn.voucher_name || meta.label} · {txn.ref_number} · {formatShortTxnDate(txn.txn_date)}
+                              </div>
                             </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="text-right">
+                              <div className="text-[13px] font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                                {getActiveCurrencySymbol()} {txn.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                              </div>
+                              <div className={`inline-flex items-center justify-end gap-1 text-[10.5px] font-medium ${statusTextClass}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass}`} />
+                                <span>{statusLabel}</span>
+                              </div>
+                            </div>
+                            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/40 group-hover:text-primary transition-colors shrink-0" />
                           </div>
                         </div>
-                        <div className="text-right shrink-0 ml-3">
-                          <div className="font-mono font-bold text-foreground">
-                            {getActiveCurrencySymbol()} {txn.amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground group-hover:text-primary transition-colors">
-                            {txn.status === 3 ? 'Paid' : txn.status === 2 ? 'Partial' : 'Open'} • Edit →
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </>
