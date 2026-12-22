@@ -1005,6 +1005,99 @@ export class MigrationRunner {
       console.log('[Migration] 031_prune_redundant_txn_indexes applied successfully.');
     }
 
+    // Migration 032: FTS5 virtual tables for instant global search (transactions, names, items)
+    const applied032 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('032_fts5_global_search');
+    if (!applied032) {
+      console.log('[Migration] Applying 032_fts5_global_search...');
+      const ftsStatements = [
+        // Transactions FTS5
+        `CREATE VIRTUAL TABLE IF NOT EXISTS fts_transactions USING fts5(
+          txn_ref_number_char,
+          txn_description,
+          content='kb_transactions',
+          content_rowid='txn_id'
+        )`,
+        `INSERT INTO fts_transactions(rowid, txn_ref_number_char, txn_description)
+         SELECT txn_id, COALESCE(txn_ref_number_char, ''), COALESCE(txn_description, '') FROM kb_transactions`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_txn_ai AFTER INSERT ON kb_transactions BEGIN
+           INSERT INTO fts_transactions(rowid, txn_ref_number_char, txn_description)
+           VALUES (new.txn_id, COALESCE(new.txn_ref_number_char, ''), COALESCE(new.txn_description, ''));
+         END`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_txn_ad AFTER DELETE ON kb_transactions BEGIN
+           INSERT INTO fts_transactions(fts_transactions, rowid, txn_ref_number_char, txn_description)
+           VALUES ('delete', old.txn_id, COALESCE(old.txn_ref_number_char, ''), COALESCE(old.txn_description, ''));
+         END`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_txn_au AFTER UPDATE ON kb_transactions BEGIN
+           INSERT INTO fts_transactions(fts_transactions, rowid, txn_ref_number_char, txn_description)
+           VALUES ('delete', old.txn_id, COALESCE(old.txn_ref_number_char, ''), COALESCE(old.txn_description, ''));
+           INSERT INTO fts_transactions(rowid, txn_ref_number_char, txn_description)
+           VALUES (new.txn_id, COALESCE(new.txn_ref_number_char, ''), COALESCE(new.txn_description, ''));
+         END`,
+        // Names / Parties FTS5
+        `CREATE VIRTUAL TABLE IF NOT EXISTS fts_names USING fts5(
+          full_name,
+          phone_number,
+          email,
+          gstin,
+          content='kb_names',
+          content_rowid='name_id'
+        )`,
+        `INSERT INTO fts_names(rowid, full_name, phone_number, email, gstin)
+         SELECT name_id, COALESCE(full_name, ''), COALESCE(phone_number, ''), COALESCE(email, ''), COALESCE(gstin, '') FROM kb_names`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_names_ai AFTER INSERT ON kb_names BEGIN
+           INSERT INTO fts_names(rowid, full_name, phone_number, email, gstin)
+           VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.gstin, ''));
+         END`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_names_ad AFTER DELETE ON kb_names BEGIN
+           INSERT INTO fts_names(fts_names, rowid, full_name, phone_number, email, gstin)
+           VALUES ('delete', old.name_id, COALESCE(old.full_name, ''), COALESCE(old.phone_number, ''), COALESCE(old.email, ''), COALESCE(old.gstin, ''));
+         END`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_names_au AFTER UPDATE ON kb_names BEGIN
+           INSERT INTO fts_names(fts_names, rowid, full_name, phone_number, email, gstin)
+           VALUES ('delete', old.name_id, COALESCE(old.full_name, ''), COALESCE(old.phone_number, ''), COALESCE(old.email, ''), COALESCE(old.gstin, ''));
+           INSERT INTO fts_names(rowid, full_name, phone_number, email, gstin)
+           VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.gstin, ''));
+         END`,
+        // Items FTS5
+        `CREATE VIRTUAL TABLE IF NOT EXISTS fts_items USING fts5(
+          item_name,
+          item_code,
+          item_hsn_sac_code,
+          content='kb_items',
+          content_rowid='item_id'
+        )`,
+        `INSERT INTO fts_items(rowid, item_name, item_code, item_hsn_sac_code)
+         SELECT item_id, COALESCE(item_name, ''), COALESCE(item_code, ''), COALESCE(item_hsn_sac_code, '') FROM kb_items`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_items_ai AFTER INSERT ON kb_items BEGIN
+           INSERT INTO fts_items(rowid, item_name, item_code, item_hsn_sac_code)
+           VALUES (new.item_id, COALESCE(new.item_name, ''), COALESCE(new.item_code, ''), COALESCE(new.item_hsn_sac_code, ''));
+         END`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_items_ad AFTER DELETE ON kb_items BEGIN
+           INSERT INTO fts_items(fts_items, rowid, item_name, item_code, item_hsn_sac_code)
+           VALUES ('delete', old.item_id, COALESCE(old.item_name, ''), COALESCE(old.item_code, ''), COALESCE(old.item_hsn_sac_code, ''));
+         END`,
+        `CREATE TRIGGER IF NOT EXISTS trg_fts_items_au AFTER UPDATE ON kb_items BEGIN
+           INSERT INTO fts_items(fts_items, rowid, item_name, item_code, item_hsn_sac_code)
+           VALUES ('delete', old.item_id, COALESCE(old.item_name, ''), COALESCE(old.item_code, ''), COALESCE(old.item_hsn_sac_code, ''));
+           INSERT INTO fts_items(rowid, item_name, item_code, item_hsn_sac_code)
+           VALUES (new.item_id, COALESCE(new.item_name, ''), COALESCE(new.item_code, ''), COALESCE(new.item_hsn_sac_code, ''));
+         END`,
+      ];
+      for (const sql of ftsStatements) {
+        try {
+          this.db.exec(sql);
+        } catch (err) {
+          console.warn('[Migration 032] FTS5 statement skipped:', (err as any)?.message || err);
+        }
+      }
+      this.db
+        .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
+        .run('032_fts5_global_search');
+      console.log('[Migration] 032_fts5_global_search applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

@@ -95,20 +95,19 @@ async function inspectSqliteSnapshotMetadata(dbBuffer: Buffer): Promise<{
   state?: string;
   phone?: string;
 }> {
+  const os = require('os');
+  const tmpPath = path.join(os.tmpdir(), `bgs-meta-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`);
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const initSqlJs = require('sql.js');
-    const SQL = await initSqlJs();
-    const tmpDb = new SQL.Database(dbBuffer);
+    const Database = require('better-sqlite3');
+    fs.writeFileSync(tmpPath, dbBuffer);
+    const tmpDb = new Database(tmpPath, { readonly: true, fileMustExist: true });
     try {
       let companyUuid: string | undefined;
       try {
-        const st = tmpDb.prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1");
-        if (st.step()) {
-          const val = String(st.getAsObject().setting_value || '').trim();
-          if (val) companyUuid = val;
-        }
-        st.free();
+        const row = tmpDb.prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1").get() as any;
+        const val = String(row?.setting_value || '').trim();
+        if (val) companyUuid = val;
       } catch {
         // ignore if kb_settings unavailable
       }
@@ -117,15 +116,11 @@ async function inspectSqliteSnapshotMetadata(dbBuffer: Buffer): Promise<{
       let state: string | undefined;
       let phone: string | undefined;
       try {
-        const fst = tmpDb.prepare('SELECT firm_name, firm_gstin_number, firm_state, firm_phone FROM kb_firms LIMIT 1');
-        if (fst.step()) {
-          const row = fst.getAsObject();
-          if (row.firm_name) companyName = String(row.firm_name);
-          if (row.firm_gstin_number) gstin = String(row.firm_gstin_number);
-          if (row.firm_state) state = String(row.firm_state);
-          if (row.firm_phone) phone = String(row.firm_phone);
-        }
-        fst.free();
+        const row = tmpDb.prepare('SELECT firm_name, firm_gstin_number, firm_state, firm_phone FROM kb_firms LIMIT 1').get() as any;
+        if (row?.firm_name) companyName = String(row.firm_name);
+        if (row?.firm_gstin_number) gstin = String(row.firm_gstin_number);
+        if (row?.firm_state) state = String(row.firm_state);
+        if (row?.firm_phone) phone = String(row.firm_phone);
       } catch {
         // ignore if kb_firms unavailable
       }
@@ -135,6 +130,12 @@ async function inspectSqliteSnapshotMetadata(dbBuffer: Buffer): Promise<{
     }
   } catch {
     return {};
+  } finally {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
   }
 }
 

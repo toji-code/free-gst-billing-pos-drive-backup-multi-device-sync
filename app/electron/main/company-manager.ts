@@ -190,23 +190,17 @@ export class CompanyManager {
     if (dupGroups.length === 0) return;
 
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const initSqlJs = require('sql.js');
-    const SQL = await initSqlJs();
+    const Database = require('better-sqlite3');
     let changed = false;
 
     const inspectScore = (c: CompanyMeta): { txns: number; items: number; parties: number; mtime: number } => {
       if (!c.dbPath || !fs.existsSync(c.dbPath)) return { txns: -1, items: 0, parties: 0, mtime: 0 };
       try {
-        const buf = fs.readFileSync(c.dbPath);
-        const tmp = new SQL.Database(buf);
+        const tmp = new Database(c.dbPath, { readonly: true, fileMustExist: true });
         try {
           const scalar = (sql: string) => {
-            const st = tmp.prepare(sql);
-            try {
-              return st.step() ? Number(st.getAsObject().cnt || 0) : 0;
-            } finally {
-              st.free();
-            }
+            const row = tmp.prepare(sql).get() as any;
+            return row ? Number(row.cnt || 0) : 0;
           };
           return {
             txns: scalar('SELECT COUNT(*) AS cnt FROM kb_transactions WHERE COALESCE(is_deleted, 0) = 0'),
@@ -959,8 +953,7 @@ export class CompanyManager {
     }
 
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const initSqlJs = require('sql.js');
-    const SQL = await initSqlJs();
+    const Database = require('better-sqlite3');
     const out: Record<string, CompanyDeletionStats> = {};
     const deviceLockEnabled = SecureVaultService.getDeviceLockConfig().enabled;
 
@@ -1011,17 +1004,9 @@ export class CompanyManager {
         readCountsFromConn((sql) => db.prepare(sql).get());
       } else if (c.dbPath && fs.existsSync(c.dbPath)) {
         try {
-          const buf = fs.readFileSync(c.dbPath);
-          const tmpDb = new SQL.Database(buf);
+          const tmpDb = new Database(c.dbPath, { readonly: true, fileMustExist: true });
           try {
-            readCountsFromConn((sql) => {
-              const stmt = tmpDb.prepare(sql);
-              try {
-                return stmt.step() ? stmt.getAsObject() : undefined;
-              } finally {
-                stmt.free();
-              }
-            });
+            readCountsFromConn((sql) => tmpDb.prepare(sql).get());
           } finally {
             tmpDb.close();
           }
