@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import { EventEmitter } from 'events';
-import { getDatabaseConnection, hasActiveDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
+import { closeActiveDatabase, getDatabaseConnection, hasActiveDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
 import { reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
 import { resolveUniqueVoucherNumber } from '../db/repositories/voucher-number';
@@ -1310,21 +1310,47 @@ export class SyncEngineService {
   }
 
   /**
-   * Imports a full company snapshot into an isolated staging SQLite file with PRAGMA foreign_keys = OFF,
-   * validates PRAGMA foreign_key_check & row count integrity, and atomically swaps into targetDbPath.
+   * Imports a full company snapshot into an isolated same-volume `.sync.tmp` SQLite file,
+   * verifies SHA-256 + PRAGMA quick_check read-only BEFORE touching the live database,
+   * backs up live DB to `.sync.bak`, removes stale `-wal`/`-shm`/`-journal` sidecars,
+   * atomically swaps via fs.renameSync(), reopens with full WAL PRAGMAs, and emits one coalesced sync:completed event.
    */
   public static async applyFullCompanySnapshotAtomic(
     snapshot: FullCompanySnapshot,
     targetDbPath: string,
-    onProgress?: (stage: string, percent: number) => void
-  ): Promise<{ upsertedRows: number }> {
-    const stagingPath = `${targetDbPath}.staging.${Date.now()}.sqlite`;
-    let stagingConn: SQLiteConnection | null = null;
-    try {
-      if (fs.existsSync(targetDbPath)) {
-        fs.copyFileSync(targetDbPath, stagingPath);
+    onProgress?: (stage: string, percent: number) => void,
+    expectedSha256?: string
+  ): Promise<{ upsertedRows: number; sha256: string }> {
+    const tmpPath = `${targetDbPath}.sync.tmp`;
+    const bakPath = `${targetDbPath}.sync.bak`;
+    const removeSidecars = (basePath: string) => {
+      for (const sidecar of [`${basePath}-wal`, `${basePath}-shm`, `${basePath}-journal`]) {
+        try {
+          if (fs.existsSync(sidecar)) fs.unlinkSync(sidecar);
+        } catch {
+          // ignore stale sidecar cleanup warning
+        }
       }
-      stagingConn = await SQLiteConnection.open(stagingPath);
+    };
+
+    let stagingConn: SQLiteConnection | null = null;
+    let swapped = false;
+    let reopened = false;
+
+    try {
+      // Remove any leftover staging file before starting
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      removeSidecars(tmpPath);
+
+      if (fs.existsSync(targetDbPath)) {
+        if (hasActiveDatabaseConnection() && getDatabaseConnection().getPath() === targetDbPath) {
+          getDatabaseConnection().backup(tmpPath);
+        } else {
+          fs.copyFileSync(targetDbPath, tmpPath);
+        }
+      }
+
+      stagingConn = await SQLiteConnection.open(tmpPath);
       const runner = new MigrationRunner(stagingConn);
       runner.runMigrations();
 
@@ -1335,30 +1361,88 @@ export class SyncEngineService {
         console.warn('[SyncEngine] Staging PRAGMA foreign_key_check warnings:', fkViolations.slice(0, 5));
       }
 
-      stagingConn.checkpoint();
+      stagingConn.checkpoint('TRUNCATE');
       stagingConn.close();
       stagingConn = null;
+      removeSidecars(tmpPath);
 
-      // Atomically swap staging file into active company DB path and reload active connection
-      await openDatabase(stagingPath);
-      fs.copyFileSync(stagingPath, targetDbPath);
-      await openDatabase(targetDbPath);
+      // Compute & verify SHA-256 of the finalized staging file before touching live DB
+      const sha256 = crypto.createHash('sha256').update(fs.readFileSync(tmpPath)).digest('hex');
+      if (expectedSha256 && sha256.toLowerCase() !== expectedSha256.toLowerCase()) {
+        throw new Error(`Staging DB SHA-256 mismatch (expected ${expectedSha256}, got ${sha256}).`);
+      }
 
+      // Verify SQLite integrity read-only BEFORE swapping over the live database
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const Database = require('better-sqlite3');
+      const verifyDb = new Database(tmpPath, { readonly: true, fileMustExist: true });
       try {
-        if (fs.existsSync(stagingPath)) fs.unlinkSync(stagingPath);
-      } catch {}
+        const quickCheck = String(verifyDb.pragma('quick_check', { simple: true }) ?? '').toLowerCase();
+        if (quickCheck !== 'ok') {
+          throw new Error(`Staging DB PRAGMA quick_check failed: ${quickCheck}`);
+        }
+      } finally {
+        verifyDb.close();
+      }
 
-      return res;
+      // Close active connection, create rollback backup, and clear stale sidecars
+      if (hasActiveDatabaseConnection()) {
+        closeActiveDatabase();
+      }
+      if (fs.existsSync(targetDbPath)) {
+        fs.copyFileSync(targetDbPath, bakPath);
+      }
+      removeSidecars(targetDbPath);
+
+      // Atomic same-volume rename swap
+      fs.renameSync(tmpPath, targetDbPath);
+      swapped = true;
+
+      // Reopen live DB (re-applies WAL, NORMAL, temp_store=MEMORY, cache_size=-32000, busy_timeout=5000, foreign_keys=ON)
+      await openDatabase(targetDbPath);
+      reopened = true;
+
+      // Emit one coalesced batch completion event for clean single-pass renderer refresh
+      syncEventBus.emit('sync:completed', {
+        source: 'full_swap',
+        applied: res.upsertedRows,
+        skipped: 0,
+        deferred: 0,
+        affectedPartyIds: [],
+        affectedItemIds: [],
+        affectedPeriods: [],
+      });
+
+      return { upsertedRows: res.upsertedRows, sha256 };
     } catch (err) {
       if (stagingConn) {
         try {
           stagingConn.close();
         } catch {}
+        stagingConn = null;
       }
-      try {
-        if (fs.existsSync(stagingPath)) fs.unlinkSync(stagingPath);
-      } catch {}
+      // Instant rollback if swap happened or live DB was damaged during reopen
+      if (swapped && fs.existsSync(bakPath)) {
+        try {
+          closeActiveDatabase();
+          removeSidecars(targetDbPath);
+          fs.renameSync(bakPath, targetDbPath);
+          await openDatabase(targetDbPath);
+        } catch (rollbackErr) {
+          console.error('[SyncEngine] Failed to rollback .sync.bak:', rollbackErr);
+        }
+      }
       throw err;
+    } finally {
+      try {
+        removeSidecars(tmpPath);
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {}
+      if (reopened) {
+        try {
+          if (fs.existsSync(bakPath)) fs.unlinkSync(bakPath);
+        } catch {}
+      }
     }
   }
 
