@@ -317,7 +317,7 @@ export const PartiesView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full w-full max-w-[1600px] mx-auto px-4 lg:px-6 py-4 flex flex-col space-y-4 min-w-0">
+    <div className="min-h-full w-full flex flex-col space-y-4 min-w-0">
       {/* Compact Header & KPI Pills */}
       <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
         <div className="flex items-center gap-3 min-w-0">
