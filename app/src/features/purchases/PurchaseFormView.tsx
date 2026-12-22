@@ -15,7 +15,6 @@ import {
   ChevronDown,
   ArrowUpRight,
   ArrowDownLeft,
-  UploadCloud,
   Check,
   MessageSquare,
   Mail,
@@ -1447,7 +1446,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
       </div>
 
       {/* Main Workspace Canvas */}
-      <div className="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-6 py-5 space-y-4 pb-24 min-w-0">
+      <div className="flex-1 w-full max-w-[1600px] mx-auto px-4 lg:px-6 py-4 space-y-4 pb-24 min-w-0">
         {formError && (
           <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 text-sm rounded-xl flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1458,7 +1457,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
         {/* Header Row: Title & Currency Selector */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">{formHeading}</h1>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">{formHeading}</h1>
             <CurrencySelectorPill
               scope="purchase"
               selectedCode={selectedCurrencyCode}
@@ -1778,8 +1777,8 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                         }
                         className="bg-transparent text-[10px] font-medium text-slate-500 outline-none cursor-pointer"
                       >
-                        <option value="without">Without Tax</option>
-                        <option value="with">With Tax</option>
+                        <option value="without">Excl.</option>
+                        <option value="with">Incl.</option>
                       </ModernSelect>
                     </div>
                   </th>
@@ -2093,7 +2092,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                 <button
                   type="button"
                   onClick={() => updateActiveDraft((prev) => ({ ...prev, hasTerms: !prev.hasTerms }))}
-                  className={`h-10 flex items-center gap-1.5 px-3.5 rounded-lg border text-sm font-semibold transition-colors ${
+                  className={`h-9 flex items-center gap-1.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
                     activeDraft.hasTerms
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
@@ -2108,7 +2107,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   onClick={() =>
                     updateActiveDraft((prev) => ({ ...prev, hasDescription: !prev.hasDescription }))
                   }
-                  className={`h-10 flex items-center gap-1.5 px-3.5 rounded-lg border text-sm font-semibold transition-colors ${
+                  className={`h-9 flex items-center gap-1.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
                     activeDraft.hasDescription
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
@@ -2121,7 +2120,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                 <button
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
-                  className="h-10 flex items-center gap-1.5 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
                 >
                   <ImageIcon className="w-4 h-4" />
                   <span>Image</span>
@@ -2130,7 +2129,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                 <button
                   type="button"
                   onClick={() => docInputRef.current?.click()}
-                  className="h-10 flex items-center gap-1.5 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
                 >
                   <Paperclip className="w-4 h-4" />
                   <span>Document</span>
@@ -2289,7 +2288,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     amountPaid: checked ? calculationResult.finalTotal : 0,
                   }));
                 }}
-                className={`h-10 inline-flex items-center gap-2.5 px-3.5 rounded-lg border text-sm font-semibold transition-colors ${
+                className={`h-9 inline-flex items-center gap-2.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
                   activeDraft.isMarkedAsPaid
                     ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
                     : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300'
@@ -2319,7 +2318,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   onChange={(e) =>
                     updateActiveDraft((prev) => ({ ...prev, amountPaid: parseFloat(e.target.value) || 0 }))
                   }
-                  className="w-[148px] h-10 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg pl-7 pr-3 text-right font-mono text-base font-bold text-slate-900 dark:text-white outline-none focus:border-blue-600 disabled:bg-slate-50 dark:disabled:bg-slate-800/70 disabled:opacity-80"
+                  className="w-[148px] h-9 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg pl-7 pr-3 text-right font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums outline-none focus:border-blue-600 disabled:bg-slate-50 dark:disabled:bg-slate-800/70 disabled:opacity-80"
                 />
               </div>
             </div>
@@ -2404,60 +2403,9 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
       )}
 
       {/* Fixed Bottom Footer Bar */}
-      <div className="fixed bottom-0 left-0 right-0 h-14 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-5 flex items-center justify-between z-40 shadow-lg">
-        {/* Left: Upload Bill button + attached supplier bill badge */}
-        <div className="flex items-center gap-2 min-w-0">
-          <input
-            ref={billUploadInputRef}
-            type="file"
-            accept="image/*,.pdf"
-            onChange={handleBillFileUpload}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => billUploadInputRef.current?.click()}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-          >
-            <UploadCloud className="w-4 h-4" />
-            <span>{activeDraft.attachments?.some((a) => a.id.startsWith('bill-')) ? 'Replace Bill' : 'Upload Bill'}</span>
-          </button>
-          {(() => {
-            const billAtt =
-              activeDraft.attachments?.find((a) => a.id.startsWith('bill-')) ||
-              activeDraft.attachments?.[0];
-            if (!billAtt) return null;
-            return (
-              <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-700 dark:text-blue-300 max-w-[230px]">
-                <Paperclip className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate font-semibold" title={billAtt.name}>
-                  {billAtt.name}
-                </span>
-                {billAtt.dataUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setBillPreviewAtt(billAtt)}
-                    className="p-0.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900 text-blue-600 dark:text-blue-300"
-                    title="Preview Attached Bill"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveAttachment(billAtt.id)}
-                  className="p-0.5 rounded hover:bg-rose-100 dark:hover:bg-rose-900/50 text-slate-500 hover:text-rose-600"
-                  title="Remove Attached Bill"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            );
-          })()}
-        </div>
-
+      <div className="fixed bottom-0 left-0 right-0 h-14 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-5 flex items-center justify-end z-40 shadow-lg">
         {/* Right: Share & Save buttons */}
-        <div className="flex items-center gap-3 relative">
+        <div className="flex items-center gap-2.5 relative">
           {/* Share Dropdown Menu */}
           {showShareMenu && (
             <div
@@ -2570,18 +2518,18 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
               };
               openPrintModal(previewTxn as any);
             }}
-            className="px-4 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors"
+            className="h-9 px-4 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors"
             title="Print Current Draft"
           >
             <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
             <span>Print</span>
           </button>
 
-          <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold overflow-hidden">
+          <div className="flex items-center h-9 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold overflow-hidden">
             <button
               type="button"
               onClick={() => setShowShareMenu(!showShareMenu)}
-              className="px-3.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2"
+              className="h-full px-3.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2"
             >
               <Share2 className="w-4 h-4 text-blue-600" />
               <span>Share</span>
@@ -2589,7 +2537,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
             <button
               type="button"
               onClick={() => setShowShareMenu(!showShareMenu)}
-              className="px-2 py-2 border-l border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
+              className="h-full px-2 border-l border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
@@ -2600,7 +2548,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
             type="button"
             disabled={isSubmitting}
             onClick={() => handleSubmit(true)}
-            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold transition-colors shadow-xs disabled:opacity-50 flex items-center gap-2"
+            className="h-9 px-5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-xs disabled:opacity-50 flex items-center gap-2"
             title="Save Bill & Open Print Preview"
           >
             <Printer className="w-4 h-4" />
@@ -2611,7 +2559,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
             type="button"
             disabled={isSubmitting}
             onClick={() => handleSubmit(false)}
-            className="px-7 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition-colors shadow-xs disabled:opacity-50"
+            className="h-9 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-xs disabled:opacity-50"
           >
             {isSubmitting ? 'Saving...' : editingTxn ? 'Update' : 'Save'}
           </button>

@@ -16,7 +16,6 @@ import {
   ChevronDown,
   ArrowUpRight,
   ArrowDownLeft,
-  Link as LinkIcon,
   Check,
   MessageSquare,
   Mail,
@@ -216,8 +215,6 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     const dueDt = new Date(Date.now() + dueDays * 86400000).toISOString().split('T')[0];
     const mode = s.txn_default_payment_mode || 'CREDIT';
     const paymentTypeId = mode === 'UPI' ? 4 : mode === 'BANK' ? 3 : 1;
-    const isCashDefault = s.txn_cash_sale_default === '1';
-    const isPaidDefault = docType === TXN_TYPE_SALE_INVOICE && mode !== 'CREDIT';
     const defaultTerms =
       docType === TXN_TYPE_ESTIMATE
         ? s.txn_default_estimate_terms || s.txn_default_sale_terms || 'Thank you for your business!'
@@ -226,11 +223,11 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       dueDate: dueDt,
       storeId: Number(s.app_default_warehouse_id || 1) || 1,
       paymentTypeId,
-      isCashSale: isCashDefault,
+      isCashSale: false,
       autoRoundOff: s.txn_round_off !== '0',
-      isMarkedAsPaid: isPaidDefault,
+      isMarkedAsPaid: false,
       terms: defaultTerms,
-      hasTerms: Boolean(defaultTerms.trim()),
+      hasTerms: false,
     };
   };
 
@@ -493,7 +490,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       paymentTerms: 'Due On Receipt',
       paymentTypeId: editingTxn.txn_payment_type_id || 1,
       reverseCharge: editingTxn.txn_reverse_charge || 0,
-      isCashSale: !editingTxn.txn_name_id,
+      isCashSale: isPaidFull,
       priceIncludesTax: false,
       lineItems: mappedLines,
       shippingCharge: '0',
@@ -1522,7 +1519,7 @@ Thank you for your business!`;
       </div>
 
       {/* Main Workspace Canvas */}
-      <div className="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-6 py-5 space-y-4 pb-24 min-w-0">
+      <div className="flex-1 w-full max-w-[1600px] mx-auto px-4 lg:px-6 py-4 space-y-4 pb-24 min-w-0">
         {formError && (
           <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 text-sm rounded-xl flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1533,7 +1530,7 @@ Thank you for your business!`;
         {/* Header Row: Title & Credit/Cash Toggle */}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-5">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">{formHeading}</h1>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">{formHeading}</h1>
 
             {/* Segmented Credit / Cash Toggle */}
             <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 text-sm font-semibold shadow-2xs">
@@ -1544,6 +1541,7 @@ Thank you for your business!`;
                     ...prev,
                     isCashSale: false,
                     isMarkedAsPaid: false,
+                    amountReceived: '0',
                   }))
                 }
                 className={`px-4 py-1 rounded-md transition-colors ${
@@ -1561,7 +1559,7 @@ Thank you for your business!`;
                     ...prev,
                     isCashSale: true,
                     isMarkedAsPaid: true,
-                    customerName: !prev.selectedPartyId ? 'Cash Sale' : prev.customerName,
+                    amountReceived: String(calculationResult.finalTotal),
                   }))
                 }
                 className={`px-4 py-1 rounded-md transition-colors ${
@@ -1922,8 +1920,8 @@ Thank you for your business!`;
                         }
                         className="bg-transparent text-[10px] font-medium text-slate-500 outline-none cursor-pointer"
                       >
-                        <option value="without">Without Tax</option>
-                        <option value="with">With Tax</option>
+                        <option value="without">Excl.</option>
+                        <option value="with">Incl.</option>
                       </ModernSelect>
                     </div>
                   </th>
@@ -2218,7 +2216,7 @@ Thank you for your business!`;
                 <button
                   type="button"
                   onClick={() => updateActiveDraft((prev) => ({ ...prev, hasTerms: !prev.hasTerms }))}
-                  className={`h-10 flex items-center gap-1.5 px-3.5 rounded-lg border text-sm font-semibold transition-colors ${
+                  className={`h-9 flex items-center gap-1.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
                     activeDraft.hasTerms
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
@@ -2233,7 +2231,7 @@ Thank you for your business!`;
                   onClick={() =>
                     updateActiveDraft((prev) => ({ ...prev, hasDescription: !prev.hasDescription }))
                   }
-                  className={`h-10 flex items-center gap-1.5 px-3.5 rounded-lg border text-sm font-semibold transition-colors ${
+                  className={`h-9 flex items-center gap-1.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
                     activeDraft.hasDescription
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
@@ -2246,7 +2244,7 @@ Thank you for your business!`;
                 <button
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
-                  className="h-10 flex items-center gap-1.5 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
                 >
                   <ImageIcon className="w-4 h-4" />
                   <span>Image</span>
@@ -2255,7 +2253,7 @@ Thank you for your business!`;
                 <button
                   type="button"
                   onClick={() => docInputRef.current?.click()}
-                  className="h-10 flex items-center gap-1.5 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
+                  className="h-9 flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
                 >
                   <Paperclip className="w-4 h-4" />
                   <span>Document</span>
@@ -2411,10 +2409,11 @@ Thank you for your business!`;
                   updateActiveDraft((prev) => ({
                     ...prev,
                     isMarkedAsPaid: checked,
+                    isCashSale: checked,
                     amountReceived: checked ? String(calculationResult.finalTotal) : '0',
                   }));
                 }}
-                className={`h-10 inline-flex items-center gap-2.5 px-3.5 rounded-lg border text-sm font-semibold transition-colors ${
+                className={`h-9 inline-flex items-center gap-2.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
                   activeDraft.isMarkedAsPaid
                     ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
                     : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300'
@@ -2441,8 +2440,20 @@ Thank you for your business!`;
                   min="0"
                   disabled={activeDraft.isMarkedAsPaid}
                   value={activeDraft.isMarkedAsPaid ? calculationResult.finalTotal : activeDraft.amountReceived}
-                  onChange={(e) => updateActiveDraft((prev) => ({ ...prev, amountReceived: e.target.value }))}
-                  className="w-[148px] h-10 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg pl-7 pr-3 text-right font-mono text-base font-bold text-slate-900 dark:text-white outline-none focus:border-blue-600 disabled:bg-slate-50 dark:disabled:bg-slate-800/70 disabled:opacity-80"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const parsed = parseFloat(val) || 0;
+                    const isFull =
+                      calculationResult.finalTotal > 0 &&
+                      parsed >= calculationResult.finalTotal - 0.009;
+                    updateActiveDraft((prev) => ({
+                      ...prev,
+                      amountReceived: val,
+                      isCashSale: isFull,
+                      isMarkedAsPaid: isFull,
+                    }));
+                  }}
+                  className="w-[148px] h-9 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg pl-7 pr-3 text-right font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums outline-none focus:border-blue-600 disabled:bg-slate-50 dark:disabled:bg-slate-800/70 disabled:opacity-80"
                 />
               </div>
             </div>
@@ -2530,28 +2541,9 @@ Thank you for your business!`;
       )}
 
       {/* Fixed Bottom Footer Bar */}
-      <div className="fixed bottom-0 left-0 right-0 h-14 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-5 flex items-center justify-between z-40 shadow-lg">
-        {/* Left: Link Payment button */}
-        <button
-          type="button"
-          onClick={() => {
-            if (activeDraft.selectedPartyId) {
-              (window as any).__bgsPendingPaymentPartyId = activeDraft.selectedPartyId;
-            }
-            (window as any).__bgsPendingShortcutAction = 'new-payment-in';
-            setCurrentRoute('sales-payment-in');
-            window.dispatchEvent(
-              new CustomEvent('bgs:shortcut-action', { detail: { action: 'new-payment-in' } })
-            );
-          }}
-          className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 transition-colors rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          <LinkIcon className="w-4 h-4" />
-          <span>Link Payment</span>
-        </button>
-
+      <div className="fixed bottom-0 left-0 right-0 h-14 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-5 flex items-center justify-end z-40 shadow-lg">
         {/* Right: Share & Save buttons */}
-        <div className="flex items-center gap-3 relative">
+        <div className="flex items-center gap-2.5 relative">
           {/* Share Dropdown Menu */}
           {showShareMenu && (
             <div
@@ -2664,18 +2656,18 @@ Thank you for your business!`;
               };
               openPrintModal(previewTxn as any);
             }}
-            className="px-4 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors"
+            className="h-9 px-4 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors"
             title="Print Current Draft"
           >
             <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
             <span>Print</span>
           </button>
 
-          <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold overflow-hidden">
+          <div className="flex items-center h-9 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold overflow-hidden">
             <button
               type="button"
               onClick={() => setShowShareMenu(!showShareMenu)}
-              className="px-3.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2"
+              className="h-full px-3.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2"
             >
               <Share2 className="w-4 h-4 text-blue-600" />
               <span>Share</span>
@@ -2683,7 +2675,7 @@ Thank you for your business!`;
             <button
               type="button"
               onClick={() => setShowShareMenu(!showShareMenu)}
-              className="px-2 py-2 border-l border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
+              className="h-full px-2 border-l border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
@@ -2694,7 +2686,7 @@ Thank you for your business!`;
             type="button"
             disabled={isSubmitting}
             onClick={() => handleSubmit(true)}
-            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold transition-colors shadow-xs disabled:opacity-50 flex items-center gap-2"
+            className="h-9 px-5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-xs disabled:opacity-50 flex items-center gap-2"
             title="Save Invoice & Open Print Preview"
           >
             <Printer className="w-4 h-4" />
@@ -2705,7 +2697,7 @@ Thank you for your business!`;
             type="button"
             disabled={isSubmitting}
             onClick={() => handleSubmit(false)}
-            className="px-7 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition-colors shadow-xs disabled:opacity-50"
+            className="h-9 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-xs disabled:opacity-50"
           >
             {isSubmitting ? 'Saving...' : editingTxn ? 'Update' : 'Save'}
           </button>
