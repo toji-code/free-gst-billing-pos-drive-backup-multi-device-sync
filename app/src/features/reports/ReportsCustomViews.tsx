@@ -24,9 +24,18 @@ import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { exportJsonFile } from '../../utils/export-utils';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { useUIStore } from '../../store/ui.store';
+import { toTitleCase } from '../../utils/text-format';
 
 const inr = (n: number): string =>
   `${getActiveCurrencySymbol()} ${(Number(n) || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const formatReportPeriod = (startDate?: string, endDate?: string): string => {
+  if (!startDate || !endDate || startDate === '1970-01-01' || endDate === '2099-12-31') {
+    return 'All Time';
+  }
+  return `${startDate} to ${endDate}`;
+};
 
 export const ProfitAndLossView: React.FC<{ pnl: ProfitAndLossReport; query?: string }> = ({ pnl, query = '' }) => {
   useActiveCurrencySymbol();
@@ -409,10 +418,22 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
   companyGstin = '',
 }) => {
   useActiveCurrencySymbol();
-  const [tab, setTab] = useState<'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'hsn' | 'docs'>('b2b');
+  const { openEditableTransaction } = useUIStore();
+  const [tab, setTab] = useState<'all' | 'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'hsn' | 'docs'>('all');
+  const [b2csFilter, setB2csFilter] = useState<{ placeOfSupply: string; taxRate: number } | null>(null);
   const q = query.trim().toLowerCase();
   const match = (...vals: any[]) => !q || vals.some((v) => String(v ?? '').toLowerCase().includes(q));
 
+  const rawInvoices = gstr1.invoices || [];
+  const allInvoices = rawInvoices.filter((r) => {
+    if (
+      b2csFilter &&
+      (r.placeOfSupply !== b2csFilter.placeOfSupply || r.taxRate !== b2csFilter.taxRate)
+    ) {
+      return false;
+    }
+    return match(r.gstin, r.partyName, r.invoiceNumber, r.placeOfSupply, r.category);
+  });
   const b2b = gstr1.b2b.filter((r) => match(r.gstin, r.partyName, r.invoiceNumber, r.placeOfSupply));
   const b2cl = gstr1.b2cl.filter((r) => match(r.invoiceNumber, r.placeOfSupply));
   const b2cs = gstr1.b2cs.filter((r) => match(r.placeOfSupply, r.taxRate));
@@ -517,7 +538,7 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
             <ShieldCheck className="w-5 h-5 text-blue-500" />
             GSTR-1 (Outward Supplies Return)
           </h2>
-          <p className="text-xs text-muted-foreground">Period: {gstr1.startDate} to {gstr1.endDate}</p>
+          <p className="text-xs text-muted-foreground">Period: {formatReportPeriod(gstr1.startDate, gstr1.endDate)}</p>
         </div>
         <Button
           size="sm"
@@ -549,31 +570,97 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
         </div>
       </div>
 
-      <div className="no-print flex flex-wrap gap-1.5 bg-secondary/50 p-1 rounded-xl border border-border w-fit">
-        {(
-          [
-            { id: 'b2b', label: `B2B (${b2b.length})` },
-            { id: 'b2cl', label: `B2CL (${b2cl.length})` },
-            { id: 'b2cs', label: `B2CS (${b2cs.length})` },
-            { id: 'cdnr', label: `CDNR Notes (${cdnr.length})` },
-            { id: 'hsn', label: `HSN Summary (${hsn.length})` },
-            { id: 'docs', label: 'Doc Summary' },
-          ] as const
-        ).map((t) => (
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1.5 bg-secondary/50 p-1 rounded-xl border border-border w-fit">
+          {(
+            [
+              { id: 'all', label: `All Invoices (${allInvoices.length})` },
+              { id: 'b2b', label: `B2B (${b2b.length})` },
+              { id: 'b2cl', label: `B2CL (${b2cl.length})` },
+              { id: 'b2cs', label: `B2CS (${b2cs.length})` },
+              { id: 'cdnr', label: `CDNR Notes (${cdnr.length})` },
+              { id: 'hsn', label: `HSN Summary (${hsn.length})` },
+              { id: 'docs', label: 'Doc Summary' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setTab(t.id);
+                if (t.id !== 'all') setB2csFilter(null);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
+                tab === t.id ? 'bg-card text-primary shadow-xs' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {tab === 'all' && b2csFilter && (
           <button
-            key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              tab === t.id ? 'bg-card text-primary shadow-xs' : 'text-muted-foreground hover:text-foreground'
-            }`}
+            onClick={() => setB2csFilter(null)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
           >
-            {t.label}
+            <span>Filtered: {b2csFilter.placeOfSupply} @ {b2csFilter.taxRate}%</span>
+            <span>×</span>
           </button>
-        ))}
+        )}
       </div>
 
       <div className="border border-border rounded-xl overflow-x-auto bg-card">
+        {tab === 'all' && (
+          <table className="w-full text-xs text-left border-collapse">
+            <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] font-semibold border-b border-border">
+              <tr>
+                <th className="p-2.5 whitespace-nowrap">Invoice #</th>
+                <th className="p-2.5 whitespace-nowrap">Date</th>
+                <th className="p-2.5">Party Name</th>
+                <th className="p-2.5 whitespace-nowrap">GSTIN</th>
+                <th className="p-2.5 whitespace-nowrap">POS</th>
+                <th className="p-2.5 text-center whitespace-nowrap">Category</th>
+                <th className="p-2.5 text-right whitespace-nowrap">Taxable ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right whitespace-nowrap">CGST</th>
+                <th className="p-2.5 text-right whitespace-nowrap">SGST</th>
+                <th className="p-2.5 text-right whitespace-nowrap">IGST</th>
+                <th className="p-2.5 text-right whitespace-nowrap">Total ({getActiveCurrencySymbol()})</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {allInvoices.length === 0 ? (
+                <tr><td colSpan={11} className="p-6 text-center text-muted-foreground">No outward supply invoices in this period.</td></tr>
+              ) : (
+                allInvoices.map((r) => (
+                  <tr
+                    key={`${r.txnId}-${r.invoiceNumber}`}
+                    onClick={() => r.txnId && openEditableTransaction(r.txnId, r.txnType || 1)}
+                    className="hover:bg-primary/5 cursor-pointer transition-colors"
+                    title="Click to open invoice editor"
+                  >
+                    <td className="p-2.5 font-mono font-semibold text-primary whitespace-nowrap">{r.invoiceNumber}</td>
+                    <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap tabular-nums">{r.invoiceDate}</td>
+                    <td className="p-2.5 font-medium truncate max-w-[190px]">{toTitleCase(r.partyName || 'Walk-in')}</td>
+                    <td className="p-2.5 font-mono whitespace-nowrap text-muted-foreground">{r.gstin || 'URP'}</td>
+                    <td className="p-2.5 whitespace-nowrap">{r.placeOfSupply}</td>
+                    <td className="p-2.5 text-center whitespace-nowrap">
+                      <Badge variant={r.category === 'B2B' ? 'default' : r.category === 'B2CL' ? 'secondary' : 'outline'} className="text-[10px] rounded-md px-2 py-0.5 whitespace-nowrap">
+                        {r.category}
+                      </Badge>
+                    </td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.taxableValue.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.cgst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.sgst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.igst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right font-bold whitespace-nowrap tabular-nums">{r.invoiceValue.toFixed(2)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        )}
+
         {tab === 'b2b' && (
           <table className="w-full text-xs text-left border-collapse">
             <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] font-semibold border-b border-border">
@@ -596,18 +683,22 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
                 <tr><td colSpan={11} className="p-6 text-center text-muted-foreground">No B2B GSTIN invoices in this period.</td></tr>
               ) : (
                 b2b.map((r, i) => (
-                  <tr key={i} className="hover:bg-secondary/30">
-                    <td className="p-2.5 font-mono text-primary font-semibold">{r.gstin}</td>
-                    <td className="p-2.5 font-medium">{r.partyName}</td>
-                    <td className="p-2.5 font-mono">{r.invoiceNumber}</td>
-                    <td className="p-2.5 font-mono text-muted-foreground">{r.invoiceDate}</td>
-                    <td className="p-2.5">{r.placeOfSupply}</td>
-                    <td className="p-2.5 font-mono text-right">{r.taxRate}%</td>
-                    <td className="p-2.5 font-mono text-right">{r.taxableValue.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{r.cgst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{r.sgst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{r.igst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right font-bold">{r.invoiceValue.toFixed(2)}</td>
+                  <tr
+                    key={i}
+                    onClick={() => r.txnId && openEditableTransaction(r.txnId, r.txnType || 1)}
+                    className={`hover:bg-primary/5 transition-colors ${r.txnId ? 'cursor-pointer' : ''}`}
+                  >
+                    <td className="p-2.5 font-mono text-primary font-semibold whitespace-nowrap">{r.gstin}</td>
+                    <td className="p-2.5 font-medium truncate max-w-[190px]">{toTitleCase(r.partyName)}</td>
+                    <td className="p-2.5 font-mono whitespace-nowrap">{r.invoiceNumber}</td>
+                    <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap tabular-nums">{r.invoiceDate}</td>
+                    <td className="p-2.5 whitespace-nowrap">{r.placeOfSupply}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.taxRate}%</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.taxableValue.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.cgst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.sgst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.igst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right font-bold whitespace-nowrap tabular-nums">{r.invoiceValue.toFixed(2)}</td>
                   </tr>
                 ))
               )}
@@ -633,14 +724,18 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
                 <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No Inter-state B2CL (&gt;{getActiveCurrencySymbol()}2.5L) invoices.</td></tr>
               ) : (
                 b2cl.map((r, i) => (
-                  <tr key={i} className="hover:bg-secondary/30">
-                    <td className="p-2.5 font-mono">{r.invoiceNumber}</td>
-                    <td className="p-2.5 font-mono">{r.invoiceDate}</td>
-                    <td className="p-2.5">{r.placeOfSupply}</td>
-                    <td className="p-2.5 font-mono text-right">{r.taxRate}%</td>
-                    <td className="p-2.5 font-mono text-right">{r.taxableValue.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{r.igst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right font-bold">{r.invoiceValue.toFixed(2)}</td>
+                  <tr
+                    key={i}
+                    onClick={() => r.txnId && openEditableTransaction(r.txnId, r.txnType || 1)}
+                    className={`hover:bg-primary/5 transition-colors ${r.txnId ? 'cursor-pointer' : ''}`}
+                  >
+                    <td className="p-2.5 font-mono whitespace-nowrap">{r.invoiceNumber}</td>
+                    <td className="p-2.5 font-mono whitespace-nowrap tabular-nums">{r.invoiceDate}</td>
+                    <td className="p-2.5 whitespace-nowrap">{r.placeOfSupply}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.taxRate}%</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.taxableValue.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.igst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right font-bold whitespace-nowrap tabular-nums">{r.invoiceValue.toFixed(2)}</td>
                   </tr>
                 ))
               )}
@@ -666,14 +761,22 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
                 <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No B2CS unregistered supplies.</td></tr>
               ) : (
                 b2cs.map((r, i) => (
-                  <tr key={i} className="hover:bg-secondary/30">
-                    <td className="p-2.5 font-medium">{r.placeOfSupply}</td>
-                    <td className="p-2.5 font-mono text-right">{r.taxRate}%</td>
-                    <td className="p-2.5 font-mono text-right font-bold">{r.taxableValue.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{r.cgst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{r.sgst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{r.igst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{r.cess.toFixed(2)}</td>
+                  <tr
+                    key={i}
+                    onClick={() => {
+                      setB2csFilter({ placeOfSupply: r.placeOfSupply, taxRate: r.taxRate });
+                      setTab('all');
+                    }}
+                    className="hover:bg-primary/5 cursor-pointer transition-colors"
+                    title="Click to inspect invoices in this B2CS tax bucket"
+                  >
+                    <td className="p-2.5 font-medium whitespace-nowrap">{r.placeOfSupply}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.taxRate}%</td>
+                    <td className="p-2.5 font-mono text-right font-bold whitespace-nowrap tabular-nums">{r.taxableValue.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.cgst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.sgst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.igst.toFixed(2)}</td>
+                    <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{r.cess.toFixed(2)}</td>
                   </tr>
                 ))
               )}
@@ -788,6 +891,7 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
 
 export const Gstr2View: React.FC<{ gstr2: GSTR2Report; query?: string }> = ({ gstr2, query = '' }) => {
   useActiveCurrencySymbol();
+  const { openEditableTransaction } = useUIStore();
   const q = query.trim().toLowerCase();
   const bills = q
     ? gstr2.b2bPurchases.filter((b) =>
@@ -802,7 +906,7 @@ export const Gstr2View: React.FC<{ gstr2: GSTR2Report; query?: string }> = ({ gs
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div>
           <h2 className="text-lg font-bold tracking-tight">GSTR-2 (Inward Supplies &amp; ITC Eligibility)</h2>
-          <p className="text-xs text-muted-foreground">Period: {gstr2.startDate} to {gstr2.endDate}</p>
+          <p className="text-xs text-muted-foreground">Period: {formatReportPeriod(gstr2.startDate, gstr2.endDate)}</p>
         </div>
         <Badge variant="outline" className="font-mono text-xs">{bills.length} Purchase Bills</Badge>
       </div>
@@ -847,18 +951,23 @@ export const Gstr2View: React.FC<{ gstr2: GSTR2Report; query?: string }> = ({ gs
               <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">No inward purchase bills in this range.</td></tr>
             ) : (
               bills.map((b, i) => (
-                <tr key={i} className="hover:bg-secondary/30">
-                  <td className="p-2.5 font-mono text-primary">{b.supplierGstin || 'URP'}</td>
-                  <td className="p-2.5 font-medium">{b.supplierName}</td>
-                  <td className="p-2.5 font-mono">{b.billNumber}</td>
-                  <td className="p-2.5 font-mono text-muted-foreground">{b.billDate}</td>
-                  <td className="p-2.5 font-mono text-right">{b.taxableValue.toFixed(2)}</td>
-                  <td className="p-2.5 font-mono text-right">{b.cgst.toFixed(2)}</td>
-                  <td className="p-2.5 font-mono text-right">{b.sgst.toFixed(2)}</td>
-                  <td className="p-2.5 font-mono text-right">{b.igst.toFixed(2)}</td>
-                  <td className="p-2.5 font-mono text-right font-bold">{b.billValue.toFixed(2)}</td>
-                  <td className="p-2.5 text-center">
-                    <Badge variant={b.itcEligibility === 'ELIGIBLE' ? 'success' : 'destructive'} className="text-[10px]">
+                <tr
+                  key={i}
+                  onClick={() => b.txnId && openEditableTransaction(b.txnId, b.txnType || 2)}
+                  className={`hover:bg-primary/5 transition-colors ${b.txnId ? 'cursor-pointer' : ''}`}
+                  title={b.txnId ? 'Click to open purchase bill editor' : undefined}
+                >
+                  <td className="p-2.5 font-mono text-primary whitespace-nowrap">{b.supplierGstin || 'URP'}</td>
+                  <td className="p-2.5 font-medium truncate max-w-[190px]">{toTitleCase(b.supplierName)}</td>
+                  <td className="p-2.5 font-mono whitespace-nowrap">{b.billNumber}</td>
+                  <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap tabular-nums">{b.billDate}</td>
+                  <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{b.taxableValue.toFixed(2)}</td>
+                  <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{b.cgst.toFixed(2)}</td>
+                  <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{b.sgst.toFixed(2)}</td>
+                  <td className="p-2.5 font-mono text-right whitespace-nowrap tabular-nums">{b.igst.toFixed(2)}</td>
+                  <td className="p-2.5 font-mono text-right font-bold whitespace-nowrap tabular-nums">{b.billValue.toFixed(2)}</td>
+                  <td className="p-2.5 text-center whitespace-nowrap">
+                    <Badge variant={b.itcEligibility === 'ELIGIBLE' ? 'success' : 'destructive'} className="text-[10px] rounded-md whitespace-nowrap">
                       {b.itcEligibility}
                     </Badge>
                   </td>

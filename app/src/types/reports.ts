@@ -370,6 +370,8 @@ export interface BillWiseProfitItem {
 // -------------------------------------------------------------
 
 export interface Gstr1B2bItem {
+  txnId?: number;
+  txnType?: number;
   gstin: string;
   partyName: string;
   invoiceNumber: string;
@@ -386,6 +388,8 @@ export interface Gstr1B2bItem {
 }
 
 export interface Gstr1B2clItem {
+  txnId?: number;
+  txnType?: number;
   invoiceNumber: string;
   invoiceDate: string;
   invoiceValue: number;
@@ -435,6 +439,24 @@ export interface Gstr1HsnItem {
   cess: number;
 }
 
+export interface Gstr1InvoiceItem {
+  txnId: number;
+  txnType: number;
+  invoiceNumber: string;
+  invoiceDate: string;
+  partyName: string;
+  gstin: string;
+  placeOfSupply: string;
+  category: 'B2B' | 'B2CL' | 'B2CS';
+  taxRate: number;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  cess: number;
+  invoiceValue: number;
+}
+
 export interface GSTR1Report {
   startDate: string;
   endDate: string;
@@ -448,6 +470,7 @@ export interface GSTR1Report {
     totalTax: number;
     totalInvoiceValue: number;
   };
+  invoices?: Gstr1InvoiceItem[];
   b2b: Gstr1B2bItem[];
   b2cl: Gstr1B2clItem[];
   b2cs: Gstr1B2csItem[];
@@ -456,6 +479,8 @@ export interface GSTR1Report {
 }
 
 export interface Gstr2B2bItem {
+  txnId?: number;
+  txnType?: number;
   supplierGstin: string;
   supplierName: string;
   billNumber: string;

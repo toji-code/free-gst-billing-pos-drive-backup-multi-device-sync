@@ -9,6 +9,7 @@ import {
   Gstr1B2csItem,
   Gstr1CdnrItem,
   Gstr1HsnItem,
+  Gstr1InvoiceItem,
   GSTR2Report,
   Gstr2B2bItem,
   GSTR3BSummary,
@@ -90,6 +91,7 @@ export class GstComplianceRepository {
       .prepare(`
         SELECT 
           t.txn_id,
+          t.txn_type,
           t.txn_ref_number_char as invoice_number,
           SUBSTR(t.txn_date, 1, 10) as invoice_date,
           (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (t.txn_cash_amount + t.txn_balance_amount) END) as invoice_value,
@@ -101,7 +103,7 @@ export class GstComplianceRepository {
           COALESCE(t.txn_igst_amount, 0.0) as txn_igst_amount,
           COALESCE(t.txn_cess_amount, 0.0) as txn_cess_amount,
           COALESCE(t.txn_round_off_amount, 0.0) as txn_round_off_amount,
-          COALESCE(n.full_name, 'Cash Customer') as party_name,
+          COALESCE(n.full_name, 'Walk-in') as party_name,
           COALESCE(n.name_gstin_number, '') as gstin
         FROM kb_transactions t
         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
@@ -130,6 +132,7 @@ export class GstComplianceRepository {
     const b2b: Gstr1B2bItem[] = [];
     const b2cl: Gstr1B2clItem[] = [];
     const b2csMap = new Map<string, Gstr1B2csItem>();
+    const invoices: Gstr1InvoiceItem[] = [];
 
     let totalTaxableValue = 0.0;
     let totalIgst = 0.0;
@@ -175,6 +178,14 @@ export class GstComplianceRepository {
               },
             ];
 
+      let invTaxable = 0.0;
+      let invCgst = 0.0;
+      let invSgst = 0.0;
+      let invIgst = 0.0;
+      let invCess = 0.0;
+      let invPrimaryRate = 0;
+      let invCategory: 'B2B' | 'B2CL' | 'B2CS' = hasGstin ? 'B2B' : 'B2CS';
+
       for (const line of lineRows) {
         const taxable = round2(line.taxable_amount);
         const taxAmt = round2(line.tax_amount);
@@ -194,6 +205,13 @@ export class GstComplianceRepository {
         );
         const cess = round2(line.cess_amount);
 
+        invTaxable += taxable;
+        invIgst += igst;
+        invCgst += cgst;
+        invSgst += sgst;
+        invCess += cess;
+        if (taxRate >= invPrimaryRate) invPrimaryRate = taxRate;
+
         totalTaxableValue += taxable;
         if (!isRcm) {
           totalIgst += igst;
@@ -203,7 +221,10 @@ export class GstComplianceRepository {
         }
 
         if (hasGstin) {
+          invCategory = 'B2B';
           b2b.push({
+            txnId: Number(inv.txn_id),
+            txnType: Number(inv.txn_type || 1),
             gstin: gstinClean,
             partyName: inv.party_name,
             invoiceNumber: inv.invoice_number || `INV-${inv.txn_id}`,
@@ -219,7 +240,10 @@ export class GstComplianceRepository {
             cess,
           });
         } else if (isInter && Number(inv.invoice_value || 0) > 250000) {
+          invCategory = 'B2CL';
           b2cl.push({
+            txnId: Number(inv.txn_id),
+            txnType: Number(inv.txn_type || 1),
             invoiceNumber: inv.invoice_number || `INV-${inv.txn_id}`,
             invoiceDate: inv.invoice_date,
             invoiceValue: round2(inv.invoice_value),
@@ -250,6 +274,24 @@ export class GstComplianceRepository {
           item.cess += cess;
         }
       }
+
+      invoices.push({
+        txnId: Number(inv.txn_id),
+        txnType: Number(inv.txn_type || 1),
+        invoiceNumber: inv.invoice_number || `INV-${inv.txn_id}`,
+        invoiceDate: inv.invoice_date,
+        partyName: inv.party_name || 'Walk-in',
+        gstin: gstinClean,
+        placeOfSupply: inv.place_of_supply,
+        category: invCategory,
+        taxRate: invPrimaryRate,
+        taxableValue: round2(invTaxable),
+        cgst: round2(invCgst),
+        sgst: round2(invSgst),
+        igst: round2(invIgst),
+        cess: round2(invCess),
+        invoiceValue: round2(inv.invoice_value),
+      });
     }
 
     const b2cs: Gstr1B2csItem[] = Array.from(b2csMap.values()).map((b) => ({
@@ -433,6 +475,7 @@ export class GstComplianceRepository {
         totalTax,
         totalInvoiceValue: round2(Math.max(0, totalInvoiceValue)),
       },
+      invoices,
       b2b,
       b2cl,
       b2cs,
@@ -524,6 +567,8 @@ export class GstComplianceRepository {
       }
 
       return {
+        txnId: Number(b.txn_id),
+        txnType: Number(b.txn_type || 2),
         supplierGstin: b.supplier_gstin,
         supplierName: b.supplier_name,
         billNumber: b.bill_number || `BILL-${b.txn_id}`,
