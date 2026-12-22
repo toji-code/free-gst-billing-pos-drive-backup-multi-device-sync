@@ -59,14 +59,14 @@ export const TopQuickActions: React.FC = () => {
   const hasBackHistory = routeHistory.length > 1;
 
   return (
-    <div className="h-11 border-b border-border bg-card/60 backdrop-blur-sm px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 select-none overflow-x-auto no-scrollbar">
+    <div className="min-h-[52px] py-2 border-b border-border bg-card/60 backdrop-blur-sm px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 select-none overflow-x-auto no-scrollbar">
       <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-        {hasBackHistory && (
+        {hasBackHistory && currentRoute !== 'dashboard' && (
           <Button
             size="sm"
             variant="outline"
             onClick={() => goBack('dashboard')}
-            className="h-8 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
+            className="h-9 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
             title="Go Back to Previous Screen (Restores Position & Filters)"
           >
             <ArrowLeft className="w-3.5 h-3.5 text-primary" />
@@ -79,7 +79,7 @@ export const TopQuickActions: React.FC = () => {
               size="sm"
               variant="outline"
               onClick={() => returnHome()}
-              className="h-8 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
+              className="h-9 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
               title="Return to Home Dashboard"
             >
               {!hasBackHistory && <ArrowLeft className="w-3.5 h-3.5 text-primary" />}
@@ -93,7 +93,7 @@ export const TopQuickActions: React.FC = () => {
         {canSale && (
           <Button
             size="sm"
-            className="bg-red-600 hover:bg-red-700 text-white font-semibold shadow-sm h-8 text-xs gap-1.5"
+            className="bg-red-600 hover:bg-red-700 text-white font-semibold shadow-sm h-9 text-xs gap-1.5"
             title="Add New Sale Invoice (Alt+S)"
             onClick={() => handleAddSale(TXN_TYPE_SALE_INVOICE)}
           >
@@ -109,7 +109,7 @@ export const TopQuickActions: React.FC = () => {
         {canPurchase && (
           <Button
             size="sm"
-            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-sm h-8 text-xs gap-1.5"
+            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-sm h-9 text-xs gap-1.5"
             title="Add New Purchase Bill (Alt+P)"
             onClick={() => handleAddPurchase(TXN_TYPE_PURCHASE_BILL)}
           >
