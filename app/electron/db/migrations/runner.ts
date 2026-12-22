@@ -1098,6 +1098,34 @@ export class MigrationRunner {
       console.log('[Migration] 032_fts5_global_search applied successfully.');
     }
 
+    // Migration 033: Append-only voucher audit trail (kb_audit_log)
+    const applied033 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('033_voucher_audit_log');
+    if (!applied033) {
+      console.log('[Migration] Applying 033_voucher_audit_log...');
+      this.db.transaction(() => {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS kb_audit_log (
+            audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity_type TEXT NOT NULL,
+            entity_id INTEGER,
+            ref_number TEXT,
+            action TEXT NOT NULL,
+            actor TEXT NOT NULL DEFAULT 'Owner',
+            before_json TEXT,
+            after_json TEXT,
+            created_at_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+          );
+          CREATE INDEX IF NOT EXISTS idx_audit_entity ON kb_audit_log(entity_type, entity_id, created_at_utc DESC);
+        `);
+      });
+      this.db
+        .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
+        .run('033_voucher_audit_log');
+      console.log('[Migration] 033_voucher_audit_log applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

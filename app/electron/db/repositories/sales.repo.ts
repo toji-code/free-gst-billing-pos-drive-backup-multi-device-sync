@@ -24,6 +24,8 @@ import { calculateInvoice, isInterStateGstSupply, round2 } from '../../../src/ut
 import { applyBatchStockDelta, applyWarehouseStockDelta, getPrimaryStoreId } from './stock-sync';
 import { SettingsRepository } from './settings.repo';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
+import { logVoucherAudit } from '../audit-log';
+import { assertPeriodNotLocked } from '../period-lock';
 import { SyncEngineService } from '../../services/sync-engine.service';
 import { ensureVoucherSequenceCurrent, resolveUniqueVoucherNumber } from './voucher-number';
 import {
@@ -114,6 +116,7 @@ export class SalesRepository {
 
     return conn.transaction(() => {
       new SettingsRepository(conn).assertDateNotLocked(input.txn_date);
+      assertPeriodNotLocked(conn, input.txn_date, 'create');
       const companyState = this.getCompanyState();
       const placeOfSupply = input.txn_place_of_supply || input.customer_state || companyState;
       const isInterState = isInterStateGstSupply(companyState, placeOfSupply, input.customer_gstin);
@@ -304,6 +307,14 @@ export class SalesRepository {
         },
         conn
       );
+      logVoucherAudit(conn, {
+        entityType: 'SALE',
+        entityId: txnId,
+        refNumber: created.txn_ref_number_char,
+        action: 'CREATE',
+        actor: ActivityLoggerService.getCurrentActor()?.userName || 'Owner',
+        after: { txn_date: created.txn_date, total: created.txn_total_amount, balance: created.txn_balance_amount, party: created.customer_name },
+      });
       return created;
     });
   }
@@ -561,11 +572,13 @@ export class SalesRepository {
     return conn.transaction(() => {
       const settingsRepo = new SettingsRepository(conn);
       settingsRepo.assertDateNotLocked(input.txn_date);
+      assertPeriodNotLocked(conn, input.txn_date, 'update');
       const existing = this.getSalesTransactionById(txnId);
       if (!existing) {
         throw new Error(`Transaction #${txnId} not found.`);
       }
       settingsRepo.assertDateNotLocked(existing.txn_date);
+      assertPeriodNotLocked(conn, existing.txn_date, 'edit');
       if (existing.txn_status === TXN_STATUS_CANCELLED) {
         throw new Error('Cancelled transactions cannot be edited.');
       }
@@ -745,6 +758,15 @@ export class SalesRepository {
         },
         conn
       );
+      logVoucherAudit(conn, {
+        entityType: 'SALE',
+        entityId: txnId,
+        refNumber: updated.txn_ref_number_char,
+        action: 'UPDATE',
+        actor: ActivityLoggerService.getCurrentActor()?.userName || 'Owner',
+        before: { txn_date: existing.txn_date, total: existing.txn_total_amount, balance: existing.txn_balance_amount, party: existing.customer_name },
+        after: { txn_date: updated.txn_date, total: updated.txn_total_amount, balance: updated.txn_balance_amount, party: updated.customer_name },
+      });
       return updated;
     });
   }
@@ -758,6 +780,7 @@ export class SalesRepository {
         return false;
       }
       new SettingsRepository(conn).assertDateNotLocked(txn.txn_date);
+      assertPeriodNotLocked(conn, txn.txn_date, 'cancel');
 
       this.reverseAccountingAndInventoryEffects(txn);
 
@@ -777,6 +800,14 @@ export class SalesRepository {
         },
         conn
       );
+      logVoucherAudit(conn, {
+        entityType: 'SALE',
+        entityId: txnId,
+        refNumber: txn.txn_ref_number_char,
+        action: 'CANCEL',
+        actor: ActivityLoggerService.getCurrentActor()?.userName || 'Owner',
+        before: { txn_date: txn.txn_date, total: txn.txn_total_amount, balance: txn.txn_balance_amount, party: txn.customer_name },
+      });
       return true;
     });
   }

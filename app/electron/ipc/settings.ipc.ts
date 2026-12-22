@@ -1,4 +1,7 @@
 import { ipcMain } from 'electron';
+import { getDatabaseConnection } from '../db/connection';
+import { listRecentVoucherAudits } from '../db/audit-log';
+import { getPeriodLockDate, setPeriodLockDate } from '../db/period-lock';
 import { SettingsRepository } from '../db/repositories/settings.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { SecurityService } from '../services/security.service';
@@ -17,6 +20,33 @@ export function registerSettingsIPC(): void {
     } catch (err: any) {
       console.error('[IPC] settings:getAll error:', err);
       return {};
+    }
+  });
+
+  ipcMain.handle('settings:getPeriodLock', async () => {
+    try {
+      const lockDate = getPeriodLockDate(getDatabaseConnection());
+      return { success: true, lockDate };
+    } catch (err: any) {
+      return { success: false, lockDate: '', error: err?.message || 'Failed to read period lock' };
+    }
+  });
+
+  ipcMain.handle('settings:setPeriodLock', async (_, lockDate: string) => {
+    try {
+      const saved = setPeriodLockDate(getDatabaseConnection(), lockDate);
+      return { success: true, lockDate: saved };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to save period lock' };
+    }
+  });
+
+  ipcMain.handle('audit:listRecent', async (_, options?: { limit?: number; entityType?: any; entityId?: number }) => {
+    try {
+      const rows = listRecentVoucherAudits(getDatabaseConnection(), options);
+      return { success: true, rows };
+    } catch (err: any) {
+      return { success: false, rows: [], error: err?.message || 'Failed to load audit trail' };
     }
   });
 

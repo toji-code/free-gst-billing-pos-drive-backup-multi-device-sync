@@ -31,6 +31,10 @@ contextBridge.exposeInMainWorld('api', {
 
   // Settings APIs
   getSettings: () => ipcRenderer.invoke('settings:getAll'),
+  getPeriodLock: () => ipcRenderer.invoke('settings:getPeriodLock'),
+  setPeriodLock: (lockDate: string) => ipcRenderer.invoke('settings:setPeriodLock', lockDate),
+  listRecentVoucherAudits: (options?: { limit?: number; entityType?: string; entityId?: number }) =>
+    ipcRenderer.invoke('audit:listRecent', options),
   getAllSettings: () => ipcRenderer.invoke('settings:getAll'),
   getSetting: (key: string, defaultValue?: string) => ipcRenderer.invoke('settings:get', key, defaultValue),
   setSetting: (key: string, value: string) => ipcRenderer.invoke('settings:set', key, value),

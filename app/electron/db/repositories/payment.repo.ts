@@ -24,6 +24,8 @@ import {
 } from '../../../src/types/transaction';
 import { CHEQUE_STATUS_PENDING } from '../../../src/types/banking';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
+import { logVoucherAudit } from '../audit-log';
+import { assertPeriodNotLocked } from '../period-lock';
 import { SyncEngineService } from '../../services/sync-engine.service';
 import { ensureVoucherSequenceCurrent, resolveUniqueVoucherNumber } from './voucher-number';
 import { SettingsRepository } from './settings.repo';
@@ -91,6 +93,7 @@ export class PaymentRepository {
 
     return conn.transaction(() => {
       new SettingsRepository(conn).assertDateNotLocked(input.payment_date);
+      assertPeriodNotLocked(conn, input.payment_date, 'record payment');
       // 1. Voucher sequence (self-heals stale kb_prefix after Vyapar import)
       const prefixType = input.txn_type;
       const defaultPrefix = input.txn_type === TXN_TYPE_PAYMENT_IN ? 'RCPT-' : 'PAY-';
@@ -299,6 +302,15 @@ export class PaymentRepository {
         conn
       );
 
+      logVoucherAudit(conn, {
+        entityType: 'PAYMENT',
+        entityId: paymentTxnId,
+        refNumber,
+        action: 'CREATE',
+        actor: ActivityLoggerService.getCurrentActor()?.userName || 'Owner',
+        after: { txn_type: input.txn_type, txn_date: input.payment_date, amount: input.total_amount, party: party?.full_name },
+      });
+
       return {
         txn_id: paymentTxnId,
         txn_ref_number_char: refNumber,
@@ -482,10 +494,12 @@ export class PaymentRepository {
 
     return conn.transaction(() => {
       new SettingsRepository(conn).assertDateNotLocked(input.payment_date);
+      assertPeriodNotLocked(conn, input.payment_date, 'update payment');
       const existing = this.rollbackPaymentEffects(txnId);
       if (!existing) {
         throw new Error('Payment voucher not found or cancelled');
       }
+      assertPeriodNotLocked(conn, existing.txn_date, 'edit payment');
 
       const refNumber = existing.txn_ref_number_char || `PAY-${txnId}`;
       const desc =
@@ -610,6 +624,15 @@ export class PaymentRepository {
         },
         conn
       );
+      logVoucherAudit(conn, {
+        entityType: 'PAYMENT',
+        entityId: txnId,
+        refNumber: updated.txn_ref_number_char,
+        action: 'UPDATE',
+        actor: ActivityLoggerService.getCurrentActor()?.userName || 'Owner',
+        before: { txn_date: existing.txn_date, amount: existing.txn_total_amount },
+        after: { txn_date: updated.txn_date, amount: updated.total_amount, party: updated.party_name },
+      });
       return updated;
     });
   }
@@ -622,6 +645,7 @@ export class PaymentRepository {
       if (!p) {
         return false;
       }
+      assertPeriodNotLocked(conn, p.txn_date, 'delete payment');
 
       // 5. Mark payment transaction as cancelled
       conn.prepare('UPDATE kb_transactions SET txn_status = ?, txn_description = txn_description || " [CANCELLED]" WHERE txn_id = ?').run(TXN_STATUS_CANCELLED, txnId);
@@ -637,6 +661,14 @@ export class PaymentRepository {
         },
         conn
       );
+      logVoucherAudit(conn, {
+        entityType: 'PAYMENT',
+        entityId: txnId,
+        refNumber: p.txn_ref_number_char,
+        action: 'DELETE',
+        actor: ActivityLoggerService.getCurrentActor()?.userName || 'Owner',
+        before: { txn_date: p.txn_date, amount: p.txn_total_amount },
+      });
       return true;
     });
   }
@@ -647,6 +679,7 @@ export class PaymentRepository {
 
     return conn.transaction(() => {
       new SettingsRepository(conn).assertDateNotLocked(input.expense_date);
+      assertPeriodNotLocked(conn, input.expense_date, 'record expense');
       // 1. Voucher sequence for EXP-
       let prefixRow = conn
         .prepare('SELECT prefix_val, sequence_num FROM kb_prefix WHERE voucher_type = 7')
@@ -752,6 +785,15 @@ export class PaymentRepository {
         conn
       );
 
+      logVoucherAudit(conn, {
+        entityType: 'EXPENSE',
+        entityId: txnId,
+        refNumber,
+        action: 'CREATE',
+        actor: ActivityLoggerService.getCurrentActor()?.userName || 'Owner',
+        after: { txn_date: input.expense_date, amount: totalExpenseAmount, category: cat?.category_name },
+      });
+
       return {
         txn_id: txnId,
         txn_ref_number_char: refNumber,
@@ -780,9 +822,13 @@ export class PaymentRepository {
     return conn.transaction(() => {
       const settingsRepo = new SettingsRepository(conn);
       settingsRepo.assertDateNotLocked(input.expense_date);
+      assertPeriodNotLocked(conn, input.expense_date, 'update expense');
       const existing = conn
         .prepare('SELECT * FROM kb_transactions WHERE txn_id = ? AND txn_type = ? AND txn_status != ?')
         .get(txnId, TXN_TYPE_EXPENSE, TXN_STATUS_CANCELLED) as any;
+      if (existing?.txn_date) {
+        assertPeriodNotLocked(conn, existing.txn_date, 'edit expense');
+      }
       if (!existing) {
         throw new Error('Expense transaction not found or cancelled.');
       }
@@ -864,6 +910,16 @@ export class PaymentRepository {
         },
         conn
       );
+
+      logVoucherAudit(conn, {
+        entityType: 'EXPENSE',
+        entityId: txnId,
+        refNumber,
+        action: 'UPDATE',
+        actor: ActivityLoggerService.getCurrentActor()?.userName || 'Owner',
+        before: { txn_date: existing.txn_date, amount: existing.txn_total_amount },
+        after: { txn_date: input.expense_date, amount: totalExpenseAmount, category: cat?.category_name },
+      });
 
       return {
         txn_id: txnId,

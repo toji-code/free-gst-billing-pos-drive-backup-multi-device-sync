@@ -206,6 +206,23 @@ export interface ElectronAPI {
 
   // Settings IPC
   getSettings: () => Promise<SettingsMap>;
+  getPeriodLock: () => Promise<{ success: boolean; lockDate: string; error?: string }>;
+  setPeriodLock: (lockDate: string) => Promise<{ success: boolean; lockDate?: string; error?: string }>;
+  listRecentVoucherAudits: (options?: { limit?: number; entityType?: string; entityId?: number }) => Promise<{
+    success: boolean;
+    rows: Array<{
+      audit_id: number;
+      entity_type: string;
+      entity_id: number | null;
+      ref_number: string | null;
+      action: string;
+      actor: string;
+      before_json: string | null;
+      after_json: string | null;
+      created_at_utc: string;
+    }>;
+    error?: string;
+  }>;
   getAllSettings: () => Promise<SettingsMap>;
   getSetting: (key: string, defaultValue?: string) => Promise<string>;
   setSetting: (key: string, value: string) => Promise<boolean>;
