@@ -61,9 +61,23 @@ export const TopQuickActions: React.FC = () => {
 
   return (
     <div className="min-h-[52px] py-2 border-b border-border bg-card/60 backdrop-blur-sm px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 select-none overflow-x-auto no-scrollbar">
-      {/* Left navigation group — hidden on Home, never shifts the right group */}
+      {/* Left navigation group — Dashboard + date on Home, Back + Home on other pages */}
       <div className="flex items-center gap-2 shrink-0">
-        {!isHomePage && (
+        {isHomePage ? (
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              Dashboard
+            </span>
+            <span className="text-xs text-slate-400 dark:text-slate-500">
+              {new Date().toLocaleDateString('en-IN', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </span>
+          </div>
+        ) : (
           <>
             {hasBackHistory && (
               <Button

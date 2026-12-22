@@ -1280,10 +1280,15 @@ export const LeftSidebar: React.FC = () => {
       {/* Top Compact Collapse Toggle */}
       <div
         className={cn(
-          'flex items-center px-2 pt-2 pb-1 shrink-0',
-          sidebarCollapsed ? 'justify-center' : 'justify-end'
+          'flex items-center px-3 pt-2 pb-1 shrink-0',
+          sidebarCollapsed ? 'justify-center' : 'justify-between'
         )}
       >
+        {!sidebarCollapsed && (
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 select-none">
+            Menu
+          </span>
+        )}
         <button
           type="button"
           onClick={(e) => {
