@@ -1,4 +1,5 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import { roundMoney, subMoney } from '../../../src/utils/money';
 import {
   AccountStatementEntry,
   AccountStatementResult,
@@ -210,7 +211,7 @@ export class BankingRepository {
           : payType === 1 && status === 3 && rawBalance <= 0.01 && rawTotal > 0
           ? rawTotal
           : 0;
-      amt = Math.max(0, Math.round((basePaid - linkedSettled) * 100) / 100);
+      amt = Math.max(0, subMoney(basePaid, linkedSettled));
     } else if (rawCash > 0) {
       amt = rawCash;
     } else if (
@@ -347,8 +348,8 @@ export class BankingRepository {
       }
     }
 
-    const rounded = Math.round(computed * 100) / 100;
-    const stored = Math.round(Number(accRow.current_balance || 0) * 100) / 100;
+    const rounded = roundMoney(computed);
+    const stored = roundMoney(accRow.current_balance);
     if (Math.abs(rounded - stored) > 0.01) {
       conn
         .prepare('UPDATE kb_bank_accounts SET current_balance = ? WHERE account_id = ?')
@@ -947,12 +948,12 @@ export class BankingRepository {
     return {
       cashInHandBalance,
       openingCash: stmt?.openingBalance ?? 0,
-      totalCashSalesAndPos: Math.round(totalCashSalesAndPos * 100) / 100,
-      totalCashPaymentIn: Math.round(totalCashPaymentIn * 100) / 100,
-      totalCashAdjustmentsIn: Math.round(totalCashAdjustmentsIn * 100) / 100,
-      totalCashPurchasesAndExpenses: Math.round(totalCashPurchasesAndExpenses * 100) / 100,
-      totalCashPaymentOut: Math.round(totalCashPaymentOut * 100) / 100,
-      totalCashAdjustmentsOut: Math.round(totalCashAdjustmentsOut * 100) / 100,
+      totalCashSalesAndPos: roundMoney(totalCashSalesAndPos),
+      totalCashPaymentIn: roundMoney(totalCashPaymentIn),
+      totalCashAdjustmentsIn: roundMoney(totalCashAdjustmentsIn),
+      totalCashPurchasesAndExpenses: roundMoney(totalCashPurchasesAndExpenses),
+      totalCashPaymentOut: roundMoney(totalCashPaymentOut),
+      totalCashAdjustmentsOut: roundMoney(totalCashAdjustmentsOut),
       netCashInHand: cashInHandBalance,
       totalBankBalance,
       pendingChequesInwardCount: Number(inCheques?.count || 0),
@@ -1530,7 +1531,7 @@ export class BankingRepository {
       totalWithdrawals += e.withdrawal_amount;
     }
 
-    const trueClosingBalance = Math.round(running * 100) / 100;
+    const trueClosingBalance = roundMoney(running);
     if (Math.abs(trueClosingBalance - Number(accountRow.current_balance || 0)) > 0.01) {
       conn
         .prepare('UPDATE kb_bank_accounts SET current_balance = ? WHERE account_id = ?')

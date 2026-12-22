@@ -1,5 +1,6 @@
 import { SQLiteConnection } from '../connection';
 import { cleanYMD, todayLocalYMD } from './reports-suite.repo';
+import { roundMoney } from '../../../src/utils/money';
 import {
   AnalyticsModuleId,
   ContextAnalyticsKpi,
@@ -15,7 +16,7 @@ let _activeCurLocale = 'en-IN';
 let _activeCurDec = 2;
 
 function formatINR(val: number): string {
-  const n = Math.round((Number(val) || 0) * 100) / 100;
+  const n = roundMoney(val);
   return `${_activeCurSym}${n.toLocaleString(_activeCurLocale, {
     minimumFractionDigits: _activeCurDec,
     maximumFractionDigits: _activeCurDec,
@@ -27,7 +28,7 @@ function formatNum(val: number): string {
 }
 
 function round2(n: number): number {
-  return Math.round((Number(n) || 0) * 100) / 100;
+  return roundMoney(n);
 }
 
 function calcGrowth(curr: number, prev: number): number {

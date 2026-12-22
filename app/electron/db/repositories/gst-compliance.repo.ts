@@ -1,6 +1,7 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { cleanYMD, round2 } from './ledger-posting';
 import { isInterStateGstSupply, resolveIndianStateCode } from '../../../src/utils/gst-calculator';
+import { roundMoney } from '../../../src/utils/money';
 import {
   GSTR1Report,
   Gstr1B2bItem,
@@ -857,11 +858,11 @@ export class GstComplianceRepository {
       toPlace: txn.place_of_supply,
       toPincode: parseInt(txn.party_pincode, 10) || firm.pincode,
       toStateCode,
-      totalValue: Math.round(totTaxable * 100) / 100,
-      cgstValue: Math.round(totCgst * 100) / 100,
-      sgstValue: Math.round(totSgst * 100) / 100,
-      igstValue: Math.round(totIgst * 100) / 100,
-      cessValue: Math.round(totCess * 100) / 100,
+      totalValue: roundMoney(totTaxable),
+      cgstValue: roundMoney(totCgst),
+      sgstValue: roundMoney(totSgst),
+      igstValue: roundMoney(totIgst),
+      cessValue: roundMoney(totCess),
       totInvValue: totInvVal,
       transporterId: txn.transporter_id || '',
       transporterName: txn.transporter_name || '',
@@ -995,11 +996,11 @@ export class GstComplianceRepository {
         Stcd: toStateCodeStr,
       },
       ValDtls: {
-        AssVal: Math.round(assVal * 100) / 100,
-        CgstVal: Math.round(cgstVal * 100) / 100,
-        SgstVal: Math.round(sgstVal * 100) / 100,
-        IgstVal: Math.round(igstVal * 100) / 100,
-        CesVal: Math.round(cesVal * 100) / 100,
+        AssVal: roundMoney(assVal),
+        CgstVal: roundMoney(cgstVal),
+        SgstVal: roundMoney(sgstVal),
+        IgstVal: roundMoney(igstVal),
+        CesVal: roundMoney(cesVal),
         RndOffAmt: txn.txn_round_off_amount || 0,
         TotInvVal: totInvVal,
       },
