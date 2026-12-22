@@ -625,7 +625,7 @@ export class ItemRepository {
       totalStockValue += r.item_stock_value || 0;
       if (r.item_type === 1) {
         goodsCount++;
-        if (r.item_min_stock_quantity > 0 && r.item_stock_quantity <= r.item_min_stock_quantity) {
+        if (r.item_stock_quantity < 0 || (r.item_min_stock_quantity > 0 && r.item_stock_quantity <= r.item_min_stock_quantity)) {
           lowStockCount++;
         }
       } else if (r.item_type === 2) {

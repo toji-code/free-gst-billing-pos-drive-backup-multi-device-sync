@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   ArrowUpDown,
   BarChart2,
   BarChart3,
+  ChevronRight,
   FileSpreadsheet,
   LineChart,
   PieChart as PieChartIcon,
@@ -16,6 +16,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
+import { usePartyStore } from '../../store/party.store';
+import { useItemStore } from '../../store/item.store';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -46,7 +48,7 @@ function detectPresetFromRange(start: string, end: string): StandardDatePreset {
 }
 
 export const PageAnalyticsView: React.FC = () => {
-  const { pageAnalyticsContext, goBack } = useUIStore();
+  const { pageAnalyticsContext, goBack, navigateTo, openEditableTransaction } = useUIStore();
 
   const todayStr = useMemo(() => toLocalYMD(new Date()), []);
   const monthStartStr = useMemo(() => {
@@ -198,18 +200,6 @@ export const PageAnalyticsView: React.FC = () => {
         iconClassName="bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20"
         title={pageAnalyticsContext?.title || data?.title || 'Context Business Analytics'}
         subtitle={pageAnalyticsContext?.subtitle || data?.subtitle || 'Real-time operational analytics & period breakdown'}
-        leftAction={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => goBack(sourceRoute)}
-            className="h-9 px-3 rounded-lg text-[13px] font-semibold gap-1.5"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to {sourceLabel}</span>
-          </Button>
-        }
         actions={
           <Button
             type="button"
@@ -512,13 +502,70 @@ export const PageAnalyticsView: React.FC = () => {
                     <tr>
                       <td
                         colSpan={Math.max(1, data.columns.length)}
-                        className="py-10 text-center text-muted-foreground text-xs"
+                        className="py-10 text-center text-muted-foreground text-xs space-y-3"
                       >
-                        No rows matched &ldquo;{tableSearch}&rdquo;.
+                        <div>
+                          {tableSearch
+                            ? <>No rows matched &ldquo;{tableSearch}&rdquo;.</>
+                            : 'No records found for this date window.'}
+                        </div>
+                        {!tableSearch && activePreset !== 'this_fiscal_year' && (
+                          <button
+                            type="button"
+                            onClick={() => handlePreset('this_fiscal_year')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-semibold transition-colors cursor-pointer"
+                          >
+                            Switch to This Fiscal Year
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
                 }
+
+                const openRowDrilldown = async (row: Record<string, any>) => {
+                  const dd = row?._drilldown as
+                    | { kind?: string; id?: number; txnType?: number; route?: string }
+                    | undefined;
+                  if (dd?.kind === 'txn' && dd.id && dd.txnType) {
+                    openEditableTransaction(dd.id, dd.txnType);
+                    return;
+                  }
+                  if (dd?.kind === 'party' && dd.id) {
+                    const partyStore = usePartyStore.getState();
+                    let found = partyStore.parties.find((p) => Number(p.name_id) === Number(dd.id));
+                    if (!found && window.api?.getParty) {
+                      try {
+                        found = (await window.api.getParty(dd.id)) || undefined;
+                      } catch {
+                        // fall through to register
+                      }
+                    }
+                    if (found) partyStore.selectParty(found);
+                    navigateTo('parties');
+                    return;
+                  }
+                  if (dd?.kind === 'item' && dd.id) {
+                    const itemStore = useItemStore.getState();
+                    let found = itemStore.items.find((it) => Number(it.item_id) === Number(dd.id));
+                    if (!found && window.api?.getItem) {
+                      try {
+                        found = (await window.api.getItem(dd.id)) || undefined;
+                      } catch {
+                        // fall through to register
+                      }
+                    }
+                    if (found) itemStore.selectItem(found);
+                    navigateTo('items');
+                    return;
+                  }
+                  if (dd?.kind === 'route' && dd.route) {
+                    navigateTo(dd.route as any);
+                    return;
+                  }
+                  navigateTo(sourceRoute || 'dashboard');
+                };
+
                 return visibleRows.map((row, rIdx) => (
                   <tr
                     key={rIdx}
@@ -526,29 +573,47 @@ export const PageAnalyticsView: React.FC = () => {
                     tabIndex={0}
                     onClick={() => {
                       if (hasActiveTextSelection()) return;
-                      goBack(sourceRoute || 'dashboard');
+                      void openRowDrilldown(row);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
-                        goBack(sourceRoute || 'dashboard');
+                        void openRowDrilldown(row);
                       }
                     }}
-                    title={`Click to open ${sourceLabel}`}
-                    className="hover:bg-secondary/40 transition-colors cursor-pointer"
+                    title={
+                      row?._drilldown?.kind === 'item'
+                        ? 'Click to inspect item & stock history'
+                        : row?._drilldown?.kind === 'party'
+                          ? 'Click to open party ledger'
+                          : row?._drilldown?.kind === 'txn'
+                            ? 'Click to open voucher editor'
+                            : `Click to open ${sourceLabel}`
+                    }
+                    className="group hover:bg-secondary/40 transition-colors cursor-pointer"
                   >
-                    {data.columns.map((col, cIdx) => (
-                      <td
-                        key={col.key}
-                        className={`py-3 px-4 text-[13.5px] tabular-nums select-text ${
-                          col.align === 'right' ? 'text-right font-semibold' : ''
-                        } ${cIdx === 0 ? 'font-medium text-foreground' : 'text-slate-700 dark:text-slate-300'} ${
-                          col.isMono ? 'font-mono text-xs' : ''
-                        }`}
-                      >
-                        {String(row[col.key] ?? '-')}
-                      </td>
-                    ))}
+                    {data.columns.map((col, cIdx) => {
+                      const isLast = cIdx === data.columns.length - 1;
+                      return (
+                        <td
+                          key={col.key}
+                          className={`py-3 px-4 text-[13.5px] tabular-nums select-text ${
+                            col.align === 'right' ? 'text-right font-semibold' : ''
+                          } ${cIdx === 0 ? 'font-medium text-foreground' : 'text-slate-700 dark:text-slate-300'} ${
+                            col.isMono ? 'font-mono text-xs' : ''
+                          }`}
+                        >
+                          {isLast ? (
+                            <span className="inline-flex items-center justify-end gap-1.5">
+                              <span>{String(row[col.key] ?? '-')}</span>
+                              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/50 group-hover:text-primary transition-colors shrink-0" />
+                            </span>
+                          ) : (
+                            String(row[col.key] ?? '-')
+                          )}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ));
               })()}

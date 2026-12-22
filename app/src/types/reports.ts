@@ -1033,5 +1033,5 @@ export interface ContextAnalyticsResult {
     isCurrency?: boolean;
     isMono?: boolean;
   }>;
-  rows: Array<Record<string, string | number>>;
+  rows: Array<Record<string, any>>;
 }

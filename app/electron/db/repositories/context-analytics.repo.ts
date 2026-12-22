@@ -32,9 +32,19 @@ function round2(n: number): number {
 }
 
 function calcGrowth(curr: number, prev: number): number {
-  if (prev > 0) return Math.round(((curr - prev) / prev) * 100);
-  if (curr > 0) return 100;
+  if (prev > 0 && Number.isFinite(curr) && Number.isFinite(prev)) {
+    return Math.round(((curr - prev) / prev) * 100);
+  }
   return 0;
+}
+
+function formatGrowthSubLabel(curr: number, prev: number): string {
+  if (prev > 0) {
+    const pct = Math.round(((curr - prev) / prev) * 100);
+    return `${pct >= 0 ? '+' : ''}${pct}% vs prior period`;
+  }
+  if (curr > 0) return 'New vs prior period';
+  return '— vs prior period';
 }
 
 function resolveDateRange(dateFrom?: string, dateTo?: string): {
@@ -440,8 +450,15 @@ function _buildContextAnalyticsInner(
     const partyExpr = hasNamesTbl ? "COALESCE(n.full_name, 'Walk-in / Cash Party')" : "'Walk-in / Cash Party'";
     const hasPtTbl =
       schema.hasTable('kb_paymentTypes') && schema.hasColumn('kb_transactions', 'txn_payment_type_id');
-    const ptJoin = hasPtTbl ? 'LEFT JOIN kb_paymentTypes pt ON t.txn_payment_type_id = pt.payment_type_id' : '';
-    const ptExpr = hasPtTbl ? "COALESCE(pt.payment_type, 'Cash / Other')" : "'Cash / Other'";
+    const ptNameCol = hasPtTbl
+      ? schema.hasColumn('kb_paymentTypes', 'payment_type_name')
+        ? 'payment_type_name'
+        : schema.hasColumn('kb_paymentTypes', 'payment_type')
+          ? 'payment_type'
+          : null
+      : null;
+    const ptJoin = ptNameCol ? 'LEFT JOIN kb_paymentTypes pt ON t.txn_payment_type_id = pt.payment_type_id' : '';
+    const ptExpr = ptNameCol ? `COALESCE(pt.${ptNameCol}, 'Cash / Other')` : "'Cash / Other'";
     const hasTaxCol = schema.hasColumn('kb_transactions', 'txn_tax_amount');
     const taxExpr = hasTaxCol ? 'COALESCE(t.txn_tax_amount, 0)' : '0';
 
@@ -466,7 +483,7 @@ function _buildContextAnalyticsInner(
 
     const txns = hasTxnsTbl
       ? schema.safeAll<any>(
-          `SELECT t.txn_id, t.txn_date, t.txn_ref_number_char,
+          `SELECT t.txn_id, t.txn_type, t.txn_name_id, t.txn_date, t.txn_ref_number_char,
                   ${txnTotalCol('t')} as txn_total_amount,
                   COALESCE(t.txn_cash_amount, 0) as txn_cash_amount,
                   COALESCE(t.txn_balance_amount, 0) as txn_balance_amount,
@@ -503,7 +520,7 @@ function _buildContextAnalyticsInner(
     let totalCash = 0;
     let totalBal = 0;
     let totalTax = 0;
-    const byParty = new Map<string, { value: number; count: number; cash: number }>();
+    const byParty = new Map<string, { partyId: number | null; value: number; count: number; cash: number; latestTxnId: number; latestTxnType: number }>();
     const byMode = new Map<string, { value: number; count: number }>();
 
     for (const t of txns) {
@@ -517,7 +534,14 @@ function _buildContextAnalyticsInner(
       addBucketPoint(bucketMap, isDaily, t.txn_date, amt, cash, 1);
 
       const pName = String(t.party_name || 'Walk-in / Cash Party');
-      const cur = byParty.get(pName) || { value: 0, count: 0, cash: 0 };
+      const cur = byParty.get(pName) || {
+        partyId: t.txn_name_id ? Number(t.txn_name_id) : null,
+        value: 0,
+        count: 0,
+        cash: 0,
+        latestTxnId: Number(t.txn_id || 0),
+        latestTxnType: Number(t.txn_type || cfg.types[0]),
+      };
       cur.value += amt;
       cur.cash += cash;
       cur.count += 1;
@@ -531,7 +555,9 @@ function _buildContextAnalyticsInner(
     }
 
     const avgVal = txns.length > 0 ? totalVal / txns.length : 0;
-    const growth = calcGrowth(totalVal, Number(prevRow?.prev_total || 0));
+    const prevTotalVal = Number(prevRow?.prev_total || 0);
+    const growth = calcGrowth(totalVal, prevTotalVal);
+    const growthSub = formatGrowthSubLabel(totalVal, prevTotalVal);
 
     const sortedParties = Array.from(byParty.entries()).sort((a, b) => b[1].value - a[1].value);
     const sortedModes = Array.from(byMode.entries()).sort((a, b) => b[1].value - a[1].value);
@@ -559,7 +585,7 @@ function _buildContextAnalyticsInner(
             {
               label: 'Total POS Sales',
               value: formatINR(totalVal),
-              subLabel: `${growth >= 0 ? '+' : ''}${growth}% vs prior period`,
+              subLabel: growthSub,
               growthPercent: growth,
               tone: 'primary',
             },
@@ -593,7 +619,7 @@ function _buildContextAnalyticsInner(
                   ? 'Total Return Value'
                   : 'Total Period Volume',
               value: formatINR(totalVal),
-              subLabel: `${growth >= 0 ? '+' : ''}${growth}% vs prior period`,
+              subLabel: growthSub,
               growthPercent: growth,
               tone: 'primary',
             },
@@ -663,6 +689,12 @@ function _buildContextAnalyticsInner(
         vouchers: d.count,
         settled: formatINR(d.cash),
         total: formatINR(d.value),
+        _drilldown:
+          d.partyId && d.partyId > 0
+            ? { kind: 'party', id: d.partyId }
+            : d.latestTxnId > 0
+              ? { kind: 'txn', id: d.latestTxnId, txnType: d.latestTxnType }
+              : undefined,
       })),
     };
   }
@@ -1103,6 +1135,7 @@ function _buildContextAnalyticsInner(
         txns: Number(p.period_txns || 0),
         turnover: formatINR(Number(p.period_turnover || 0)),
         balance: formatINR(Number(p.balance || 0)),
+        _drilldown: p.name_id ? { kind: 'party', id: Number(p.name_id) } : undefined,
       })),
     };
   }
@@ -1121,26 +1154,31 @@ function _buildContextAnalyticsInner(
     const minStockExpr = hasMinStock ? 'COALESCE(i.item_min_stock_quantity, 0)' : '0';
     const purchaseExpr = hasPurchasePrice ? 'COALESCE(i.item_purchase_unit_price, 0)' : '0';
     const saleExpr = hasSalePrice ? 'COALESCE(i.item_sale_unit_price, 0)' : '0';
-    const physicalCond = hasItemType ? 'COALESCE(i.item_type, 1) = 1' : '1 = 1';
-    const lowFilter =
-      module === 'LOW_STOCK'
-        ? hasMinStock && hasStockQty
-          ? ` AND ${physicalCond} AND ${stockExpr} <= ${minStockExpr} AND ${minStockExpr} > 0`
-          : ' AND 1 = 0'
-        : '';
 
-    const baseItems = hasItemsTbl
+    // Always query ALL active items for accurate As-of-Now snapshot KPIs (Active SKUs, Closing Stock Value, Low Stock Alerts)
+    const allItemsRaw = hasItemsTbl
       ? schema.safeAll<any>(
           `SELECT i.item_id, i.item_name, ${cat.selectExpr},
+                  ${hasItemType ? 'COALESCE(i.item_type, 1)' : '1'} as item_type,
                   ${stockExpr} as stock_qty,
                   ${minStockExpr} as min_stock,
                   ${purchaseExpr} as purchase_price,
                   ${saleExpr} as sale_price
            FROM kb_items i
            ${cat.joinSql}
-           WHERE 1=1 ${itemActive} ${itemDel} ${lowFilter}`
+           WHERE 1=1 ${itemActive} ${itemDel}`
         )
       : [];
+
+    // Negative stock (qty < 0) ALWAYS triggers low-stock alerts even when min_stock is 0 or NULL
+    const isItemLowStock = (it: any) => {
+      if (Number(it.item_type ?? 1) !== 1) return false;
+      const qty = Number(it.stock_qty || 0);
+      const minQ = Number(it.min_stock || 0);
+      return qty < 0 || (minQ > 0 && qty <= minQ);
+    };
+
+    const baseItems = module === 'LOW_STOCK' ? allItemsRaw.filter(isItemLowStock) : allItemsRaw;
 
     const periodSalesMap = new Map<number, number>();
     if (
@@ -1186,15 +1224,18 @@ function _buildContextAnalyticsInner(
     let totalSales = 0;
     const byCat = new Map<string, number>();
 
-    for (const it of items) {
-      const val = Math.max(0, Number(it.stock_qty || 0)) * Number(it.purchase_price || 0);
-      stockVal += val;
-      totalSales += Number(it.period_sales || 0);
-      if (Number(it.min_stock || 0) > 0 && Number(it.stock_qty || 0) <= Number(it.min_stock || 0)) {
-        lowCount += 1;
+    // Snapshot KPIs across all active physical items (As of Now — independent of date filter)
+    for (const it of allItemsRaw) {
+      if (Number(it.item_type ?? 1) === 1) {
+        const val = Math.max(0, Number(it.stock_qty || 0)) * Number(it.purchase_price || 0);
+        stockVal += val;
+        if (isItemLowStock(it)) {
+          lowCount += 1;
+        }
+        const catName = String(it.category_name || 'General');
+        byCat.set(catName, (byCat.get(catName) || 0) + val);
       }
-      const cat = String(it.category_name || 'General');
-      byCat.set(cat, (byCat.get(cat) || 0) + val);
+      totalSales += periodSalesMap.get(Number(it.item_id || 0)) || 0;
     }
     const sortedCats = Array.from(byCat.entries()).sort((a, b) => b[1] - a[1]);
 
@@ -1206,13 +1247,13 @@ function _buildContextAnalyticsInner(
           : (module as string) === 'STOCK_VALUE'
             ? 'Closing Stock Valuation Analytics'
             : 'Items & Inventory Analytics',
-      subtitle: 'Closing stock cost valuation, category split, reorder alerts, and period item velocity',
+      subtitle: 'Closing stock cost valuation (As of Now), category split, reorder & negative-stock alerts, and period sales',
       startDate: sDate,
       endDate: eDate,
       kpis: [
-        { label: 'Active SKUs', value: formatNum(items.length), subLabel: 'Tracked inventory items', tone: 'primary' },
-        { label: 'Closing Stock Value', value: formatINR(stockVal), subLabel: 'Valued at purchase cost', tone: 'emerald' },
-        { label: 'Low Stock Alerts', value: formatNum(lowCount), subLabel: 'At or below minimum stock', tone: 'amber' },
+        { label: 'Active SKUs', value: formatNum(allItemsRaw.length), subLabel: 'As of Now • Tracked items', tone: 'primary' },
+        { label: 'Closing Stock Value', value: formatINR(stockVal), subLabel: 'As of Now • At purchase cost', tone: 'emerald' },
+        { label: 'Low Stock Alerts', value: formatNum(lowCount), subLabel: 'Negative or at/below min stock', tone: 'amber' },
         { label: 'Period Item Sales', value: formatINR(totalSales), subLabel: 'Selected date window', tone: 'violet' },
       ],
       trendTitle: 'Top Items by Stock Value / Turnover',
@@ -1223,7 +1264,10 @@ function _buildContextAnalyticsInner(
       })),
       distributionTitle: 'Stock Valuation by Category',
       distribution: buildPercentages(sortedCats.slice(0, 8).map(([name, val]) => ({ name, value: val }))),
-      tableTitle: 'Inventory Valuation & Sales Breakdown',
+      tableTitle:
+        module === 'LOW_STOCK'
+          ? 'Low Stock & Negative Stock Items'
+          : 'Inventory Valuation & Sales Breakdown',
       columns: [
         { key: 'item', label: 'Item Name' },
         { key: 'category', label: 'Category' },
@@ -1231,12 +1275,13 @@ function _buildContextAnalyticsInner(
         { key: 'stockVal', label: 'Stock Value (₹)', align: 'right', isCurrency: true },
         { key: 'sales', label: 'Period Sales (₹)', align: 'right', isCurrency: true },
       ],
-      rows: items.slice(0, 20).map((i) => ({
+      rows: items.slice(0, 50).map((i) => ({
         item: i.item_name,
         category: i.category_name,
         stock: Number(i.stock_qty || 0),
         stockVal: formatINR(Math.max(0, Number(i.stock_qty || 0)) * Number(i.purchase_price || 0)),
         sales: formatINR(Number(i.period_sales || 0)),
+        _drilldown: i.item_id ? { kind: 'item', id: Number(i.item_id) } : undefined,
       })),
     };
   }
