@@ -1280,11 +1280,12 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
           <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-6 space-y-4">
             <div className="space-y-1">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Confirm Full Host-to-Client Company Sync
+                Sync Full Company Data from Host
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                <strong>Only this active company</strong> will be replaced with the Host PC&apos;s data.
-                An automatic pre-sync backup (<code className="font-mono">pre_sync_*.sqlite</code>) will be saved first.
+                Choose whether to keep your currently running company untouched and import the Host as a
+                <strong> new separate company</strong>, or replace the active company in place (saves a{' '}
+                <code className="font-mono">pre_sync_*.sqlite</code> backup first).
               </p>
             </div>
 
@@ -1302,20 +1303,11 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
               </div>
             ) : (
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-xs text-emerald-800 dark:text-emerald-200">
-                No unsynced local changes pending. Ready to replace cleanly from Host.
+                No unsynced local changes pending. Safe to sync from Host.
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setPreSwapModal(null)}
-              >
-                Cancel
-              </Button>
+            <div className="flex flex-col gap-2 pt-2">
               <Button
                 type="button"
                 size="sm"
@@ -1324,19 +1316,54 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                   setPreSwapModal(null);
                   setBusy(true);
                   try {
-                    const r = await window.api.pullLanBootstrap();
+                    const r = await window.api.pullLanBootstrap('import_new');
                     if (r.success) {
-                      onFeedback('success', `Full company sync pulled ${r.upsertedRows || 0} rows from Host!`);
+                      onFeedback(
+                        'success',
+                        `Imported "${r.newCompanyName || 'Host Company'}" as a new company (${r.upsertedRows || 0} rows). Your previous company is untouched!`
+                      );
                       window.dispatchEvent(new CustomEvent('bgs:data-changed'));
                     } else {
-                      onFeedback('error', r.error || 'Full bootstrap failed.');
+                      onFeedback('error', r.error || 'Import as new company failed.');
                     }
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                Backup &amp; Replace from Host
+                Import as New Company (Recommended)
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={async () => {
+                  setPreSwapModal(null);
+                  setBusy(true);
+                  try {
+                    const r = await window.api.pullLanBootstrap('replace_current');
+                    if (r.success) {
+                      onFeedback('success', `Full company sync replaced current company (${r.upsertedRows || 0} rows pulled).`);
+                      window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+                    } else {
+                      onFeedback('error', r.error || 'Replace current company failed.');
+                    }
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Replace Current Company
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setPreSwapModal(null)}
+              >
+                Cancel
               </Button>
             </div>
           </div>

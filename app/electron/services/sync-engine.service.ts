@@ -1579,6 +1579,167 @@ export class SyncEngineService {
     }
   }
 
+  /**
+   * Sanitizes a company display name for Windows/macOS/Linux filenames.
+   * Strips illegal characters [<>:"/\\|?*\x00-\x1f] and trims trailing dots/spaces.
+   */
+  public static sanitizeCompanyFileName(rawName: string): string {
+    const cleaned = String(rawName || '')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+      .replace(/\s+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^[._\s]+|[._\s]+$/g, '')
+      .slice(0, 32)
+      .replace(/[._\s]+$/g, '');
+    return cleaned || 'HostCompany';
+  }
+
+  /**
+   * Imports an incoming Host snapshot into a brand-new, separate company `.sqlite` file
+   * inside `companiesDir`, leaving the currently active company untouched.
+   * Verifies free disk space, SHA-256, and read-only PRAGMA quick_check before atomic rename.
+   */
+  public static async importFullCompanySnapshotAsNew(
+    snapshot: FullCompanySnapshot,
+    companiesDir: string,
+    options?: {
+      hostCompanyName?: string;
+      onProgress?: (stage: string, percent: number) => void;
+      expectedSha256?: string;
+    }
+  ): Promise<{
+    dbPath: string;
+    dbFileName: string;
+    hostCompanyName: string;
+    gstin?: string;
+    state?: string;
+    phone?: string;
+    companyUuid?: string;
+    upsertedRows: number;
+    sha256: string;
+  }> {
+    const resolvedDir = path.resolve(companiesDir);
+    if (!fs.existsSync(resolvedDir)) {
+      fs.mkdirSync(resolvedDir, { recursive: true });
+    }
+
+    // Extract Host firm metadata from snapshot if available
+    const firms = (snapshot.tables?.kb_firms as any[]) || [];
+    const hostFirm = firms[0] || {};
+    const hostCompanyName = String(options?.hostCompanyName || hostFirm.firm_name || 'Host Company').trim() || 'Host Company';
+    const settingsRows = (snapshot.tables?.kb_settings as any[]) || [];
+    const uuidRow = settingsRows.find((r) => r && r.setting_key === 'company_uuid');
+    const companyUuid = uuidRow?.setting_value ? String(uuidRow.setting_value).trim() : undefined;
+
+    // Pre-flight disk space check (>= 2x estimated snapshot payload size)
+    try {
+      const estimatedBytes = Math.max(2 * 1024 * 1024, Buffer.byteLength(JSON.stringify(snapshot), 'utf8'));
+      const statfs = (fs as any).statfsSync;
+      if (typeof statfs === 'function') {
+        const s = statfs(resolvedDir);
+        const freeBytes = Number(s.bavail) * Number(s.bsize);
+        if (Number.isFinite(freeBytes) && freeBytes > 0 && freeBytes < estimatedBytes * 2) {
+          throw new Error(
+            `Insufficient disk space to import Host company safely (need ~${Math.ceil((estimatedBytes * 2) / (1024 * 1024))} MB free).`
+          );
+        }
+      }
+    } catch (diskErr: any) {
+      if (String(diskErr?.message || '').includes('Insufficient disk space')) {
+        throw diskErr;
+      }
+      // Ignore statfs unavailability on older filesystems
+    }
+
+    const shortId = crypto.randomBytes(3).toString('hex');
+    const sanitized = this.sanitizeCompanyFileName(hostCompanyName);
+    const dbFileName = `${sanitized}_HOST_${shortId}.sqlite`;
+    const newDbPath = path.resolve(resolvedDir, dbFileName);
+
+    // Containment guard against path traversal
+    if (!newDbPath.startsWith(resolvedDir + path.sep)) {
+      throw new Error('Blocked unsafe target path outside companies directory.');
+    }
+
+    const tmpPath = `${newDbPath}.sync.tmp`;
+    const removeSidecars = (basePath: string) => {
+      for (const sidecar of [`${basePath}-wal`, `${basePath}-shm`, `${basePath}-journal`]) {
+        try {
+          if (fs.existsSync(sidecar)) fs.unlinkSync(sidecar);
+        } catch {}
+      }
+    };
+
+    let stagingConn: SQLiteConnection | null = null;
+    let renamed = false;
+
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      removeSidecars(tmpPath);
+      removeSidecars(newDbPath);
+
+      stagingConn = await SQLiteConnection.open(tmpPath);
+      new MigrationRunner(stagingConn).runMigrations();
+      const res = this.applyFullCompanySnapshot(snapshot, stagingConn, options?.onProgress);
+
+      stagingConn.checkpoint('TRUNCATE');
+      stagingConn.close();
+      stagingConn = null;
+      removeSidecars(tmpPath);
+
+      const sha256 = crypto.createHash('sha256').update(fs.readFileSync(tmpPath)).digest('hex');
+      if (options?.expectedSha256 && sha256.toLowerCase() !== options.expectedSha256.toLowerCase()) {
+        throw new Error(`Imported Host DB SHA-256 mismatch (expected ${options.expectedSha256}, got ${sha256}).`);
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const Database = require('better-sqlite3');
+      const verifyDb = new Database(tmpPath, { readonly: true, fileMustExist: true });
+      try {
+        const quickCheck = String(verifyDb.pragma('quick_check', { simple: true }) ?? '').toLowerCase();
+        if (quickCheck !== 'ok') {
+          throw new Error(`Imported Host DB PRAGMA quick_check failed: ${quickCheck}`);
+        }
+      } finally {
+        verifyDb.close();
+      }
+
+      fs.renameSync(tmpPath, newDbPath);
+      renamed = true;
+
+      return {
+        dbPath: newDbPath,
+        dbFileName,
+        hostCompanyName,
+        gstin: hostFirm.firm_gstin_number ? String(hostFirm.firm_gstin_number) : undefined,
+        state: hostFirm.firm_state ? String(hostFirm.firm_state) : undefined,
+        phone: hostFirm.firm_phone ? String(hostFirm.firm_phone) : undefined,
+        companyUuid,
+        upsertedRows: res.upsertedRows,
+        sha256,
+      };
+    } catch (err) {
+      if (stagingConn) {
+        try {
+          stagingConn.close();
+        } catch {}
+        stagingConn = null;
+      }
+      if (renamed) {
+        try {
+          removeSidecars(newDbPath);
+          if (fs.existsSync(newDbPath)) fs.unlinkSync(newDbPath);
+        } catch {}
+      }
+      throw err;
+    } finally {
+      try {
+        removeSidecars(tmpPath);
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {}
+    }
+  }
+
   public static getPendingOutboxEvents(
     channel: 'lan' | 'drive',
     limit = 200,

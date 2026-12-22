@@ -281,6 +281,62 @@ export class CompanyManager {
     return this.registry.companies;
   }
 
+  /**
+   * Registers an already-validated `.sqlite` database file (e.g. Host LAN import)
+   * as a brand-new separate company without modifying the currently active company.
+   */
+  public registerExistingCompanyDb(input: {
+    name: string;
+    dbPath: string;
+    dbFileName: string;
+    companyUuid?: string;
+    gstin?: string;
+    state?: string;
+    phone?: string;
+    suffixIfCollides?: string;
+  }): CompanyMeta {
+    const baseName = String(input.name || 'Host Company').trim() || 'Host Company';
+    const hasCollision = (candidate: string) =>
+      this.registry.companies.some(
+        (c) => !c.isFiscalArchive && !c.parentCompanyId && c.name.trim().toLowerCase() === candidate.toLowerCase()
+      );
+    let resolvedName = baseName;
+    if (hasCollision(resolvedName)) {
+      const suffix = input.suffixIfCollides || 'Synced from Host';
+      resolvedName = `${baseName} (${suffix})`;
+      let counter = 2;
+      while (hasCollision(resolvedName)) {
+        resolvedName = `${baseName} (${suffix} ${counter})`;
+        counter += 1;
+      }
+    }
+
+    const id = 'COMP_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6);
+    const meta: CompanyMeta = {
+      id,
+      companyUuid: input.companyUuid || `uuid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      deviceRole: 'CLIENT',
+      syncKind: 'LAN_SYNCED',
+      name: resolvedName,
+      gstin: input.gstin || undefined,
+      state: input.state || '29-Karnataka',
+      phone: input.phone || undefined,
+      dbFileName: input.dbFileName,
+      dbPath: input.dbPath,
+      createdAt: new Date().toISOString(),
+      lastOpenedAt: new Date().toISOString(),
+      fiscalYearLabel: computeDefaultFiscalYearLabel(),
+    };
+    this.registry.companies.push(meta);
+    this.saveRegistry();
+    return meta;
+  }
+
+  public unregisterCompanyById(companyId: string): void {
+    this.registry.companies = this.registry.companies.filter((c) => c.id !== companyId);
+    this.saveRegistry();
+  }
+
   public getActiveCompany(): CompanyMeta | null {
     if (!this.registry.activeCompanyId) return null;
     return this.registry.companies.find((c) => c.id === this.registry.activeCompanyId) || null;

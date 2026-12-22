@@ -1091,7 +1091,15 @@ export interface ElectronAPI {
     };
     error?: string;
   }>;
-  pullLanBootstrap: () => Promise<{ success: boolean; upsertedRows?: number; status?: SyncStatusSnapshot; error?: string }>;
+  pullLanBootstrap: (mode?: 'import_new' | 'replace_current') => Promise<{
+    success: boolean;
+    upsertedRows?: number;
+    mode?: 'import_new' | 'replace_current';
+    newCompanyId?: string;
+    newCompanyName?: string;
+    status?: SyncStatusSnapshot;
+    error?: string;
+  }>;
   syncNow: () => Promise<{
     success: boolean;
     lanPushed?: number;

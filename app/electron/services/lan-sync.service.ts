@@ -1,3 +1,4 @@
+import fs from 'fs';
 import http from 'http';
 import net from 'net';
 import type { Duplex } from 'stream';
@@ -1338,8 +1339,17 @@ export class LanSyncService {
 
   public static async pullBootstrapFromHost(
     dbOverride?: SQLiteConnection,
-    targetDbPath?: string
-  ): Promise<{ success: boolean; upsertedRows: number; error?: string }> {
+    targetDbPath?: string,
+    mode: 'import_new' | 'replace_current' = 'replace_current',
+    companyManager?: any
+  ): Promise<{
+    success: boolean;
+    upsertedRows: number;
+    mode?: 'import_new' | 'replace_current';
+    newCompanyId?: string;
+    newCompanyName?: string;
+    error?: string;
+  }> {
     if (this.isBootstrapping) {
       return { success: false, upsertedRows: 0, error: 'Company snapshot bootstrap is already in progress.' };
     }
@@ -1374,6 +1384,64 @@ export class LanSyncService {
         void this.notifyProgress(stage, percent);
       };
 
+      // Mode: Import Host as a brand-new separate company (preserves currently running company untouched)
+      if (mode === 'import_new' && companyManager?.getCompaniesDir) {
+        const imported = await SyncEngineService.importFullCompanySnapshotAsNew(
+          json.snapshot,
+          companyManager.getCompaniesDir(),
+          {
+            hostCompanyName: json.snapshot?.tables?.kb_firms?.[0]?.firm_name,
+            onProgress: onStage,
+            expectedSha256: typeof json.sha256 === 'string' ? json.sha256 : undefined,
+          }
+        );
+
+        let registeredMeta: any = null;
+        try {
+          registeredMeta = companyManager.registerExistingCompanyDb({
+            name: imported.hostCompanyName,
+            dbPath: imported.dbPath,
+            dbFileName: imported.dbFileName,
+            companyUuid: imported.companyUuid,
+            gstin: imported.gstin,
+            state: imported.state,
+            phone: imported.phone,
+            suffixIfCollides: 'Synced from Host',
+          });
+          await companyManager.switchCompany(registeredMeta.id);
+          if (hasActiveDatabaseConnection()) {
+            this.clientDbOverride = getDatabaseConnection();
+          }
+        } catch (regErr) {
+          if (registeredMeta?.id && typeof companyManager.unregisterCompanyById === 'function') {
+            companyManager.unregisterCompanyById(registeredMeta.id);
+          }
+          try {
+            if (fs.existsSync(imported.dbPath)) fs.unlinkSync(imported.dbPath);
+          } catch {}
+          throw regErr;
+        }
+
+        syncEventBus.emit('sync:completed', {
+          source: 'full_swap_new',
+          applied: imported.upsertedRows,
+          skipped: 0,
+          deferred: 0,
+          affectedPartyIds: [],
+          affectedItemIds: [],
+          affectedPeriods: [],
+        });
+
+        succeeded = true;
+        return {
+          success: true,
+          upsertedRows: imported.upsertedRows,
+          mode: 'import_new',
+          newCompanyId: registeredMeta.id,
+          newCompanyName: registeredMeta.name,
+        };
+      }
+
       const resolvedTargetPath =
         targetDbPath || (hasActiveDatabaseConnection() ? getDatabaseConnection().getPath() : undefined);
 
@@ -1387,7 +1455,7 @@ export class LanSyncService {
           this.clientDbOverride = getDatabaseConnection();
         }
         succeeded = true;
-        return { success: true, upsertedRows: applied.upsertedRows };
+        return { success: true, upsertedRows: applied.upsertedRows, mode: 'replace_current' };
       }
 
       const db = this.resolveClientDb(dbOverride);

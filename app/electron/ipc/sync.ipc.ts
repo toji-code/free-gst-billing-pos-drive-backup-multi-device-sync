@@ -376,15 +376,22 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
     }
   });
 
-  ipcMain.handle('sync:pullBootstrap', async () => {
+  ipcMain.handle('sync:pullBootstrap', async (_, mode?: 'import_new' | 'replace_current') => {
     try {
       const actor = ActivityLoggerService.getCurrentActor();
       const role = normalizeRole(actor.userRole);
       if (role !== 'OWNER' && role !== 'MANAGER') {
         return { success: false, error: 'Only Owner or Manager can force full company sync.' };
       }
+      const resolvedMode: 'import_new' | 'replace_current' =
+        mode === 'replace_current' ? 'replace_current' : 'import_new';
       const activeDbPath = companyManager?.getActiveCompany()?.dbPath;
-      const res = await LanSyncService.pullBootstrapFromHost(undefined, activeDbPath);
+      const res = await LanSyncService.pullBootstrapFromHost(
+        undefined,
+        activeDbPath,
+        resolvedMode,
+        companyManager
+      );
       return { ...res, status: buildSyncStatusSnapshot(role === 'OWNER', companyManager) };
     } catch (err: any) {
       return { success: false, error: err.message };
