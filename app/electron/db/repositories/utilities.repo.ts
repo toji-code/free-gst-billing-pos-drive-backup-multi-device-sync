@@ -30,7 +30,7 @@ import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { getOrCreateCoaAccount, postBalancedJournal, resolveStandardCoaId, round2 as round2Ledger } from './ledger-posting';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const initSqlJs = require('sql.js');
+const Database = require('better-sqlite3');
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
@@ -1264,24 +1264,18 @@ export class UtilitiesRepository {
     }
     try {
       return await withResolvedVyaparSqlite(vypFilePath, async (resolved) => {
-        const SQL = await initSqlJs();
-        // Strictly read-only in-memory load — NEVER touches the original .vyb/.vyp file!
-        const buf = fs.readFileSync(resolved.sqlitePath);
-        const srcDb = new SQL.Database(buf);
+        // Strictly read-only disk-backed open — NEVER loads full 95MB+ DB into RAM or touches the original .vyb/.vyp file!
+        const srcDb = new Database(resolved.sqlitePath, { readonly: true, fileMustExist: true });
         try {
         let companyName = path.basename(vypFilePath);
         try {
-          const fsStmt = srcDb.prepare('SELECT firm_name FROM kb_firms LIMIT 1');
-          if (fsStmt.step()) {
-            const row = fsStmt.getAsObject();
-            if (row.firm_name) companyName = String(row.firm_name);
-          }
-          fsStmt.free();
+          const row = srcDb.prepare('SELECT firm_name FROM kb_firms LIMIT 1').get() as any;
+          if (row?.firm_name) companyName = String(row.firm_name);
         } catch {}
 
-        const colsRes = srcDb.exec('PRAGMA table_info(kb_items)');
+        const colsRes = srcDb.pragma('table_info(kb_items)') as any[];
         const colNames = new Set(
-          (colsRes[0]?.values || []).map((v: any) => String(v[1]).toLowerCase())
+          colsRes.map((v: any) => String(v.name).toLowerCase())
         );
 
         const selSale = colNames.has('item_sale_unit_price')
@@ -1306,7 +1300,7 @@ export class UtilitiesRepository {
             ? 'min_stock_quantity'
             : '0';
 
-        const stmt = srcDb.prepare(`
+        const rows = srcDb.prepare(`
           SELECT
             item_name,
             COALESCE(item_code, '') AS item_code,
@@ -1319,12 +1313,11 @@ export class UtilitiesRepository {
           FROM kb_items
           ORDER BY item_name ASC
           LIMIT 5000
-        `);
+        `).all() as any[];
 
         const items: ItemBatchImportRow[] = [];
-        while (stmt.step()) {
-          const r = stmt.getAsObject();
-          if (!r.item_name) continue;
+        for (const r of rows) {
+          if (!r?.item_name) continue;
           items.push({
             item_name: String(r.item_name),
             item_code: String(r.item_code || ''),
@@ -1338,7 +1331,6 @@ export class UtilitiesRepository {
             gst_rate: 0,
           });
         }
-        stmt.free();
 
         return { success: true, companyName, items };
       } finally {

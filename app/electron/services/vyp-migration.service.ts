@@ -15,19 +15,13 @@ import {
 } from '../../src/types/migration';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const initSqlJs = require('sql.js');
+const Database = require('better-sqlite3');
 
 export type VypProgressCallback = (stage: string, percent: number, detail?: string) => void;
 
 function getAll(db: any, query: string): any[] {
   try {
-    const stmt = db.prepare(query);
-    const rows: any[] = [];
-    while (stmt.step()) {
-      rows.push(stmt.getAsObject());
-    }
-    stmt.free();
-    return rows;
+    return db.prepare(query).all();
   } catch {
     return [];
   }
@@ -35,14 +29,8 @@ function getAll(db: any, query: string): any[] {
 
 function getScalar(db: any, query: string, field = 'val'): number {
   try {
-    const stmt = db.prepare(query);
-    if (stmt.step()) {
-      const obj = stmt.getAsObject();
-      stmt.free();
-      return Number(obj[field]) || 0;
-    }
-    stmt.free();
-    return 0;
+    const obj = db.prepare(query).get() as any;
+    return obj ? Number(obj[field]) || 0 : 0;
   } catch {
     return 0;
   }
@@ -50,12 +38,10 @@ function getScalar(db: any, query: string, field = 'val'): number {
 
 function tableExists(db: any, tableName: string): boolean {
   try {
-    const stmt = db.prepare(
-      `SELECT name FROM sqlite_master WHERE type='table' AND name='${tableName.replace(/'/g, '')}'`
-    );
-    const has = stmt.step();
-    stmt.free();
-    return has;
+    const row = db
+      .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`)
+      .get(tableName);
+    return Boolean(row);
   } catch {
     return false;
   }
@@ -65,12 +51,10 @@ function getTableColumns(db: any, tableName: string): Set<string> {
   if (!tableExists(db, tableName)) return new Set<string>();
   const cols = new Set<string>();
   try {
-    const stmt = db.prepare(`PRAGMA table_info("${tableName.replace(/"/g, '""')}")`);
-    while (stmt.step()) {
-      const obj = stmt.getAsObject();
-      if (obj.name) cols.add(String(obj.name).toLowerCase());
+    const rows = db.prepare(`PRAGMA table_info("${tableName.replace(/"/g, '""')}")`).all() as any[];
+    for (const obj of rows) {
+      if (obj?.name) cols.add(String(obj.name).toLowerCase());
     }
-    stmt.free();
   } catch {
     // ignore
   }
@@ -264,9 +248,7 @@ export class VypMigrationService {
         vypFilePath,
         async (resolved) => {
           onProgress?.('inspecting', 30, 'Opening SQLite database read-only...');
-          const SQL = await initSqlJs();
-          const fileBuffer = fs.readFileSync(resolved.sqlitePath);
-          const db = new SQL.Database(fileBuffer);
+          const db = new Database(resolved.sqlitePath, { readonly: true, fileMustExist: true });
 
           try {
             let companyName = 'Migrated Company';
@@ -487,10 +469,8 @@ export class VypMigrationService {
       return await withResolvedVyaparSqlite(
         vypFilePath,
         async (resolved) => {
-          onProgress?.('loading', 18, 'Loading source SQLite database (read-only)...');
-          const SQL = await initSqlJs();
-          const sourceBuffer = fs.readFileSync(resolved.sqlitePath);
-          const sourceDb = new SQL.Database(sourceBuffer);
+          onProgress?.('loading', 18, 'Opening source SQLite database read-only (disk-backed)...');
+          const sourceDb = new Database(resolved.sqlitePath, { readonly: true, fileMustExist: true });
 
           try {
             const firmRows = tableExists(sourceDb, 'kb_firms')
