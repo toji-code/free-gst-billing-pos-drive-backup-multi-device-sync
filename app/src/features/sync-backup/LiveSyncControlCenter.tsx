@@ -90,6 +90,12 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
   const [status, setStatus] = useState<SyncStatusSnapshot | null>(null);
   const [discoveredHosts, setDiscoveredHosts] = useState<DiscoveredLanHost[]>([]);
   const [busy, setBusy] = useState(false);
+  const [preSwapModal, setPreSwapModal] = useState<{
+    pendingOutboxCount: number;
+    latestLocalTxnRef: string | null;
+    latestLocalTxnDate: string | null;
+    companyDbSizeBytes: number;
+  } | null>(null);
 
   // Editable device identity
   const [deviceName, setDeviceName] = useState('');
@@ -1102,12 +1108,16 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                             onClick={async () => {
                               setBusy(true);
                               try {
-                                const r = await window.api.pullLanBootstrap();
-                                if (r.success) {
-                                  onFeedback('success', `Full company sync pulled ${r.upsertedRows || 0} rows from Host!`);
-                                  window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+                                const pre = await window.api.getPreSwapSyncSummary();
+                                if (pre.success && pre.summary) {
+                                  setPreSwapModal(pre.summary);
                                 } else {
-                                  onFeedback('error', r.error || 'Full bootstrap failed.');
+                                  setPreSwapModal({
+                                    pendingOutboxCount: 0,
+                                    latestLocalTxnRef: null,
+                                    latestLocalTxnDate: null,
+                                    companyDbSizeBytes: 0,
+                                  });
                                 }
                               } finally {
                                 setBusy(false);
@@ -1264,6 +1274,74 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
           </div>
         </div>
       </div>
+
+      {preSwapModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-6 space-y-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Confirm Full Host-to-Client Company Sync
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <strong>Only this active company</strong> will be replaced with the Host PC&apos;s data.
+                An automatic pre-sync backup (<code className="font-mono">pre_sync_*.sqlite</code>) will be saved first.
+              </p>
+            </div>
+
+            {preSwapModal.pendingOutboxCount > 0 ? (
+              <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
+                <span className="font-semibold">
+                  {preSwapModal.pendingOutboxCount} unsynced local change(s) detected
+                </span>
+                {preSwapModal.latestLocalTxnRef && (
+                  <div className="mt-1 opacity-90">
+                    Latest local voucher: <span className="font-mono font-medium">{preSwapModal.latestLocalTxnRef}</span>
+                    {preSwapModal.latestLocalTxnDate ? ` (${preSwapModal.latestLocalTxnDate})` : ''}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-xs text-emerald-800 dark:text-emerald-200">
+                No unsynced local changes pending. Ready to replace cleanly from Host.
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setPreSwapModal(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                onClick={async () => {
+                  setPreSwapModal(null);
+                  setBusy(true);
+                  try {
+                    const r = await window.api.pullLanBootstrap();
+                    if (r.success) {
+                      onFeedback('success', `Full company sync pulled ${r.upsertedRows || 0} rows from Host!`);
+                      window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+                    } else {
+                      onFeedback('error', r.error || 'Full bootstrap failed.');
+                    }
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Backup &amp; Replace from Host
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

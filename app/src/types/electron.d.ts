@@ -1064,6 +1064,16 @@ export interface ElectronAPI {
     pairingPin: string;
     bootstrap?: boolean;
   }) => Promise<{ success: boolean; hostDeviceName?: string; upsertedRows?: number; status?: SyncStatusSnapshot; error?: string }>;
+  getPreSwapSyncSummary: () => Promise<{
+    success: boolean;
+    summary?: {
+      pendingOutboxCount: number;
+      latestLocalTxnRef: string | null;
+      latestLocalTxnDate: string | null;
+      companyDbSizeBytes: number;
+    };
+    error?: string;
+  }>;
   pullLanBootstrap: () => Promise<{ success: boolean; upsertedRows?: number; status?: SyncStatusSnapshot; error?: string }>;
   syncNow: () => Promise<{
     success: boolean;

@@ -574,6 +574,7 @@ contextBridge.exposeInMainWorld('api', {
   regenerateLanPairingPin: () => ipcRenderer.invoke('sync:regeneratePin'),
   pairLanHost: (input: { hostIp: string; hostPort: number; pairingPin: string; bootstrap?: boolean }) =>
     ipcRenderer.invoke('sync:pairLanHost', input),
+  getPreSwapSyncSummary: () => ipcRenderer.invoke('sync:getPreSwapSummary'),
   pullLanBootstrap: () => ipcRenderer.invoke('sync:pullBootstrap'),
   syncNow: () => ipcRenderer.invoke('sync:syncNow'),
   revokePeerAccess: (deviceId: string, ownerPin?: string) =>

@@ -366,6 +366,16 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
     }
   );
 
+  ipcMain.handle('sync:getPreSwapSummary', async () => {
+    try {
+      const activeDbPath = companyManager?.getActiveCompany()?.dbPath;
+      const summary = SyncEngineService.getPreSwapSyncSummary(activeDbPath);
+      return { success: true, summary };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to inspect pre-swap sync status.' };
+    }
+  });
+
   ipcMain.handle('sync:pullBootstrap', async () => {
     try {
       const actor = ActivityLoggerService.getCurrentActor();

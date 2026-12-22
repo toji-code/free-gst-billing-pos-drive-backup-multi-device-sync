@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import path from 'path';
 import { EventEmitter } from 'events';
 import { closeActiveDatabase, getDatabaseConnection, hasActiveDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
@@ -726,6 +727,14 @@ export class SyncEngineService {
           const incomingSeq = Number((resolvedRow as any).sync_seq ?? (resolvedRow as any).sync_version ?? 0);
           const localSeq = Number((existingRow as any)?.sync_seq ?? (existingRow as any)?.sync_version ?? 0);
           const hasMonotonicSeq = incomingSeq > 0 && localSeq > 0;
+          if (!bypassTimestampLww && !hasMonotonicSeq && existingRow?.updated_at_utc) {
+            console.warn('[sync:lww-fallback]', {
+              entity: desc.table,
+              id: incomingUuid,
+              localTs: String(existingRow.updated_at_utc),
+              incomingTs: incomingUpdated,
+            });
+          }
           const isStaleByClock = hasMonotonicSeq
             ? incomingSeq < localSeq
             : Boolean(existingRow?.updated_at_utc && incomingUpdated < String(existingRow.updated_at_utc));
@@ -1310,7 +1319,95 @@ export class SyncEngineService {
   }
 
   /**
+   * Non-blocking clock-skew detector (> 5 min difference between Host and Client clocks).
+   */
+  public static detectClockSkew(
+    hostNowMs: number,
+    clientNowMs: number = Date.now()
+  ): { skewed: boolean; diffMs: number; warning?: string } {
+    if (!Number.isFinite(hostNowMs) || !Number.isFinite(clientNowMs)) {
+      return { skewed: false, diffMs: 0 };
+    }
+    const diffMs = Math.abs(hostNowMs - clientNowMs);
+    const thresholdMs = 5 * 60 * 1000;
+    if (diffMs > thresholdMs) {
+      const mins = Math.round(diffMs / 60000);
+      return {
+        skewed: true,
+        diffMs,
+        warning: `Device clock differs from Host by ~${mins} minutes. Please enable automatic date/time sync.`,
+      };
+    }
+    return { skewed: false, diffMs };
+  }
+
+  /**
+   * Read-only pre-flight summary checked before replacing a client DB with a Host snapshot.
+   */
+  public static getPreSwapSyncSummary(targetDbPath?: string): {
+    pendingOutboxCount: number;
+    latestLocalTxnRef: string | null;
+    latestLocalTxnDate: string | null;
+    companyDbSizeBytes: number;
+  } {
+    let pendingOutboxCount = 0;
+    let latestLocalTxnRef: string | null = null;
+    let latestLocalTxnDate: string | null = null;
+    let companyDbSizeBytes = 0;
+
+    try {
+      if (targetDbPath && fs.existsSync(targetDbPath)) {
+        companyDbSizeBytes = fs.statSync(targetDbPath).size;
+      }
+      if (hasActiveDatabaseConnection()) {
+        const db = getDatabaseConnection();
+        if (!companyDbSizeBytes && db.getPath() && fs.existsSync(db.getPath())) {
+          companyDbSizeBytes = fs.statSync(db.getPath()).size;
+        }
+        try {
+          const outboxRow = db
+            .prepare(`SELECT COUNT(*) AS cnt FROM sync_outbox WHERE COALESCE(is_synced, 0) = 0`)
+            .get() as any;
+          pendingOutboxCount = Number(outboxRow?.cnt || 0);
+        } catch {
+          try {
+            const outboxRow = db.prepare(`SELECT COUNT(*) AS cnt FROM sync_outbox`).get() as any;
+            pendingOutboxCount = Number(outboxRow?.cnt || 0);
+          } catch {
+            pendingOutboxCount = 0;
+          }
+        }
+        try {
+          const txnRow = db
+            .prepare(
+              `SELECT txn_ref_number_char, txn_date FROM kb_transactions
+               WHERE COALESCE(is_deleted, 0) = 0
+               ORDER BY txn_date DESC, txn_id DESC LIMIT 1`
+            )
+            .get() as any;
+          if (txnRow) {
+            latestLocalTxnRef = txnRow.txn_ref_number_char ? String(txnRow.txn_ref_number_char) : null;
+            latestLocalTxnDate = txnRow.txn_date ? String(txnRow.txn_date) : null;
+          }
+        } catch {
+          // ignore if table absent
+        }
+      }
+    } catch {
+      // safe read-only fallback
+    }
+
+    return {
+      pendingOutboxCount,
+      latestLocalTxnRef,
+      latestLocalTxnDate,
+      companyDbSizeBytes,
+    };
+  }
+
+  /**
    * Imports a full company snapshot into an isolated same-volume `.sync.tmp` SQLite file,
+   * preserves a timestamped pre-sync backup (`pre_sync_<YYYYMMDD_HHmmss>.sqlite`, keeping last 3),
    * verifies SHA-256 + PRAGMA quick_check read-only BEFORE touching the live database,
    * backs up live DB to `.sync.bak`, removes stale `-wal`/`-shm`/`-journal` sidecars,
    * atomically swaps via fs.renameSync(), reopens with full WAL PRAGMAs, and emits one coalesced sync:completed event.
@@ -1319,8 +1416,9 @@ export class SyncEngineService {
     snapshot: FullCompanySnapshot,
     targetDbPath: string,
     onProgress?: (stage: string, percent: number) => void,
-    expectedSha256?: string
-  ): Promise<{ upsertedRows: number; sha256: string }> {
+    expectedSha256?: string,
+    preservePreSyncBackup = true
+  ): Promise<{ upsertedRows: number; sha256: string; preSyncBackupPath?: string }> {
     const tmpPath = `${targetDbPath}.sync.tmp`;
     const bakPath = `${targetDbPath}.sync.bak`;
     const removeSidecars = (basePath: string) => {
@@ -1385,6 +1483,41 @@ export class SyncEngineService {
         verifyDb.close();
       }
 
+      // Save a persistent timestamped pre-sync snapshot (keeps last 3) so unsynced local work is never silently lost
+      let preSyncBackupPath: string | undefined;
+      if (preservePreSyncBackup && fs.existsSync(targetDbPath)) {
+        try {
+          const backupsDir = path.join(path.dirname(targetDbPath), 'pre_sync_backups');
+          if (!fs.existsSync(backupsDir)) fs.mkdirSync(backupsDir, { recursive: true });
+          const now = new Date();
+          const pad = (n: number) => String(n).padStart(2, '0');
+          const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+          const destBak = path.join(backupsDir, `pre_sync_${stamp}.sqlite`);
+          const tmpPreBak = `${destBak}.tmp`;
+          if (hasActiveDatabaseConnection() && getDatabaseConnection().getPath() === targetDbPath) {
+            getDatabaseConnection().backup(tmpPreBak);
+          } else {
+            fs.copyFileSync(targetDbPath, tmpPreBak);
+          }
+          fs.renameSync(tmpPreBak, destBak);
+          preSyncBackupPath = destBak;
+
+          // Prune old pre_sync snapshots (keep last 3)
+          const existingBaks = fs
+            .readdirSync(backupsDir)
+            .filter((f) => f.startsWith('pre_sync_') && f.endsWith('.sqlite'))
+            .sort()
+            .reverse();
+          for (const stale of existingBaks.slice(3)) {
+            try {
+              fs.unlinkSync(path.join(backupsDir, stale));
+            } catch {}
+          }
+        } catch (bakErr) {
+          console.warn('[SyncEngine] Pre-sync backup warning:', bakErr);
+        }
+      }
+
       // Close active connection, create rollback backup, and clear stale sidecars
       if (hasActiveDatabaseConnection()) {
         closeActiveDatabase();
@@ -1413,7 +1546,7 @@ export class SyncEngineService {
         affectedPeriods: [],
       });
 
-      return { upsertedRows: res.upsertedRows, sha256 };
+      return { upsertedRows: res.upsertedRows, sha256, ...(preSyncBackupPath ? { preSyncBackupPath } : {}) };
     } catch (err) {
       if (stagingConn) {
         try {
