@@ -10,7 +10,8 @@ import {
   FileBarChart2,
   Settings,
   ArrowLeftRight,
-  ChevronLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   ChevronRight,
   ChevronDown,
   Zap,
@@ -1276,6 +1277,31 @@ export const LeftSidebar: React.FC = () => {
         sidebarWidthClass
       )}
     >
+      {/* Top Compact Collapse Toggle */}
+      <div
+        className={cn(
+          'flex items-center px-2 pt-2 pb-1 shrink-0',
+          sidebarCollapsed ? 'justify-center' : 'justify-end'
+        )}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleSidebar();
+          }}
+          title={sidebarCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="h-7 w-7 rounded-md flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/90 transition-colors cursor-pointer"
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen className="w-4 h-4" />
+          ) : (
+            <PanelLeftClose className="w-4 h-4" />
+          )}
+        </button>
+      </div>
+
       {/* Navigation Links */}
       <nav
         ref={navScrollRef}
@@ -1288,7 +1314,7 @@ export const LeftSidebar: React.FC = () => {
         </div>
       </nav>
 
-      {/* Bottom Footer Area: My Company flush directly above Collapse Menu */}
+      {/* Bottom Footer Area: Active Company Card */}
       <div className="border-t border-white/10 px-2.5 py-2 flex flex-col gap-1.5 shrink-0">
         {canAccessRoute('my-company') ? (
           <button
@@ -1349,20 +1375,6 @@ export const LeftSidebar: React.FC = () => {
             )}
           </div>
         )}
-
-        {/* Collapse Toggle */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleSidebar();
-          }}
-          className="w-full h-8 px-3 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors text-xs"
-          title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-        >
-          {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-          {!sidebarCollapsed && <span className="ml-2 font-medium">Collapse Menu</span>}
-        </button>
       </div>
     </aside>
   );

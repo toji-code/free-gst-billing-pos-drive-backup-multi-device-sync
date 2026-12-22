@@ -276,6 +276,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         return;
       }
 
+      // 1.2 Ctrl/Cmd + B -> Toggle Left Sidebar
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'b') {
+        e.preventDefault();
+        useUIStore.getState().toggleSidebar();
+        return;
+      }
+
       // 1.5 Ctrl/Cmd + L -> Switch User / Lock Terminal when lock mode enabled
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'l') {
         const authState = useAuthStore.getState();
