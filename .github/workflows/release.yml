@@ -53,6 +53,11 @@ jobs:
         working-directory: app
         run: npm run typecheck
 
+      - name: Rebuild better-sqlite3 for Node.js test runtime
+        working-directory: app
+        shell: bash
+        run: npm rebuild better-sqlite3 --build-from-source=false || npm rebuild better-sqlite3
+
       - name: Run automated unit & integration tests
         working-directory: app
         run: npm test
