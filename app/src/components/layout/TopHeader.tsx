@@ -888,7 +888,7 @@ export const TopHeader: React.FC = () => {
               {/* Official circular WhatsApp phone-in-speech-bubble SVG */}
               <svg
                 viewBox="0 0 32 32"
-                className="w-4 h-4 shrink-0"
+                className="w-5 h-5 shrink-0"
                 aria-hidden="true"
               >
                 <circle
@@ -1403,7 +1403,19 @@ export const TopHeader: React.FC = () => {
           </Button>
         )}
 
-        {/* Google Account Status Pill & Dropdown Popover (beside Settings gear icon) */}
+        {canAccessRoute('settings') && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setCurrentRoute('settings')}
+            title="Settings"
+            className="h-9 w-9 p-0 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
+          >
+            <Settings className="w-4 h-4" />
+          </Button>
+        )}
+
+        {/* Google Account Status Pill & Dropdown Popover (far right) */}
         <div className="relative shrink-0" ref={googlePopoverRef}>
           <button
             type="button"
@@ -1644,18 +1656,6 @@ export const TopHeader: React.FC = () => {
             </div>
           )}
         </div>
-
-        {canAccessRoute('settings') && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setCurrentRoute('settings')}
-            title="Settings"
-            className="h-9 w-9 p-0 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
-          >
-            <Settings className="w-4 h-4" />
-          </Button>
-        )}
       </div>
 
       <ShortcutsModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
