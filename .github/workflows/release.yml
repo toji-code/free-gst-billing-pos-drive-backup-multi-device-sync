@@ -49,10 +49,6 @@ jobs:
         working-directory: app
         run: npm ci
 
-      - name: Rebuild native app dependencies for Electron
-        working-directory: app
-        run: npx electron-builder install-app-deps
-
       - name: Typecheck Renderer & Electron
         working-directory: app
         run: npm run typecheck
@@ -60,6 +56,10 @@ jobs:
       - name: Run automated unit & integration tests
         working-directory: app
         run: npm test
+
+      - name: Rebuild native app dependencies for Electron
+        working-directory: app
+        run: npx electron-builder install-app-deps
 
       - name: Build production bundles
         working-directory: app
