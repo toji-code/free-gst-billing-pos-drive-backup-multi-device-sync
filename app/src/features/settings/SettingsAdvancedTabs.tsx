@@ -1145,7 +1145,7 @@ export const AccountingSettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
   );
 };
 
-export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onNavigateCategory }) => {
+export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey }) => {
   const { getBool, getVal, setSetting } = useAppSettingsStore();
   const [newCode, setNewCode] = useState('');
   const [newName, setNewName] = useState('');
@@ -1257,30 +1257,18 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
       <SettingsSectionCard
         icon={<Globe className="w-4 h-4" />}
         title="Multi-Currency Billing & Functional Currency Control"
-        description="Toggle foreign currency billing and choose which transaction workflows expose currency switchers"
+        description="Set your base business currency, foreign currency billing switches, and live FX rates"
         headerRight={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={fxSyncing}
-              onClick={() => void handleFetchLiveRates()}
-              className={SETTINGS_ACTION_BTN_CLASS}
-            >
-              {fxSyncing ? 'Updating Rates...' : 'Fetch Live Rates'}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => onNavigateCategory?.('general')}
-              className={`${SETTINGS_ACTION_BTN_CLASS} font-mono`}
-              title="Base Functional Currency is managed under General → Regional & Number Formatting"
-            >
-              Base Functional Currency: {baseSymbol} {baseCode} — Change in General →
-            </Button>
-          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={fxSyncing}
+            onClick={() => void handleFetchLiveRates()}
+            className={SETTINGS_ACTION_BTN_CLASS}
+          >
+            {fxSyncing ? 'Updating Rates...' : 'Fetch Live Rates'}
+          </Button>
         }
       >
         {fxSyncStatus && (
@@ -1288,6 +1276,24 @@ export const MultiCurrencySettingsTab: React.FC<AdvProps> = ({ highlightKey, onN
             {fxSyncStatus}
           </div>
         )}
+
+        <SettingRow
+          label="Base Business Currency"
+          description="Functional accounting & invoice currency (updates symbol globally across bills, KPIs & prints)"
+          highlight={highlightKey === 'currency_base_code' || highlightKey === 'app_currency_symbol'}
+        >
+          <ModernSelect
+            value={getVal('currency_base_code', 'INR')}
+            onChange={(e) => void setSetting('currency_base_code', e.target.value)}
+            className={`${SETTINGS_SELECT_CLASS} w-64`}
+          >
+            {BASE_CURRENCY_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.symbol} — {opt.name}
+              </option>
+            ))}
+          </ModernSelect>
+        </SettingRow>
 
         <SettingToggleRow
           checked={getBool('currency_multi_enabled', false)}

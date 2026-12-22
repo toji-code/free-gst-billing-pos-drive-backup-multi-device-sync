@@ -34,11 +34,11 @@ import { useItemStore } from '../../store/item.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useAuthStore } from '../../store/auth.store';
 import { useUIStore } from '../../store/ui.store';
-import { StandardPageHeader } from '../../components/common/StandardPageHeader';
 import { useAppSettingsStore } from '../../store/settings.store';
 import { PrintSettingsDesigner } from './PrintSettingsDesigner';
 import {
   SETTINGS_CATEGORIES,
+  SETTINGS_GROUPS,
   SETTINGS_SEARCH_INDEX,
   SettingsCategoryId,
 } from './settings-registry';
@@ -323,23 +323,82 @@ export const SettingsView: React.FC = () => {
     }
   };
 
+  const ActiveTabIcon = CATEGORY_ICONS[activeCategoryMeta.id];
+
   return (
-    <div className="space-y-5">
-      {/* Top Command Header */}
-      <StandardPageHeader
-        icon={<Sliders className="h-5 w-5" />}
-        iconClassName="bg-primary/10 text-primary border border-primary/20"
-        title="Settings & System Preferences"
-        subtitle="Configure workspace appearance, billing rules, taxes, printing, and security"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
+    <div className="flex flex-col lg:flex-row gap-5 items-start min-h-[calc(100vh-8rem)]">
+      {/* Left Settings Sidebar — starts flush at the very top */}
+      <aside className="w-full lg:w-60 xl:w-64 shrink-0 lg:sticky lg:top-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 shadow-xs space-y-4">
+        {SETTINGS_GROUPS.map((group) => {
+          const cats = SETTINGS_CATEGORIES.filter((c) => c.group === group.id);
+          if (cats.length === 0) return null;
+          return (
+            <div key={group.id} className="space-y-1">
+              <div className="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {group.label}
+              </div>
+              {cats.map((cat) => {
+                const Icon = CATEGORY_ICONS[cat.id];
+                const isActive = !searchQuery.trim() && activeCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveCategory(cat.id);
+                      setSearchQuery('');
+                    }}
+                    className={`w-full h-9 flex items-center justify-between gap-2 px-2.5 rounded-lg text-left text-[13px] font-medium transition-all ${
+                      isActive
+                        ? 'bg-primary text-primary-foreground shadow-xs font-semibold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{cat.label}</span>
+                    </span>
+                    <ChevronRight
+                      className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                        isActive ? 'opacity-100 translate-x-0.5' : 'opacity-30'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+      </aside>
+
+      {/* Right Content Area */}
+      <div className="flex-1 min-w-0 w-full max-w-5xl space-y-4">
+        {/* Right-Side Header Bar (Active Tab Title + Search + Actions) */}
+        <header className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+              <ActiveTabIcon className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight truncate">
+                {searchQuery.trim() ? 'Search Settings' : activeCategoryMeta.label}
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                {searchQuery.trim()
+                  ? `Showing matching settings across all ${SETTINGS_CATEGORIES.length} tabs`
+                  : activeCategoryMeta.subtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="relative w-full sm:w-52">
               <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search for a setting..."
-                className="h-9 w-full pl-8 pr-7 rounded-lg text-[13px] border-slate-200 dark:border-border"
+                placeholder="Search settings..."
+                className="h-9 w-full pl-8 pr-7 rounded-lg text-[13px] border-slate-200 dark:border-slate-700"
               />
               {searchQuery && (
                 <button
@@ -357,7 +416,7 @@ export const SettingsView: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-border text-[13px] gap-1.5 font-semibold"
+              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12.5px] gap-1.5 font-semibold"
               onClick={handleExportProfile}
             >
               <Download className="h-3.5 w-3.5" /> Export
@@ -367,7 +426,7 @@ export const SettingsView: React.FC = () => {
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-border text-[13px] gap-1.5 font-semibold"
+              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12.5px] gap-1.5 font-semibold"
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload className="h-3.5 w-3.5" /> Import
@@ -378,7 +437,7 @@ export const SettingsView: React.FC = () => {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-border text-[13px] gap-1.5 font-semibold"
+                className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12.5px] gap-1.5 font-semibold"
                 onClick={handleResetActiveTab}
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Reset Tab
@@ -387,7 +446,7 @@ export const SettingsView: React.FC = () => {
 
             <Badge
               variant={isSaving || !loaded ? 'outline' : 'success'}
-              className="h-9 px-3 text-[12.5px] font-semibold gap-1.5 rounded-lg"
+              className="h-9 px-3 text-[12px] font-semibold gap-1.5 rounded-lg whitespace-nowrap"
             >
               {isSaving || !loaded ? (
                 <>
@@ -395,62 +454,27 @@ export const SettingsView: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <Check className="h-3.5 w-3.5" /> All Changes Saved
+                  <Check className="h-3.5 w-3.5" /> Saved
                 </>
               )}
             </Badge>
           </div>
-        }
-      />
+        </header>
 
-      {bannerMessage && (
-        <div className="px-4 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[13px] font-medium flex items-center justify-between">
-          <span>{bannerMessage}</span>
-          <button
-            type="button"
-            onClick={() => setBannerMessage(null)}
-            className="text-current opacity-70 hover:opacity-100"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+        {bannerMessage && (
+          <div className="px-4 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[13px] font-medium flex items-center justify-between">
+            <span>{bannerMessage}</span>
+            <button
+              type="button"
+              onClick={() => setBannerMessage(null)}
+              className="text-current opacity-70 hover:opacity-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
-      {/* Split Workspace: 14-Category Rail + Content / Global Search */}
-      <div className="flex flex-col lg:flex-row gap-5 items-start">
-        <aside className="w-full lg:w-60 shrink-0 rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card p-2 shadow-xs space-y-1">
-          {SETTINGS_CATEGORIES.map((cat) => {
-            const Icon = CATEGORY_ICONS[cat.id];
-            const isActive = !searchQuery.trim() && activeCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => {
-                  setActiveCategory(cat.id);
-                  setSearchQuery('');
-                }}
-                className={`w-full h-9 flex items-center justify-between gap-2 px-3 rounded-lg text-left text-[13px] font-semibold transition-all ${
-                  isActive
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-slate-700 dark:text-foreground/85 hover:bg-slate-100 dark:hover:bg-secondary/70 hover:text-slate-900 dark:hover:text-foreground'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{cat.label}</span>
-                </span>
-                <ChevronRight
-                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                    isActive ? 'opacity-100 translate-x-0.5' : 'opacity-40'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </aside>
-
-        <div className="flex-1 min-w-0 w-full">
+        <div className="w-full min-w-0">
           {searchQuery.trim() ? (
             <Card className="border-border/80">
               <CardContent className="p-5 space-y-4">

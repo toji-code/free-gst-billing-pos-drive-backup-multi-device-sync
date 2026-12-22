@@ -15,8 +15,23 @@ export type SettingsCategoryId =
   | 'security-access'
   | 'shortcuts';
 
+export type SettingsGroupId = 'workspace' | 'billing' | 'catalog' | 'system';
+
+export interface SettingsGroupMeta {
+  id: SettingsGroupId;
+  label: string;
+}
+
+export const SETTINGS_GROUPS: SettingsGroupMeta[] = [
+  { id: 'workspace', label: 'Workspace' },
+  { id: 'billing', label: 'Billing & Sales' },
+  { id: 'catalog', label: 'Catalog & Books' },
+  { id: 'system', label: 'System' },
+];
+
 export interface SettingsCategoryMeta {
   id: SettingsCategoryId;
+  group: SettingsGroupId;
   label: string;
   subtitle: string;
   keys: string[];
@@ -34,20 +49,13 @@ export interface SettingsSearchItem {
 export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   {
     id: 'general',
+    group: 'workspace',
     label: 'General',
-    subtitle: 'Theme, typography, currency, date & quantity formats, and default time periods',
+    subtitle: 'Business identity, regional formats, startup page, and default time periods',
     keys: [
-      'app_theme_mode',
-      'app_accent_palette',
-      'app_font_scale_pct',
-      'app_font_family',
-      'app_table_density',
-      'app_screen_scale',
       'app_startup_page',
       'app_number_system',
       'app_date_format',
-      'currency_base_code',
-      'app_currency_symbol',
       'app_amount_decimals',
       'app_qty_decimals',
       'default_period_home',
@@ -59,12 +67,22 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'theme',
+    group: 'workspace',
     label: 'Theme',
-    subtitle: 'Light, Dark, or System appearance mode and top bar quick-switcher toggle',
-    keys: ['app_theme_mode', 'app_show_theme_button_topbar'],
+    subtitle: 'Light, Dark, or System mode, accent palette, typography, density, and zoom',
+    keys: [
+      'app_theme_mode',
+      'app_show_theme_button_topbar',
+      'app_accent_palette',
+      'app_font_scale_pct',
+      'app_font_family',
+      'app_table_density',
+      'app_screen_scale',
+    ],
   },
   {
     id: 'taskbar-sidebar',
+    group: 'workspace',
     label: 'Taskbar & Sidebar',
     subtitle: 'Left navigation order, font sizing, visibility, and default first sub-pages',
     keys: [
@@ -102,6 +120,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'transaction',
+    group: 'billing',
     label: 'Transaction',
     subtitle: 'Billing modules, form behavior, voucher columns, rounding, terms & prefixes',
     keys: [
@@ -129,6 +148,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'pos',
+    group: 'billing',
     label: 'POS & Hardware',
     subtitle: 'Counter POS print routing, checkout automation, quick tenders & price lock',
     keys: [
@@ -144,18 +164,21 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'print',
+    group: 'billing',
     label: 'Print & Templates',
     subtitle: 'Regular A4/A5 & 58mm/80mm thermal invoice designer, UPI QR, logo & headings',
     keys: [],
   },
   {
     id: 'taxes',
+    group: 'billing',
     label: 'Taxes & GST',
     subtitle: 'Firm GST registration summary & active GST tax rate slabs (kb_tax_codes)',
     keys: [],
   },
   {
     id: 'message',
+    group: 'billing',
     label: 'Transaction Messages',
     subtitle: 'Automated WhatsApp & Email dispatch triggers, PDF attachment & custom templates',
     keys: [
@@ -177,6 +200,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'marketing-store',
+    group: 'billing',
     label: 'Marketing & Store',
     subtitle: 'WhatsApp header masking, multi-account failover & Online Store display preferences',
     keys: [
@@ -189,6 +213,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'party',
+    group: 'catalog',
     label: 'Parties',
     subtitle: 'Customer loyalty points earning & POS redemption rules',
     keys: [
@@ -199,6 +224,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'item',
+    group: 'catalog',
     label: 'Items & Inventory',
     subtitle: 'Ad-hoc item rules, multi-godown transfers, default warehouse & batch tracking',
     keys: [
@@ -211,6 +237,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'accounting',
+    group: 'catalog',
     label: 'Accounting',
     subtitle: 'Financial year cycle start, CA period lock cutoff date & double-entry engine',
     keys: [
@@ -222,9 +249,12 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'multi-currency',
+    group: 'catalog',
     label: 'Multi-Currency',
-    subtitle: 'Foreign currency billing switches, dual-currency format & live exchange rates',
+    subtitle: 'Base business currency, foreign currency billing switches & live exchange rates',
     keys: [
+      'currency_base_code',
+      'app_currency_symbol',
       'currency_multi_enabled',
       'currency_display_mode',
       'currency_enable_sales',
@@ -235,6 +265,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'security-access',
+    group: 'system',
     label: 'Security & Access',
     subtitle: 'App Lock PIN, Multi-User Staff roles, inactivity timeout & cost margin privacy',
     keys: [
@@ -246,6 +277,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
   },
   {
     id: 'shortcuts',
+    group: 'workspace',
     label: 'Keyboard Shortcuts',
     subtitle: 'Double-Esc exit, button shortcut badges & custom keyboard shortcut bindings',
     keys: [
@@ -258,19 +290,21 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
 
 export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   // General
-  { key: 'app_theme_mode', category: 'general', section: 'Appearance', title: 'Desktop Theme Mode (Light / Dark / System)', description: 'Switch interface between Crisp Light, Deep Charcoal Dark, or OS System theme', keywords: 'theme dark light system mode ui color' },
-  { key: 'app_accent_palette', category: 'general', section: 'Appearance', title: 'Brand Accent Color Palette', description: 'Pick primary accent theme across buttons, highlights, and charts', keywords: 'accent color blue emerald purple teal indigo red' },
-  { key: 'app_font_scale_pct', category: 'general', section: 'Appearance', title: 'Interface Text Scale (%)', description: 'Scale overall app font readability from 90% to 135%', keywords: 'text font scale size zoom readability' },
-  { key: 'app_font_family', category: 'general', section: 'Appearance', title: 'Interface Font Family', description: 'Choose Inter, System UI, Roboto, or Monospace desktop typography', keywords: 'font family typography inter roboto mono' },
-  { key: 'app_table_density', category: 'general', section: 'Appearance', title: 'Table Row Density', description: 'Switch tables between Compact, Comfortable, and Spacious padding', keywords: 'table row density spacing compact comfortable' },
-  { key: 'app_screen_scale', category: 'general', section: 'Appearance', title: 'Display Zoom Scale', description: 'Adjust viewport zoom (90% / 100% / 110% / 125%)', keywords: 'zoom screen scale display viewport' },
   { key: 'app_startup_page', category: 'general', section: 'Startup', title: 'Default Startup Landing Page', description: 'Select which workspace screen opens right after unlocking', keywords: 'startup landing page home dashboard pos sale' },
   { key: 'app_number_system', category: 'general', section: 'Regional', title: 'Number Formatting System (Indian vs International)', description: 'Toggle 1,25,000 Lakhs/Crores vs 125,000 Millions grouping', keywords: 'number format indian international lakhs crores millions' },
   { key: 'app_date_format', category: 'general', section: 'Regional', title: 'Date Display Format', description: 'Display dates in DD-MM-YYYY, DD/MM/YYYY, MM-DD-YYYY, or YYYY-MM-DD across invoices and tables', keywords: 'date format dd-mm-yyyy mm-dd-yyyy yyyy-mm-dd' },
-  { key: 'currency_base_code', category: 'general', section: 'Regional', title: 'Base Business Currency & Symbol', description: 'Set primary accounting currency and global symbol across bills, KPIs, and prints', keywords: 'currency symbol rupee dollar euro pound aed sgd base' },
   { key: 'app_amount_decimals', category: 'general', section: 'Regional', title: 'Amount Decimal Places', description: 'Configure 0, 2, or 3 decimal places for currency values', keywords: 'amount decimal precision 2 places paise cents' },
   { key: 'app_qty_decimals', category: 'general', section: 'Regional', title: 'Quantity Decimal Places', description: 'Configure 0, 2, or 3 decimals for item quantities on invoices and stock tables', keywords: 'quantity decimals stock units precision' },
   { key: 'default_period_home', category: 'general', section: 'Periods', title: 'Default Time Period Filters Across Pages', description: 'Choose pre-selected date filter for Home, Sale, Purchase, Reports & Accounting', keywords: 'default period filter this month today year quarter' },
+
+  // Theme
+  { key: 'app_theme_mode', category: 'theme', section: 'Appearance', title: 'Desktop Theme Mode (Light / Dark / System)', description: 'Switch interface between Crisp Light, Deep Charcoal Dark, or OS System theme', keywords: 'theme dark light system mode ui color' },
+  { key: 'app_show_theme_button_topbar', category: 'theme', section: 'Top Bar', title: 'Show Theme Switcher in Top Bar', description: 'Show or hide the quick Light/Dark toggle icon in the top header bar', keywords: 'theme switcher topbar header toggle button' },
+  { key: 'app_accent_palette', category: 'theme', section: 'Appearance', title: 'Brand Accent Color Palette', description: 'Pick primary accent theme across buttons, highlights, and charts', keywords: 'accent color blue emerald purple teal indigo red' },
+  { key: 'app_font_scale_pct', category: 'theme', section: 'Typography', title: 'Interface Text Scale (%)', description: 'Scale overall app font readability from 90% to 135%', keywords: 'text font scale size zoom readability' },
+  { key: 'app_font_family', category: 'theme', section: 'Typography', title: 'Interface Font Family', description: 'Choose Inter, System UI, Roboto, or Monospace desktop typography', keywords: 'font family typography inter roboto mono' },
+  { key: 'app_table_density', category: 'theme', section: 'Density', title: 'Table Row Density', description: 'Switch tables between Compact, Comfortable, and Spacious padding', keywords: 'table row density spacing compact comfortable' },
+  { key: 'app_screen_scale', category: 'theme', section: 'Density', title: 'Display Zoom Scale', description: 'Adjust viewport zoom (90% / 100% / 110% / 120%)', keywords: 'zoom screen scale display viewport' },
 
   // Taskbar & Sidebar
   { key: 'app_sidebar_font_px', category: 'taskbar-sidebar', section: 'Typography', title: 'Sidebar Navigation Text Size', description: 'Scale left navigation menu label size smoothly from 12px to 18px', keywords: 'sidebar font size text menu navigation scale' },
@@ -323,6 +357,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   { key: 'acc_enabled', category: 'accounting', section: 'Ledger Engine', title: 'Enable Double-Entry Accounting Engine', description: 'Show or hide Day Book, Journal Vouchers, Trial Balance & Financial Statements', keywords: 'double entry accounting ledger day book balance sheet' },
 
   // Multi-Currency
+  { key: 'currency_base_code', category: 'multi-currency', section: 'Base Currency', title: 'Base Business Currency & Symbol', description: 'Set primary accounting currency and global symbol across bills, KPIs, and prints', keywords: 'currency symbol rupee dollar euro pound aed sgd base' },
   { key: 'currency_multi_enabled', category: 'multi-currency', section: 'FX Billing', title: 'Enable Multi-Currency Billing & Foreign Exchange Rates', description: 'Toggle multi-currency switcher on Sales, Purchases & POS and edit live FX rates', keywords: 'multi currency forex exchange rate usd eur gbp aed dual currency' },
 
   // Security & Access

@@ -41,15 +41,15 @@ export const SettingsSectionCard: React.FC<SettingsSectionCardProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-border">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+          <div className="h-9 w-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
             {icon}
           </div>
           <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold text-slate-900 dark:text-foreground leading-tight">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-foreground leading-tight">
               {title}
             </h3>
             {description && (
-              <p className="text-[12.5px] text-slate-500 dark:text-muted-foreground mt-0.5 leading-snug">
+              <p className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5 leading-snug">
                 {description}
               </p>
             )}

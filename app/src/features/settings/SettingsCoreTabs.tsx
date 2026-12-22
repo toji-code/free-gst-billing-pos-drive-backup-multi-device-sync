@@ -13,13 +13,12 @@ import {
   Save,
   Shield,
   Sliders,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
-import { ACCENT_PALETTES, useAppSettingsStore } from '../../store/settings.store';
-import { TextSizeOption, useUIStore } from '../../store/ui.store';
+import { useAppSettingsStore } from '../../store/settings.store';
+import { useUIStore } from '../../store/ui.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useTaxStore } from '../../store/tax.store';
 import { usePrintStore } from '../../store/print.store';
@@ -29,13 +28,12 @@ import {
   SETTINGS_SELECT_CLASS,
   SETTINGS_TEXTAREA_CLASS,
   SettingRow,
-  SettingSegmentedGroup,
   SettingToggleRow,
   SettingToggleSwitch,
   SettingsSectionCard,
 } from './SettingsPrimitives';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { BASE_CURRENCY_OPTIONS, getActiveCurrencySymbol } from '../../utils/currency';
+import { getActiveCurrencySymbol } from '../../utils/currency';
 import type { SettingsCategoryId } from './settings-registry';
 
 export { SettingToggleRow };
@@ -46,307 +44,135 @@ interface CoreTabsProps {
 }
 
 export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) => {
-  const { getBool, getVal, setSetting } = useAppSettingsStore();
-  const { setTextSize, setCurrentRoute } = useUIStore();
+  const { getVal, setSetting } = useAppSettingsStore();
+  const { setCurrentRoute } = useUIStore();
   const { activeCompany } = useCompanyStore();
 
   const isHi = (k: string) => highlightKey === k;
 
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
-        {/* Appearance & Ergonomics */}
-        <SettingsSectionCard
-          icon={<Sparkles className="w-4 h-4" />}
-          title="Appearance & Theme"
-          description="Control desktop color theme, accent palette, interface typography, and zoom scale"
-        >
-          <SettingRow
-            label="Desktop Theme Mode"
-            description="Switch workspace between Light, Dark, or follow System settings"
-            highlight={isHi('app_theme_mode')}
-          >
-            <SettingSegmentedGroup
-              value={getVal('app_theme_mode', 'light')}
-              options={[
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
-                { value: 'system', label: 'System' },
-              ]}
-              onChange={(val) => void setSetting('app_theme_mode', val)}
-            />
-          </SettingRow>
-
-          <div className="py-2.5 border-b border-slate-100/80 dark:border-border/60 space-y-2">
-            <div className="text-[13.5px] font-medium text-slate-900 dark:text-foreground">
-              Brand Accent Color Palette
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {ACCENT_PALETTES.map((pal) => {
-                const active = getVal('app_accent_palette', 'royal_blue') === pal.id;
-                return (
-                  <button
-                    key={pal.id}
-                    type="button"
-                    onClick={() => void setSetting('app_accent_palette', pal.id)}
-                    className={`h-9 px-2.5 rounded-lg border text-[12px] font-semibold flex items-center gap-2 transition-all ${
-                      active
-                        ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300'
-                        : 'border-slate-200 dark:border-border hover:bg-slate-50 dark:hover:bg-secondary text-slate-700 dark:text-foreground'
-                    }`}
-                  >
-                    <span
-                      className="w-3 h-3 rounded-full shrink-0"
-                      style={{ backgroundColor: pal.swatchHex }}
-                    />
-                    <span className="truncate">{pal.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="py-2.5 border-b border-slate-100/80 dark:border-border/60 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13.5px] font-medium text-slate-900 dark:text-foreground">
-                Global Typography Scale
+    <div className="space-y-4">
+      {/* Business Identity */}
+      <SettingsSectionCard
+        icon={<Shield className="w-4 h-4" />}
+        title="Business Identity"
+        description="Active workspace entity, GSTIN, logo & banking details"
+      >
+        <div className="p-3.5 rounded-lg border border-slate-200/80 dark:border-border bg-slate-50/70 dark:bg-secondary/30 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+              <span className="text-[13.5px] font-semibold text-slate-900 dark:text-foreground truncate">
+                {activeCompany?.name || 'My Company'}
               </span>
-              <span className="text-[12px] font-semibold text-blue-600 dark:text-blue-400">
-                {getVal('app_font_scale_pct', '112.5')}%
-              </span>
+              <Badge variant="success" className="text-[10px]">
+                ACTIVE
+              </Badge>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {[
-                { pct: '95', label: '95%', size: 'compact' as TextSizeOption },
-                { pct: '100', label: '100%', size: 'comfortable' as TextSizeOption },
-                { pct: '112.5', label: '112.5% ★', size: 'comfortable' as TextSizeOption },
-                { pct: '125', label: '125%', size: 'large' as TextSizeOption },
-                { pct: '135', label: '135%', size: 'extra-large' as TextSizeOption },
-              ].map((opt) => {
-                const active = getVal('app_font_scale_pct', '112.5') === opt.pct;
-                return (
-                  <button
-                    key={opt.pct}
-                    type="button"
-                    onClick={() => {
-                      setTextSize(opt.size);
-                      void setSetting('app_font_scale_pct', opt.pct);
-                    }}
-                    className={`h-8 px-1 text-[11px] rounded-lg border font-semibold transition-colors ${
-                      active
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'border-slate-200 dark:border-border hover:bg-slate-50 dark:hover:bg-secondary text-slate-700 dark:text-foreground'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-            <input
-              type="range"
-              min={90}
-              max={135}
-              step={2.5}
-              value={parseFloat(getVal('app_font_scale_pct', '112.5')) || 112.5}
-              onChange={(e) => void setSetting('app_font_scale_pct', e.target.value)}
-              className="w-full accent-blue-600 cursor-pointer"
-            />
-            <div className="flex justify-between text-[11px] text-slate-500 dark:text-muted-foreground">
-              <span>Compact 90%</span>
-              <span>Recommended 112.5%</span>
-              <span>Max 135%</span>
-            </div>
+            <p className="text-[12px] text-slate-500 dark:text-muted-foreground">
+              State: {activeCompany?.state || 'GST Registered'}
+              {activeCompany?.gstin ? ` · GSTIN: ${activeCompany.gstin}` : ''}
+            </p>
           </div>
-
-          <SettingRow
-            label="Interface Font Family"
-            description="Typography applied across billing, tables, and financial reports"
-            highlight={isHi('app_font_family')}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setCurrentRoute('my-company')}
+            className={SETTINGS_ACTION_BTN_CLASS}
           >
-            <ModernSelect
-              value={getVal('app_font_family', 'inter')}
-              onChange={(e) => void setSetting('app_font_family', e.target.value)}
-              className={`${SETTINGS_SELECT_CLASS} w-48`}
-            >
-              <option value="inter">Inter (Modern UI)</option>
-              <option value="jakarta">Plus Jakarta Sans</option>
-              <option value="roboto">Roboto (Classic)</option>
-              <option value="system">System UI Default</option>
-              <option value="mono">JetBrains Mono</option>
-            </ModernSelect>
-          </SettingRow>
-
-          <SettingRow
-            label="Table Row Density"
-            description="Adjust table padding across invoices, ledgers, and stock lists"
-            highlight={isHi('app_table_density')}
-          >
-            <SettingSegmentedGroup
-              value={getVal('app_table_density', 'comfortable')}
-              options={[
-                { value: 'comfortable', label: 'Comfortable' },
-                { value: 'compact', label: 'Compact' },
-              ]}
-              onChange={(val) => void setSetting('app_table_density', val)}
-            />
-          </SettingRow>
-
-          <SettingRow
-            label="Display Zoom Scale"
-            description="Global viewport zoom multiplier across windows"
-          >
-            <SettingSegmentedGroup
-              value={getVal('app_screen_scale', '100%')}
-              options={[
-                { value: '90%', label: '90%' },
-                { value: '100%', label: '100%' },
-                { value: '110%', label: '110%' },
-                { value: '120%', label: '120%' },
-              ]}
-              onChange={(val) => void setSetting('app_screen_scale', val)}
-            />
-          </SettingRow>
-
-          <SettingRow
-            label="Default Startup Landing Page"
-            description="Initial workspace opened upon app launch"
-          >
-            <ModernSelect
-              value={getVal('app_startup_page', 'dashboard')}
-              onChange={(e) => void setSetting('app_startup_page', e.target.value)}
-              className={`${SETTINGS_SELECT_CLASS} w-48`}
-            >
-              <option value="dashboard">Home Dashboard</option>
-              <option value="pos">High-Speed POS Terminal</option>
-              <option value="sales">Sale Invoices</option>
-              <option value="accounting">Accounting Day Book</option>
-            </ModernSelect>
-          </SettingRow>
-        </SettingsSectionCard>
-
-        {/* Regional & Formatting + Data Safeguards */}
-        <div className="space-y-5">
-          <SettingsSectionCard
-            icon={<Sliders className="w-4 h-4" />}
-            title="Regional & Number Formatting"
-            description="Currency symbol, decimal precision, date display format, and business preset"
-          >
-            <SettingRow
-              label="Number Formatting System"
-              description="Comma grouping used across dashboards and financial reports"
-            >
-              <ModernSelect
-                value={getVal('app_number_system', 'indian')}
-                onChange={(e) => void setSetting('app_number_system', e.target.value)}
-                className={`${SETTINGS_SELECT_CLASS} w-56`}
-              >
-                <option value="indian">Indian Lakhs / Crores ({getActiveCurrencySymbol()}12,34,567.00)</option>
-                <option value="international">International Millions ({getActiveCurrencySymbol()}1,234,567.00)</option>
-              </ModernSelect>
-            </SettingRow>
-
-            <SettingRow
-              label="Date Display Format"
-              description="Preferred date format in vouchers, registers, and filters"
-              highlight={isHi('app_date_format')}
-            >
-              <ModernSelect
-                value={getVal('app_date_format', 'DD-MM-YYYY')}
-                onChange={(e) => void setSetting('app_date_format', e.target.value)}
-                className={`${SETTINGS_SELECT_CLASS} w-56`}
-              >
-                <option value="DD-MM-YYYY">DD-MM-YYYY (03-12-2026)</option>
-                <option value="DD/MM/YYYY">DD/MM/YYYY (03/12/2026)</option>
-                <option value="YYYY-MM-DD">YYYY-MM-DD (2026-12-03)</option>
-                <option value="DD MMM YYYY">DD MMM YYYY (03 Dec 2026)</option>
-              </ModernSelect>
-            </SettingRow>
-
-            <SettingRow
-              label="Base Business Currency"
-              description="Functional accounting & invoice currency (updates symbol globally)"
-              highlight={isHi('currency_base_code') || isHi('app_currency_symbol')}
-            >
-              <ModernSelect
-                value={getVal('currency_base_code', 'INR')}
-                onChange={(e) => void setSetting('currency_base_code', e.target.value)}
-                className={`${SETTINGS_SELECT_CLASS} w-56`}
-              >
-                {BASE_CURRENCY_OPTIONS.map((opt) => (
-                  <option key={opt.code} value={opt.code}>
-                    {opt.symbol} — {opt.name}
-                  </option>
-                ))}
-              </ModernSelect>
-            </SettingRow>
-
-            <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100/80 dark:border-border/60">
-              <div>
-                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
-                  Amount Decimals
-                </label>
-                <ModernSelect
-                  value={getVal('app_amount_decimals', '2')}
-                  onChange={(e) => void setSetting('app_amount_decimals', e.target.value)}
-                  className={`${SETTINGS_SELECT_CLASS} w-full`}
-                >
-                  <option value="0">{`0 (${getActiveCurrencySymbol()}1,250)`}</option>
-                  <option value="2">{`2 (${getActiveCurrencySymbol()}1,250.00)`}</option>
-                  <option value="3">{`3 (${getActiveCurrencySymbol()}1,250.000)`}</option>
-                </ModernSelect>
-              </div>
-              <div>
-                <label className="text-[12.5px] font-medium text-slate-700 dark:text-foreground block mb-1">
-                  Quantity Decimals
-                </label>
-                <ModernSelect
-                  value={getVal('app_qty_decimals', '2')}
-                  onChange={(e) => void setSetting('app_qty_decimals', e.target.value)}
-                  className={`${SETTINGS_SELECT_CLASS} w-full`}
-                >
-                  <option value="0">0 (5 PCS)</option>
-                  <option value="2">2 (5.25 KG)</option>
-                  <option value="3">3 (5.250 KG)</option>
-                </ModernSelect>
-              </div>
-            </div>
-          </SettingsSectionCard>
-
-          <SettingsSectionCard
-            icon={<Shield className="w-4 h-4" />}
-            title="Business Identity"
-            description="Active workspace entity, GSTIN, logo & banking details"
-          >
-            <div className="p-3.5 rounded-lg border border-slate-200/80 dark:border-border bg-slate-50/70 dark:bg-secondary/30 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span className="text-[13.5px] font-semibold text-slate-900 dark:text-foreground truncate">
-                    {activeCompany?.name || 'My Company'}
-                  </span>
-                  <Badge variant="success" className="text-[10px]">
-                    ACTIVE
-                  </Badge>
-                </div>
-                <p className="text-[12px] text-slate-500 dark:text-muted-foreground">
-                  State: {activeCompany?.state || 'GST Registered'}
-                  {activeCompany?.gstin ? ` · GSTIN: ${activeCompany.gstin}` : ''}
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setCurrentRoute('my-company')}
-                className={SETTINGS_ACTION_BTN_CLASS}
-              >
-                Edit Company Profile →
-              </Button>
-            </div>
-          </SettingsSectionCard>
+            Edit Company Profile →
+          </Button>
         </div>
-      </div>
+      </SettingsSectionCard>
+
+      {/* Regional & Formatting */}
+      <SettingsSectionCard
+        icon={<Sliders className="w-4 h-4" />}
+        title="Regional, Number Formatting & Startup"
+        description="Number grouping, date display format, decimal precision, and initial launch screen"
+      >
+        <SettingRow
+          label="Number Formatting System"
+          description="Comma grouping used across dashboards and financial reports"
+          highlight={isHi('app_number_system')}
+        >
+          <ModernSelect
+            value={getVal('app_number_system', 'indian')}
+            onChange={(e) => void setSetting('app_number_system', e.target.value)}
+            className={`${SETTINGS_SELECT_CLASS} w-64`}
+          >
+            <option value="indian">Indian Lakhs / Crores ({getActiveCurrencySymbol()}12,34,567.00)</option>
+            <option value="international">International Millions ({getActiveCurrencySymbol()}1,234,567.00)</option>
+          </ModernSelect>
+        </SettingRow>
+
+        <SettingRow
+          label="Date Display Format"
+          description="Preferred date format in vouchers, registers, and filters"
+          highlight={isHi('app_date_format')}
+        >
+          <ModernSelect
+            value={getVal('app_date_format', 'DD-MM-YYYY')}
+            onChange={(e) => void setSetting('app_date_format', e.target.value)}
+            className={`${SETTINGS_SELECT_CLASS} w-64`}
+          >
+            <option value="DD-MM-YYYY">DD-MM-YYYY (03-12-2026)</option>
+            <option value="DD/MM/YYYY">DD/MM/YYYY (03/12/2026)</option>
+            <option value="YYYY-MM-DD">YYYY-MM-DD (2026-12-03)</option>
+            <option value="DD MMM YYYY">DD MMM YYYY (03 Dec 2026)</option>
+          </ModernSelect>
+        </SettingRow>
+
+        <SettingRow
+          label="Amount Decimal Places"
+          description="Precision shown on monetary amounts across bills and reports"
+          highlight={isHi('app_amount_decimals')}
+        >
+          <ModernSelect
+            value={getVal('app_amount_decimals', '2')}
+            onChange={(e) => void setSetting('app_amount_decimals', e.target.value)}
+            className={`${SETTINGS_SELECT_CLASS} w-64`}
+          >
+            <option value="0">{`0 (${getActiveCurrencySymbol()}1,250)`}</option>
+            <option value="2">{`2 (${getActiveCurrencySymbol()}1,250.00)`}</option>
+            <option value="3">{`3 (${getActiveCurrencySymbol()}1,250.000)`}</option>
+          </ModernSelect>
+        </SettingRow>
+
+        <SettingRow
+          label="Quantity Decimal Places"
+          description="Precision used for item quantities on invoices and stock registers"
+          highlight={isHi('app_qty_decimals')}
+        >
+          <ModernSelect
+            value={getVal('app_qty_decimals', '2')}
+            onChange={(e) => void setSetting('app_qty_decimals', e.target.value)}
+            className={`${SETTINGS_SELECT_CLASS} w-64`}
+          >
+            <option value="0">0 (5 PCS)</option>
+            <option value="2">2 (5.25 KG)</option>
+            <option value="3">3 (5.250 KG)</option>
+          </ModernSelect>
+        </SettingRow>
+
+        <SettingRow
+          label="Default Startup Landing Page"
+          description="Initial workspace opened upon app launch"
+          highlight={isHi('app_startup_page')}
+        >
+          <ModernSelect
+            value={getVal('app_startup_page', 'dashboard')}
+            onChange={(e) => void setSetting('app_startup_page', e.target.value)}
+            className={`${SETTINGS_SELECT_CLASS} w-64`}
+          >
+            <option value="dashboard">Home Dashboard</option>
+            <option value="pos">High-Speed POS Terminal</option>
+            <option value="sales">Sale Invoices</option>
+            <option value="accounting">Accounting Day Book</option>
+          </ModernSelect>
+        </SettingRow>
+      </SettingsSectionCard>
 
       {/* Default Analytics & Module Date/Time Period Filters */}
       <SettingsSectionCard
