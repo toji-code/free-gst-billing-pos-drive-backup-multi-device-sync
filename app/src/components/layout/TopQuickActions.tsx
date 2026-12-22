@@ -64,11 +64,11 @@ export const TopQuickActions: React.FC = () => {
       {/* Left navigation group — Dashboard + date on Home, Back + Home on other pages */}
       <div className="flex items-center gap-2 shrink-0">
         {isHomePage ? (
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+          <div className="flex items-baseline gap-2.5">
+            <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-none">
               Dashboard
-            </span>
-            <span className="text-xs text-slate-400 dark:text-slate-500">
+            </h1>
+            <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
               {new Date().toLocaleDateString('en-IN', {
                 weekday: 'short',
                 day: 'numeric',

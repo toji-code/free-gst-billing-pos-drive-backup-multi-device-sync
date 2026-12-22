@@ -1285,7 +1285,7 @@ export const LeftSidebar: React.FC = () => {
         )}
       >
         {!sidebarCollapsed && (
-          <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 select-none">
+          <span className="text-sm font-bold uppercase tracking-wider text-slate-100 select-none">
             Menu
           </span>
         )}
