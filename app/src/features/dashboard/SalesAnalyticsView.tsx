@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Calendar,
+  CheckCircle2,
   ChevronRight,
   CreditCard,
   Download,
@@ -8,6 +9,7 @@ import {
   FileText,
   Printer,
   Search,
+  ShoppingBag,
   ShoppingCart,
   TrendingDown,
   TrendingUp,
@@ -24,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
 import { useItemStore } from '../../store/item.store';
+import { usePartyStore } from '../../store/party.store';
 import { useCompanyStore } from '../../store/company.store';
 import { toTitleCase } from '../../utils/text-format';
 import { Button } from '../../components/ui/button';
@@ -258,7 +261,7 @@ export const SalesAnalyticsView: React.FC = () => {
   return (
     <div className="space-y-4 text-foreground select-text">
       {/* =========================================================================
-          ROW 1: HEADER (Clean title on left, mode switcher & exports on right)
+          ROW 1: HEADER (Clean title on left, utility exports on right)
       ========================================================================= */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
@@ -270,33 +273,8 @@ export const SalesAnalyticsView: React.FC = () => {
           </p>
         </div>
 
-        {/* Mode Switcher (Sales | Purchases) + Export Toolbar */}
+        {/* Export Utility Buttons */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setAnalyticsMode('sales', { pushHistory: true })}
-              className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-                !isPurchaseMode
-                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-bold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Sales
-            </button>
-            <button
-              type="button"
-              onClick={() => setAnalyticsMode('purchase', { pushHistory: true })}
-              className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-                isPurchaseMode
-                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-bold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Purchases
-            </button>
-          </div>
-
           <Button
             size="sm"
             variant="outline"
@@ -318,6 +296,38 @@ export const SalesAnalyticsView: React.FC = () => {
             <Printer className="w-3.5 h-3.5 text-blue-600" />
             <span>PDF / Print</span>
           </Button>
+        </div>
+      </div>
+
+      {/* =========================================================================
+          PRIMARY MODE SWITCHER (Sales Analytics | Purchase Analytics)
+      ========================================================================= */}
+      <div className="flex items-center">
+        <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setAnalyticsMode('sales', { pushHistory: true })}
+            className={`inline-flex items-center gap-2 px-5 py-2 text-sm rounded-lg transition-all cursor-pointer ${
+              !isPurchaseMode
+                ? 'font-semibold bg-white text-blue-600 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                : 'font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+            }`}
+          >
+            <TrendingUp className="w-4 h-4" />
+            <span>Sales Analytics</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAnalyticsMode('purchase', { pushHistory: true })}
+            className={`inline-flex items-center gap-2 px-5 py-2 text-sm rounded-lg transition-all cursor-pointer ${
+              isPurchaseMode
+                ? 'font-semibold bg-white text-blue-600 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                : 'font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>Purchase Analytics</span>
+          </button>
         </div>
       </div>
 
@@ -932,134 +942,247 @@ export const SalesAnalyticsView: React.FC = () => {
       {/* =========================================================================
           PARTY INTELLIGENCE (Top Customers/Suppliers, Inactive, Receivables/Payables)
       ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Top 10 Customers / Suppliers */}
-        <Card
-          onClick={() => setDrilldownView(isPurchaseMode ? 'top-suppliers' : 'top-customers')}
-          className="p-5 bg-card border-border shadow-xs cursor-pointer hover:border-blue-500/50 hover:shadow-md transition-all"
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Users className="w-4 h-4 text-blue-600" />
-              <span>{isPurchaseMode ? 'Top Suppliers' : 'Top Customers'}</span>
-            </h3>
-            <span className="text-[11px] text-blue-600 font-semibold">
-              View Full Analytics &rarr;
-            </span>
-          </div>
+      {(() => {
+        const openPartyLedger = async (partyId?: number) => {
+          const store = usePartyStore.getState();
+          if (partyId) {
+            let found = store.parties.find((p) => Number(p.name_id) === Number(partyId));
+            if (!found && window.api?.getParty) {
+              try {
+                found = (await window.api.getParty(partyId)) || undefined;
+              } catch {
+                // fallback to parties list
+              }
+            }
+            if (found) store.selectParty(found);
+          }
+          useUIStore.getState().navigateTo('parties');
+        };
 
-          <div className="space-y-3">
-            {(!analytics?.topCustomers || analytics.topCustomers.length === 0) ? (
-              <div className="text-xs text-muted-foreground py-6 text-center">
-                No {isPurchaseMode ? 'supplier' : 'customer'} transactions in period.
-              </div>
-            ) : (
-              analytics.topCustomers.map((c) => (
-                <div key={c.partyId} className="flex items-center justify-between text-xs py-1 border-b border-border/40 last:border-0">
-                  <div className="overflow-hidden pr-2">
-                    <div className="font-semibold text-foreground truncate">{c.partyName}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">{c.phone || 'No Phone'}</div>
+        const getInitials = (name: string) => {
+          const parts = toTitleCase(name).split(' ').filter(Boolean);
+          if (parts.length === 0) return 'P';
+          if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+          return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+        };
+
+        const topList = analytics?.topCustomers || [];
+        const inactiveList = analytics?.inactiveCustomers || [];
+        const recList = analytics?.receivablesByCustomer || [];
+        const sym = getActiveCurrencySymbol();
+        const locale = getBaseCurrencyMeta().locale;
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+            {/* Top Customers / Suppliers */}
+            <Card className="p-5 bg-card border-border shadow-xs h-full flex flex-col">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-border mb-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="h-8 w-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-bold font-mono text-blue-600 dark:text-blue-400">
-                      {getActiveCurrencySymbol()} {c.totalSales.toLocaleString(getBaseCurrencyMeta().locale)}
-                    </div>
-                    <div className="text-[10px] text-muted-foreground font-mono">
-                      {c.invoiceCount} bills
-                    </div>
-                  </div>
+                  <h3 className="text-sm font-bold text-foreground truncate">
+                    {isPurchaseMode ? 'Top Suppliers' : 'Top Customers'}
+                  </h3>
+                  <span className="text-[11px] font-semibold font-mono px-1.5 py-0.5 rounded-md bg-secondary text-muted-foreground">
+                    {topList.length}
+                  </span>
                 </div>
-              ))
-            )}
-          </div>
-        </Card>
-
-        {/* Inactive Customers / Suppliers */}
-        <Card
-          onClick={() => setDrilldownView(isPurchaseMode ? 'inactive-suppliers' : 'inactive-customers')}
-          className="p-5 bg-card border-border shadow-xs cursor-pointer hover:border-amber-500/50 hover:shadow-md transition-all"
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500" />
-              <span>{isPurchaseMode ? 'Inactive Suppliers' : 'Inactive Customers'}</span>
-            </h3>
-            <span className="text-[11px] text-amber-600 font-semibold">
-              View Full Analytics &rarr;
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {(!analytics?.inactiveCustomers || analytics.inactiveCustomers.length === 0) ? (
-              <div className="text-xs text-muted-foreground py-6 text-center">
-                All {isPurchaseMode ? 'suppliers actively billed!' : 'customers actively purchased!'}
+                <button
+                  type="button"
+                  onClick={() => setDrilldownView(isPurchaseMode ? 'top-suppliers' : 'top-customers')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  <span>View All</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-            ) : (
-              analytics.inactiveCustomers.map((c) => (
-                <div key={c.partyId} className="flex items-center justify-between text-xs py-1 border-b border-border/40 last:border-0">
-                  <div className="overflow-hidden pr-2">
-                    <div className="font-semibold text-foreground truncate">{c.partyName}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">Last: {c.lastTxnDate}</div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono text-xs text-muted-foreground">
-                      Bal: {getActiveCurrencySymbol()} {c.receivableBalance.toLocaleString(getBaseCurrencyMeta().locale)}
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
 
-        {/* Receivables / Payables Ledger */}
-        <Card
-          onClick={() => setDrilldownView(isPurchaseMode ? 'payables-ledger' : 'receivables-ledger')}
-          className="p-5 bg-card border-border shadow-xs cursor-pointer hover:border-rose-500/50 hover:shadow-md transition-all"
-        >
-          <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-rose-600" />
-              <span>{isPurchaseMode ? 'Payables Ledger' : 'Receivables Ledger'}</span>
-            </h3>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={(e) => {
-                e.stopPropagation();
-                setDrilldownView(isPurchaseMode ? 'payables-ledger' : 'receivables-ledger');
-              }}
-              className="text-[11px] text-rose-600 hover:text-rose-700 h-6 px-1.5 font-semibold"
-            >
-              View Full Analytics &rarr;
-            </Button>
-          </div>
-
-          <div className="space-y-3">
-            {(!analytics?.receivablesByCustomer || analytics.receivablesByCustomer.length === 0) ? (
-              <div className="text-xs text-muted-foreground py-6 text-center">
-                Zero outstanding {isPurchaseMode ? 'payables!' : 'receivables!'}
+              <div className="max-h-[340px] overflow-y-auto divide-y divide-border/60 flex-1 pr-1">
+                {topList.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-muted-foreground">
+                    No {isPurchaseMode ? 'supplier' : 'customer'} transactions in this period.
+                  </div>
+                ) : (
+                  topList.map((c) => {
+                    const display = toTitleCase(c.partyName);
+                    return (
+                      <div
+                        key={c.partyId}
+                        onClick={() => void openPartyLedger(c.partyId)}
+                        className="h-[56px] px-2 -mx-1 rounded-lg flex items-center justify-between gap-3 hover:bg-secondary/40 transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="h-8 w-8 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {getInitials(display)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-primary transition-colors truncate">
+                              {display}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate font-mono">
+                              {c.phone || 'No Phone'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                            {sym} {c.totalSales.toLocaleString(locale)}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {c.invoiceCount} bills
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
-            ) : (
-              analytics.receivablesByCustomer.map((c) => (
-                <div key={c.partyId} className="flex items-center justify-between text-xs py-1 border-b border-border/40 last:border-0">
-                  <div className="overflow-hidden pr-2">
-                    <div className="font-semibold text-foreground truncate">{c.partyName}</div>
-                    <div className="text-[10px] text-muted-foreground font-mono">
-                      {c.pendingInvoicesCount} pending bills
-                    </div>
+            </Card>
+
+            {/* Inactive Customers / Suppliers */}
+            <Card className="p-5 bg-card border-border shadow-xs h-full flex flex-col">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-border mb-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="h-8 w-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-4 h-4" />
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-bold font-mono text-rose-600 dark:text-rose-400">
-                      {getActiveCurrencySymbol()} {c.receivableBalance.toLocaleString(getBaseCurrencyMeta().locale)}
-                    </div>
-                  </div>
+                  <h3 className="text-sm font-bold text-foreground truncate">
+                    {isPurchaseMode ? 'Inactive Suppliers' : 'Inactive Customers'}
+                  </h3>
+                  <span className="text-[11px] font-semibold font-mono px-1.5 py-0.5 rounded-md bg-secondary text-muted-foreground">
+                    {inactiveList.length}
+                  </span>
                 </div>
-              ))
-            )}
+                <button
+                  type="button"
+                  onClick={() => setDrilldownView(isPurchaseMode ? 'inactive-suppliers' : 'inactive-customers')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  <span>View All</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="max-h-[340px] overflow-y-auto divide-y divide-border/60 flex-1 pr-1">
+                {inactiveList.length === 0 ? (
+                  <div className="py-10 text-center space-y-1.5">
+                    <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
+                    <div className="text-xs font-semibold text-foreground">
+                      {isPurchaseMode ? 'All suppliers active' : 'All customers active'}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      No inactive {isPurchaseMode ? 'suppliers' : 'customers'} in this period
+                    </div>
+                  </div>
+                ) : (
+                  inactiveList.map((c) => {
+                    const display = toTitleCase(c.partyName);
+                    return (
+                      <div
+                        key={c.partyId}
+                        onClick={() => void openPartyLedger(c.partyId)}
+                        className="h-[56px] px-2 -mx-1 rounded-lg flex items-center justify-between gap-3 hover:bg-secondary/40 transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="h-8 w-8 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {getInitials(display)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-primary transition-colors truncate">
+                              {display}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate font-mono">
+                              Last: {c.lastTxnDate}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-semibold font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                            {sym} {c.receivableBalance.toLocaleString(locale)}
+                          </div>
+                          <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                            Inactive
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </Card>
+
+            {/* Receivables / Payables Ledger */}
+            <Card className="p-5 bg-card border-border shadow-xs h-full flex flex-col">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-border mb-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="h-8 w-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <CreditCard className="w-4 h-4" />
+                  </div>
+                  <h3 className="text-sm font-bold text-foreground truncate">
+                    {isPurchaseMode ? 'Payables Ledger' : 'Receivables Ledger'}
+                  </h3>
+                  <span className="text-[11px] font-semibold font-mono px-1.5 py-0.5 rounded-md bg-secondary text-muted-foreground">
+                    {recList.length}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrilldownView(isPurchaseMode ? 'payables-ledger' : 'receivables-ledger')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  <span>View All</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="max-h-[340px] overflow-y-auto divide-y divide-border/60 flex-1 pr-1">
+                {recList.length === 0 ? (
+                  <div className="py-10 text-center space-y-1.5">
+                    <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
+                    <div className="text-xs font-semibold text-foreground">
+                      Zero outstanding {isPurchaseMode ? 'payables' : 'receivables'}
+                    </div>
+                  </div>
+                ) : (
+                  recList.map((c) => {
+                    const display = toTitleCase(c.partyName);
+                    return (
+                      <div
+                        key={c.partyId}
+                        onClick={() => void openPartyLedger(c.partyId)}
+                        className="h-[56px] px-2 -mx-1 rounded-lg flex items-center justify-between gap-3 hover:bg-secondary/40 transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="h-8 w-8 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {getInitials(display)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-primary transition-colors truncate">
+                              {display}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {c.pendingInvoicesCount} pending bills
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-semibold font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                            {sym} {c.receivableBalance.toLocaleString(locale)}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            Due
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </Card>
           </div>
-        </Card>
-      </div>
+        );
+      })()}
     </div>
   );
 };
