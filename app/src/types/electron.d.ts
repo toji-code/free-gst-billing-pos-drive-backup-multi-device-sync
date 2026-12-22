@@ -1219,6 +1219,9 @@ export interface ElectronAPI {
       message?: string;
     }) => void
   ) => () => void;
+  onWhatsAppSendProgress?: (
+    callback: (evt: { percent: number; stage: string; status: 'sending' | 'sent' | 'error'; error?: string }) => void
+  ) => () => void;
   onNavGestureBegin?: (callback: () => void) => () => void;
   onNavGestureEnd?: (callback: () => void) => () => void;
   onNavSwipe?: (callback: (direction: 'left' | 'right') => void) => () => void;

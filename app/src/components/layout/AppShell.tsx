@@ -42,6 +42,7 @@ import { applySettingsToDocument, useAppSettingsStore } from '../../store/settin
 import { parseCustomShortcuts, matchesShortcutCombo } from '../../utils/keyboard-shortcuts';
 import { useNavigationGestures } from '../../hooks/useNavigationGestures';
 import { NavigationGestureIndicator } from './NavigationGestureIndicator';
+import { WhatsAppSendProgress } from '../common/WhatsAppSendProgress';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 
 interface AppShellProps {
@@ -804,9 +805,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           <main
             ref={mainScrollRef}
             data-main-scroll="true"
-            className="flex-1 overflow-y-auto px-6 pt-5 pb-8 bg-secondary/15"
+            className="w-full flex-1 overflow-y-auto overflow-x-hidden min-w-0 px-3 sm:px-4 md:px-6 xl:px-8 pt-4 pb-8 bg-secondary/15"
           >
-            {children}
+            <div className="w-full max-w-[1680px] mx-auto min-w-0">
+              {children}
+            </div>
           </main>
         </div>
       </div>
@@ -875,6 +878,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
       {/* Subtle Brave-style Back/Forward Edge Chevron Indicator */}
       <NavigationGestureIndicator registerIndicator={registerIndicator} />
+      <WhatsAppSendProgress />
     </div>
   );
 };

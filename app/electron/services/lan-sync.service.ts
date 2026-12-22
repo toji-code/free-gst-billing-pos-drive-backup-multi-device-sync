@@ -1722,6 +1722,10 @@ export class LanSyncService {
   private static startClientHttpFallbackLoop(): void {
     if (this.clientHttpSyncTimer) return;
     this.clientHttpSyncTimer = setInterval(() => {
+      // Skip redundant HTTP polling while the live WebSocket tunnel is healthy
+      if (this.clientSocket && !this.clientSocket.destroyed && this.clientSocket.writable) {
+        return;
+      }
       void this.runClientHttpDeltaExchange();
     }, CLIENT_HTTP_FALLBACK_INTERVAL_MS);
   }

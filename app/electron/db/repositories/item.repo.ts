@@ -645,7 +645,7 @@ export class ItemRepository {
   public getItemTransactionHistory(itemId: number, itemName?: string): any[] {
     const conn = this.getConn();
     const safeName = (itemName || '').trim();
-    const rows = conn.prepare(`
+    const txnRows = conn.prepare(`
       SELECT 
         li.lineitem_id,
         li.lineitem_txn_id,
@@ -677,10 +677,54 @@ export class ItemRepository {
           li.item_id = ?
           OR (li.item_id IS NULL AND LOWER(TRIM(li.item_name)) = LOWER(TRIM(?)) AND ? != '')
         )
+        AND COALESCE(t.is_deleted, 0) = 0
         AND t.txn_status != 4
       ORDER BY t.txn_date DESC, t.txn_id DESC
+      LIMIT 500
     `).all(itemId, safeName, safeName);
 
-    return rows;
+    let adjRows: any[] = [];
+    try {
+      adjRows = conn.prepare(`
+        SELECT
+          (a.adjustment_id * -1) AS lineitem_id,
+          0 AS lineitem_txn_id,
+          a.item_id,
+          ? AS item_name,
+          a.quantity,
+          0 AS lineitem_free_quantity,
+          COALESCE(a.unit_price, 0) AS priceperunit,
+          COALESCE(a.total_value, 0) AS total_amount,
+          0 AS lineitem_tax_amount,
+          0 AS lineitem_discount_amount,
+          '' AS batch_number,
+          '' AS expiry_date,
+          'Stock Adjustment' AS store_name,
+          (a.adjustment_id * -1) AS txn_id,
+          CASE WHEN UPPER(COALESCE(a.adjustment_type, '')) IN ('ADD', 'OPENING', 'IN', '1', '11') THEN 11 ELSE 12 END AS txn_type,
+          COALESCE(NULLIF(a.adjustment_reason, ''), 'Stock Adjustment') AS txn_ref_number_char,
+          COALESCE(a.adjustment_date, '') AS txn_date,
+          1 AS txn_status,
+          COALESCE(a.adjustment_date, '') AS created_at,
+          NULL AS party_id,
+          'Inventory Adjustment' AS party_name,
+          '' AS party_phone
+        FROM kb_item_adjustments a
+        WHERE a.item_id = ?
+        ORDER BY a.adjustment_date DESC, a.adjustment_id DESC
+        LIMIT 200
+      `).all(safeName, itemId);
+    } catch {
+      // kb_item_adjustments may not exist on legacy databases
+    }
+
+    const combined = [...txnRows, ...adjRows];
+    combined.sort((a, b) => {
+      const da = String(a.txn_date || '');
+      const db = String(b.txn_date || '');
+      if (db !== da) return db.localeCompare(da);
+      return Number(b.txn_id || 0) - Number(a.txn_id || 0);
+    });
+    return combined;
   }
 }

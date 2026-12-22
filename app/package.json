@@ -121,8 +121,10 @@
   "author": "BGS Billing GST Software <toji.code.dev@gmail.com>",
   "license": "MIT",
   "dependencies": {
+    "@tanstack/react-virtual": "^3.15.4",
     "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",
+    "better-sqlite3": "^13.2.0",
     "clsx": "^2.1.1",
     "fast-xml-parser": "^5.12.1",
     "jsbarcode": "^3.12.3",
@@ -139,6 +141,7 @@
     "zustand": "^5.0.3"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/jsbarcode": "^3.11.4",
     "@types/node": "^22.13.8",
     "@types/react": "^19.0.10",

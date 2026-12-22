@@ -177,6 +177,8 @@ const VALID_REPORT_PRESETS: ReadonlySet<string> = new Set([
   'all_time',
 ]);
 
+let activeReportReqSeq = 0;
+
 function getInitialReportPreset(): DatePreset {
   if (typeof localStorage === 'undefined') return 'this_month';
   const saved = localStorage.getItem('setting_default_period_reports') || '';
@@ -316,6 +318,7 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
   },
 
   loadActiveReport: async () => {
+    const reqId = ++activeReportReqSeq;
     const s = get();
     const rep = s.report;
     const range = s.isAllTime
@@ -326,26 +329,32 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
     try {
       if (rep === 'pnl') {
         const res = await window.api.getProfitAndLoss(range);
+        if (reqId !== activeReportReqSeq) return;
         if (res.success && res.data) set({ pnl: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'balance_sheet') {
         const res = await window.api.getBalanceSheet(s.isAllTime ? toLocalYMD() : s.endDate);
+        if (reqId !== activeReportReqSeq) return;
         if (res.success && res.data) set({ balanceSheet: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'cash_flow') {
         const res = await window.api.getCashFlowStatement(range);
+        if (reqId !== activeReportReqSeq) return;
         if (res.success && res.data) set({ cashFlow: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'gstr1') {
         const res = await window.api.getGSTR1Report(range);
+        if (reqId !== activeReportReqSeq) return;
         if (res.success && res.data) set({ gstr1: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'gstr2') {
         const res = await window.api.getGSTR2Report(range);
+        if (reqId !== activeReportReqSeq) return;
         if (res.success && res.data) set({ gstr2: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'gstr3b') {
         const res = await window.api.getGSTR3BSummary(range);
+        if (reqId !== activeReportReqSeq) return;
         if (res.success && res.data) set({ gstr3b: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else {
@@ -363,6 +372,7 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
           paymentMode: s.paymentModeFilter,
           status: s.statusFilter,
         });
+        if (reqId !== activeReportReqSeq) return;
         if (res.success && res.data) {
           set({ activeResult: res.data, loading: false });
         } else {
@@ -370,6 +380,7 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
         }
       }
     } catch (err: any) {
+      if (reqId !== activeReportReqSeq) return;
       set({ error: err?.message || 'Report execution failed', loading: false });
     }
   },

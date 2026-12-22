@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { AppShell } from './components/layout/AppShell';
+import { ViewErrorBoundary } from './components/common/ViewErrorBoundary';
 import { CustomTitleBar } from './components/layout/CustomTitleBar';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { DashboardView } from './features/dashboard/DashboardView';
@@ -200,9 +201,17 @@ export const App: React.FC = () => {
       case 'manufacturing':
         return <ManufacturingView />;
       case 'accounting':
-        return <AccountingView />;
+        return (
+          <ViewErrorBoundary title="Accounting & Ledger">
+            <AccountingView />
+          </ViewErrorBoundary>
+        );
       case 'reports':
-        return <ReportsView />;
+        return (
+          <ViewErrorBoundary title="Reports & GST">
+            <ReportsView />
+          </ViewErrorBoundary>
+        );
       case 'data-portability':
         return <DataPortabilityView />;
       case 'sync-multi-pc':

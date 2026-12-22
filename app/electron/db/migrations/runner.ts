@@ -907,6 +907,9 @@ export class MigrationRunner {
         'CREATE INDEX IF NOT EXISTS idx_linked_txn_dest ON kb_linked_transactions (target_txn_id)',
         'CREATE INDEX IF NOT EXISTS idx_names_active_type_name ON kb_names (name_is_active, name_type, full_name)',
         'CREATE INDEX IF NOT EXISTS idx_items_active_name ON kb_items (item_is_active, item_name)',
+        'CREATE INDEX IF NOT EXISTS idx_item_adj_item_id ON kb_item_adjustments (item_id)',
+        'CREATE INDEX IF NOT EXISTS idx_item_adj_date ON kb_item_adjustments (adjustment_date)',
+        'CREATE INDEX IF NOT EXISTS idx_txn_date_type_firm ON kb_transactions (txn_date, txn_type, txn_firm_id)',
       ];
       this.db.transaction(() => {
         for (const sql of indexStatements) {
@@ -926,6 +929,80 @@ export class MigrationRunner {
         .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
         .run('029_performance_composite_indexes');
       console.log('[Migration] 029_performance_composite_indexes applied successfully.');
+    }
+
+    // Migration 030: Covering ORDER BY / POS / Item-History indexes (eliminates TEMP B-TREE sorts)
+    const applied030 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('030_covering_order_and_pos_indexes');
+    if (!applied030) {
+      console.log('[Migration] Applying 030_covering_order_and_pos_indexes...');
+      const idx030 = [
+        'CREATE INDEX IF NOT EXISTS idx_txn_type_date_id ON kb_transactions (txn_type, txn_date DESC, txn_id DESC)',
+        'CREATE INDEX IF NOT EXISTS idx_txn_type_sub_date_id ON kb_transactions (txn_type, txn_sub_type, txn_date DESC, txn_id DESC)',
+        'CREATE INDEX IF NOT EXISTS idx_txn_firm_type_date_id ON kb_transactions (txn_firm_id, txn_type, txn_date DESC, txn_id DESC)',
+        'CREATE INDEX IF NOT EXISTS idx_txn_name_type_date_id ON kb_transactions (txn_name_id, txn_type, txn_date DESC, txn_id DESC)',
+        'CREATE INDEX IF NOT EXISTS idx_lineitems_item_txn ON kb_lineitems (item_id, lineitem_txn_id)',
+        'CREATE INDEX IF NOT EXISTS idx_item_adj_item_date ON kb_item_adjustments (item_id, adjustment_date DESC)',
+      ];
+      this.db.transaction(() => {
+        for (const sql of idx030) {
+          try {
+            this.db.exec(sql);
+          } catch {
+            // Skip gracefully if a table/column is absent
+          }
+        }
+        try {
+          this.db.exec('ANALYZE;');
+        } catch {
+          // non-fatal
+        }
+      });
+      this.db
+        .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
+        .run('030_covering_order_and_pos_indexes');
+      console.log('[Migration] 030_covering_order_and_pos_indexes applied successfully.');
+    }
+
+    // Migration 031: Prune 4 redundant overlapping indexes on kb_transactions
+    // superseded by the _id / _char composite versions from migrations 029 & 030.
+    const applied031 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('031_prune_redundant_txn_indexes');
+    if (!applied031) {
+      console.log('[Migration] Applying 031_prune_redundant_txn_indexes...');
+      const existing = new Set<string>(
+        (this.db.prepare(`SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='kb_transactions'`).all() as any[]).map(
+          (r) => String(r.name)
+        )
+      );
+      const replacements: Array<[string, string]> = [
+        ['idx_txn_type_date', 'idx_txn_type_date_id'],
+        ['idx_txn_firm_type_date', 'idx_txn_firm_type_date_id'],
+        ['idx_txn_name_type_date', 'idx_txn_name_type_date_id'],
+        ['idx_txn_ref_num', 'idx_txn_ref_number_char'],
+      ];
+      this.db.transaction(() => {
+        for (const [oldIdx, newIdx] of replacements) {
+          if (existing.has(oldIdx) && existing.has(newIdx)) {
+            try {
+              this.db.exec(`DROP INDEX IF EXISTS ${oldIdx}`);
+            } catch {
+              // non-fatal
+            }
+          }
+        }
+        try {
+          this.db.exec('ANALYZE;');
+        } catch {
+          // non-fatal
+        }
+      });
+      this.db
+        .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
+        .run('031_prune_redundant_txn_indexes');
+      console.log('[Migration] 031_prune_redundant_txn_indexes applied successfully.');
     }
 
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER

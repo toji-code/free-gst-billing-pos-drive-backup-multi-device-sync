@@ -473,6 +473,19 @@ class WhatsAppServiceImpl {
     };
   }
 
+  private emitSendProgress(evt: {
+    percent: number;
+    stage: string;
+    status: 'sending' | 'sent' | 'error';
+    error?: string;
+  }): void {
+    BrowserWindow.getAllWindows().forEach((win) => {
+      if (!win.isDestroyed()) {
+        win.webContents.send('whatsapp:send-progress', evt);
+      }
+    });
+  }
+
   private emitState(): void {
     const snapshot = this.getStatus();
     for (const win of BrowserWindow.getAllWindows()) {
@@ -1343,15 +1356,38 @@ class WhatsAppServiceImpl {
           throw new Error(slot.lastError || 'WhatsApp Web session is not connected.');
         }
 
+        this.emitSendProgress({
+          percent: 35,
+          stage: mediaObj ? 'Preparing PDF / media attachment...' : 'Verifying WhatsApp recipient...',
+          status: 'sending',
+        });
+
         const { chatId, registered } = await resolveRecipientChatId(client, sanitizedDigits);
         if (!registered) {
+          this.emitSendProgress({
+            percent: 100,
+            stage: 'Recipient not on WhatsApp',
+            status: 'error',
+            error: `Phone number +${sanitizedDigits} is not registered on WhatsApp.`,
+          });
           throw new Error(`Phone number +${sanitizedDigits} is not registered on WhatsApp.`);
         }
+
+        this.emitSendProgress({
+          percent: 60,
+          stage: 'Connected — queuing message...',
+          status: 'sending',
+        });
 
         if (mediaObj) {
           const isDoc =
             req.media?.mimeType === 'application/pdf' ||
             !String(req.media?.mimeType || '').startsWith('image/');
+          this.emitSendProgress({
+            percent: 85,
+            stage: 'Uploading media & sending via WhatsApp...',
+            status: 'sending',
+          });
           await withTimeout(
             Promise.resolve(
               client.sendMessage(chatId, mediaObj, {
@@ -1364,6 +1400,11 @@ class WhatsAppServiceImpl {
             'WhatsApp attachment dispatch timed out'
           );
         } else {
+          this.emitSendProgress({
+            percent: 85,
+            stage: 'Sending message via WhatsApp...',
+            status: 'sending',
+          });
           await withTimeout(
             Promise.resolve(
               client.sendMessage(chatId, captionOrText, {
@@ -1374,6 +1415,12 @@ class WhatsAppServiceImpl {
             'WhatsApp message dispatch timed out'
           );
         }
+
+        this.emitSendProgress({
+          percent: 100,
+          stage: 'Sent successfully!',
+          status: 'sent',
+        });
       };
 
       // Pre-flight Puppeteer frame check avoids hitting detached Frame errors on stale sessions
@@ -1430,7 +1477,15 @@ class WhatsAppServiceImpl {
     const sanitized = sanitizePhoneForWhatsApp(req.phoneNumber);
     const chatId = buildWhatsAppChatId(req.phoneNumber);
 
+    this.emitSendProgress({ percent: 10, stage: 'Preparing message & recipient...', status: 'sending' });
+
     if (!sanitized || !chatId) {
+      this.emitSendProgress({
+        percent: 100,
+        stage: 'Invalid phone number',
+        status: 'error',
+        error: 'Invalid phone number for WhatsApp.',
+      });
       const logId = repo.createCampaignLog({
         campaignId: req.campaignId ?? null,
         partyId: req.partyId ?? null,

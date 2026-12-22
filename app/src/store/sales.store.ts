@@ -46,6 +46,8 @@ interface SalesState {
   cancelTransaction: (id: number) => Promise<boolean>;
 }
 
+let salesTxnReqSeq = 0;
+
 export const useSalesStore = create<SalesState>((set, get) => ({
   transactions: [],
   selectedTransaction: null,
@@ -64,12 +66,15 @@ export const useSalesStore = create<SalesState>((set, get) => ({
   error: null,
 
   loadTransactions: async () => {
+    const reqId = ++salesTxnReqSeq;
     set({ isLoading: true, error: null });
     try {
       const filter = { ...get().filter, txn_type: get().activeDocType };
       const txns = await window.api.listSalesTransactions(filter);
+      if (reqId !== salesTxnReqSeq) return; // drop stale out-of-order response
       set({ transactions: txns, isLoading: false });
     } catch (err: any) {
+      if (reqId !== salesTxnReqSeq) return;
       console.error('[SalesStore] loadTransactions error:', err);
       set({ isLoading: false, error: err.message || 'Failed to load transactions' });
     }

@@ -602,6 +602,9 @@ export class SyncEngineService {
     let touchedStockOrTxn = false;
     let touchedSecurityPolicy = false;
     let touchedUsers = false;
+    const affectedPartyIds = new Set<number>();
+    const affectedItemIds = new Set<number>();
+    const affectedPeriods = new Set<string>();
 
     // Sort incoming events by topological descriptor order so parents apply before children
     const orderIndex = new Map<string, number>(
@@ -718,8 +721,15 @@ export class SyncEngineService {
             bypassTimestampLww = true;
           }
 
-          // Last-Write-Wins comparison (bypassed when strictly monotonic policy_version advances)
-          if (!bypassTimestampLww && existingRow?.updated_at_utc && incomingUpdated < String(existingRow.updated_at_utc)) {
+          // Last-Write-Wins comparison: prefer monotonic logical sequence (sync_seq / sync_version)
+          // when present on both sides to avoid clock-skew bugs; fall back to updated_at_utc.
+          const incomingSeq = Number((resolvedRow as any).sync_seq ?? (resolvedRow as any).sync_version ?? 0);
+          const localSeq = Number((existingRow as any)?.sync_seq ?? (existingRow as any)?.sync_version ?? 0);
+          const hasMonotonicSeq = incomingSeq > 0 && localSeq > 0;
+          const isStaleByClock = hasMonotonicSeq
+            ? incomingSeq < localSeq
+            : Boolean(existingRow?.updated_at_utc && incomingUpdated < String(existingRow.updated_at_utc));
+          if (!bypassTimestampLww && isStaleByClock) {
             db.prepare(
               `INSERT OR IGNORE INTO sync_applied_events (event_uuid, source_device_id, table_name, record_uuid, applied_at_utc)
                VALUES (?, ?, ?, ?, ?)`
@@ -809,6 +819,21 @@ export class SyncEngineService {
             direction: 'IN',
           });
 
+          if (desc.table === 'kb_names' && Number(resolvedRow.name_id || existingRow?.name_id || 0) > 0) {
+            affectedPartyIds.add(Number(resolvedRow.name_id || existingRow?.name_id));
+          } else if (Number(resolvedRow.txn_name_id || existingRow?.txn_name_id || 0) > 0) {
+            affectedPartyIds.add(Number(resolvedRow.txn_name_id || existingRow?.txn_name_id));
+          }
+          if (desc.table === 'kb_items' && Number(resolvedRow.item_id || existingRow?.item_id || 0) > 0) {
+            affectedItemIds.add(Number(resolvedRow.item_id || existingRow?.item_id));
+          } else if (Number(resolvedRow.item_id || existingRow?.item_id || 0) > 0) {
+            affectedItemIds.add(Number(resolvedRow.item_id || existingRow?.item_id));
+          }
+          const rawDate = String(resolvedRow.txn_date || existingRow?.txn_date || '');
+          if (/^\d{4}-\d{2}/.test(rawDate)) {
+            affectedPeriods.add(rawDate.slice(0, 7));
+          }
+
           applied++;
         }
 
@@ -874,6 +899,16 @@ export class SyncEngineService {
     if (applied > 0) {
       SecureVaultService.updateSyncConfig({ lastSuccessfulSyncUtc: nowUtc });
       syncEventBus.emit('remote-applied', { applied, source });
+      // Coalesced single batch completion event for renderer invalidation
+      syncEventBus.emit('sync:completed', {
+        applied,
+        skipped,
+        deferred,
+        source,
+        affectedPartyIds: Array.from(affectedPartyIds),
+        affectedItemIds: Array.from(affectedItemIds),
+        affectedPeriods: Array.from(affectedPeriods),
+      });
     }
     if (touchedSecurityPolicy || applied > 0) {
       this.evaluateSecurityPolicyAfterSync(db, touchedSecurityPolicy);

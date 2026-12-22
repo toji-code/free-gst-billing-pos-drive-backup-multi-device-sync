@@ -184,16 +184,25 @@ export class BackupVaultService {
       throw new Error('Passphrase must be at least 4 characters long.');
     }
 
-    // Persist current active DB connection
+    // Create a consistent, atomic, compacted SQLite snapshot via VACUUM INTO
+    // (never reads a live WAL database file directly).
     const conn = getDatabaseConnection();
-    conn.persist();
-
-    // Read active DB file buffer
-    const dbPath = active.dbPath;
-    if (!fs.existsSync(dbPath)) {
-      throw new Error(`Database file not found at: ${dbPath}`);
+    const os = require('os');
+    const tmpSnapshotPath = path.join(
+      os.tmpdir(),
+      `bgs-bak-snap-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`
+    );
+    let dbBuffer: Buffer;
+    try {
+      conn.backup(tmpSnapshotPath);
+      dbBuffer = fs.readFileSync(tmpSnapshotPath);
+    } finally {
+      try {
+        if (fs.existsSync(tmpSnapshotPath)) fs.unlinkSync(tmpSnapshotPath);
+      } catch {
+        // ignore temp cleanup error
+      }
     }
-    const dbBuffer = fs.readFileSync(dbPath);
 
     // Compute SHA-256 of plain database buffer
     const sha256 = crypto.createHash('sha256').update(dbBuffer).digest('hex');
@@ -447,9 +456,27 @@ export class BackupVaultService {
           ).catch(() => undefined);
         }
 
-        // Close active sql.js DB handle before overwriting target.dbPath so switchCompany does not flush stale memory over the restored file.
+        // Close active better-sqlite3 DB handle before atomically replacing target.dbPath.
         closeActiveDatabase();
-        fs.writeFileSync(target.dbPath, decryptedBuffer);
+        const restoreTmpPath = `${target.dbPath}.restore.tmp`;
+        try {
+          fs.writeFileSync(restoreTmpPath, decryptedBuffer);
+          // Remove stale WAL/SHM sidecars so SQLite never replays old frames over the restored file.
+          for (const sidecar of [`${target.dbPath}-wal`, `${target.dbPath}-shm`]) {
+            try {
+              if (fs.existsSync(sidecar)) fs.unlinkSync(sidecar);
+            } catch {
+              // ignore stale sidecar cleanup warning
+            }
+          }
+          fs.renameSync(restoreTmpPath, target.dbPath);
+        } finally {
+          try {
+            if (fs.existsSync(restoreTmpPath)) fs.unlinkSync(restoreTmpPath);
+          } catch {
+            // ignore temp cleanup warning
+          }
+        }
         await companyManager.switchCompany(target.id);
 
         // Preserve local UUID inside restored SQLite if snapshot came from legacy BGSBAK01 without UUID

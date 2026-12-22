@@ -701,6 +701,13 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('app:updateProgress', handler);
     return () => ipcRenderer.removeListener('app:updateProgress', handler);
   },
+  onWhatsAppSendProgress: (
+    callback: (evt: { percent: number; stage: string; status: 'sending' | 'sent' | 'error'; error?: string }) => void
+  ) => {
+    const handler = (_: any, evt: any) => callback(evt);
+    ipcRenderer.on('whatsapp:send-progress', handler);
+    return () => ipcRenderer.removeListener('whatsapp:send-progress', handler);
+  },
   onNavGestureBegin: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('nav:gesture-begin', handler);
