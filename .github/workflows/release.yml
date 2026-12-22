@@ -57,6 +57,10 @@ jobs:
         working-directory: app
         run: npm run typecheck
 
+      - name: Run automated unit & integration tests
+        working-directory: app
+        run: npm test
+
       - name: Build production bundles
         working-directory: app
         run: npm run build
