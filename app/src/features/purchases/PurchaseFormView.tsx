@@ -22,7 +22,6 @@ import {
   Copy,
   Boxes,
   Warehouse,
-  Eye,
 } from 'lucide-react';
 import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 import { usePurchaseStore } from '../../store/purchase.store';
@@ -219,14 +218,6 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const priceInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
-  const billUploadInputRef = useRef<HTMLInputElement>(null);
-  const [billPreviewAtt, setBillPreviewAtt] = useState<{
-    id: string;
-    name: string;
-    type: string;
-    size: number;
-    dataUrl?: string;
-  } | null>(null);
 
   const pendingItemRowRef = useRef<number | null>(null);
   const pendingPartySelectRef = useRef<boolean>(false);
@@ -402,7 +393,6 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   }, [editingTxn?.txn_id]);
 
   useEscapeKeyDismiss(batchModalRowIdx !== null, () => setBatchModalRowIdx(null));
-  useEscapeKeyDismiss(billPreviewAtt !== null, () => setBillPreviewAtt(null));
   useEscapeKeyDismiss(showCalculator, () => setShowCalculator(false));
 
   // Update active draft helper
@@ -681,36 +671,6 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       };
       reader.readAsDataURL(file);
     });
-    e.target.value = '';
-  };
-
-  const handleBillFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      setFormError('Supplier bill file exceeds 4 MB limit. Please upload a smaller image or PDF.');
-      e.target.value = '';
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const dataUrl = evt.target?.result as string;
-      const att = {
-        id: `bill-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        name: file.name,
-        type: file.type || 'application/pdf',
-        size: file.size,
-        dataUrl,
-      };
-      updateActiveDraft((prev) => ({
-        ...prev,
-        attachments: [
-          ...(prev.attachments || []).filter((a) => !a.id.startsWith('bill-')),
-          att,
-        ],
-      }));
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
   };
 
@@ -2733,42 +2693,6 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   Done
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Supplier Bill Attachment Preview Modal */}
-      {billPreviewAtt && (
-        <div
-          className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setBillPreviewAtt(null)}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2 min-w-0">
-                <Paperclip className="w-4 h-4 text-blue-600 shrink-0" />
-                <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">{billPreviewAtt.name}</h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setBillPreviewAtt(null)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 overflow-auto flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950/60">
-              {billPreviewAtt.type.startsWith('image/') && billPreviewAtt.dataUrl ? (
-                <img src={billPreviewAtt.dataUrl} alt={billPreviewAtt.name} className="max-w-full max-h-[72vh] rounded-lg object-contain shadow-sm" />
-              ) : billPreviewAtt.dataUrl ? (
-                <iframe src={billPreviewAtt.dataUrl} title={billPreviewAtt.name} className="w-full h-[70vh] rounded-lg border border-slate-200 dark:border-slate-800 bg-white" />
-              ) : (
-                <p className="text-sm text-slate-500">Preview unavailable for this attachment.</p>
-              )}
             </div>
           </div>
         </div>
