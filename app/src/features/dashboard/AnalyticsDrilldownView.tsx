@@ -69,7 +69,7 @@ const VIEW_META: Record<
     hasCategory: true,
   },
   'top-performing': {
-    title: 'Top Performing Items',
+    title: 'Most Sold Items',
     subtitle: 'Ranked by revenue or quantity sold in the selected period',
     icon: 'package',
     defaultSort: 'revenue',
