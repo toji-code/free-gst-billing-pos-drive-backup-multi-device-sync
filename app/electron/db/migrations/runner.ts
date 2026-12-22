@@ -1239,6 +1239,37 @@ export class MigrationRunner {
       console.log('[Migration] 035_normalize_title_case applied successfully.');
     }
 
+    // 36. Idempotent cleanup: remove synthetic 'Cash Sale' party row(s) while preserving transactions
+    const applied036 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('036_remove_cash_sale_party');
+
+    if (!applied036) {
+      console.log('[Migration] Applying 036_remove_cash_sale_party...');
+      this.db.transaction(() => {
+        const cashRows = this.db
+          .prepare("SELECT name_id FROM kb_names WHERE LOWER(TRIM(full_name)) = 'cash sale'")
+          .all() as Array<{ name_id: number }>;
+
+        if (cashRows.length > 0) {
+          const nullTxnStmt = this.db.prepare(
+            'UPDATE kb_transactions SET txn_name_id = NULL WHERE txn_name_id = ?'
+          );
+          const delPartyStmt = this.db.prepare('DELETE FROM kb_names WHERE name_id = ?');
+          for (const row of cashRows) {
+            nullTxnStmt.run(row.name_id);
+            delPartyStmt.run(row.name_id);
+          }
+          console.log(`[Migration] Removed ${cashRows.length} synthetic 'Cash Sale' party row(s).`);
+        }
+
+        this.db
+          .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
+          .run('036_remove_cash_sale_party');
+      });
+      console.log('[Migration] 036_remove_cash_sale_party applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

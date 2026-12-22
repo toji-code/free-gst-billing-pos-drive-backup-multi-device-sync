@@ -179,37 +179,6 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
 
   const docType = initialDocType || editorDocType || TXN_TYPE_PURCHASE_BILL;
 
-  // Apply configured per-module Default Party for new Purchase / PO / Debit Note drafts
-  const defaultPurchasePartyAppliedRef = useRef(false);
-  useEffect(() => {
-    if (editingTxn || defaultPurchasePartyAppliedRef.current || parties.length === 0) return;
-    defaultPurchasePartyAppliedRef.current = true;
-    const rawRules = useAppSettingsStore.getState().settings[DEFAULT_PARTY_RULES_KEY];
-    const defParty = getDefaultPartyForModule(
-      getDefaultPartyModuleForDocType(docType),
-      parties,
-      rawRules
-    );
-    if (!defParty) return;
-    const pid = defParty.name_id || (defParty as any).id;
-    setDrafts((prev) =>
-      prev.map((d, idx) =>
-        idx === 0 && !d.selectedPartyId && !d.supplierName
-          ? {
-              ...d,
-              selectedPartyId: pid,
-              supplierName: defParty.full_name,
-              supplierPhone: defParty.phone_number || '',
-              supplierAddress: defParty.address || '',
-              supplierGstin: defParty.name_gstin_number || '',
-              placeOfSupply: defParty.name_state || d.placeOfSupply,
-              tabTitle: defParty.full_name,
-            }
-          : d
-      )
-    );
-  }, [editingTxn, parties, docType]);
-
   // Refs for keyboard navigation pipeline & auto-linking newly created items/parties
   const partyInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
@@ -1724,9 +1693,9 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   <th className="py-3 px-2 w-20 text-center border-r border-slate-200 dark:border-slate-700">QTY</th>
                   <th className="py-3 px-2 w-20 text-center border-r border-slate-200 dark:border-slate-700">FREE QTY</th>
                   <th className="py-3 px-2 w-28 text-center border-r border-slate-200 dark:border-slate-700">UNIT</th>
-                  <th className="py-3 px-2.5 w-40 text-right border-r border-slate-200 dark:border-slate-700">
-                    <div className="flex items-center justify-between gap-1">
-                      <span>PRICE/UNIT ({activeCurrencySymbol})</span>
+                  <th className="py-2 px-2.5 min-w-[148px] text-right border-r border-slate-200 dark:border-slate-700">
+                    <div className="flex flex-col items-end gap-0.5">
+                      <span className="whitespace-nowrap">PRICE/UNIT ({activeCurrencySymbol})</span>
                       <ModernSelect
                         value={activeDraft.priceIncludesTax ? 'with' : 'without'}
                         onChange={(e) =>
@@ -1735,7 +1704,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                             priceIncludesTax: e.target.value === 'with',
                           }))
                         }
-                        className="bg-transparent text-[10px] font-medium text-slate-500 outline-none cursor-pointer"
+                        className="h-5 px-1.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300 outline-none cursor-pointer whitespace-nowrap min-w-[58px]"
                       >
                         <option value="without">Excl.</option>
                         <option value="with">Incl.</option>
@@ -2439,7 +2408,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                 txn_id: 0,
                 txn_ref_number_char: activeDraft.supplierInvoiceNumber || 'BILL-DRAFT',
                 txn_type: docType,
-                customer_name: activeDraft.supplierName || 'Cash Supplier',
+                customer_name: activeDraft.supplierName || 'Walk-in Supplier',
                 customer_phone: activeDraft.supplierPhone,
                 customer_address: activeDraft.supplierAddress,
                 customer_gstin: activeDraft.supplierGstin,

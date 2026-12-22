@@ -477,7 +477,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       id: `edit-${editingTxn.txn_id}`,
       tabTitle: editingTxn.txn_ref_number_char || 'Edit Bill',
       selectedPartyId: editingTxn.txn_name_id || null,
-      customerName: editingTxn.customer_name || 'Cash Sale',
+      customerName: editingTxn.customer_name || '',
       customerPhone: editingTxn.customer_phone || '',
       customerAddress: editingTxn.customer_address || '',
       customerGstin: editingTxn.customer_gstin || '',
@@ -907,7 +907,11 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   }, []);
 
   const handlePartyKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const totalOptions = filteredParties.length + 1; // index 0 = Cash Sale
+    const totalOptions = filteredParties.length;
+    if (totalOptions === 0) {
+      if (e.key === 'Escape') setIsPartyDropdownOpen(false);
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!isPartyDropdownOpen) setIsPartyDropdownOpen(true);
@@ -919,12 +923,8 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     } else if (e.key === 'Enter') {
       if (isPartyDropdownOpen) {
         e.preventDefault();
-        if (partyHighlightIdx === 0) {
-          handleSelectParty(null);
-        } else {
-          const picked = filteredParties[partyHighlightIdx - 1];
-          if (picked) handleSelectParty(picked);
-        }
+        const picked = filteredParties[partyHighlightIdx];
+        if (picked) handleSelectParty(picked);
       }
     } else if (e.key === 'Escape') {
       setIsPartyDropdownOpen(false);
@@ -1354,7 +1354,7 @@ Thank you for your business!`;
       txn_sub_type: 1,
       txn_ref_number_char: activeDraft.voucherNumber || undefined,
       txn_name_id: activeDraft.selectedPartyId,
-      customer_name: activeDraft.customerName || 'Cash Sale',
+      customer_name: activeDraft.customerName || 'Walk-in',
       customer_phone: activeDraft.customerPhone,
       customer_address: activeDraft.customerAddress,
       customer_gstin: activeDraft.customerGstin,
@@ -1475,7 +1475,7 @@ Thank you for your business!`;
                     : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
               >
-                <span>{draft.tabTitle || 'Cash Sale'}</span>
+                <span>{draft.tabTitle || 'Sale Draft'}</span>
                 <button
                   type="button"
                   onClick={(e) => handleCloseDraftTab(draft.id, e)}
@@ -1660,37 +1660,17 @@ Thank you for your business!`;
 
                     {/* Party Items List */}
                     <div className="max-h-60 overflow-y-auto">
-                      {/* Cash Sale Option */}
-                      <div
-                        ref={(el) => {
-                          partyDropdownRefs.current[0] = el;
-                        }}
-                        onMouseEnter={() => setPartyHighlightIdx(0)}
-                        onClick={() => handleSelectParty(null)}
-                        className={`px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition-colors border-b border-slate-100 dark:border-slate-800/60 ${
-                          partyHighlightIdx === 0
-                            ? 'bg-blue-50 dark:bg-blue-900/40 text-slate-900 dark:text-white'
-                            : 'hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <div>
-                          <div className="font-semibold text-slate-800 dark:text-white">Cash Sale</div>
-                          <div className="text-xs text-slate-400">Walk-in Customer</div>
-                        </div>
-                        <div className="font-mono text-slate-500">0</div>
-                      </div>
-
                       {filteredParties.map((party, pIdx) => {
                         const bal = party.amount || 0;
                         const isPayable = bal < 0;
-                        const highlighted = partyHighlightIdx === pIdx + 1;
+                        const highlighted = partyHighlightIdx === pIdx;
                         return (
                           <div
                             key={party.name_id || (party as any).id}
                             ref={(el) => {
-                              partyDropdownRefs.current[pIdx + 1] = el;
+                              partyDropdownRefs.current[pIdx] = el;
                             }}
-                            onMouseEnter={() => setPartyHighlightIdx(pIdx + 1)}
+                            onMouseEnter={() => setPartyHighlightIdx(pIdx)}
                             onClick={() => handleSelectParty(party)}
                             className={`px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition-colors border-b border-slate-100 dark:border-slate-800/60 ${
                               highlighted
@@ -1907,9 +1887,9 @@ Thank you for your business!`;
                     <th className="py-3 px-2 w-20 text-center border-r border-slate-200 dark:border-slate-700">FREE QTY</th>
                   )}
                   <th className="py-3 px-2 w-28 text-center border-r border-slate-200 dark:border-slate-700">UNIT</th>
-                  <th className="py-3 px-2.5 w-40 text-right border-r border-slate-200 dark:border-slate-700">
-                    <div className="flex items-center justify-between gap-1">
-                      <span>PRICE/UNIT ({activeCurrencySymbol})</span>
+                  <th className="py-2 px-2.5 min-w-[148px] text-right border-r border-slate-200 dark:border-slate-700">
+                    <div className="flex flex-col items-end gap-0.5">
+                      <span className="whitespace-nowrap">PRICE/UNIT ({activeCurrencySymbol})</span>
                       <ModernSelect
                         value={activeDraft.priceIncludesTax ? 'with' : 'without'}
                         onChange={(e) =>
@@ -1918,7 +1898,7 @@ Thank you for your business!`;
                             priceIncludesTax: e.target.value === 'with',
                           }))
                         }
-                        className="bg-transparent text-[10px] font-medium text-slate-500 outline-none cursor-pointer"
+                        className="h-5 px-1.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300 outline-none cursor-pointer whitespace-nowrap min-w-[58px]"
                       >
                         <option value="without">Excl.</option>
                         <option value="with">Incl.</option>
@@ -2617,7 +2597,7 @@ Thank you for your business!`;
                 txn_id: 0,
                 txn_ref_number_char: activeDraft.voucherNumber || 'DRAFT',
                 txn_type: docType,
-                customer_name: activeDraft.customerName || 'Cash Sale',
+                customer_name: activeDraft.customerName || 'Walk-in',
                 customer_phone: activeDraft.customerPhone,
                 customer_address: activeDraft.customerAddress,
                 customer_gstin: activeDraft.customerGstin,

@@ -18,7 +18,7 @@ export class PartyRepository {
 
   public listParties(filter?: PartyFilter): Party[] {
     const conn = this.getConn();
-    let query = 'SELECT * FROM kb_names WHERE name_is_active = 1';
+    let query = "SELECT * FROM kb_names WHERE name_is_active = 1 AND LOWER(TRIM(full_name)) != 'cash sale'";
     const params: any[] = [];
 
     if (filter?.type && filter.type > 0) {
@@ -183,7 +183,7 @@ export class PartyRepository {
 
   public getPartySummaryStats(): PartySummaryStats {
     const conn = this.getConn();
-    const rows = conn.prepare('SELECT amount, name_type FROM kb_names WHERE name_is_active = 1').all() as { amount: number; name_type: number }[];
+    const rows = conn.prepare("SELECT amount, name_type FROM kb_names WHERE name_is_active = 1 AND LOWER(TRIM(full_name)) != 'cash sale'").all() as { amount: number; name_type: number }[];
 
     let totalToReceive = 0;
     let totalToPay = 0;

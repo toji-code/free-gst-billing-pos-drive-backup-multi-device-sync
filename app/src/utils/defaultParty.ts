@@ -114,15 +114,18 @@ function filterPartiesForModule<T extends PartyLike>(
   moduleKey: DefaultPartyModuleKey,
   partiesList: T[]
 ): T[] {
+  const nonSynthetic = partiesList.filter(
+    (p) => getPartyName(p).toLowerCase() !== 'cash sale'
+  );
   const meta = DEFAULT_PARTY_MODULES.find((m) => m.key === moduleKey);
-  if (!meta) return partiesList;
+  if (!meta) return nonSynthetic;
   const targetType = meta.partyKind === 'supplier' ? 2 : 1;
-  const typed = partiesList.filter((p) => {
+  const typed = nonSynthetic.filter((p) => {
     const t = Number(p.name_type ?? 0);
     // Include explicit matching type (1=Customer, 2=Supplier) or dual/unset (0, 3)
     return t === targetType || t === 3 || t === 0;
   });
-  return typed.length > 0 ? typed : partiesList;
+  return typed.length > 0 ? typed : nonSynthetic;
 }
 
 /**
