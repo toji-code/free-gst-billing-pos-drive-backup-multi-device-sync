@@ -789,8 +789,26 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
               </div>
 
               {pieData.length === 0 ? (
-                <div className="text-xs text-muted-foreground py-4 text-center">
-                  No sales transactions found in this period.
+                <div className="text-xs text-muted-foreground py-4 text-center space-y-2.5">
+                  <p>No sales transactions found in this period.</p>
+                  {selectedGraphPeriod === 'this_month' && (
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setGraphPeriod('last_month')}
+                        className="px-2.5 py-1 rounded-md border border-border bg-secondary/70 hover:bg-secondary text-foreground font-semibold text-[11px] transition-colors"
+                      >
+                        Last Month
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setGraphPeriod('this_fiscal_year')}
+                        className="px-2.5 py-1 rounded-md border border-border bg-secondary/70 hover:bg-secondary text-foreground font-semibold text-[11px] transition-colors"
+                      >
+                        This Fiscal Year
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">

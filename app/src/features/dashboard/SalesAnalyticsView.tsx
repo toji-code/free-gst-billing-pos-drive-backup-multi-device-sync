@@ -554,8 +554,26 @@ export const SalesAnalyticsView: React.FC = () => {
             Loading analytics...
           </div>
         ) : buckets.length === 0 ? (
-          <div className="h-[370px] flex items-center justify-center text-xs text-muted-foreground">
-            No {isPurchaseMode ? 'purchase' : 'sales'} transactions found in selected period.
+          <div className="h-[370px] flex flex-col items-center justify-center gap-3 text-xs text-muted-foreground">
+            <p>No {isPurchaseMode ? 'purchase' : 'sales'} transactions found in selected period.</p>
+            {activeChip === 'this_month' && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleQuickFilter('last_month')}
+                  className="px-3 py-1.5 rounded-lg border border-border bg-secondary/70 hover:bg-secondary text-foreground font-semibold text-xs transition-colors"
+                >
+                  View Last Month
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickFilter('this_fiscal_year')}
+                  className="px-3 py-1.5 rounded-lg border border-border bg-secondary/70 hover:bg-secondary text-foreground font-semibold text-xs transition-colors"
+                >
+                  View This Fiscal Year
+                </button>
+              </div>
+            )}
           </div>
         ) : chartMode === 'spline' ? (
           <InteractiveSplineChart

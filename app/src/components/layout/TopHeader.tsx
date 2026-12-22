@@ -869,15 +869,20 @@ export const TopHeader: React.FC = () => {
               }}
               title={
                 waStatus.status === 'CONNECTED'
-                  ? `WhatsApp Connected: +${waStatus.phoneNumber} (Click for Quick Controls)`
-                  : 'WhatsApp Disconnected — Click for Quick Controls'
+                  ? 'WhatsApp Connected'
+                  : waStatus.status === 'QR_READY'
+                    ? 'WhatsApp — Scan QR to Link'
+                    : waStatus.status === 'CONNECTING'
+                      ? 'WhatsApp Connecting...'
+                      : 'WhatsApp Disconnected'
               }
-              className={`inline-flex items-center gap-2 h-9 px-3 rounded-xl border text-[12.5px] font-semibold whitespace-nowrap shrink-0 transition-all hover:opacity-95 cursor-pointer ${
+              aria-label="WhatsApp Status"
+              className={`relative inline-flex items-center justify-center h-9 w-9 rounded-lg border shrink-0 transition-all cursor-pointer ${
                 waStatus.status === 'CONNECTED'
-                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100 shadow-xs'
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25 shadow-xs'
                   : waStatus.status === 'QR_READY' || waStatus.status === 'CONNECTING'
-                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-100'
-                    : 'border-white/15 bg-white/5 text-slate-300'
+                    ? 'bg-amber-500/15 text-amber-400 border-amber-500/30 hover:bg-amber-500/25'
+                    : 'bg-white/5 text-slate-300 border-white/15 hover:bg-white/15'
               }`}
             >
               {/* Official circular WhatsApp phone-in-speech-bubble SVG */}
@@ -897,16 +902,16 @@ export const TopHeader: React.FC = () => {
                   d="M16 6.8c-5.05 0-9.15 4.02-9.15 8.98 0 1.72.5 3.38 1.44 4.82L7.2 24.9l4.46-1.06c1.36.75 2.84 1.14 4.34 1.14 5.05 0 9.15-4.02 9.15-8.98 0-2.4-.95-4.65-2.68-6.35A9.17 9.17 0 0 0 16 6.8Zm5.3 12.7c-.22.61-1.29 1.17-1.78 1.24-.47.07-1.06.1-1.72-.11-.4-.13-.91-.3-1.57-.58-2.76-1.18-4.56-3.93-4.7-4.11-.13-.18-1.12-1.48-1.12-2.82 0-1.34.7-2 .95-2.27.25-.27.54-.34.72-.34.18 0 .36 0 .52.01.17.01.4-.06.62.47.22.54.76 1.85.83 1.98.07.14.11.3.02.48-.09.18-.13.3-.27.46-.13.16-.28.36-.4.48-.13.13-.27.28-.12.55.16.27.7 1.14 1.5 1.85 1.03.91 1.9 1.2 2.18 1.33.27.14.43.11.59-.07.16-.18.67-.78.85-1.05.18-.27.36-.22.61-.13.25.09 1.59.74 1.86.88.27.14.45.2.52.31.07.11.07.66-.15 1.28Z"
                 />
               </svg>
-              <span className="tracking-tight">
-                {waStatus.status === 'CONNECTED'
-                  ? formatHeaderWaPhone(waStatus.phoneNumber)
-                  : waStatus.status === 'QR_READY'
-                    ? 'Scan WA QR'
-                    : waStatus.status === 'CONNECTING'
-                      ? 'WA Connecting...'
-                      : 'WA Offline'}
-              </span>
-              <ChevronDown className="w-3 h-3 opacity-80" />
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#050816] ${
+                  waStatus.status === 'CONNECTED'
+                    ? 'bg-emerald-400'
+                    : waStatus.status === 'QR_READY' || waStatus.status === 'CONNECTING'
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-slate-400'
+                }`}
+                aria-hidden="true"
+              />
             </button>
 
             {isWaPopoverOpen && (
@@ -1381,7 +1386,7 @@ export const TopHeader: React.FC = () => {
           size="sm"
           onClick={() => setIsShortcutsOpen(true)}
           title="Keyboard Shortcuts Reference"
-          className="h-9 w-9 p-0 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
+          className="h-9 w-9 p-0 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
         >
           <Keyboard className="w-4 h-4" />
         </Button>
@@ -1392,7 +1397,7 @@ export const TopHeader: React.FC = () => {
             size="sm"
             onClick={toggleTheme}
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="h-9 w-9 p-0 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
+            className="h-9 w-9 p-0 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-white" />}
           </Button>
@@ -1423,7 +1428,7 @@ export const TopHeader: React.FC = () => {
                 ? `Google account: ${googleUser.name || googleUser.email}`
                 : 'Sign in with Google'
             }
-            className={`relative inline-flex items-center justify-center h-8 w-8 rounded-full border transition-all cursor-pointer shrink-0 ${
+            className={`relative inline-flex items-center justify-center h-9 w-9 rounded-full border transition-all cursor-pointer shrink-0 ${
               googleConnected
                 ? 'border-emerald-400/60 bg-emerald-500/15 hover:bg-emerald-500/25 shadow-xs'
                 : 'border-white/25 bg-white/10 hover:bg-white/20'
@@ -1646,7 +1651,7 @@ export const TopHeader: React.FC = () => {
             size="sm"
             onClick={() => setCurrentRoute('settings')}
             title="Settings"
-            className="h-9 w-9 p-0 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
+            className="h-9 w-9 p-0 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
           >
             <Settings className="w-4 h-4" />
           </Button>
