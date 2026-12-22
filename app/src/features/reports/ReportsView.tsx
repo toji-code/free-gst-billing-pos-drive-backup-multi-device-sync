@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ChevronDown,
   ChevronRight,
   Download,
@@ -195,7 +196,35 @@ export const ReportsView: React.FC = () => {
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
   const [isCategorySidebarCollapsed, setIsCategorySidebarCollapsed] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const [anomalyCount, setAnomalyCount] = useState<number>(0);
+  const [anomalyBannerDismissed, setAnomalyBannerDismissed] = useState<boolean>(false);
+  const [pendingExportModal, setPendingExportModal] = useState<{
+    count: number;
+    action: () => void;
+  } | null>(null);
   const skipNextSearchResetRef = useRef(false);
+
+  const fetchAnomalyCount = async (): Promise<number> => {
+    try {
+      if (!window.api?.getNegativeStockAnomalies) return 0;
+      const res = await window.api.getNegativeStockAnomalies();
+      const count = res?.success && Array.isArray(res.data) ? res.data.length : 0;
+      setAnomalyCount(count);
+      return count;
+    } catch {
+      return 0;
+    }
+  };
+
+  const runWithAnomalyCheck = (action: () => void) => {
+    void fetchAnomalyCount().then((count) => {
+      if (count > 0) {
+        setPendingExportModal({ count, action });
+      } else {
+        action();
+      }
+    });
+  };
 
   useEffect(() => {
     if (initialSnap?.subTab && initialSnap.subTab !== report) {
@@ -226,6 +255,7 @@ export const ReportsView: React.FC = () => {
     void loadItems();
     void loadAccounts();
     void loadActiveReport();
+    void fetchAnomalyCount();
     window.api?.listStores?.().then((list: any[]) => {
       if (Array.isArray(list)) setStores(list);
     }).catch(() => {});
@@ -239,6 +269,7 @@ export const ReportsView: React.FC = () => {
   useEffect(() => {
     const onDataChanged = () => {
       void loadActiveReport();
+      void fetchAnomalyCount();
     };
     window.addEventListener('bgs:data-changed', onDataChanged);
     return () => window.removeEventListener('bgs:data-changed', onDataChanged);
@@ -891,18 +922,18 @@ export const ReportsView: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={handleExportExcel} className="h-8 gap-1.5 text-xs">
+              <Button variant="outline" size="sm" onClick={() => runWithAnomalyCheck(handleExportExcel)} className="h-8 gap-1.5 text-xs">
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
                 <span>Export Excel</span>
               </Button>
-              <Button variant="outline" size="sm" onClick={handleExportCsv} className="h-8 gap-1.5 text-xs">
+              <Button variant="outline" size="sm" onClick={() => runWithAnomalyCheck(handleExportCsv)} className="h-8 gap-1.5 text-xs">
                 <FileText className="w-3.5 h-3.5 text-sky-500" />
                 <span>Export CSV</span>
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => exportReportToPdf(`${report}_${startDate}_${endDate}`)}
+                onClick={() => runWithAnomalyCheck(() => exportReportToPdf(`${report}_${startDate}_${endDate}`))}
                 className="h-8 gap-1.5 text-xs"
               >
                 <Download className="w-3.5 h-3.5 text-indigo-500" />
@@ -917,7 +948,7 @@ export const ReportsView: React.FC = () => {
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>WhatsApp</span>
               </Button>
-              <Button size="sm" onClick={handlePrint} className="h-8 gap-1.5 text-xs">
+              <Button size="sm" onClick={() => runWithAnomalyCheck(handlePrint)} className="h-8 gap-1.5 text-xs">
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print</span>
               </Button>
@@ -933,6 +964,37 @@ export const ReportsView: React.FC = () => {
               <span>{error}</span>
             </div>
           )}
+
+          {!anomalyBannerDismissed &&
+            anomalyCount > 0 &&
+            ['gstr1', 'gstr2', 'gstr3b', 'gstr9', 'hsn_summary', 'sale_summary_hsn'].includes(report) && (
+              <div className="no-print p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200 text-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>
+                    <strong>{anomalyCount}</strong> negative stock anomaly line{anomalyCount === 1 ? '' : 's'} detected.
+                    Trimming them later may change GST &amp; report totals.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => useUIStore.getState().setCurrentRoute('negative-stock-anomalies')}
+                    className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors"
+                  >
+                    Review Anomalies →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnomalyBannerDismissed(true)}
+                    className="p-1 rounded hover:bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                    title="Dismiss banner"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
 
           {/* Contextual Filters & Inline Search inside Report Card */}
           <div className="no-print bg-card border border-border rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
@@ -1318,6 +1380,75 @@ export const ReportsView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Non-Blocking Negative Stock Anomaly Warning Modal */}
+      {pendingExportModal && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPendingExportModal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="anomaly-warn-title"
+            className="w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 id="anomaly-warn-title" className="text-sm font-bold text-foreground">
+                  Negative Stock Anomalies Detected
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  <strong className="text-foreground">{pendingExportModal.count}</strong> item line
+                  {pendingExportModal.count === 1 ? '' : 's'} have negative stock anomalies. If you trim
+                  them later, GSTR-1 and report totals may change. Would you like to review them before
+                  exporting?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 text-xs"
+                onClick={() => setPendingExportModal(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 text-xs"
+                onClick={() => {
+                  const fn = pendingExportModal.action;
+                  setPendingExportModal(null);
+                  fn();
+                }}
+              >
+                Continue Anyway
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 text-xs bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+                onClick={() => {
+                  setPendingExportModal(null);
+                  useUIStore.getState().setCurrentRoute('negative-stock-anomalies');
+                }}
+              >
+                Fix Anomalies →
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Universal Print Preview Modal */}
       <UniversalPrintPreviewModal
