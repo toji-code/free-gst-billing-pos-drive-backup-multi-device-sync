@@ -25,6 +25,7 @@ import {
 import { useUIStore } from '../../store/ui.store';
 import { useItemStore } from '../../store/item.store';
 import { useCompanyStore } from '../../store/company.store';
+import { toTitleCase } from '../../utils/text-format';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Card } from '../../components/ui/card';
@@ -593,20 +594,63 @@ export const SalesAnalyticsView: React.FC = () => {
       </Card>
 
       {/* =========================================================================
-          ITEM PERFORMANCE (Most Profitable, Most Sold, Slow-Moving)
+          ITEM PERFORMANCE (Standardized 3-Zone Header, Fixed Height & Semantic Colors)
       ========================================================================= */}
       <Card className="p-5 bg-card border-border shadow-xs">
-        {/* Clean single-row Header: Title left, Search + single View Full Analysis button right */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 mb-3 border-b border-border">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* 3-Zone Header: Title (left) | Centered Tabs | Search + View Full Analysis (right) */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 mb-2 border-b border-border">
+          <div className="flex items-center gap-2 shrink-0">
             <Package className="w-4 h-4 text-primary shrink-0" />
-            <h3 className="text-sm font-bold text-foreground whitespace-nowrap">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white whitespace-nowrap">
               {isPurchaseMode ? 'Purchased Items' : 'Item Performance'}
             </h3>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto shrink-0">
-            <div className="relative flex-1 sm:w-52">
+          {/* Dead-center Segmented Tab Bar */}
+          <div className="lg:mx-auto inline-flex flex-wrap items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveItemTab('profit')}
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                activeItemTab === 'profit'
+                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {isPurchaseMode
+                ? `Highest Spend (${analytics?.mostProfitableItems.length || 0})`
+                : `Most Profitable (${analytics?.mostProfitableItems.length || 0})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveItemTab('top')}
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                activeItemTab === 'top'
+                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {isPurchaseMode
+                ? `Top Purchased (${analytics?.topPerformingItems.length || 0})`
+                : `Most Sold (${analytics?.topPerformingItems.length || 0})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveItemTab('slow')}
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                activeItemTab === 'slow'
+                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {isPurchaseMode
+                ? `Low Stock Alert (${analytics?.slowMovingItems.length || 0})`
+                : `Slow-Moving (${analytics?.slowMovingItems.length || 0})`}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <div className="relative w-full sm:w-44">
               <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -617,9 +661,8 @@ export const SalesAnalyticsView: React.FC = () => {
               />
             </div>
 
-            <Button
-              size="sm"
-              variant="outline"
+            <button
+              type="button"
               onClick={() => {
                 const target: DrilldownViewKey = isPurchaseMode
                   ? activeItemTab === 'profit'
@@ -634,61 +677,16 @@ export const SalesAnalyticsView: React.FC = () => {
                       : 'slow-moving';
                 setDrilldownView(target);
               }}
-              className="h-8 px-3 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/10 inline-flex items-center gap-1 whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/50 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer"
             >
               <span>View Full Analysis</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
-            </Button>
-          </div>
-        </div>
-
-        {/* Sub-row: Segmented Tab Bar (Most Profitable | Most Sold | Slow-Moving) */}
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="inline-flex flex-wrap items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium gap-0.5">
-            <button
-              type="button"
-              onClick={() => setActiveItemTab('profit')}
-              className={`px-3 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                activeItemTab === 'profit'
-                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {isPurchaseMode
-                ? `Highest Spend (${analytics?.mostProfitableItems.length || 0})`
-                : `Most Profitable (${analytics?.mostProfitableItems.length || 0})`}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveItemTab('top')}
-              className={`px-3 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                activeItemTab === 'top'
-                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {isPurchaseMode
-                ? `Top Purchased (${analytics?.topPerformingItems.length || 0})`
-                : `Most Sold (${analytics?.topPerformingItems.length || 0})`}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveItemTab('slow')}
-              className={`px-3 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
-                activeItemTab === 'slow'
-                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {isPurchaseMode
-                ? `Low Stock Alert (${analytics?.slowMovingItems.length || 0})`
-                : `Slow-Moving (${analytics?.slowMovingItems.length || 0})`}
             </button>
           </div>
         </div>
 
-        {/* Tab Content Table */}
-        <div className="overflow-x-auto">
+        {/* Fixed min-height table container so switching tabs never causes layout jump */}
+        <div className="overflow-x-auto min-h-[420px]">
           {(() => {
             const openItemInRegister = async (itemId?: number) => {
               const store = useItemStore.getState();
@@ -707,71 +705,90 @@ export const SalesAnalyticsView: React.FC = () => {
             };
 
             const q = itemSearchQuery.trim().toLowerCase();
+            const sym = getActiveCurrencySymbol();
+            const locale = getBaseCurrencyMeta().locale;
+            const fmtMoney = (v: number) =>
+              `${sym} ${Number(v || 0).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+            const renderMarginBadge = (rev: number, cost: number, profit: number) => {
+              const hasZeroCost = !isPurchaseMode && cost <= 0 && rev > 0;
+              if (hasZeroCost) {
+                return (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                    Unset Cost
+                  </span>
+                );
+              }
+              const isLoss = profit < 0;
+              const margin = rev > 0 ? (profit / rev) * 100 : 0;
+              return (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono tabular-nums ${
+                    isLoss
+                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400'
+                      : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                  }`}
+                >
+                  {margin.toFixed(1)}%
+                </span>
+              );
+            };
 
             if (activeItemTab === 'profit') {
               const rows = (analytics?.mostProfitableItems || []).filter(
                 (i) => !q || i.itemName.toLowerCase().includes(q)
               );
               return (
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-border text-muted-foreground text-[11px] font-semibold uppercase">
+                    <tr className="border-b border-border text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
                       <th className="py-2.5 px-3">Item Name</th>
                       <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'Gross Spend' : 'Revenue'}</th>
                       <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'Taxable Value' : 'Cost'}</th>
                       <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'Input Tax' : 'Gross Profit'}</th>
                       <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'Tax %' : 'Margin %'}</th>
-                      <th className="py-2.5 px-2 w-7" />
+                      <th className="py-2.5 px-2 w-8" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {rows.map((item, idx) => {
-                      const hasZeroCost = !isPurchaseMode && Number(item.cost || 0) <= 0 && Number(item.revenue || 0) > 0;
-                      const isLoss = Number(item.profit || 0) < 0;
-                      const safeMargin = Number(item.revenue || 0) > 0 ? Number(item.marginPercent || 0) : 0;
+                      const rev = Number(item.revenue || 0);
+                      const cost = Number(item.cost || 0);
+                      const prof = Number(item.profit || 0);
+                      const isLoss = prof < 0;
+                      const cat = toTitleCase((item as any).categoryName || 'General');
                       return (
                         <tr
                           key={idx}
                           onClick={() => void openItemInRegister((item as any).itemId)}
-                          className="group hover:bg-secondary/40 transition-colors cursor-pointer"
+                          className="h-[52px] group hover:bg-secondary/40 transition-colors cursor-pointer"
                         >
-                          <td className="py-2.5 px-3">
-                            <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                              {item.itemName}
+                          <td className="px-3">
+                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-primary transition-colors leading-tight truncate max-w-[260px]">
+                              {toTitleCase(item.itemName)}
+                            </div>
+                            <div className="text-xs text-slate-400 dark:text-slate-500 leading-tight mt-0.5 truncate max-w-[260px]">
+                              {cat}
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-muted-foreground">
-                            {getActiveCurrencySymbol()} {item.revenue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                          <td className="px-3 text-right text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {fmtMoney(rev)}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-muted-foreground">
-                            {hasZeroCost ? (
-                              <span className="text-[10.5px] font-sans text-amber-600 dark:text-amber-400">Unset Cost</span>
-                            ) : (
-                              `${getActiveCurrencySymbol()} ${item.cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
-                            )}
+                          <td className="px-3 text-right text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {!isPurchaseMode && cost <= 0 && rev > 0 ? '—' : fmtMoney(cost)}
                           </td>
                           <td
-                            className={`py-2.5 px-3 text-right font-mono tabular-nums font-bold ${
+                            className={`px-3 text-right text-sm font-semibold tabular-nums whitespace-nowrap ${
                               isLoss ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
                             }`}
                           >
-                            {getActiveCurrencySymbol()} {item.profit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                            {fmtMoney(prof)}
                           </td>
-                          <td className="py-2.5 px-3 text-right">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold font-mono ${
-                                hasZeroCost
-                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                  : isLoss
-                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400'
-                                    : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
-                              }`}
-                            >
-                              {hasZeroCost ? 'Unset Cost' : `${safeMargin.toFixed(1)}%`}
-                            </span>
+                          <td className="px-3 text-right whitespace-nowrap">
+                            {renderMarginBadge(rev, cost, prof)}
                           </td>
-                          <td className="py-2.5 px-2 text-right">
-                            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+                          <td className="px-2 w-8 text-right">
+                            <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors inline-block" />
                           </td>
                         </tr>
                       );
@@ -786,63 +803,56 @@ export const SalesAnalyticsView: React.FC = () => {
                 .sort((a, b) => Number(b.qtySold || 0) - Number(a.qtySold || 0))
                 .filter((i) => !q || i.itemName.toLowerCase().includes(q));
               return (
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-border text-muted-foreground text-[11px] font-semibold uppercase">
+                    <tr className="border-b border-border text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
                       <th className="py-2.5 px-3">Item Name</th>
                       <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'Qty Purchased' : 'Qty Sold'}</th>
                       <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'Total Spend' : 'Revenue'}</th>
                       <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'GST Tax' : 'Gross Profit'}</th>
                       <th className="py-2.5 px-3 text-right">Margin %</th>
-                      <th className="py-2.5 px-2 w-7" />
+                      <th className="py-2.5 px-2 w-8" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {rows.map((item, idx) => {
                       const rev = Number(item.revenue || 0);
                       const prof = Number(item.profit || 0);
-                      const margin = rev > 0 ? (prof / rev) * 100 : 0;
+                      const impliedCost = Math.max(0, rev - prof);
                       const isLoss = prof < 0;
+                      const cat = toTitleCase(item.categoryName || 'General');
                       return (
                         <tr
                           key={idx}
                           onClick={() => void openItemInRegister((item as any).itemId)}
-                          className="group hover:bg-secondary/40 transition-colors cursor-pointer"
+                          className="h-[52px] group hover:bg-secondary/40 transition-colors cursor-pointer"
                         >
-                          <td className="py-2.5 px-3">
-                            <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                              {item.itemName}
+                          <td className="px-3">
+                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-primary transition-colors leading-tight truncate max-w-[260px]">
+                              {toTitleCase(item.itemName)}
                             </div>
-                            {item.categoryName && (
-                              <div className="text-[10.5px] text-muted-foreground">{item.categoryName}</div>
-                            )}
+                            <div className="text-xs text-slate-400 dark:text-slate-500 leading-tight mt-0.5 truncate max-w-[260px]">
+                              {cat}
+                            </div>
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-foreground">
+                          <td className="px-3 text-right text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
                             {item.qtySold}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
-                            {getActiveCurrencySymbol()} {item.revenue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                          <td className="px-3 text-right text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {fmtMoney(rev)}
                           </td>
                           <td
-                            className={`py-2.5 px-3 text-right font-mono tabular-nums font-bold ${
+                            className={`px-3 text-right text-sm font-semibold tabular-nums whitespace-nowrap ${
                               isLoss ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
                             }`}
                           >
-                            {getActiveCurrencySymbol()} {item.profit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                            {fmtMoney(prof)}
                           </td>
-                          <td className="py-2.5 px-3 text-right">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold font-mono ${
-                                isLoss
-                                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400'
-                                  : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
-                              }`}
-                            >
-                              {margin.toFixed(1)}%
-                            </span>
+                          <td className="px-3 text-right whitespace-nowrap">
+                            {renderMarginBadge(rev, impliedCost, prof)}
                           </td>
-                          <td className="py-2.5 px-2 text-right">
-                            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/40 group-hover:text-primary transition-colors" />
+                          <td className="px-2 w-8 text-right">
+                            <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors inline-block" />
                           </td>
                         </tr>
                       );
@@ -856,46 +866,62 @@ export const SalesAnalyticsView: React.FC = () => {
               (i) => !q || i.itemName.toLowerCase().includes(q)
             );
             return (
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-border text-muted-foreground text-[11px] font-semibold uppercase">
+                  <tr className="border-b border-border text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
                     <th className="py-2.5 px-3">Item Name</th>
                     <th className="py-2.5 px-3 text-right">Current Stock</th>
                     <th className="py-2.5 px-3 text-right">Stock Value</th>
-                    <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'Qty Purchased' : 'Qty Sold in Period'}</th>
-                    <th className="py-2.5 px-2 w-7" />
+                    <th className="py-2.5 px-3 text-right">{isPurchaseMode ? 'Qty Purchased' : 'Qty Sold'}</th>
+                    <th className="py-2.5 px-3 text-right">Status</th>
+                    <th className="py-2.5 px-2 w-8" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
-                  {slowRows.map((item, idx) => (
-                    <tr
-                      key={idx}
-                      onClick={() => void openItemInRegister((item as any).itemId)}
-                      className="group hover:bg-secondary/40 transition-colors cursor-pointer"
-                    >
-                      <td className="py-2.5 px-3">
-                        <div className="font-semibold text-foreground group-hover:text-primary transition-colors flex items-center gap-1.5">
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                          <span>{item.itemName}</span>
-                        </div>
-                        {item.categoryName && (
-                          <div className="text-[10.5px] text-muted-foreground pl-5">{item.categoryName}</div>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-foreground">
-                        {item.currentStock}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-amber-600 dark:text-amber-400">
-                        {getActiveCurrencySymbol()} {item.stockValue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-rose-600 dark:text-rose-400">
-                        {item.qtySoldInPeriod} {isPurchaseMode ? 'purchased' : 'sold'}
-                      </td>
-                      <td className="py-2.5 px-2 text-right">
-                        <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/40 group-hover:text-primary transition-colors" />
-                      </td>
-                    </tr>
-                  ))}
+                  {slowRows.map((item, idx) => {
+                    const qtyPeriod = Number(item.qtySoldInPeriod || 0);
+                    const isStagnant = qtyPeriod <= 0;
+                    const cat = toTitleCase(item.categoryName || 'General');
+                    return (
+                      <tr
+                        key={idx}
+                        onClick={() => void openItemInRegister((item as any).itemId)}
+                        className="h-[52px] group hover:bg-secondary/40 transition-colors cursor-pointer"
+                      >
+                        <td className="px-3">
+                          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-primary transition-colors leading-tight truncate max-w-[260px]">
+                            {toTitleCase(item.itemName)}
+                          </div>
+                          <div className="text-xs text-slate-400 dark:text-slate-500 leading-tight mt-0.5 truncate max-w-[260px]">
+                            {cat}
+                          </div>
+                        </td>
+                        <td className="px-3 text-right text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          {item.currentStock}
+                        </td>
+                        <td className="px-3 text-right text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          {fmtMoney(item.stockValue)}
+                        </td>
+                        <td className="px-3 text-right text-sm font-medium tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          {qtyPeriod}
+                        </td>
+                        <td className="px-3 text-right whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                              isStagnant
+                                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400'
+                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {isStagnant ? 'Stagnant' : 'Slow'}
+                          </span>
+                        </td>
+                        <td className="px-2 w-8 text-right">
+                          <ChevronRight className="w-4 h-4 text-muted-foreground/40 group-hover:text-primary transition-colors inline-block" />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             );

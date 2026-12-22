@@ -1,4 +1,5 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import { toTitleCase } from '../../../src/utils/text-format';
 import { Party, PartyFilter, PartyGroup, PartyInput, PartySummaryStats } from '../../../src/types/party';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { SyncEngineService } from '../../services/sync-engine.service';
@@ -71,7 +72,7 @@ export class PartyRepository {
         credit_limit, credit_limit_enabled, party_group_id, name_is_active
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
     `).run(
-      data.full_name,
+      toTitleCase(data.full_name) || data.full_name,
       data.phone_number || '',
       data.email || '',
       calculatedAmount,
@@ -128,7 +129,7 @@ export class PartyRepository {
         name_date_modified = CURRENT_TIMESTAMP
       WHERE name_id = ?
     `).run(
-      data.full_name,
+      toTitleCase(data.full_name) || data.full_name,
       data.phone_number || '',
       data.email || '',
       data.address || '',

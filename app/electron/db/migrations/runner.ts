@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { toTitleCase } from '../../../src/utils/text-format';
 import crypto from 'crypto';
 import { SQLiteConnection } from '../connection';
 import { reconcileAllWarehouseStock } from '../repositories/stock-sync';
@@ -1169,6 +1170,73 @@ export class MigrationRunner {
         .prepare('INSERT INTO schema_migrations (version) VALUES (?)')
         .run('034_fix_fts_names');
       console.log('[Migration] 034_fix_fts_names applied successfully.');
+    }
+
+    // 35. Idempotent one-time Title Case normalization for item, category & party display names
+    const applied035 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('035_normalize_title_case');
+    if (!applied035) {
+      console.log('[Migration] Applying 035_normalize_title_case...');
+      this.db.transaction(() => {
+        const tableCols = (tbl: string): Set<string> => {
+          try {
+            const rows = this.db.prepare(`PRAGMA table_info("${tbl}")`).all() as Array<{ name: string }>;
+            return new Set(rows.map((r) => String(r.name || '').toLowerCase()));
+          } catch {
+            return new Set();
+          }
+        };
+
+        const itemCols = tableCols('kb_items');
+        if (itemCols.has('item_id') && itemCols.has('item_name')) {
+          const items = this.db.prepare('SELECT item_id, item_name FROM kb_items').all() as Array<{
+            item_id: number;
+            item_name: string;
+          }>;
+          const updItem = this.db.prepare('UPDATE kb_items SET item_name = ? WHERE item_id = ?');
+          for (const it of items) {
+            const next = toTitleCase(it.item_name);
+            if (next && next !== it.item_name) {
+              updItem.run(next, it.item_id);
+            }
+          }
+        }
+
+        const catCols = tableCols('kb_item_categories');
+        if (catCols.has('category_id') && catCols.has('category_name')) {
+          const cats = this.db
+            .prepare('SELECT category_id, category_name FROM kb_item_categories')
+            .all() as Array<{ category_id: number; category_name: string }>;
+          const updCat = this.db.prepare('UPDATE kb_item_categories SET category_name = ? WHERE category_id = ?');
+          for (const c of cats) {
+            const next = toTitleCase(c.category_name);
+            if (next && next !== c.category_name) {
+              updCat.run(next, c.category_id);
+            }
+          }
+        }
+
+        const nameCols = tableCols('kb_names');
+        if (nameCols.has('name_id') && nameCols.has('full_name')) {
+          const names = this.db.prepare('SELECT name_id, full_name FROM kb_names').all() as Array<{
+            name_id: number;
+            full_name: string;
+          }>;
+          const updName = this.db.prepare('UPDATE kb_names SET full_name = ? WHERE name_id = ?');
+          for (const n of names) {
+            const next = toTitleCase(n.full_name);
+            if (next && next !== n.full_name) {
+              updName.run(next, n.name_id);
+            }
+          }
+        }
+
+        this.db
+          .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
+          .run('035_normalize_title_case');
+      });
+      console.log('[Migration] 035_normalize_title_case applied successfully.');
     }
 
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER

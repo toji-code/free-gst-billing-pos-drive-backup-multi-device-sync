@@ -1,4 +1,5 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import { toTitleCase } from '../../../src/utils/text-format';
 import {
   Item,
   ItemCategory,
@@ -252,7 +253,7 @@ export class ItemRepository {
           opening_stock_quantity, opening_stock_price, item_location, item_is_active
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, 1)
       `).run(
-        data.item_name,
+        toTitleCase(data.item_name) || data.item_name,
         data.item_type ?? 1,
         data.item_code || '',
         data.item_hsn_sac_code || '',
@@ -394,7 +395,7 @@ export class ItemRepository {
           item_date_modified = CURRENT_TIMESTAMP
         WHERE item_id = ?
       `).run(
-        data.item_name,
+        toTitleCase(data.item_name) || data.item_name,
         data.item_type ?? 1,
         data.item_code || '',
         data.item_hsn_sac_code || '',
