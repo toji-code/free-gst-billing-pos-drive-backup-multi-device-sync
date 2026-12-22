@@ -701,26 +701,26 @@ export const DashboardView: React.FC = () => {
 
             return (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
+                    <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
                       Recent Transactions
                     </h3>
-                    <span className="text-[10px] font-semibold font-mono px-2 py-0.5 rounded-md bg-secondary text-muted-foreground">
+                    <span className="text-xs font-semibold font-mono px-2 py-0.5 rounded-md bg-secondary text-muted-foreground">
                       {txns.length}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex items-center bg-secondary/60 p-0.5 rounded-lg border border-border text-[10px] font-medium">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="inline-flex flex-wrap items-center bg-secondary/60 p-1 rounded-xl border border-border text-sm font-medium gap-1">
                       {(['ALL', 'SALES', 'PURCHASE', 'PAYMENT', 'EXPENSE'] as const).map((tab) => (
                         <button
                           key={tab}
                           type="button"
                           onClick={() => setRecentFilter(tab)}
-                          className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                             recentFilter === tab
-                              ? 'bg-card text-primary font-bold shadow-xs'
+                              ? 'bg-card text-primary font-semibold shadow-xs'
                               : 'text-muted-foreground hover:text-foreground'
                           }`}
                         >
@@ -752,7 +752,7 @@ export const DashboardView: React.FC = () => {
                                   : 'all-transactions'
                         )
                       }
-                      className="text-[11px] font-semibold text-primary hover:underline whitespace-nowrap cursor-pointer"
+                      className="text-sm font-semibold text-primary hover:underline whitespace-nowrap cursor-pointer"
                     >
                       {recentFilter === 'EXPENSE'
                         ? 'Expenses List →'
@@ -859,68 +859,163 @@ export const DashboardView: React.FC = () => {
           })()}
         </div>
 
-        {/* Pending Orders & Delivery Challans */}
-        <div className="lg:col-span-4 bg-card border border-border/90 rounded-xl p-5 shadow-xs flex flex-col justify-between">
-          <h3 className="text-xs font-bold text-foreground uppercase tracking-wider mb-3">
-            Online Orders &amp; Challans
-          </h3>
-          <div className="space-y-3">
-            <div
-              onClick={() =>
-                openPageAnalytics({
-                  module: 'ONLINE_ORDERS',
-                  title: 'Online Store Orders Analytics',
-                  subtitle: 'Website & WhatsApp storefront demand, fulfillment funnel, and customer orders',
-                  sourceRoute: 'dashboard',
-                  sourceLabel: 'Dashboard',
-                })
-              }
-              className="p-3 bg-secondary/40 hover:bg-secondary/70 border border-border/60 rounded-lg cursor-pointer transition-colors flex items-center justify-between"
-            >
-              <div className="flex items-center gap-2.5">
-                <ShoppingCart className="w-4 h-4 text-primary" />
-                <div>
-                  <div className="text-xs font-semibold text-foreground">Online Store Orders</div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {metrics?.onlineOrdersCount || 0} orders • {metrics?.onlineOrdersPendingCount || 0} pending
-                  </div>
-                </div>
-              </div>
-              <div className="font-mono font-bold text-xs text-foreground">
-                {getActiveCurrencySymbol()} {(metrics?.onlineOrdersRevenue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
-              </div>
+        {/* Right Column: Compact Online Orders + Anomalies */}
+        <div className="lg:col-span-4 flex flex-col gap-4">
+          {/* Card 1: ONLINE ORDERS (Compact, no Delivery Challans) */}
+          <div className="bg-card border border-border/90 rounded-xl p-4 shadow-xs">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
+                Online Orders
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCurrentRoute('online-store-orders')}
+                className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+              >
+                Open Store →
+              </button>
             </div>
 
-            <div
-              onClick={() =>
-                openPageAnalytics({
-                  module: 'DELIVERY_CHALLANS',
-                  title: 'Delivery Challans Analytics',
-                  subtitle: 'Dispatched goods pending final invoice settlement',
-                  sourceRoute: 'dashboard',
-                  sourceLabel: 'Dashboard',
-                })
-              }
-              className="p-3 bg-secondary/40 hover:bg-secondary/70 border border-border/60 rounded-lg cursor-pointer transition-colors flex items-center justify-between"
-            >
-              <div className="flex items-center gap-2.5">
-                <Truck className="w-4 h-4 text-emerald-600" />
-                <div>
-                  <div className="text-xs font-semibold text-foreground">Delivery Challans</div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {metrics?.openChallansCount || 0} Challans open
+            <div className="space-y-2.5">
+              {/* Online Store Sales */}
+              <div
+                onClick={() =>
+                  openPageAnalytics({
+                    module: 'ONLINE_ORDERS',
+                    title: 'Online Store Orders Analytics',
+                    subtitle: 'Website & WhatsApp storefront demand, fulfillment funnel, and customer orders',
+                    sourceRoute: 'dashboard',
+                    sourceLabel: 'Dashboard',
+                  })
+                }
+                className="px-3 py-2.5 bg-secondary/40 hover:bg-secondary/70 border border-border/60 rounded-lg cursor-pointer transition-colors flex items-center justify-between"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <ShoppingCart className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold text-foreground">Online Store Sales</div>
+                    <div className="text-[10.5px] text-muted-foreground">Total revenue</div>
                   </div>
                 </div>
+                <div className="font-mono font-bold text-sm tabular-nums text-foreground">
+                  {getActiveCurrencySymbol()} {(metrics?.onlineOrdersRevenue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+                </div>
               </div>
-              <div className="font-mono font-bold text-xs text-foreground">
-                {getActiveCurrencySymbol()} {(metrics?.openChallansValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+
+              {/* Total Online Orders (Received / Completed / Pending in one box) */}
+              <div
+                onClick={() => setCurrentRoute('online-store-orders')}
+                className="px-3 py-2.5 bg-secondary/40 hover:bg-secondary/70 border border-border/60 rounded-lg cursor-pointer transition-colors"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-foreground">Total Online Orders</span>
+                  <span className="font-mono font-bold text-xs tabular-nums text-foreground">
+                    {metrics?.onlineOrdersCount || 0}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 text-center">
+                  <div className="rounded-md bg-blue-500/10 border border-blue-500/20 py-1 px-1">
+                    <div className="text-[10px] text-blue-700 dark:text-blue-300 font-medium">Received</div>
+                    <div className="text-xs font-bold font-mono tabular-nums text-blue-700 dark:text-blue-300">
+                      {metrics?.onlineOrdersCount || 0}
+                    </div>
+                  </div>
+                  <div className="rounded-md bg-emerald-500/10 border border-emerald-500/20 py-1 px-1">
+                    <div className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium">Completed</div>
+                    <div className="text-xs font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                      {metrics?.onlineOrdersCompletedCount || 0}
+                    </div>
+                  </div>
+                  <div className="rounded-md bg-amber-500/10 border border-amber-500/20 py-1 px-1">
+                    <div className="text-[10px] text-amber-700 dark:text-amber-300 font-medium">Pending</div>
+                    <div className="text-xs font-bold font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                      {metrics?.onlineOrdersPendingCount || 0}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-border/60 mt-3 flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>Workspace: {activeCompany?.name || 'Active'}</span>
-            <span className="font-mono">{activeCompany?.state || 'GST Ready'}</span>
+          {/* Card 2: ANOMALIES (Directly below Online Orders) */}
+          <div className="bg-card border border-border/90 rounded-xl p-4 shadow-xs">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                <span>Anomalies</span>
+              </h3>
+              <span className="text-[10px] font-medium text-muted-foreground">Live check</span>
+            </div>
+
+            <div className="space-y-2">
+              {(() => {
+                const negStockCount = Number(metrics?.negativeStockCount || 0);
+                const negPartyCount = Number(metrics?.negativePartyBalanceCount || 0);
+                return (
+                  <>
+                    <div
+                      onClick={() => setCurrentRoute('negative-stock-anomalies')}
+                      className="px-3 py-2.5 bg-secondary/40 hover:bg-secondary/70 border border-border/60 rounded-lg cursor-pointer transition-colors flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
+                            negStockCount > 0
+                              ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                              : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          <Boxes className="w-4 h-4" />
+                        </div>
+                        <span className="text-xs font-semibold text-foreground truncate">
+                          Negative Stock Items
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold shrink-0 ${
+                          negStockCount > 0
+                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400'
+                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        {negStockCount > 0 ? `${negStockCount} items` : 'All Clear'}
+                      </span>
+                    </div>
+
+                    <div
+                      onClick={() => setCurrentRoute('parties')}
+                      className="px-3 py-2.5 bg-secondary/40 hover:bg-secondary/70 border border-border/60 rounded-lg cursor-pointer transition-colors flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
+                            negPartyCount > 0
+                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          <Users className="w-4 h-4" />
+                        </div>
+                        <span className="text-xs font-semibold text-foreground truncate">
+                          Negative Party Balances
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold shrink-0 ${
+                          negPartyCount > 0
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        {negPartyCount > 0 ? `${negPartyCount} parties` : 'All Clear'}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
           </div>
         </div>
       </div>

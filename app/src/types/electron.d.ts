@@ -415,6 +415,26 @@ export interface ElectronAPI {
   getPartyStatement: (payload: { partyId: number; startDate?: string; endDate?: string }) => Promise<{ success: boolean; data?: PartyStatement; error?: string }>;
   getPartyAgingReport: (payload: { type: 'RECEIVABLE' | 'PAYABLE'; asOfDate?: string }) => Promise<{ success: boolean; data?: PartyAgingReport; error?: string }>;
   getDashboardMetrics: () => Promise<{ success: boolean; data?: DashboardMetrics; error?: string }>;
+  getNegativeStockAnomalies: () => Promise<{ success: boolean; data?: any[]; error?: string }>;
+  getNegativePartyBalanceAnomalies: () => Promise<{ success: boolean; data?: any[]; error?: string }>;
+  resolveNegativeStockAnomaly: (payload: { txnId: number; lineItemId: number; trimQty: number; allowGstin?: boolean }) => Promise<{
+    success: boolean;
+    requiresGstinConfirmation?: boolean;
+    partyName?: string;
+    gstin?: string | null;
+    error?: string;
+    newLineQty?: number;
+    newItemStock?: number;
+    newInvoiceTotal?: number;
+    lineDeleted?: boolean;
+  }>;
+  resolveAllNegativeStockAnomalies: (payload: { skipGstin: boolean }) => Promise<{
+    success: boolean;
+    resolvedCount: number;
+    skippedGstinCount: number;
+    totalQtyTrimmed: number;
+    error?: string;
+  }>;
   getSalesGraphData: (period?: SalesGraphPeriod) => Promise<{ success: boolean; data?: SalesGraphResponse; error?: string }>;
   getDeepBusinessAnalytics: (filter?: { startDate?: string; endDate?: string; mode?: 'sales' | 'purchase' }) => Promise<{ success: boolean; data?: DeepBusinessAnalytics; error?: string }>;
   getAnalyticsDrilldown: (req: AnalyticsDrilldownRequest) => Promise<{ success: boolean; data?: AnalyticsDrilldownResult; error?: string }>;

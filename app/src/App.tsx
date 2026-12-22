@@ -7,6 +7,7 @@ import { DashboardView } from './features/dashboard/DashboardView';
 import { SalesAnalyticsView } from './features/dashboard/SalesAnalyticsView';
 import { PageAnalyticsView } from './features/reports/PageAnalyticsView';
 import { AllTransactionsView } from './features/dashboard/AllTransactionsView';
+import { NegativeStockAnomaliesView } from './features/dashboard/NegativeStockAnomaliesView';
 import { SettingsView } from './features/settings/SettingsView';
 import { PartiesView } from './features/parties/PartiesView';
 import { ItemsView } from './features/items/ItemsView';
@@ -157,6 +158,8 @@ export const App: React.FC = () => {
         return <PageAnalyticsView />;
       case 'all-transactions':
         return <AllTransactionsView />;
+      case 'negative-stock-anomalies':
+        return <NegativeStockAnomaliesView />;
       case 'parties':
         return <PartiesView />;
       case 'items':

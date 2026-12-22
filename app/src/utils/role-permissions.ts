@@ -91,6 +91,7 @@ export const COUNTER_BILLER_ALLOWED_ROUTES: ReadonlySet<string> = new Set([
   'sales-returns',
   'page-analytics',
   'all-transactions',
+  'negative-stock-anomalies',
 ]);
 
 export const ACCOUNTANT_ALLOWED_ROUTES: ReadonlySet<AppRoute> = new Set([
@@ -99,6 +100,7 @@ export const ACCOUNTANT_ALLOWED_ROUTES: ReadonlySet<AppRoute> = new Set([
   'reports',
   'page-analytics',
   'all-transactions',
+  'negative-stock-anomalies',
 ]);
 
 export const MANAGER_BLOCKED_ROUTES: ReadonlySet<AppRoute> = new Set([
@@ -284,6 +286,7 @@ export const ROUTE_TITLES: Record<string, { moduleName: string; pageTitle: strin
   'sales-analytics': { moduleName: 'Home', pageTitle: 'Sales & Profit Analytics' },
   'page-analytics': { moduleName: 'Analytics', pageTitle: 'Context Business Analytics' },
   'all-transactions': { moduleName: 'Home', pageTitle: 'All Transactions' },
+  'negative-stock-anomalies': { moduleName: 'Home', pageTitle: 'Negative Stock Anomalies' },
   parties: { moduleName: 'Parties', pageTitle: 'Parties Directory' },
   items: { moduleName: 'Items', pageTitle: 'Items & Pricing' },
   sales: { moduleName: 'Sale', pageTitle: 'Sale Invoices' },

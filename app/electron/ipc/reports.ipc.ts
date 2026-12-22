@@ -3,6 +3,13 @@ import { SQLiteConnection } from '../db/connection';
 import { ReportsRepository } from '../db/repositories/reports.repo';
 import { GstComplianceRepository } from '../db/repositories/gst-compliance.repo';
 import { GstTaxReportExportService } from '../services/gst-tax-report-export.service';
+import { getDatabaseConnection } from '../db/connection';
+import {
+  getNegativePartyBalanceAnomalies,
+  getNegativeStockAnomalies,
+  resolveAllNegativeStockAnomalies,
+  resolveNegativeStockAnomaly,
+} from '../db/repositories/anomalies.repo';
 
 export function registerReportsIPC(db?: SQLiteConnection): void {
   const reportsRepo = new ReportsRepository(db);
@@ -240,6 +247,57 @@ export function registerReportsIPC(db?: SQLiteConnection): void {
       } catch (err: any) {
         console.error('[IPC] reports:exportGstTaxReportExcel error:', err);
         return { success: false, error: err.message };
+      }
+    }
+  );
+
+  ipcMain.handle('anomalies:getNegativeStock', async () => {
+    try {
+      const conn = getDatabaseConnection();
+      const data = getNegativeStockAnomalies(conn);
+      return { success: true, data };
+    } catch (err: any) {
+      console.error('[IPC] anomalies:getNegativeStock error:', err);
+      return { success: false, error: err.message, data: [] };
+    }
+  });
+
+  ipcMain.handle('anomalies:getNegativePartyBalances', async () => {
+    try {
+      const conn = getDatabaseConnection();
+      const data = getNegativePartyBalanceAnomalies(conn);
+      return { success: true, data };
+    } catch (err: any) {
+      console.error('[IPC] anomalies:getNegativePartyBalances error:', err);
+      return { success: false, error: err.message, data: [] };
+    }
+  });
+
+  ipcMain.handle(
+    'anomalies:resolveNegativeStock',
+    async (
+      _event,
+      payload: { txnId: number; lineItemId: number; trimQty: number; allowGstin?: boolean }
+    ) => {
+      try {
+        const conn = getDatabaseConnection();
+        return resolveNegativeStockAnomaly(conn, payload);
+      } catch (err: any) {
+        console.error('[IPC] anomalies:resolveNegativeStock error:', err);
+        return { success: false, error: err.message };
+      }
+    }
+  );
+
+  ipcMain.handle(
+    'anomalies:resolveAllNegativeStock',
+    async (_event, payload: { skipGstin: boolean }) => {
+      try {
+        const conn = getDatabaseConnection();
+        return resolveAllNegativeStockAnomalies(conn, { skipGstin: Boolean(payload?.skipGstin) });
+      } catch (err: any) {
+        console.error('[IPC] anomalies:resolveAllNegativeStock error:', err);
+        return { success: false, error: err.message, resolvedCount: 0, skippedGstinCount: 0, totalQtyTrimmed: 0 };
       }
     }
   );

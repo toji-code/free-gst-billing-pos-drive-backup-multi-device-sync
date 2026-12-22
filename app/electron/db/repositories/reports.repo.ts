@@ -1020,21 +1020,53 @@ export class ReportsRepository {
     let onlineOrdersCount = 0;
     let onlineOrdersRevenue = 0;
     let onlineOrdersPendingCount = 0;
+    let onlineOrdersCompletedCount = 0;
     try {
       const onlineRow = conn
         .prepare(
           `SELECT
              COUNT(CASE WHEN UPPER(status) != 'CANCELLED' THEN 1 END) as ord_cnt,
              COALESCE(SUM(CASE WHEN UPPER(status) != 'CANCELLED' THEN total_amount ELSE 0 END), 0.0) as ord_rev,
-             COUNT(CASE WHEN UPPER(status) IN ('PLACED','NEW','ACCEPTED','CONFIRMED','PACKED_DISPATCHED','DISPATCHED') THEN 1 END) as ord_pending
+             COUNT(CASE WHEN UPPER(status) IN ('PLACED','NEW','ACCEPTED','CONFIRMED','PACKED_DISPATCHED','DISPATCHED') THEN 1 END) as ord_pending,
+             COUNT(CASE WHEN UPPER(status) IN ('DELIVERED','COMPLETED','CLOSED','FULFILLED') THEN 1 END) as ord_completed
            FROM online_store_orders`
         )
         .get() as any;
       onlineOrdersCount = Number(onlineRow?.ord_cnt || 0);
       onlineOrdersRevenue = roundMoney((onlineRow?.ord_rev || 0));
       onlineOrdersPendingCount = Number(onlineRow?.ord_pending || 0);
+      onlineOrdersCompletedCount = Number(onlineRow?.ord_completed || 0);
     } catch {
       // ignore if online_store_orders not created yet
+    }
+
+    let negativeStockCount = 0;
+    try {
+      const negItemRow = conn
+        .prepare(
+          `SELECT COUNT(*) as cnt FROM kb_items
+           WHERE COALESCE(item_type, 1) = 1
+             AND COALESCE(item_stock_quantity, 0) < 0
+             AND COALESCE(item_is_active, 1) = 1`
+        )
+        .get() as { cnt?: number } | undefined;
+      negativeStockCount = Number(negItemRow?.cnt || 0);
+    } catch {
+      // ignore
+    }
+
+    let negativePartyBalanceCount = 0;
+    try {
+      const negPartyRow = conn
+        .prepare(
+          `SELECT COUNT(*) as cnt FROM kb_names
+           WHERE COALESCE(name_type, 1) = 1
+             AND COALESCE(amount, 0) < 0`
+        )
+        .get() as { cnt?: number } | undefined;
+      negativePartyBalanceCount = Number(negPartyRow?.cnt || 0);
+    } catch {
+      // ignore
     }
 
     return {
@@ -1078,6 +1110,9 @@ export class ReportsRepository {
       onlineOrdersCount,
       onlineOrdersRevenue,
       onlineOrdersPendingCount,
+      onlineOrdersCompletedCount,
+      negativeStockCount,
+      negativePartyBalanceCount,
       salesGrowthPercentage,
       bankAccountsList,
       monthlyTrend,

@@ -827,6 +827,9 @@ export interface DashboardMetrics {
   onlineOrdersCount?: number;
   onlineOrdersRevenue?: number;
   onlineOrdersPendingCount?: number;
+  onlineOrdersCompletedCount?: number;
+  negativeStockCount?: number;
+  negativePartyBalanceCount?: number;
   salesGrowthPercentage?: number;
   bankAccountsList?: {
     account_id: number;

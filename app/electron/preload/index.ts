@@ -238,6 +238,12 @@ contextBridge.exposeInMainWorld('api', {
   getPartyStatement: (payload: any) => ipcRenderer.invoke('reports:getPartyStatement', payload),
   getPartyAgingReport: (payload: any) => ipcRenderer.invoke('reports:getPartyAging', payload),
   getDashboardMetrics: () => ipcRenderer.invoke('reports:getDashboardMetrics'),
+  getNegativeStockAnomalies: () => ipcRenderer.invoke('anomalies:getNegativeStock'),
+  getNegativePartyBalanceAnomalies: () => ipcRenderer.invoke('anomalies:getNegativePartyBalances'),
+  resolveNegativeStockAnomaly: (payload: { txnId: number; lineItemId: number; trimQty: number; allowGstin?: boolean }) =>
+    ipcRenderer.invoke('anomalies:resolveNegativeStock', payload),
+  resolveAllNegativeStockAnomalies: (payload: { skipGstin: boolean }) =>
+    ipcRenderer.invoke('anomalies:resolveAllNegativeStock', payload),
   getSalesGraphData: (period?: any) => ipcRenderer.invoke('reports:getSalesGraphData', { period }),
   getDeepBusinessAnalytics: (filter?: any) => ipcRenderer.invoke('reports:getDeepBusinessAnalytics', filter),
   getAnalyticsDrilldown: (req: any) => ipcRenderer.invoke('reports:getAnalyticsDrilldown', req),

@@ -3,6 +3,7 @@ export type AppRoute =
   | 'sales-analytics'
   | 'page-analytics'
   | 'all-transactions'
+  | 'negative-stock-anomalies'
   | 'parties'
   | 'items'
   | 'sales'
