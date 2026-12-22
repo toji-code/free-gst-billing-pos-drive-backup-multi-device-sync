@@ -1,5 +1,6 @@
 export type SettingsCategoryId =
   | 'general'
+  | 'theme'
   | 'taskbar-sidebar'
   | 'transaction'
   | 'pos'
@@ -55,6 +56,12 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
       'default_period_reports',
       'default_period_accounting',
     ],
+  },
+  {
+    id: 'theme',
+    label: 'Theme',
+    subtitle: 'Light, Dark, or System appearance mode and top bar quick-switcher toggle',
+    keys: ['app_theme_mode', 'app_show_theme_button_topbar'],
   },
   {
     id: 'taskbar-sidebar',

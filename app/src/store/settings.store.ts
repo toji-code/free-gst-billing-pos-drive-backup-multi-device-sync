@@ -69,6 +69,7 @@ export const DEFAULT_FOREIGN_CURRENCIES: ForeignCurrencyConfig[] = [
 export const DEFAULT_SETTINGS_MAP: SettingsMap = {
   // 1. GENERAL & GLOBAL TYPOGRAPHY
   app_theme_mode: 'light',
+  app_show_theme_button_topbar: '0',
   app_accent_palette: 'royal_blue',
   app_text_size: 'comfortable',
   app_font_scale_pct: '112.5', // Phase 38 global accessible default (112.5%)
@@ -350,6 +351,10 @@ export function applySettingsToDocument(settings: SettingsMap): void {
   document.documentElement.setAttribute('data-table-density', density);
 
   if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(
+      'setting_app_show_theme_button_topbar',
+      settings.app_show_theme_button_topbar === '1' ? '1' : '0'
+    );
     localStorage.setItem(
       'setting_settings_auto_collapse_sidebar',
       settings.settings_auto_collapse_sidebar === '0' ? '0' : '1'

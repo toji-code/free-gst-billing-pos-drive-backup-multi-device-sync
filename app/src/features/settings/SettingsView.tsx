@@ -11,6 +11,7 @@ import {
   Megaphone,
   MessageSquare,
   Package,
+  Palette,
   PanelLeft,
   Printer,
   Receipt,
@@ -58,9 +59,11 @@ import {
 } from './SettingsAdvancedTabs';
 import { SecurityAccessSettingsTab } from './SecurityAccessSettingsTab';
 import { SidebarCustomizationPanel } from './SidebarCustomizationPanel';
+import { ThemeSettingsTab } from './ThemeSettingsTab';
 
 const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className?: string }>> = {
   general: Sliders,
+  theme: Palette,
   'taskbar-sidebar': PanelLeft,
   transaction: Receipt,
   pos: ScanBarcode,
@@ -287,6 +290,8 @@ export const SettingsView: React.FC = () => {
     switch (activeCategory) {
       case 'general':
         return <GeneralSettingsTab highlightKey={highlightKey} />;
+      case 'theme':
+        return <ThemeSettingsTab highlightKey={highlightKey} />;
       case 'taskbar-sidebar':
         return <SidebarCustomizationPanel highlightKey={highlightKey} />;
       case 'transaction':

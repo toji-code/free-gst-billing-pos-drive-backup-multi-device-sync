@@ -1386,15 +1386,17 @@ export const TopHeader: React.FC = () => {
           <Keyboard className="w-4 h-4" />
         </Button>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={toggleTheme}
-          title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          className="h-9 w-9 p-0 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
-        >
-          {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-white" />}
-        </Button>
+        {appSettings.app_show_theme_button_topbar === '1' && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="h-9 w-9 p-0 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white hover:text-white text-[12.5px] font-semibold shrink-0 transition-colors"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-white" />}
+          </Button>
+        )}
 
         {/* Google Account Status Pill & Dropdown Popover (beside Settings gear icon) */}
         <div className="relative shrink-0" ref={googlePopoverRef}>

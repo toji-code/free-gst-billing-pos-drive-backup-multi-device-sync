@@ -40,6 +40,7 @@ import { GlobalQrLightboxModal } from '../shared/InteractiveQrCode';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { applySettingsToDocument, useAppSettingsStore } from '../../store/settings.store';
 import { parseCustomShortcuts, matchesShortcutCombo } from '../../utils/keyboard-shortcuts';
+import { matchesShortcut, useShortcutsStore } from '../../store/shortcuts.store';
 import { useNavigationGestures } from '../../hooks/useNavigationGestures';
 import { NavigationGestureIndicator } from './NavigationGestureIndicator';
 import { WhatsAppSendProgress } from '../common/WhatsAppSendProgress';
@@ -185,6 +186,33 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         case 'nav_settings':
           navigateIfAllowed('settings');
           break;
+        case 'new_bank_account':
+          navigateIfAllowed('banking-banks', () => dispatchShortcutAction('new-bank-account'));
+          break;
+        case 'new_company':
+          if (canRoleManageCompanies(actorRole)) {
+            setCreateModalOpen(true);
+          }
+          break;
+        case 'open_shortcuts':
+          window.dispatchEvent(new CustomEvent('bgs:open-shortcuts'));
+          break;
+        case 'new_purchase_order':
+          navigateIfAllowed('purchase-orders', () =>
+            usePurchaseStore.getState().openCreateEditor(TXN_TYPE_PURCHASE_ORDER)
+          );
+          break;
+        case 'new_purchase_return':
+          navigateIfAllowed('purchase-returns', () =>
+            usePurchaseStore.getState().openCreateEditor(TXN_TYPE_PURCHASE_RETURN)
+          );
+          break;
+        case 'nav_sync':
+          navigateIfAllowed('sync-backup');
+          break;
+        case 'nav_utilities':
+          navigateIfAllowed('utilities-import');
+          break;
         case 'global_search':
           setSearchOpen(true);
           break;
@@ -194,6 +222,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         default:
           break;
       }
+    };
+
+    const executeRegistryShortcut = (entry: { actionType: string; target: string }) => {
+      const actorRole = useAuthStore.getState().currentUser?.role;
+      if (entry.actionType === 'navigate') {
+        if (canRoleAccessRoute(actorRole, entry.target as any)) {
+          setCurrentRoute(entry.target as any);
+        }
+        return;
+      }
+      executeCustomAction(entry.target);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -252,168 +291,36 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         return;
       }
 
-      const actorRole = useAuthStore.getState().currentUser?.role;
-      const navigateIfAllowed = (route: any, after?: () => void) => {
-        if (!canRoleAccessRoute(actorRole, route)) return;
-        setCurrentRoute(route);
-        after?.();
-      };
-
-      // 2. Alt + Key -> Voucher & Master Creation Actions (RBAC enforced)
-      if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        switch (key) {
-          case 's':
-            e.preventDefault();
-            navigateIfAllowed('sales-invoices', () =>
-              useSalesStore.getState().openCreateEditor(TXN_TYPE_SALE_INVOICE)
-            );
-            return;
-          case 'z':
-            e.preventDefault();
-            usePOSStore.getState().startFreshPOSBill();
-            navigateIfAllowed('pos');
-            return;
-          case 'm':
-            e.preventDefault();
-            navigateIfAllowed('sales-estimates', () =>
-              useSalesStore.getState().openCreateEditor(TXN_TYPE_ESTIMATE)
-            );
-            return;
-          case 'f':
-            e.preventDefault();
-            navigateIfAllowed('sales-proforma', () =>
-              useSalesStore.getState().openCreateEditor(TXN_TYPE_PROFORMA_INVOICE)
-            );
-            return;
-          case 'g':
-            e.preventDefault();
-            navigateIfAllowed('sales-orders', () =>
-              useSalesStore.getState().openCreateEditor(TXN_TYPE_SALE_ORDER)
-            );
-            return;
-          case 'd':
-            e.preventDefault();
-            navigateIfAllowed('sales-challans', () =>
-              useSalesStore.getState().openCreateEditor(TXN_TYPE_DELIVERY_CHALLAN)
-            );
-            return;
-          case 'r':
-            e.preventDefault();
-            navigateIfAllowed('sales-returns', () =>
-              useSalesStore.getState().openCreateEditor(TXN_TYPE_SALE_RETURN)
-            );
-            return;
-          case 'i':
-            e.preventDefault();
-            navigateIfAllowed('sales-payment-in', () => dispatchShortcutAction('new-payment-in'));
-            return;
-          case 'p':
-            e.preventDefault();
-            navigateIfAllowed('purchase-bills', () =>
-              usePurchaseStore.getState().openCreateEditor(TXN_TYPE_PURCHASE_BILL)
-            );
-            return;
-          case 'k':
-            e.preventDefault();
-            navigateIfAllowed('purchase-orders', () =>
-              usePurchaseStore.getState().openCreateEditor(TXN_TYPE_PURCHASE_ORDER)
-            );
-            return;
-          case 'l':
-            e.preventDefault();
-            navigateIfAllowed('purchase-returns', () =>
-              usePurchaseStore.getState().openCreateEditor(TXN_TYPE_PURCHASE_RETURN)
-            );
-            return;
-          case 'o':
-            e.preventDefault();
-            navigateIfAllowed('purchase-payment-out', () => dispatchShortcutAction('new-payment-out'));
-            return;
-          case 'e':
-            e.preventDefault();
-            navigateIfAllowed('purchase-expenses', () => dispatchShortcutAction('new-expense'));
-            return;
-          case 'b':
-            e.preventDefault();
-            navigateIfAllowed('banking-banks', () => dispatchShortcutAction('new-bank-account'));
-            return;
-          case 'n':
-            e.preventDefault();
-            if (canRoleAccessRoute(actorRole, 'parties')) {
-              usePartyStore.getState().openCreateModal();
-            }
-            return;
-          case 'a':
-            e.preventDefault();
-            if (canRoleAccessRoute(actorRole, 'items')) {
-              useItemStore.getState().openCreateModal();
-            }
-            return;
-          case 'c':
-            e.preventDefault();
-            if (canRoleManageCompanies(actorRole)) {
-              setCreateModalOpen(true);
-            }
-            return;
-          default:
-            break;
-        }
-      }
-
-      // 3. Shift + Key -> Screen Navigation (only when NOT typing in an input)
-      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isEditableElement(e.target)) {
-        if (e.key === '!') {
+      // 2. Dynamic customizable shortcuts registry (Ctrl/Alt/Shift/F-keys from ShortcutsModal)
+      if (!e.repeat) {
+        const registry = useShortcutsStore.getState().shortcuts;
+        const inEditable = isEditableElement(e.target);
+        const hasCtrlOrAlt = e.ctrlKey || e.metaKey || e.altKey;
+        const matched = registry.find((s) => {
+          if (s.readonly || !s.keys || s.keys.includes(' / ')) return false;
+          if (inEditable && !hasCtrlOrAlt) return false;
+          return matchesShortcut(e, s.keys);
+        });
+        if (matched) {
           e.preventDefault();
-          navigateIfAllowed('settings');
+          executeRegistryShortcut(matched);
           return;
-        }
-        if (e.key === '?') {
-          e.preventDefault();
-          window.dispatchEvent(new CustomEvent('bgs:open-shortcuts'));
-          return;
-        }
-        switch (key) {
-          case 'h':
-            e.preventDefault();
-            navigateIfAllowed('dashboard');
-            return;
-          case 'p':
-            e.preventDefault();
-            navigateIfAllowed('parties');
-            return;
-          case 'i':
-            e.preventDefault();
-            navigateIfAllowed('items');
-            return;
-          case 's':
-            e.preventDefault();
-            navigateIfAllowed('sales-invoices');
-            return;
-          case 'u':
-            e.preventDefault();
-            navigateIfAllowed('purchase-bills');
-            return;
-          case 'r':
-            e.preventDefault();
-            navigateIfAllowed('reports');
-            return;
-          case 'b':
-            e.preventDefault();
-            navigateIfAllowed('banking-banks');
-            return;
-          case 'c':
-            e.preventDefault();
-            navigateIfAllowed('accounting');
-            return;
-          case 'e':
-            e.preventDefault();
-            navigateIfAllowed('purchase-expenses');
-            return;
-          default:
-            break;
         }
       }
     };
+
+    // Live OS theme change listener for "System" appearance mode
+    const mediaQuery =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+    const handleSystemThemeChange = () => {
+      const currentSettings = useAppSettingsStore.getState().settings;
+      if (currentSettings.app_theme_mode === 'system') {
+        applySettingsToDocument(currentSettings);
+      }
+    };
+    mediaQuery?.addEventListener?.('change', handleSystemThemeChange);
 
     window.addEventListener('keydown', handleKeyDown);
 
@@ -506,6 +413,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      mediaQuery?.removeEventListener?.('change', handleSystemThemeChange);
       window.removeEventListener('online', handleOnline);
       document.removeEventListener('click', handleGlobalFeatureClick, true);
       unsubRemoteSync?.();
