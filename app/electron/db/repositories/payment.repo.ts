@@ -1,4 +1,5 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import { addMoney, pctOf, roundMoney, subMoney } from '../../../src/utils/money';
 import {
   CreatePaymentInput,
   CreatePaymentSchema,
@@ -676,15 +677,15 @@ export class PaymentRepository {
 
       if (taxRate > 0) {
         if (input.is_tax_inclusive) {
-          taxableAmount = Math.round((input.amount / (1 + taxRate / 100)) * 100) / 100;
-          taxAmount = Math.round((input.amount - taxableAmount) * 100) / 100;
+          taxableAmount = roundMoney(input.amount / (1 + taxRate / 100));
+          taxAmount = subMoney(input.amount, taxableAmount);
         } else {
-          taxableAmount = input.amount;
-          taxAmount = Math.round(input.amount * (taxRate / 100) * 100) / 100;
+          taxableAmount = roundMoney(input.amount);
+          taxAmount = pctOf(input.amount, taxRate);
         }
       }
 
-      const totalExpenseAmount = taxableAmount + taxAmount;
+      const totalExpenseAmount = addMoney(taxableAmount, taxAmount);
       const bankAccountId = input.bank_account_id || 1;
 
       // 3. Insert into kb_transactions
@@ -798,14 +799,14 @@ export class PaymentRepository {
       let taxAmount = 0;
       if (taxRate > 0) {
         if (input.is_tax_inclusive) {
-          taxableAmount = Math.round((input.amount / (1 + taxRate / 100)) * 100) / 100;
-          taxAmount = Math.round((input.amount - taxableAmount) * 100) / 100;
+          taxableAmount = roundMoney(input.amount / (1 + taxRate / 100));
+          taxAmount = subMoney(input.amount, taxableAmount);
         } else {
-          taxAmount = Math.round(input.amount * (taxRate / 100) * 100) / 100;
+          taxAmount = pctOf(input.amount, taxRate);
         }
       }
 
-      const totalExpenseAmount = taxableAmount + taxAmount;
+      const totalExpenseAmount = addMoney(taxableAmount, taxAmount);
       const bankAccountId = input.bank_account_id || 1;
       const refNumber = existing.txn_ref_number_char || `EXP-${txnId}`;
       const desc = input.notes || `Expense ${refNumber} - ${input.vendor_name || 'Direct'}`;
