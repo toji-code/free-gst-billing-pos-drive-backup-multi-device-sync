@@ -6,7 +6,7 @@ import {
   Calendar,
   ChevronDown,
   Check,
-  Maximize2,
+  ArrowUpRight,
   TrendingUp,
   TrendingDown,
   Users,
@@ -304,12 +304,29 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
       onClick={handleCardClick}
     >
       {/* =========================================================================
-          TOP BAR: CHART TYPE SWITCHER + REVENUE METRICS + PERIOD SELECTOR
+          TOP BAR: ANALYTICS DASHBOARD HEADER + CHART SWITCHER + REVENUE & PERIOD
       ========================================================================= */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-3">
-        {/* Left Side: Segmented Mode Switcher + Total Sale Figure */}
-        <div className="flex flex-col gap-2">
-          {/* Segmented Switcher (Spline | Bar | Pie) */}
+      <div className="flex flex-col gap-3 mb-3">
+        {/* Header Row: Clickable Title + Arrow (left) & Segmented Switcher (right) */}
+        <div className="flex items-center justify-between gap-3">
+          {enableDrillDown ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleCardClick();
+              }}
+              className="group/title inline-flex items-center gap-1.5 text-sm font-bold text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+              title="Open Deep Business Analytics"
+            >
+              <span>Analytics Dashboard</span>
+              <ArrowUpRight className="w-4 h-4 text-muted-foreground group-hover/title:text-blue-600 dark:group-hover/title:text-blue-400 group-hover/title:translate-x-0.5 group-hover/title:-translate-y-0.5 transition-all" />
+            </button>
+          ) : (
+            <span className="text-sm font-bold text-foreground">Analytics Dashboard</span>
+          )}
+
+          {/* Segmented Switcher (Spline | Bar | Pie) pinned to top-right */}
           <div
             className="inline-flex items-center p-1 bg-secondary/80 border border-border rounded-xl text-xs gap-1 shrink-0"
             onClick={(e) => e.stopPropagation()}
@@ -356,17 +373,16 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
               <span>Pie</span>
             </button>
           </div>
+        </div>
 
-          {/* Title & Bold Revenue Figure + Dynamic Comparison Badge */}
+        {/* Sub-Row: Revenue KPI (left) & Timeframe Dropdown (right) */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-              <span>Total Sale</span>
-              {enableDrillDown && (
-                <Maximize2 className="w-3 h-3 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
-              )}
+            <div className="text-xs font-medium text-muted-foreground">
+              Total Sale
             </div>
             <div className="flex items-baseline gap-2.5 mt-0.5 flex-wrap">
-              <span className="text-2xl font-bold font-mono text-foreground">
+              <span className="text-2xl font-bold font-mono tabular-nums text-foreground">
                 {getActiveCurrencySymbol()} {(salesGraphData?.totalRevenue ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}
               </span>
 
@@ -387,38 +403,38 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
               )}
             </div>
           </div>
-        </div>
 
-        {/* Right Side: Clean Pill Dropdown for 6 Periods */}
-        <div ref={dropdownRef} className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="flex items-center gap-2 px-4 py-1.5 bg-background hover:bg-sky-50/50 dark:hover:bg-sky-950/20 text-xs font-medium rounded-full border border-sky-400 text-sky-700 dark:text-sky-300 transition-all shadow-xs hover:shadow-sm"
-          >
-            <span>{currentPeriodObj.label}</span>
-            <ChevronDown className={`w-3.5 h-3.5 text-sky-600 dark:text-sky-400 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
-          </button>
+          {/* Right Side: Clean Pill Dropdown for Periods */}
+          <div ref={dropdownRef} className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+              className="flex items-center gap-2 px-4 py-1.5 bg-background hover:bg-sky-50/50 dark:hover:bg-sky-950/20 text-xs font-medium rounded-full border border-sky-400 text-sky-700 dark:text-sky-300 transition-all shadow-xs hover:shadow-sm"
+            >
+              <span>{currentPeriodObj.label}</span>
+              <ChevronDown className={`w-3.5 h-3.5 text-sky-600 dark:text-sky-400 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
 
-          {isDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-44 bg-popover border border-border rounded-2xl shadow-xl py-1.5 z-40 text-xs animate-in fade-in zoom-in-95 duration-100">
-              {PERIOD_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() => {
-                    setGraphPeriod(opt.id);
-                    setIsDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-3.5 py-2 hover:bg-secondary flex items-center justify-between text-foreground transition-colors"
-                >
-                  <span className={opt.id === selectedGraphPeriod ? 'font-bold text-primary' : 'font-medium'}>
-                    {opt.label}
-                  </span>
-                  {opt.id === selectedGraphPeriod && <Check className="w-3.5 h-3.5 text-primary stroke-[2.5]" />}
-                </button>
-              ))}
-            </div>
-          )}
+            {isDropdownOpen && (
+              <div className="absolute right-0 mt-2 w-44 bg-popover border border-border rounded-2xl shadow-xl py-1.5 z-40 text-xs animate-in fade-in zoom-in-95 duration-100">
+                {PERIOD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => {
+                      setGraphPeriod(opt.id);
+                      setIsDropdownOpen(false);
+                    }}
+                    className="w-full text-left px-3.5 py-2 hover:bg-secondary flex items-center justify-between text-foreground transition-colors"
+                  >
+                    <span className={opt.id === selectedGraphPeriod ? 'font-bold text-primary' : 'font-medium'}>
+                      {opt.label}
+                    </span>
+                    {opt.id === selectedGraphPeriod && <Check className="w-3.5 h-3.5 text-primary stroke-[2.5]" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

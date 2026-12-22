@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  ArrowLeft,
   Calendar,
   CreditCard,
   Download,
@@ -17,7 +16,6 @@ import {
   ArrowUpRight,
   Filter,
   RefreshCw,
-  Sparkles,
   PieChart as PieChartIcon,
   BarChart2,
   LineChart,
@@ -257,57 +255,42 @@ export const SalesAnalyticsView: React.FC = () => {
   return (
     <div className="space-y-5 text-foreground select-text">
       {/* =========================================================================
-          TOP EXECUTIVE HEADER & EXPORT CONTROLS
+          ROW 1: HEADER (Clean title on left, mode switcher & exports on right)
       ========================================================================= */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border pb-4">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => goBack('dashboard')}
-            className="gap-2 text-muted-foreground hover:text-foreground font-semibold"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{previousRoute === 'my-company' ? 'Business Analytics' : 'Dashboard'}</span>
-          </Button>
-
-          <div className="h-4 w-px bg-border" />
-
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-              <span>Deep Business Analytics & Executive Intelligence</span>
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Real-time SQLite transaction telemetry, profit margins, product velocity & receivables
-            </p>
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Deep Business Analytics
+          </h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Track revenue, costs, profit margins, and top movers across your business.
+          </p>
         </div>
 
-        {/* Mode Switcher (Sales Analysis | Purchase Analysis) + Export Toolbar */}
+        {/* Mode Switcher (Sales | Purchases) + Export Toolbar */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-border text-xs font-medium">
             <button
               type="button"
               onClick={() => setAnalyticsMode('sales', { pushHistory: true })}
-              className={`px-3 py-1 rounded-md transition-all ${
+              className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
                 !isPurchaseMode
-                  ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold'
+                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-bold'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Sales Analysis
+              Sales
             </button>
             <button
               type="button"
               onClick={() => setAnalyticsMode('purchase', { pushHistory: true })}
-              className={`px-3 py-1 rounded-md transition-all ${
+              className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
                 isPurchaseMode
-                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold'
+                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-bold'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Purchase Analysis
+              Purchases
             </button>
           </div>
 
@@ -336,62 +319,7 @@ export const SalesAnalyticsView: React.FC = () => {
       </div>
 
       {/* =========================================================================
-          EXECUTIVE ANNUAL PERFORMANCE STRIP (Placed at Top)
-      ========================================================================= */}
-      <div className={`bg-gradient-to-r ${isPurchaseMode ? 'from-slate-900 via-indigo-950 to-purple-950' : 'from-blue-900 via-indigo-900 to-slate-900'} text-white rounded-xl p-4 shadow-sm`}>
-        <div className="flex items-center justify-between pb-3 border-b border-indigo-700/50 mb-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-blue-200">
-              {isPurchaseMode ? `Annual Purchase Pace (${new Date().getFullYear()})` : `Annual Cumulative Pace (${new Date().getFullYear()})`}
-            </span>
-            <Badge variant="outline" className="text-[10px] bg-blue-500/20 text-blue-200 border-blue-400/30">
-              Calendar Year
-            </Badge>
-          </div>
-          <span className="text-[11px] text-blue-300 font-mono">
-            {isPurchaseMode ? 'Direct SQLite Purchase Synthesis' : 'Direct SQLite Database Synthesis'}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          <div>
-            <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Purchases This Year' : 'Sales This Year'}</div>
-            <div className="text-lg font-bold font-mono mt-0.5 text-white">
-              {getActiveCurrencySymbol()} {(analytics?.annualKPIs.salesThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-            </div>
-          </div>
-          <div>
-            <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Input GST / Tax' : 'Cost This Year'}</div>
-            <div className="text-lg font-bold font-mono mt-0.5 text-blue-100">
-              {getActiveCurrencySymbol()} {(analytics?.annualKPIs.costThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-            </div>
-          </div>
-          <div>
-            <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Amount Paid (Settled)' : 'Profits This Year'}</div>
-            <div className="text-lg font-bold font-mono mt-0.5 text-emerald-300">
-              {getActiveCurrencySymbol()} {(analytics?.annualKPIs.profitsThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-              <span className="text-xs font-normal text-emerald-400 ml-1.5">
-                ({analytics?.annualKPIs.marginPercentThisYear || 0}%)
-              </span>
-            </div>
-          </div>
-          <div>
-            <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Average Bill Value' : 'Average Order Value'}</div>
-            <div className="text-lg font-bold font-mono mt-0.5 text-white">
-              {getActiveCurrencySymbol()} {(analytics?.annualKPIs.averageOrderValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
-            </div>
-          </div>
-          <div>
-            <div className="text-[11px] text-blue-300 font-medium">{isPurchaseMode ? 'Total Purchase Bills' : 'Total Invoices'}</div>
-            <div className="text-lg font-bold font-mono mt-0.5 text-white">
-              {analytics?.annualKPIs.totalInvoices || 0}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          TIME FILTERING & DUAL CALENDAR BAR (Below Annual Cumulative Pace)
+          ROW 2: TIME FILTERING & DUAL CALENDAR BAR
       ========================================================================= */}
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 bg-card border border-border rounded-xl p-3 shadow-xs">
         {/* Quick Filter Chips (includes This Fiscal Year) */}
@@ -401,9 +329,9 @@ export const SalesAnalyticsView: React.FC = () => {
               key={preset.key}
               type="button"
               onClick={() => handleQuickFilter(preset.key)}
-              className={`px-3 py-1.5 rounded-md transition-all ${
+              className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 activeChip === preset.key
-                  ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs font-bold'
+                  ? 'bg-white dark:bg-slate-700 text-primary shadow-xs font-bold'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -412,7 +340,7 @@ export const SalesAnalyticsView: React.FC = () => {
           ))}
         </div>
 
-        {/* Custom From / To Calendar Range Selectors (2 clickable Calendar Symbols) */}
+        {/* Custom From / To Calendar Range Selectors */}
         <DateRangePickers
           startDate={startDate}
           endDate={endDate}
@@ -425,6 +353,73 @@ export const SalesAnalyticsView: React.FC = () => {
             setActiveChip('custom');
           }}
         />
+      </div>
+
+      {/* =========================================================================
+          ROW 3: ANNUAL SUMMARY STRIP (Clean neutral card with soft brand accent)
+      ========================================================================= */}
+      <div className="relative overflow-hidden bg-card border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
+        <div className="h-1 w-full bg-primary/80" />
+        <div className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                {isPurchaseMode
+                  ? `Annual Purchase Pace (${new Date().getFullYear()})`
+                  : `Annual Cumulative Pace (${new Date().getFullYear()})`}
+              </span>
+              <Badge variant="outline" className="text-[10px] font-medium bg-secondary/60 text-muted-foreground border-border">
+                Calendar Year
+              </Badge>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 lg:divide-x divide-border">
+            <div className="py-2 sm:py-0 lg:pr-5">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {isPurchaseMode ? 'Purchases This Year' : 'Sales This Year'}
+              </div>
+              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-foreground">
+                {getActiveCurrencySymbol()} {(analytics?.annualKPIs.salesThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+              </div>
+            </div>
+            <div className="py-2 sm:py-0 lg:px-5">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {isPurchaseMode ? 'Input GST / Tax' : 'Cost This Year'}
+              </div>
+              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-foreground">
+                {getActiveCurrencySymbol()} {(analytics?.annualKPIs.costThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+              </div>
+            </div>
+            <div className="py-2 sm:py-0 lg:px-5">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {isPurchaseMode ? 'Amount Paid (Settled)' : 'Profits This Year'}
+              </div>
+              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">
+                {getActiveCurrencySymbol()} {(analytics?.annualKPIs.profitsThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                <span className="text-xs font-medium text-emerald-600/80 dark:text-emerald-400/80 ml-1.5">
+                  ({analytics?.annualKPIs.marginPercentThisYear || 0}%)
+                </span>
+              </div>
+            </div>
+            <div className="py-2 sm:py-0 lg:px-5">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {isPurchaseMode ? 'Average Bill Value' : 'Average Order Value'}
+              </div>
+              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-foreground">
+                {getActiveCurrencySymbol()} {(analytics?.annualKPIs.averageOrderValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+              </div>
+            </div>
+            <div className="py-2 sm:py-0 lg:pl-5">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {isPurchaseMode ? 'Total Purchase Bills' : 'Total Invoices'}
+              </div>
+              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-foreground">
+                {analytics?.annualKPIs.totalInvoices || 0}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* =========================================================================
@@ -598,7 +593,7 @@ export const SalesAnalyticsView: React.FC = () => {
         {loading ? (
           <div className="h-[370px] flex items-center justify-center text-xs text-muted-foreground">
             <RefreshCw className="w-5 h-5 animate-spin mr-2" />
-            Synthesizing SQLite data...
+            Loading analytics...
           </div>
         ) : buckets.length === 0 ? (
           <div className="h-[370px] flex items-center justify-center text-xs text-muted-foreground">
