@@ -954,6 +954,10 @@ export interface DeepBusinessAnalytics {
 // -------------------------------------------------------------
 
 export type AnalyticsModuleId =
+  | 'REVENUE_ANALYSIS'
+  | 'COGS_ANALYSIS'
+  | 'GROSS_PROFIT_ANALYSIS'
+  | 'INVOICES_AOV_ANALYSIS'
   | 'SALE_INVOICES'
   | 'POS_BILLS'
   | 'ESTIMATES'

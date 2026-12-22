@@ -711,14 +711,14 @@ export const DashboardView: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="inline-flex flex-wrap items-center bg-secondary/60 p-1 rounded-xl border border-border text-sm font-medium gap-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800 border border-border">
                       {(['ALL', 'SALES', 'PURCHASE', 'PAYMENT', 'EXPENSE'] as const).map((tab) => (
                         <button
                           key={tab}
                           type="button"
                           onClick={() => setRecentFilter(tab)}
-                          className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                             recentFilter === tab
                               ? 'bg-card text-primary font-semibold shadow-xs'
                               : 'text-muted-foreground hover:text-foreground'
@@ -752,7 +752,7 @@ export const DashboardView: React.FC = () => {
                                   : 'all-transactions'
                         )
                       }
-                      className="text-sm font-semibold text-primary hover:underline whitespace-nowrap cursor-pointer"
+                      className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 hover:underline whitespace-nowrap cursor-pointer"
                     >
                       {recentFilter === 'EXPENSE'
                         ? 'Expenses List →'

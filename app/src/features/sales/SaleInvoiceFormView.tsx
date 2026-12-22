@@ -1522,7 +1522,7 @@ Thank you for your business!`;
       </div>
 
       {/* Main Workspace Canvas */}
-      <div className="flex-1 max-w-[1540px] w-full mx-auto px-5 py-5 space-y-4 pb-24">
+      <div className="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-6 py-5 space-y-4 pb-24 min-w-0">
         {formError && (
           <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 text-sm rounded-xl flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 shrink-0" />

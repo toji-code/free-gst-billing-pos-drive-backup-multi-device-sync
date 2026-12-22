@@ -253,7 +253,7 @@ export const SalesAnalyticsView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5 text-foreground select-text">
+    <div className="space-y-4 text-foreground select-text">
       {/* =========================================================================
           ROW 1: HEADER (Clean title on left, mode switcher & exports on right)
       ========================================================================= */}
@@ -356,93 +356,29 @@ export const SalesAnalyticsView: React.FC = () => {
       </div>
 
       {/* =========================================================================
-          ROW 3: ANNUAL SUMMARY STRIP (Clean neutral card with soft brand accent)
+          ROW 3: SELECTED PERIOD KPIS (4 Equal Clickable Cards directly below filter bar)
       ========================================================================= */}
-      <div className="relative overflow-hidden bg-card border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
-        <div className="h-1 w-full bg-primary/80" />
-        <div className="p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-border">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-foreground">
-                {isPurchaseMode
-                  ? `Annual Purchase Pace (${new Date().getFullYear()})`
-                  : `Annual Cumulative Pace (${new Date().getFullYear()})`}
-              </span>
-              <Badge variant="outline" className="text-[10px] font-medium bg-secondary/60 text-muted-foreground border-border">
-                Calendar Year
-              </Badge>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 lg:divide-x divide-border">
-            <div className="py-2 sm:py-0 lg:pr-5">
-              <div className="text-[11px] font-medium text-muted-foreground">
-                {isPurchaseMode ? 'Purchases This Year' : 'Sales This Year'}
-              </div>
-              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-foreground">
-                {getActiveCurrencySymbol()} {(analytics?.annualKPIs.salesThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-              </div>
-            </div>
-            <div className="py-2 sm:py-0 lg:px-5">
-              <div className="text-[11px] font-medium text-muted-foreground">
-                {isPurchaseMode ? 'Input GST / Tax' : 'Cost This Year'}
-              </div>
-              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-foreground">
-                {getActiveCurrencySymbol()} {(analytics?.annualKPIs.costThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-              </div>
-            </div>
-            <div className="py-2 sm:py-0 lg:px-5">
-              <div className="text-[11px] font-medium text-muted-foreground">
-                {isPurchaseMode ? 'Amount Paid (Settled)' : 'Profits This Year'}
-              </div>
-              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">
-                {getActiveCurrencySymbol()} {(analytics?.annualKPIs.profitsThisYear || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-                <span className="text-xs font-medium text-emerald-600/80 dark:text-emerald-400/80 ml-1.5">
-                  ({analytics?.annualKPIs.marginPercentThisYear || 0}%)
-                </span>
-              </div>
-            </div>
-            <div className="py-2 sm:py-0 lg:px-5">
-              <div className="text-[11px] font-medium text-muted-foreground">
-                {isPurchaseMode ? 'Average Bill Value' : 'Average Order Value'}
-              </div>
-              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-foreground">
-                {getActiveCurrencySymbol()} {(analytics?.annualKPIs.averageOrderValue || 0).toLocaleString(getBaseCurrencyMeta().locale)}
-              </div>
-            </div>
-            <div className="py-2 sm:py-0 lg:pl-5">
-              <div className="text-[11px] font-medium text-muted-foreground">
-                {isPurchaseMode ? 'Total Purchase Bills' : 'Total Invoices'}
-              </div>
-              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-foreground">
-                {analytics?.annualKPIs.totalInvoices || 0}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          SELECTED PERIOD KPIS (4 Equal Cards; Growth % inline on Period Revenue/Purchases)
-      ========================================================================= */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card
           onClick={() =>
             openPageAnalytics({
-              module: isPurchaseMode ? 'PURCHASES' : 'SALE_INVOICES',
-              title: isPurchaseMode ? 'Purchase Bills Analytics' : 'Sale Invoices Analytics',
+              module: isPurchaseMode ? 'PURCHASES' : 'REVENUE_ANALYSIS',
+              title: isPurchaseMode ? 'Purchase Bills Analytics' : 'Revenue Analysis',
               sourceRoute: 'sales-analytics',
-              sourceLabel: 'Sales Analytics',
+              sourceLabel: 'Deep Business Analytics',
               dateFrom: startDate,
               dateTo: endDate,
             })
           }
-          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-blue-500/50 transition-all"
+          className="group p-4 bg-card border-border shadow-xs cursor-pointer hover:border-blue-500/50 hover:-translate-y-0.5 transition-all"
         >
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {isPurchaseMode ? 'Period Purchases' : 'Period Revenue'}
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {isPurchaseMode ? 'Period Purchases' : 'Period Revenue'}
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-muted-foreground/50 group-hover:text-blue-600 transition-colors shrink-0" />
           </div>
-          <div className="text-2xl font-bold font-mono text-blue-600 dark:text-blue-400 mt-1">
+          <div className="text-2xl font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 mt-1">
             {getActiveCurrencySymbol()} {(analytics?.periodKPIs.sales || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-xs mt-1.5 flex items-center flex-wrap gap-1.5 font-medium">
@@ -472,20 +408,23 @@ export const SalesAnalyticsView: React.FC = () => {
         <Card
           onClick={() =>
             openPageAnalytics({
-              module: isPurchaseMode ? 'PURCHASES' : 'ITEMS',
-              title: isPurchaseMode ? 'Purchase Input Tax Breakdown' : 'Items Cost & Valuation Analytics',
+              module: 'COGS_ANALYSIS',
+              title: 'Cost of Goods Analysis',
               sourceRoute: 'sales-analytics',
-              sourceLabel: 'Sales Analytics',
+              sourceLabel: 'Deep Business Analytics',
               dateFrom: startDate,
               dateTo: endDate,
             })
           }
-          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-blue-500/50 transition-all"
+          className="group p-4 bg-card border-border shadow-xs cursor-pointer hover:border-blue-500/50 hover:-translate-y-0.5 transition-all"
         >
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {isPurchaseMode ? 'Input GST / Tax' : 'Cost of Goods'}
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {isPurchaseMode ? 'Input GST / Tax' : 'Cost of Goods'}
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-muted-foreground/50 group-hover:text-blue-600 transition-colors shrink-0" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-700 dark:text-slate-300 mt-1">
+          <div className="text-2xl font-bold font-mono tabular-nums text-slate-700 dark:text-slate-300 mt-1">
             {getActiveCurrencySymbol()} {(analytics?.periodKPIs.cost || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-xs text-muted-foreground mt-1">
@@ -496,20 +435,23 @@ export const SalesAnalyticsView: React.FC = () => {
         <Card
           onClick={() =>
             openPageAnalytics({
-              module: isPurchaseMode ? 'PAYMENT_OUT' : 'ACCOUNTING',
-              title: isPurchaseMode ? 'Supplier Settlements Analytics' : 'Gross Profit & Margin Ledger',
+              module: isPurchaseMode ? 'PAYMENT_OUT' : 'GROSS_PROFIT_ANALYSIS',
+              title: isPurchaseMode ? 'Supplier Settlements Analytics' : 'Gross Profit Analysis',
               sourceRoute: 'sales-analytics',
-              sourceLabel: 'Sales Analytics',
+              sourceLabel: 'Deep Business Analytics',
               dateFrom: startDate,
               dateTo: endDate,
             })
           }
-          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-emerald-500/50 transition-all"
+          className="group p-4 bg-card border-border shadow-xs cursor-pointer hover:border-emerald-500/50 hover:-translate-y-0.5 transition-all"
         >
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {isPurchaseMode ? 'Paid to Suppliers' : 'Gross Profit'}
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {isPurchaseMode ? 'Paid to Suppliers' : 'Gross Profit'}
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-muted-foreground/50 group-hover:text-emerald-600 transition-colors shrink-0" />
           </div>
-          <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+          <div className="text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
             {getActiveCurrencySymbol()} {(analytics?.periodKPIs.profits || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </div>
           <div className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold mt-1">
@@ -520,20 +462,23 @@ export const SalesAnalyticsView: React.FC = () => {
         <Card
           onClick={() =>
             openPageAnalytics({
-              module: isPurchaseMode ? 'PURCHASES' : 'POS_BILLS',
-              title: isPurchaseMode ? 'Purchase Bills Volume Analytics' : 'POS & Counter Invoice Velocity',
+              module: isPurchaseMode ? 'PURCHASES' : 'INVOICES_AOV_ANALYSIS',
+              title: isPurchaseMode ? 'Purchase Bills Volume Analytics' : 'Invoices & AOV Analysis',
               sourceRoute: 'sales-analytics',
-              sourceLabel: 'Sales Analytics',
+              sourceLabel: 'Deep Business Analytics',
               dateFrom: startDate,
               dateTo: endDate,
             })
           }
-          className="p-4 bg-card border-border shadow-xs cursor-pointer hover:border-purple-500/50 transition-all"
+          className="group p-4 bg-card border-border shadow-xs cursor-pointer hover:border-purple-500/50 hover:-translate-y-0.5 transition-all"
         >
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {isPurchaseMode ? 'Bills & Avg Bill' : 'Invoices & AOV'}
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {isPurchaseMode ? 'Bills & Avg Bill' : 'Invoices & AOV'}
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-muted-foreground/50 group-hover:text-purple-600 transition-colors shrink-0" />
           </div>
-          <div className="text-2xl font-bold font-mono text-purple-600 dark:text-purple-400 mt-1">
+          <div className="text-2xl font-bold font-mono tabular-nums text-purple-600 dark:text-purple-400 mt-1">
             {analytics?.periodKPIs.invoiceCount || 0}
           </div>
           <div className="text-xs text-muted-foreground mt-1">
