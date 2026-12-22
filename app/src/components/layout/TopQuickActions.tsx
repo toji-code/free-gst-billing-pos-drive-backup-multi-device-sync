@@ -57,38 +57,44 @@ export const TopQuickActions: React.FC = () => {
   };
 
   const hasBackHistory = routeHistory.length > 1;
+  const isHomePage = currentRoute === 'dashboard';
 
   return (
     <div className="min-h-[52px] py-2 border-b border-border bg-card/60 backdrop-blur-sm px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 select-none overflow-x-auto no-scrollbar">
-      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-        {hasBackHistory && currentRoute !== 'dashboard' && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => goBack('dashboard')}
-            className="h-9 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
-            title="Go Back to Previous Screen (Restores Position & Filters)"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-primary" />
-            <span>Back</span>
-          </Button>
-        )}
-        {currentRoute !== 'dashboard' && canHome && (
+      {/* Left navigation group — hidden on Home, never shifts the right group */}
+      <div className="flex items-center gap-2 shrink-0">
+        {!isHomePage && (
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => returnHome()}
-              className="h-9 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
-              title="Return to Home Dashboard"
-            >
-              {!hasBackHistory && <ArrowLeft className="w-3.5 h-3.5 text-primary" />}
-              <span>Home</span>
-            </Button>
-            <div className="h-5 w-px bg-border mx-0.5" />
+            {hasBackHistory && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => goBack('dashboard')}
+                className="h-9 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
+                title="Go Back to Previous Screen (Restores Position & Filters)"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-primary" />
+                <span>Back</span>
+              </Button>
+            )}
+            {canHome && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => returnHome()}
+                className="h-9 text-xs font-semibold gap-1.5 border-border bg-background hover:bg-secondary text-foreground"
+                title="Return to Home Dashboard"
+              >
+                {!hasBackHistory && <ArrowLeft className="w-3.5 h-3.5 text-primary" />}
+                <span>Home</span>
+              </Button>
+            )}
           </>
         )}
+      </div>
 
+      {/* Right primary action group — permanently pinned at the exact same position on every page */}
+      <div className="ml-auto flex items-center gap-2 shrink-0">
         {/* + Add Sale (Alt+S) */}
         {canSale && (
           <Button
