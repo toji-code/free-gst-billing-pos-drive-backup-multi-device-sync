@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { roundMoney } from '../../../src/utils/money';
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { SalesRepository } from './sales.repo';
 import { PartyRepository } from './party.repo';
@@ -779,9 +780,9 @@ export class OnlineStoreRepository {
         const rate = Number.isFinite(rateRaw)
           ? rateRaw
           : Number.isFinite(amountRaw)
-            ? Math.round((amountRaw / qty) * 100) / 100
+            ? roundMoney((amountRaw / qty))
             : Number(matched?.sale_price || 0);
-        const amount = Number.isFinite(amountRaw) ? amountRaw : Math.round(qty * rate * 100) / 100;
+        const amount = Number.isFinite(amountRaw) ? amountRaw : roundMoney(qty * rate);
 
         parsedItems.push({
           item_id: matched ? Number(matched.item_id) : null,
@@ -822,9 +823,9 @@ export class OnlineStoreRepository {
       customerNotes: (notesMatch?.[1] || '').trim(),
       paymentMode,
       items: parsedItems,
-      subtotalAmount: Math.round(subtotal * 100) / 100,
-      deliveryCharge: Math.round(deliveryCharge * 100) / 100,
-      totalAmount: Math.round(totalAmount * 100) / 100,
+      subtotalAmount: roundMoney(subtotal),
+      deliveryCharge: roundMoney(deliveryCharge),
+      totalAmount: roundMoney(totalAmount),
     };
   }
 
@@ -854,7 +855,7 @@ export class OnlineStoreRepository {
           nextOverride = null;
         } else if (options.discountPct !== undefined && Number(options.discountPct) > 0 && salePrice > 0) {
           const pct = Math.min(90, Math.max(1, Number(options.discountPct)));
-          nextOverride = Math.round(salePrice * (1 - pct / 100) * 100) / 100;
+          nextOverride = roundMoney(salePrice * (1 - pct / 100));
         }
 
         const curRow = conn
@@ -1109,7 +1110,7 @@ export class OnlineStoreRepository {
       return s + amt;
     }, 0);
     const delivery = Number(input.deliveryCharge || 0);
-    const total = Math.round((subtotal + delivery) * 100) / 100;
+    const total = roundMoney((subtotal + delivery));
 
     let orderCode =
       (input.orderCode || '').trim() ||
@@ -1141,8 +1142,8 @@ export class OnlineStoreRepository {
         input.paymentMode || 'COD',
         /pickup/i.test(input.customerAddress || '') ? 'PICKUP' : 'DELIVERY',
         JSON.stringify(items),
-        Math.round(subtotal * 100) / 100,
-        Math.round(delivery * 100) / 100,
+        roundMoney(subtotal),
+        roundMoney(delivery),
         total,
         input.source || 'MANUAL',
         input.rawMessage || ''
@@ -1210,7 +1211,7 @@ export class OnlineStoreRepository {
         .map((it: any) => {
           const qty = Number(it.qty ?? it.quantity ?? 0);
           const rate = Number(it.price ?? it.rate ?? 0);
-          const amt = Number(it.amt ?? it.amount ?? Math.round(qty * rate * 100) / 100);
+          const amt = Number(it.amt ?? it.amount ?? roundMoney(qty * rate));
           return {
             item_id: Number(it.id ?? it.item_id ?? 0) || null,
             item_name: String(it.name ?? it.item_name ?? '').trim(),
@@ -1232,7 +1233,7 @@ export class OnlineStoreRepository {
       const deliveryCharge = Number(orderObj.deliveryFee ?? orderObj.deliveryCharge ?? orderObj.delivery_charge ?? 0);
       const totalAmount =
         Number(orderObj.grandTotal ?? orderObj.totalAmount ?? orderObj.total_amount) ||
-        Math.round((subtotal + deliveryCharge) * 100) / 100;
+        roundMoney((subtotal + deliveryCharge));
 
       const payRaw = String(orderObj.paymentPreference || orderObj.paymentMode || orderObj.payment_mode || 'COD').toUpperCase();
       const paymentMode: 'COD' | 'UPI' | 'PAY_LATER' = payRaw.includes('UPI')
@@ -1284,9 +1285,9 @@ export class OnlineStoreRepository {
           paymentMode,
           fulfillmentMode,
           JSON.stringify(mappedItems),
-          Math.round(subtotal * 100) / 100,
-          Math.round(deliveryCharge * 100) / 100,
-          Math.round(totalAmount * 100) / 100,
+          roundMoney(subtotal),
+          roundMoney(deliveryCharge),
+          roundMoney(totalAmount),
           JSON.stringify(orderObj)
         );
 

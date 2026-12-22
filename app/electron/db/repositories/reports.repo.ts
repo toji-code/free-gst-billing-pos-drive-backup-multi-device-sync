@@ -1,4 +1,5 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import { roundMoney } from '../../../src/utils/money';
 import { BankingRepository } from './banking.repo';
 import { LedgerRepository } from './ledger.repo';
 import {
@@ -69,8 +70,8 @@ export class ReportsRepository {
       `)
       .get(sDate, eDate) as any;
 
-    const grossSales = Math.round((salesRow?.gross_sales || 0) * 100) / 100;
-    const saleReturns = Math.round((salesRow?.sale_returns || 0) * 100) / 100;
+    const grossSales = roundMoney((salesRow?.gross_sales || 0));
+    const saleReturns = roundMoney((salesRow?.sale_returns || 0));
     const salesRevenue = ledgerFs.tradingAccount.salesNet;
 
     // 2. Purchases Cost (Gross Purchases txn_type=2, Purchase Returns txn_type=23)
@@ -85,8 +86,8 @@ export class ReportsRepository {
       `)
       .get(sDate, eDate) as any;
 
-    const grossPurchases = Math.round((purchaseRow?.gross_purchases || 0) * 100) / 100;
-    const purchaseReturns = Math.round((purchaseRow?.purchase_returns || 0) * 100) / 100;
+    const grossPurchases = roundMoney((purchaseRow?.gross_purchases || 0));
+    const purchaseReturns = roundMoney((purchaseRow?.purchase_returns || 0));
 
     // Merge Indirect Expenses breakdown cleanly matching Accounting P&L total
     const indirectExpenses = ledgerFs.profitAndLoss.indirectExpenses.map((e, idx) => ({
@@ -136,7 +137,7 @@ export class ReportsRepository {
           .reduce((s, x) => s + x.amount, 0) * 100
       ) / 100;
 
-    const fixedAssets = Math.round(bs.assets.fixedAssets.reduce((s, x) => s + x.amount, 0) * 100) / 100;
+    const fixedAssets = roundMoney(bs.assets.fixedAssets.reduce((s, x) => s + x.amount, 0));
     const closingStockValue = findAmt(bs.assets.currentAssets, 'stock');
     const sundryDebtors = findAmt(bs.assets.currentAssets, 'debtor');
     const cashInHand = findAmt(bs.assets.currentAssets, 'cash-in-hand');
@@ -161,7 +162,7 @@ export class ReportsRepository {
     const retainedEarnings = Math.round(
       (bs.liabilitiesAndEquity.capitalAndReserves.reduce((s, x) => s + x.amount, 0) - ownersCapital) * 100
     ) / 100;
-    const totalEquity = Math.round((ownersCapital + retainedEarnings) * 100) / 100;
+    const totalEquity = roundMoney((ownersCapital + retainedEarnings));
 
     return {
       asOfDate: aDate,
@@ -215,7 +216,7 @@ export class ReportsRepository {
     const currentCashBankRow = conn
       .prepare('SELECT COALESCE(SUM(current_balance), 0.0) as total FROM kb_bank_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0')
       .get() as any;
-    const closingCashAndBank = Math.round((currentCashBankRow?.total || 0) * 100) / 100;
+    const closingCashAndBank = roundMoney((currentCashBankRow?.total || 0));
 
     // Deduplicate bill-time cash vs linked Payment-In / Payment-Out allocations & exclude pending/bounced cheques
     const txRows = conn
@@ -258,7 +259,7 @@ export class ReportsRepository {
             : Number(r.txn_status) === 3 && bal <= 0.01 && total > 0
               ? total
               : 0;
-        flowAmt = Math.max(0, Math.round((basePaid - linked) * 100) / 100);
+        flowAmt = Math.max(0, roundMoney((basePaid - linked)));
       } else if (cash <= 0 && Number(r.txn_status) !== 1 && total > 0) {
         flowAmt = total;
       }
@@ -286,9 +287,9 @@ export class ReportsRepository {
       `)
       .get(sDate, eDate) as any;
 
-    receiptsFromCustomers = Math.round((receiptsFromCustomers + Number(clearedChqRow?.chq_in || 0)) * 100) / 100;
-    paymentsToSuppliers = Math.round((paymentsToSuppliers + Number(clearedChqRow?.chq_out || 0)) * 100) / 100;
-    operatingExpensesPaid = Math.round(operatingExpensesPaid * 100) / 100;
+    receiptsFromCustomers = roundMoney((receiptsFromCustomers + Number(clearedChqRow?.chq_in || 0)));
+    paymentsToSuppliers = roundMoney((paymentsToSuppliers + Number(clearedChqRow?.chq_out || 0)));
+    operatingExpensesPaid = roundMoney(operatingExpensesPaid);
 
     const netOperatingCashFlow = Math.round(
       (receiptsFromCustomers - paymentsToSuppliers - operatingExpensesPaid) * 100
@@ -304,8 +305,8 @@ export class ReportsRepository {
           AND DATE(SUBSTR(purchase_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
       `)
       .get(sDate, eDate) as any;
-    const fixedAssetPurchases = Math.round((faRow?.fa_buy || 0) * 100) / 100;
-    const netInvestingCashFlow = Math.round(-fixedAssetPurchases * 100) / 100;
+    const fixedAssetPurchases = roundMoney((faRow?.fa_buy || 0));
+    const netInvestingCashFlow = roundMoney(-fixedAssetPurchases);
 
     // Cash additions / reductions + Loan cash flows
     const capRow = conn
@@ -329,15 +330,15 @@ export class ReportsRepository {
           AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
       `)
       .get(sDate, eDate) as any;
-    const capitalIntroduced = Math.round((Number(capRow?.cash_in || 0) + Number(bankAdjRow?.badj_in || 0)) * 100) / 100;
-    const drawingsOrDividends = Math.round((Number(capRow?.cash_out || 0) + Number(bankAdjRow?.badj_out || 0)) * 100) / 100;
-    const netFinancingCashFlow = Math.round((capitalIntroduced - drawingsOrDividends) * 100) / 100;
+    const capitalIntroduced = roundMoney((Number(capRow?.cash_in || 0) + Number(bankAdjRow?.badj_in || 0)));
+    const drawingsOrDividends = roundMoney((Number(capRow?.cash_out || 0) + Number(bankAdjRow?.badj_out || 0)));
+    const netFinancingCashFlow = roundMoney((capitalIntroduced - drawingsOrDividends));
 
     const netCashFlow = Math.round(
       (netOperatingCashFlow + netInvestingCashFlow + netFinancingCashFlow) * 100
     ) / 100;
 
-    const openingCashAndBank = Math.round((closingCashAndBank - netCashFlow) * 100) / 100;
+    const openingCashAndBank = roundMoney((closingCashAndBank - netCashFlow));
 
     return {
       startDate: sDate,
@@ -388,9 +389,9 @@ export class ReportsRepository {
       .all(sDate, eDate) as any[];
 
     return invoices.map((inv) => {
-      const rev = Math.round(inv.revenueExclTax * 100) / 100;
-      const cogs = Math.round(inv.cogs * 100) / 100;
-      const grossProfit = Math.round((rev - cogs) * 100) / 100;
+      const rev = roundMoney(inv.revenueExclTax);
+      const cogs = roundMoney(inv.cogs);
+      const grossProfit = roundMoney((rev - cogs));
       const profitMarginPercent = rev > 0 ? Math.round((grossProfit / rev) * 10000) / 100 : 0.0;
 
       return {
@@ -451,12 +452,12 @@ export class ReportsRepository {
     const rows = this.getConn().prepare(sql).all(...params) as any[];
 
     return rows.map((r) => {
-      const closing = Math.round(r.closing_qty * 100) / 100;
-      const inward = Math.round(r.inward_qty * 100) / 100;
-      const outward = Math.round(r.outward_qty * 100) / 100;
-      const opening = Math.round((closing - inward + outward) * 100) / 100;
-      const price = Math.round(r.purchase_price * 100) / 100;
-      const stock_value = Math.round(closing * price * 100) / 100;
+      const closing = roundMoney(r.closing_qty);
+      const inward = roundMoney(r.inward_qty);
+      const outward = roundMoney(r.outward_qty);
+      const opening = roundMoney((closing - inward + outward));
+      const price = roundMoney(r.purchase_price);
+      const stock_value = roundMoney(closing * price);
 
       return {
         item_id: r.item_id,
@@ -522,9 +523,9 @@ export class ReportsRepository {
 
     let running = 0.0;
     const movements = rows.map((r) => {
-      const in_qty = Math.round(r.in_qty * 100) / 100;
-      const out_qty = Math.round(r.out_qty * 100) / 100;
-      running = Math.round((running + in_qty - out_qty) * 100) / 100;
+      const in_qty = roundMoney(r.in_qty);
+      const out_qty = roundMoney(r.out_qty);
+      running = roundMoney((running + in_qty - out_qty));
 
       let voucher_type = 'Transaction';
       if (r.txn_type === 1) voucher_type = 'Sale Invoice';
@@ -623,12 +624,12 @@ export class ReportsRepository {
 
     const parties = Array.from(partyMap.values()).map((p) => ({
       ...p,
-      current: Math.round(p.current * 100) / 100,
-      bucket_1_30: Math.round(p.bucket_1_30 * 100) / 100,
-      bucket_31_60: Math.round(p.bucket_31_60 * 100) / 100,
-      bucket_61_90: Math.round(p.bucket_61_90 * 100) / 100,
-      bucket_90_plus: Math.round(p.bucket_90_plus * 100) / 100,
-      total_due: Math.round(p.total_due * 100) / 100,
+      current: roundMoney(p.current),
+      bucket_1_30: roundMoney(p.bucket_1_30),
+      bucket_31_60: roundMoney(p.bucket_31_60),
+      bucket_61_90: roundMoney(p.bucket_61_90),
+      bucket_90_plus: roundMoney(p.bucket_90_plus),
+      total_due: roundMoney(p.total_due),
     }));
 
     const summary = parties.reduce(
@@ -648,12 +649,12 @@ export class ReportsRepository {
       type,
       asOfDate: aDate,
       summary: {
-        current: Math.round(summary.current * 100) / 100,
-        bucket_1_30: Math.round(summary.bucket_1_30 * 100) / 100,
-        bucket_31_60: Math.round(summary.bucket_31_60 * 100) / 100,
-        bucket_61_90: Math.round(summary.bucket_61_90 * 100) / 100,
-        bucket_90_plus: Math.round(summary.bucket_90_plus * 100) / 100,
-        total: Math.round(summary.total * 100) / 100,
+        current: roundMoney(summary.current),
+        bucket_1_30: roundMoney(summary.bucket_1_30),
+        bucket_31_60: roundMoney(summary.bucket_31_60),
+        bucket_61_90: roundMoney(summary.bucket_61_90),
+        bucket_90_plus: roundMoney(summary.bucket_90_plus),
+        total: roundMoney(summary.total),
       },
       parties,
     };
@@ -682,9 +683,9 @@ export class ReportsRepository {
         WHERE txn_type IN (1, 101) AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
       .get(todayStr, todayStr) as any;
-    const totalSales = Math.round((salesRow?.total_sales || 0) * 100) / 100;
+    const totalSales = roundMoney((salesRow?.total_sales || 0));
     const salesInvoicesCount = Number(salesRow?.sales_cnt || 0);
-    const todaySales = Math.round((salesRow?.today_sales || 0) * 100) / 100;
+    const todaySales = roundMoney((salesRow?.today_sales || 0));
     const todayInvoicesCount = Number(salesRow?.today_cnt || 0);
 
     // 2. Total Purchases (As of Now / Active FY)
@@ -698,7 +699,7 @@ export class ReportsRepository {
         WHERE txn_type = 2 AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
       .get() as any;
-    const totalPurchases = Math.round((purchaseRow?.total_purchases || 0) * 100) / 100;
+    const totalPurchases = roundMoney((purchaseRow?.total_purchases || 0));
     const purchaseBillsCount = Number(purchaseRow?.purch_cnt || 0);
 
     // 2b. Total Expenses (As of Now / Active FY)
@@ -711,7 +712,7 @@ export class ReportsRepository {
         WHERE txn_type = 7 AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
       .get() as any;
-    const totalExpenses = Math.round((expenseRow?.total_expenses || 0) * 100) / 100;
+    const totalExpenses = roundMoney((expenseRow?.total_expenses || 0));
     const expensesCount = Number(expenseRow?.exp_cnt || 0);
 
     // 2c. Returns, GST, Cashflow, Profit & Parties (As of Now / Active FY)
@@ -728,15 +729,15 @@ export class ReportsRepository {
         WHERE txn_type IN (21, 23, 3, 4) AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
       .get() as any;
-    const totalSaleReturns = Math.round((returnsRow?.sale_returns || 0) * 100) / 100;
-    const totalPurchaseReturns = Math.round((returnsRow?.purchase_returns || 0) * 100) / 100;
-    const totalPaymentIn = Math.round((returnsRow?.payment_in || 0) * 100) / 100;
-    const totalPaymentOut = Math.round((returnsRow?.payment_out || 0) * 100) / 100;
-    const netCashFlow = Math.round((totalPaymentIn - totalPaymentOut) * 100) / 100;
+    const totalSaleReturns = roundMoney((returnsRow?.sale_returns || 0));
+    const totalPurchaseReturns = roundMoney((returnsRow?.purchase_returns || 0));
+    const totalPaymentIn = roundMoney((returnsRow?.payment_in || 0));
+    const totalPaymentOut = roundMoney((returnsRow?.payment_out || 0));
+    const netCashFlow = roundMoney((totalPaymentIn - totalPaymentOut));
 
-    const outputGstTotal = Math.max(0, Math.round(((salesRow?.sales_tax || 0) - (returnsRow?.sale_returns_tax || 0)) * 100) / 100);
-    const inputGstTotal = Math.max(0, Math.round(((purchaseRow?.purch_tax || 0) - (returnsRow?.purchase_returns_tax || 0)) * 100) / 100);
-    const netGstPayable = Math.round((outputGstTotal - inputGstTotal) * 100) / 100;
+    const outputGstTotal = Math.max(0, roundMoney(((salesRow?.sales_tax || 0) - (returnsRow?.sale_returns_tax || 0))));
+    const inputGstTotal = Math.max(0, roundMoney(((purchaseRow?.purch_tax || 0) - (returnsRow?.purchase_returns_tax || 0))));
+    const netGstPayable = roundMoney((outputGstTotal - inputGstTotal));
 
     const cogsRow = conn
       .prepare(`
@@ -751,7 +752,7 @@ export class ReportsRepository {
       `)
       .get() as any;
     const netRevenue = Math.max(0, totalSales - totalSaleReturns);
-    const estimatedNetProfit = Math.round((netRevenue - Number(cogsRow?.cogs || 0) - totalExpenses) * 100) / 100;
+    const estimatedNetProfit = roundMoney((netRevenue - Number(cogsRow?.cogs || 0) - totalExpenses));
     const estimatedMarginPercent = netRevenue > 0 ? Math.round((estimatedNetProfit / netRevenue) * 1000) / 10 : 0;
 
     // 3. Receivables & Payables + Counts
@@ -768,8 +769,8 @@ export class ReportsRepository {
         WHERE name_is_active = 1 AND COALESCE(is_deleted, 0) = 0
       `)
       .get() as any;
-    const receivables = Math.round((partyBalances?.receivables || 0) * 100) / 100;
-    const payables = Math.round((partyBalances?.payables || 0) * 100) / 100;
+    const receivables = roundMoney((partyBalances?.receivables || 0));
+    const payables = roundMoney((partyBalances?.payables || 0));
     const partyCountReceivable = Number(partyBalances?.party_count_rec || 0);
     const partyCountPayable = Number(partyBalances?.party_count_pay || 0);
     const activeCustomersCount = Number(partyBalances?.cust_cnt || 0);
@@ -777,7 +778,7 @@ export class ReportsRepository {
 
     // 4. Cash & Bank (synced via BankingRepository single source of truth)
     const bankingRepo = new BankingRepository(this.getConn());
-    const cashInHand = Math.round(bankingRepo.getCashInHandSummary().cashInHandBalance * 100) / 100;
+    const cashInHand = roundMoney(bankingRepo.getCashInHandSummary().cashInHandBalance);
     const bankRows = this.getConn()
       .prepare(`SELECT account_id, account_display_name, current_balance, bank_name FROM kb_bank_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0`)
       .all() as any[];
@@ -795,7 +796,7 @@ export class ReportsRepository {
         });
       }
     }
-    bankBalances = Math.round(bankBalances * 100) / 100;
+    bankBalances = roundMoney(bankBalances);
 
     // Stock Valuation (Single Source of Truth: store_stock across active warehouses, item_type = 1)
     const stockRow = this.getConn()
@@ -807,7 +808,7 @@ export class ReportsRepository {
         WHERE COALESCE(ss.is_deleted, 0) = 0
       `)
       .get() as any;
-    const stockValue = Math.round((stockRow?.stock_val || 0) * 100) / 100;
+    const stockValue = roundMoney((stockRow?.stock_val || 0));
 
     // Open Orders, Estimates, POs, Challans & Pending Cheques
     const openOrdersRow = conn
@@ -818,7 +819,7 @@ export class ReportsRepository {
       `)
       .get() as any;
     const openSaleOrdersCount = Number(openOrdersRow?.cnt || 0);
-    const openSaleOrdersValue = Math.round((openOrdersRow?.val || 0) * 100) / 100;
+    const openSaleOrdersValue = roundMoney((openOrdersRow?.val || 0));
 
     const openChallansRow = conn
       .prepare(`
@@ -828,7 +829,7 @@ export class ReportsRepository {
       `)
       .get() as any;
     const openChallansCount = Number(openChallansRow?.cnt || 0);
-    const openChallansValue = Math.round((openChallansRow?.val || 0) * 100) / 100;
+    const openChallansValue = roundMoney((openChallansRow?.val || 0));
 
     const openEstimatesRow = conn
       .prepare(`
@@ -838,7 +839,7 @@ export class ReportsRepository {
       `)
       .get() as any;
     const openEstimatesCount = Number(openEstimatesRow?.cnt || 0);
-    const openEstimatesValue = Math.round((openEstimatesRow?.val || 0) * 100) / 100;
+    const openEstimatesValue = roundMoney((openEstimatesRow?.val || 0));
 
     const openPORow = conn
       .prepare(`
@@ -848,7 +849,7 @@ export class ReportsRepository {
       `)
       .get() as any;
     const openPurchaseOrdersCount = Number(openPORow?.cnt || 0);
-    const openPurchaseOrdersValue = Math.round((openPORow?.val || 0) * 100) / 100;
+    const openPurchaseOrdersValue = roundMoney((openPORow?.val || 0));
 
     const chequesRow = conn
       .prepare(`
@@ -858,7 +859,7 @@ export class ReportsRepository {
       `)
       .get() as any;
     const pendingChequesCount = Number(chequesRow?.cnt || 0);
-    const pendingChequesValue = Math.round((chequesRow?.val || 0) * 100) / 100;
+    const pendingChequesValue = roundMoney((chequesRow?.val || 0));
 
     // 5. Monthly Trend (last 6 months)
     const trendRows = this.getConn()
@@ -876,8 +877,8 @@ export class ReportsRepository {
       .all() as any[];
     const monthlyTrend = trendRows.reverse().map((r) => ({
       month: r.month,
-      sales: Math.round(r.sales * 100) / 100,
-      purchases: Math.round(r.purchases * 100) / 100,
+      sales: roundMoney(r.sales),
+      purchases: roundMoney(r.purchases),
     }));
 
     let salesGrowthPercentage = 0;
@@ -1011,7 +1012,7 @@ export class ReportsRepository {
         voucher_name,
         ref_number: t.ref_number || `TXN-${t.txn_id}`,
         party_name: t.party_name,
-        amount: Math.round(t.amount * 100) / 100,
+        amount: roundMoney(t.amount),
         status: t.status,
       };
     });
@@ -1030,7 +1031,7 @@ export class ReportsRepository {
         )
         .get() as any;
       onlineOrdersCount = Number(onlineRow?.ord_cnt || 0);
-      onlineOrdersRevenue = Math.round((onlineRow?.ord_rev || 0) * 100) / 100;
+      onlineOrdersRevenue = roundMoney((onlineRow?.ord_rev || 0));
       onlineOrdersPendingCount = Number(onlineRow?.ord_pending || 0);
     } catch {
       // ignore if online_store_orders not created yet
@@ -1340,7 +1341,7 @@ export class ReportsRepository {
       const netAmount = isSale ? r.amount : -r.amount;
 
       if (bucket) {
-        bucket.revenue = Math.max(0, Math.round((bucket.revenue + netAmount) * 100) / 100);
+        bucket.revenue = Math.max(0, roundMoney((bucket.revenue + netAmount)));
         if (isSale) {
           bucket.invoiceCount += 1;
         }
@@ -1357,7 +1358,7 @@ export class ReportsRepository {
       }
     }
 
-    const totalRevenue = Math.max(0, Math.round(buckets.reduce((acc, b) => acc + b.revenue, 0) * 100) / 100);
+    const totalRevenue = Math.max(0, roundMoney(buckets.reduce((acc, b) => acc + b.revenue, 0)));
 
     // Query previous period total revenue
     const prevRow = conn.prepare(`
@@ -1368,7 +1369,7 @@ export class ReportsRepository {
         AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
     `).get(prevStartDate, prevEndDate) as any;
 
-    const previousPeriodRevenue = Math.max(0, Math.round((prevRow?.prev_revenue || 0) * 100) / 100);
+    const previousPeriodRevenue = Math.max(0, roundMoney((prevRow?.prev_revenue || 0)));
 
     let growthPercent = 0;
     if (previousPeriodRevenue > 0) {
@@ -1385,7 +1386,7 @@ export class ReportsRepository {
 
     // Format breakdownByParty (Top 5 + Others)
     const sortedParties = Array.from(partyMap.entries())
-      .map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))
+      .map(([name, value]) => ({ name, value: roundMoney(value) }))
       .sort((a, b) => b.value - a.value);
 
     let breakdownByParty: { name: string; value: number }[] = [];
@@ -1394,12 +1395,12 @@ export class ReportsRepository {
     } else {
       const top4 = sortedParties.slice(0, 4);
       const othersVal = sortedParties.slice(4).reduce((sum, p) => sum + p.value, 0);
-      breakdownByParty = [...top4, { name: 'Others', value: Math.round(othersVal * 100) / 100 }];
+      breakdownByParty = [...top4, { name: 'Others', value: roundMoney(othersVal) }];
     }
 
     // Format breakdownByPayment
     const breakdownByPayment = Array.from(paymentMap.entries())
-      .map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))
+      .map(([name, value]) => ({ name, value: roundMoney(value) }))
       .sort((a, b) => b.value - a.value);
 
     return {
@@ -1455,7 +1456,7 @@ export class ReportsRepository {
         AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
     `).get(returnType, returnType, yearStart, yearEnd) as any;
 
-    const salesThisYear = Math.max(0, Math.round((annualRow?.primary_this_year || 0) * 100) / 100);
+    const salesThisYear = Math.max(0, roundMoney((annualRow?.primary_this_year || 0)));
     const totalInvoices = annualRow?.total_invoices || 0;
     const averageOrderValueAnnual = totalInvoices > 0 ? Math.round(salesThisYear / totalInvoices) : 0;
 
@@ -1464,8 +1465,8 @@ export class ReportsRepository {
     let marginPercentThisYear = 0;
 
     if (isPurchase) {
-      costThisYear = Math.max(0, Math.round((annualRow?.tax_this_year || 0) * 100) / 100);
-      profitsThisYear = Math.max(0, Math.round((annualRow?.cash_this_year || 0) * 100) / 100);
+      costThisYear = Math.max(0, roundMoney((annualRow?.tax_this_year || 0)));
+      profitsThisYear = Math.max(0, roundMoney((annualRow?.cash_this_year || 0)));
       marginPercentThisYear = salesThisYear > 0 ? Math.round((profitsThisYear / salesThisYear) * 10000) / 100 : 0;
     } else {
       const annualCostRow = conn.prepare(`
@@ -1481,8 +1482,8 @@ export class ReportsRepository {
           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
       `).get(yearStart, yearEnd) as any;
 
-      costThisYear = Math.max(0, Math.round((annualCostRow?.cost_this_year || 0) * 100) / 100);
-      profitsThisYear = Math.round((salesThisYear - costThisYear) * 100) / 100;
+      costThisYear = Math.max(0, roundMoney((annualCostRow?.cost_this_year || 0)));
+      profitsThisYear = roundMoney((salesThisYear - costThisYear));
       marginPercentThisYear = salesThisYear > 0 ? Math.round((profitsThisYear / salesThisYear) * 10000) / 100 : 0;
     }
 
@@ -1498,7 +1499,7 @@ export class ReportsRepository {
         AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
     `).get(returnType, returnType, sDate, eDate) as any;
 
-    const periodSales = Math.max(0, Math.round((periodRow?.period_primary || 0) * 100) / 100);
+    const periodSales = Math.max(0, roundMoney((periodRow?.period_primary || 0)));
     const periodInvoiceCount = periodRow?.period_invoices || 0;
     const periodAOV = periodInvoiceCount > 0 ? Math.round(periodSales / periodInvoiceCount) : 0;
 
@@ -1507,8 +1508,8 @@ export class ReportsRepository {
     let periodMargin = 0;
 
     if (isPurchase) {
-      periodCost = Math.max(0, Math.round((periodRow?.period_tax || 0) * 100) / 100);
-      periodProfits = Math.max(0, Math.round((periodRow?.period_cash || 0) * 100) / 100);
+      periodCost = Math.max(0, roundMoney((periodRow?.period_tax || 0)));
+      periodProfits = Math.max(0, roundMoney((periodRow?.period_cash || 0)));
       periodMargin = periodSales > 0 ? Math.round((periodProfits / periodSales) * 10000) / 100 : 0;
     } else {
       const periodCostRow = conn.prepare(`
@@ -1524,8 +1525,8 @@ export class ReportsRepository {
           AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
       `).get(sDate, eDate) as any;
 
-      periodCost = Math.max(0, Math.round((periodCostRow?.period_cost || 0) * 100) / 100);
-      periodProfits = Math.round((periodSales - periodCost) * 100) / 100;
+      periodCost = Math.max(0, roundMoney((periodCostRow?.period_cost || 0)));
+      periodProfits = roundMoney((periodSales - periodCost));
       periodMargin = periodSales > 0 ? Math.round((periodProfits / periodSales) * 10000) / 100 : 0;
     }
 
@@ -1546,7 +1547,7 @@ export class ReportsRepository {
         AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
     `).get(returnType, returnType, prevStartDate, prevEndDate) as any;
 
-    const prevSales = Math.max(0, Math.round((prevRow?.prev_val || 0) * 100) / 100);
+    const prevSales = Math.max(0, roundMoney((prevRow?.prev_val || 0)));
     let growthPercent = 0;
     if (prevSales > 0) {
       growthPercent = Math.round(((periodSales - prevSales) / prevSales) * 100);
@@ -1611,12 +1612,12 @@ export class ReportsRepository {
       if (b) {
         const isPrimary = isPurchase ? r.txn_type === 2 : (r.txn_type === 1 || r.txn_type === 101);
         const netAmt = isPrimary ? r.amount : -r.amount;
-        b.sales = Math.max(0, Math.round((b.sales + netAmt) * 100) / 100);
+        b.sales = Math.max(0, roundMoney((b.sales + netAmt)));
         if (isPrimary) {
           b.invoiceCount += 1;
           if (isPurchase) {
-            b.cost = Math.round((b.cost + (r.tax_amt || 0)) * 100) / 100;
-            b.profit = Math.round((b.profit + (r.cash_amt || 0)) * 100) / 100;
+            b.cost = roundMoney((b.cost + (r.tax_amt || 0)));
+            b.profit = roundMoney((b.profit + (r.cash_amt || 0)));
           }
         }
       }
@@ -1643,8 +1644,8 @@ export class ReportsRepository {
         const k = isDaily ? r.date_key : r.month_key;
         const b = trendMap.get(k);
         if (b) {
-          b.cost = Math.round(r.cost_amt * 100) / 100;
-          b.profit = Math.round((b.sales - b.cost) * 100) / 100;
+          b.cost = roundMoney(r.cost_amt);
+          b.profit = roundMoney((b.sales - b.cost));
         }
       }
     }
@@ -1671,14 +1672,14 @@ export class ReportsRepository {
       salesByProduct = productRows.map(p => ({
         name: p.item_name,
         category: p.category_name,
-        value: Math.round(p.revenue * 100) / 100,
+        value: roundMoney(p.revenue),
         percentage: totalProductRev > 0 ? Math.round((p.revenue / totalProductRev) * 1000) / 10 : 0
       }));
     } else {
       const top4 = productRows.slice(0, 4).map(p => ({
         name: p.item_name,
         category: p.category_name,
-        value: Math.round(p.revenue * 100) / 100,
+        value: roundMoney(p.revenue),
         percentage: totalProductRev > 0 ? Math.round((p.revenue / totalProductRev) * 1000) / 10 : 0
       }));
       const othersVal = productRows.slice(4).reduce((sum, p) => sum + p.revenue, 0);
@@ -1687,7 +1688,7 @@ export class ReportsRepository {
         {
           name: 'Others',
           category: 'Various',
-          value: Math.round(othersVal * 100) / 100,
+          value: roundMoney(othersVal),
           percentage: totalProductRev > 0 ? Math.round((othersVal / totalProductRev) * 1000) / 10 : 0
         }
       ];
@@ -1721,8 +1722,8 @@ export class ReportsRepository {
       itemName: r.itemName,
       categoryName: r.categoryName,
       qtySold: r.qtySold,
-      revenue: Math.round(r.revenue * 100) / 100,
-      profit: Math.round(r.profit * 100) / 100
+      revenue: roundMoney(r.revenue),
+      profit: roundMoney(r.profit)
     }));
 
     // 6. Most Profitable Items (Sales) / Highest Spend & Tax Items (Purchase)
@@ -1749,9 +1750,9 @@ export class ReportsRepository {
     const mostProfitableItems = profitItemRows.map(r => ({
       itemId: r.itemId || 0,
       itemName: r.itemName,
-      revenue: Math.round(r.revenue * 100) / 100,
-      cost: Math.round(r.cost * 100) / 100,
-      profit: Math.round(r.profit * 100) / 100,
+      revenue: roundMoney(r.revenue),
+      cost: roundMoney(r.cost),
+      profit: roundMoney(r.profit),
       marginPercent: r.revenue > 0 ? Math.round((r.profit / r.revenue) * 10000) / 100 : 0
     }));
 
@@ -1792,7 +1793,7 @@ export class ReportsRepository {
       itemName: r.itemName,
       categoryName: r.categoryName,
       currentStock: r.currentStock,
-      stockValue: Math.round((r.stockValue || 0) * 100) / 100,
+      stockValue: roundMoney((r.stockValue || 0)),
       qtySoldInPeriod: r.qtySoldInPeriod
     }));
 
@@ -1819,9 +1820,9 @@ export class ReportsRepository {
       partyId: r.partyId,
       partyName: r.partyName,
       phone: r.phone,
-      totalSales: Math.round(r.totalSales * 100) / 100,
+      totalSales: roundMoney(r.totalSales),
       invoiceCount: r.invoiceCount,
-      receivableBalance: Math.round((r.receivableBalance || 0) * 100) / 100
+      receivableBalance: roundMoney((r.receivableBalance || 0))
     }));
 
     // 9. Inactive Customers / Suppliers (Zero transactions in period)
@@ -1870,7 +1871,7 @@ export class ReportsRepository {
       partyName: r.partyName,
       phone: r.phone,
       lastTxnDate: r.lastTxnDate,
-      receivableBalance: Math.round((r.receivableBalance || 0) * 100) / 100
+      receivableBalance: roundMoney((r.receivableBalance || 0))
     }));
 
     // 10. Receivables (Sales) or Payables (Purchase) by Party
@@ -1893,7 +1894,7 @@ export class ReportsRepository {
       partyId: r.partyId,
       partyName: r.partyName,
       phone: r.phone,
-      receivableBalance: Math.round(r.receivableBalance * 100) / 100,
+      receivableBalance: roundMoney(r.receivableBalance),
       pendingInvoicesCount: r.pendingInvoicesCount || 0
     }));
 
@@ -1956,7 +1957,7 @@ export class ReportsRepository {
     const offset = Math.max(0, Number(req.offset) || 0);
     const sortDir = req.sortDir === 'asc' ? 'ASC' : 'DESC';
 
-    const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+    const r2 = (n: number) => roundMoney((Number(n) || 0));
 
     // Fetch distinct categories once for item-based drill-downs
     const categories = (

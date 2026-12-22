@@ -110,7 +110,7 @@ export function recomputeItemGlobalStockFromWarehouses(
  * Single Source of Truth stock mutator.
  * Updates store_stock(store_id, item_id), recomputes kb_items global qty & value from SUM(store_stock),
  * and logs an immutable row into kb_stock_movements.
- * Must NOT call conn.transaction() internally (safe for sql.js outer transactions).
+ * Must NOT call conn.transaction() internally (safe inside outer transactions / savepoints).
  */
 export function applyWarehouseStockDelta(
   conn: SQLiteConnection,

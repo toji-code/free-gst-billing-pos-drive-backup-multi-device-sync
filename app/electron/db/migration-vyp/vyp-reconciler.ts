@@ -1,4 +1,5 @@
 import { SQLiteConnection } from '../connection';
+import { roundMoney } from '../../../src/utils/money';
 import { VypReconciliationReport, VypReconciliationAuditItem } from '../../../src/types/migration';
 
 /**
@@ -61,7 +62,7 @@ export class VypReconciler {
       try {
         const stmt = sourceDb.prepare(`SELECT COALESCE(SUM(amount), 0) as total FROM kb_names${whereClause}`);
         if (stmt.step()) {
-          sourceTotal = Math.round((Number(stmt.getAsObject().total) || 0) * 100) / 100;
+          sourceTotal = roundMoney((Number(stmt.getAsObject().total) || 0));
         }
         stmt.free();
       } catch {
@@ -72,12 +73,12 @@ export class VypReconciler {
     let targetTotal = 0;
     try {
       const row = targetConn.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM kb_names WHERE name_is_active = 1').get() as any;
-      targetTotal = Math.round((Number(row?.total) || 0) * 100) / 100;
+      targetTotal = roundMoney((Number(row?.total) || 0));
     } catch {
       targetTotal = 0;
     }
 
-    const diff = Math.round(Math.abs(sourceTotal - targetTotal) * 100) / 100;
+    const diff = roundMoney(Math.abs(sourceTotal - targetTotal));
     const passed = diff <= 0.05;
 
     return {
@@ -108,8 +109,8 @@ export class VypReconciler {
         );
         if (stmt.step()) {
           const res = stmt.getAsObject();
-          sourceQty = Math.round((Number(res.total_qty) || 0) * 100) / 100;
-          sourceVal = Math.round((Number(res.total_val) || 0) * 100) / 100;
+          sourceQty = roundMoney((Number(res.total_qty) || 0));
+          sourceVal = roundMoney((Number(res.total_val) || 0));
         }
         stmt.free();
       } catch {
@@ -123,14 +124,14 @@ export class VypReconciler {
       const row = targetConn
         .prepare('SELECT COALESCE(SUM(item_stock_quantity), 0) as total_qty, COALESCE(SUM(item_stock_value), 0) as total_val FROM kb_items WHERE item_is_active = 1')
         .get() as any;
-      targetQty = Math.round((Number(row?.total_qty) || 0) * 100) / 100;
-      targetVal = Math.round((Number(row?.total_val) || 0) * 100) / 100;
+      targetQty = roundMoney((Number(row?.total_qty) || 0));
+      targetVal = roundMoney((Number(row?.total_val) || 0));
     } catch {
       // ignore
     }
 
-    const qtyDiff = Math.round(Math.abs(sourceQty - targetQty) * 100) / 100;
-    const valDiff = Math.round(Math.abs(sourceVal - targetVal) * 100) / 100;
+    const qtyDiff = roundMoney(Math.abs(sourceQty - targetQty));
+    const valDiff = roundMoney(Math.abs(sourceVal - targetVal));
 
     const qtyPassed = qtyDiff <= 0.01;
     const valPassed = valDiff <= 0.05;
@@ -165,7 +166,7 @@ export class VypReconciler {
       if (stmt.step()) {
         const res = stmt.getAsObject();
         sourceCount = Number(res.cnt) || 0;
-        sourceTurnover = Math.round((Number(res.turnover) || 0) * 100) / 100;
+        sourceTurnover = roundMoney((Number(res.turnover) || 0));
       }
       stmt.free();
     } catch {
@@ -179,12 +180,12 @@ export class VypReconciler {
         .prepare('SELECT COUNT(*) as cnt, COALESCE(SUM(txn_cash_amount + txn_balance_amount), 0) as turnover FROM kb_transactions WHERE txn_type = 1')
         .get() as any;
       targetCount = Number(row?.cnt) || 0;
-      targetTurnover = Math.round((Number(row?.turnover) || 0) * 100) / 100;
+      targetTurnover = roundMoney((Number(row?.turnover) || 0));
     } catch {
       // ignore
     }
 
-    const diff = Math.round(Math.abs(sourceTurnover - targetTurnover) * 100) / 100;
+    const diff = roundMoney(Math.abs(sourceTurnover - targetTurnover));
     const countMatch = sourceCount === targetCount;
     const passed = diff <= 0.05 && countMatch;
 

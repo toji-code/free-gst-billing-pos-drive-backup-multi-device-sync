@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { roundMoney } from '../../../src/utils/money';
 import path from 'path';
 import * as XLSX from 'xlsx';
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
@@ -517,8 +518,8 @@ export class UtilitiesRepository {
         `
         )
         .get() as any;
-      totalDebits = Math.round(Number(ledgerTotals?.total_debits || 0) * 100) / 100;
-      totalCredits = Math.round(Number(ledgerTotals?.total_credits || 0) * 100) / 100;
+      totalDebits = roundMoney(Number(ledgerTotals?.total_debits || 0));
+      totalCredits = roundMoney(Number(ledgerTotals?.total_credits || 0));
     } catch {
       const fallback = conn
         .prepare(
@@ -530,10 +531,10 @@ export class UtilitiesRepository {
         `
         )
         .get() as any;
-      totalDebits = Math.round(Number(fallback?.total_debits || 0) * 100) / 100;
-      totalCredits = Math.round(Number(fallback?.total_credits || 0) * 100) / 100;
+      totalDebits = roundMoney(Number(fallback?.total_debits || 0));
+      totalCredits = roundMoney(Number(fallback?.total_credits || 0));
     }
-    const difference = Math.abs(Math.round((totalDebits - totalCredits) * 100) / 100);
+    const difference = Math.abs(roundMoney((totalDebits - totalCredits)));
     const ledgerBalanced = difference <= 0.01;
     checks.push({
       id: 'double-entry',
@@ -1588,7 +1589,7 @@ export class UtilitiesRepository {
       const collected = Number(agg?.amount_collected || 0);
       const target = Number(s.monthly_target || 0);
       const targetPct = target > 0 ? Math.round((revenue / target) * 1000) / 10 : 0;
-      const commission = Math.round(((revenue * Number(s.commission_percent || 0)) / 100) * 100) / 100;
+      const commission = roundMoney(((revenue * Number(s.commission_percent || 0)) / 100));
 
       return {
         ...s,
@@ -1749,7 +1750,7 @@ export class UtilitiesRepository {
     const totalSales = Number(salesRow?.total_sales || 0);
     const totalPurchases = Number(purchasesRow?.total_purchases || 0);
     const totalExpenses = Number(expensesRow?.total_expenses || 0);
-    const netProfit = Math.round((totalSales - totalPurchases - totalExpenses) * 100) / 100;
+    const netProfit = roundMoney((totalSales - totalPurchases - totalExpenses));
 
     const recRow = conn
       .prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS tot FROM kb_names WHERE name_is_active = 1 AND amount > 0.01')
