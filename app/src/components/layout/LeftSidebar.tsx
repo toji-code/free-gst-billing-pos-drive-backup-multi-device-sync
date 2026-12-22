@@ -34,7 +34,6 @@ import {
   Wifi,
   Database,
   Edit2,
-  Search,
   ScrollText,
   Store,
 } from 'lucide-react';
@@ -77,7 +76,6 @@ export const LeftSidebar: React.FC = () => {
     toggleSidebar,
     sidebarSize,
     setCompanyProfileModalOpen,
-    setSearchOpen,
   } = useUIStore();
   const { canAccessRoute, currentUser } = useAuthStore();
   const normalizedRole = normalizeRole(currentUser?.role);
@@ -1283,32 +1281,6 @@ export const LeftSidebar: React.FC = () => {
         ref={navScrollRef}
         className="flex flex-col py-1.5 pb-1.5 px-2 space-y-0.5 overflow-y-auto flex-1 min-h-0"
       >
-        {/* Open Anything Search Box (Ctrl+F / Ctrl+K) */}
-        {!sidebarCollapsed ? (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setSearchOpen(true);
-            }}
-            className="w-full mb-1 px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-800 border border-slate-700/60 text-slate-400 hover:text-slate-200 text-xs flex items-center gap-2 transition-all shadow-inner text-left shrink-0"
-            title="Open Anything (Ctrl+F / Ctrl+K)"
-          >
-            <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate">Open Anything (Ctrl+F)</span>
-          </button>
-        ) : (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setSearchOpen(true);
-            }}
-            className="w-full mb-1 p-2 rounded-lg bg-slate-800/90 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors shrink-0"
-            title="Open Anything (Ctrl+F / Ctrl+K)"
-          >
-            <Search className="w-4 h-4" />
-          </button>
-        )}
-
         <div className="flex flex-col space-y-0.5">
           {sidebarOrder.map((sectionId) => (
             <React.Fragment key={sectionId}>{sectionNodes[sectionId]}</React.Fragment>

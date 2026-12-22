@@ -620,7 +620,7 @@ export const TopHeader: React.FC = () => {
         >
           <div className="flex items-center gap-2 min-w-0">
             <Search className="w-3.5 h-3.5 text-white/80 group-hover:text-white shrink-0" />
-            <span className="text-white/80 group-hover:text-white truncate">Search parties, items, bills...</span>
+            <span className="text-white/80 group-hover:text-white truncate">Search parties, items, bills, or pages...</span>
           </div>
           <kbd className="pointer-events-none inline-flex h-5 shrink-0 select-none items-center gap-1 rounded border border-white/25 bg-white/20 px-1.5 font-mono text-[10px] font-medium text-white ml-2">
             Ctrl+K
@@ -1413,52 +1413,48 @@ export const TopHeader: React.FC = () => {
             }}
             title={
               googleConnected && googleUser
-                ? `Google Connected: ${googleUser.email || googleUser.name} (Click for Drive Backup & Gmail Controls)`
+                ? `${googleUser.name ? `${googleUser.name} · ` : ''}${googleUser.email || 'Google Connected'} (Click for Drive Backup & Gmail Controls)`
                 : 'Connect Google Account for Drive Backup & Gmail Invoices'
             }
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-[12.5px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+            aria-label={
+              googleConnected && googleUser
+                ? `Google account: ${googleUser.name || googleUser.email}`
+                : 'Sign in with Google'
+            }
+            className={`relative inline-flex items-center justify-center h-8 w-8 rounded-full border transition-all cursor-pointer shrink-0 ${
               googleConnected
-                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-50 hover:bg-emerald-500/25 shadow-xs'
-                : 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/20'
+                ? 'border-emerald-400/60 bg-emerald-500/15 hover:bg-emerald-500/25 shadow-xs'
+                : 'border-white/25 bg-white/10 hover:bg-white/20'
             }`}
           >
-            <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
-              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
-              <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.225 1.18-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.045 21.18 7.21 24 12 24Z" />
-              <path fill="#FBBC05" d="M5.03 14.04A7.18 7.18 0 0 1 4.65 12c0-.71.13-1.4.38-2.04V6.82H1.03A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.03 5.18l4-3.14Z" />
-              <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.045 2.82 1.03 6.82l4 3.14C6.01 6.94 8.76 4.75 12 4.75Z" />
-            </svg>
-
             {googleConnected && googleUser ? (
-              <>
-                {googleUser.picture && !googleAvatarError ? (
-                  <img
-                    src={googleUser.picture}
-                    alt={googleUser.name || googleUser.email || 'Google'}
-                    onError={() => setGoogleAvatarError(true)}
-                    className="w-4 h-4 rounded-full object-cover ring-1 ring-white/30 shrink-0"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <span className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold inline-flex items-center justify-center shrink-0">
-                    {(googleUser.name || googleUser.email || 'G').trim().charAt(0).toUpperCase()}
-                  </span>
-                )}
-                <span
-                  className="max-w-[145px] truncate tracking-tight"
-                  title={googleUser.email || googleUser.name || 'Google Connected'}
-                >
-                  {googleUser.name || googleUser.email}
+              googleUser.picture && !googleAvatarError ? (
+                <img
+                  src={googleUser.picture}
+                  alt={googleUser.name || googleUser.email || 'Google'}
+                  onError={() => setGoogleAvatarError(true)}
+                  className="w-full h-full rounded-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span className="w-full h-full rounded-full bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center justify-center">
+                  {(googleUser.name || googleUser.email || 'G').trim().charAt(0).toUpperCase()}
                 </span>
-                <span className="w-2 h-2 rounded-full bg-[#10b981] shrink-0" />
-              </>
+              )
             ) : (
-              <>
-                <span className="tracking-tight">Sign in</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-              </>
+              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.225 1.18-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.045 21.18 7.21 24 12 24Z" />
+                <path fill="#FBBC05" d="M5.03 14.04A7.18 7.18 0 0 1 4.65 12c0-.71.13-1.4.38-2.04V6.82H1.03A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.03 5.18l4-3.14Z" />
+                <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.045 2.82 1.03 6.82l4 3.14C6.01 6.94 8.76 4.75 12 4.75Z" />
+              </svg>
             )}
-            <ChevronDown className="w-3 h-3 opacity-80 shrink-0" />
+            <span
+              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#050816] ${
+                googleConnected && googleUser ? 'bg-[#10b981]' : 'bg-slate-400'
+              }`}
+              aria-hidden="true"
+            />
           </button>
 
           {isGooglePopoverOpen && (
