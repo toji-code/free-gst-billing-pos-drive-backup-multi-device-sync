@@ -36,6 +36,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { getInitialRouteSnapshot, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
+import { toTitleCase } from '../../utils/text-format';
 
 export const PartiesView: React.FC = () => {
   useActiveCurrencySymbol();
@@ -316,47 +317,43 @@ export const PartiesView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full flex flex-col space-y-5">
-      {/* Top Stats Strip */}
-      <div className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[72px]">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
+    <div className="min-h-full w-full max-w-[1600px] mx-auto px-4 lg:px-6 py-4 flex flex-col space-y-4 min-w-0">
+      {/* Compact Header & KPI Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
+            <Users className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug">Parties & Contacts</h1>
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-foreground leading-tight">Parties &amp; Contacts</h1>
               <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
-                {stats?.totalParties ?? 0} Parties
+                {stats?.totalParties ?? 0} parties
               </Badge>
             </div>
-            <p className="text-[13px] font-normal text-slate-500 dark:text-muted-foreground leading-normal mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5 truncate">
               Customers, suppliers, ledger balances &amp; GSTIN directory
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Total To Receive (Swapped to Emerald) */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs">
-            <ArrowDownLeft className="w-4 h-4 text-emerald-500" />
-            <div>
-              <span className="text-muted-foreground block text-[10px] leading-tight">Total To Receive</span>
-              <span className="font-semibold text-emerald-500">
-                {getActiveCurrencySymbol()}{(stats?.totalToReceive ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-              </span>
-            </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Total To Receive */}
+          <div className="h-9 inline-flex items-center gap-2 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs tabular-nums">
+            <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="text-muted-foreground hidden sm:inline">To Receive:</span>
+            <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              {getActiveCurrencySymbol()}{(stats?.totalToReceive ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+            </span>
           </div>
 
-          {/* Total To Pay (Swapped to Amber) */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs">
-            <ArrowUpRight className="w-4 h-4 text-amber-500" />
-            <div>
-              <span className="text-muted-foreground block text-[10px] leading-tight">Total To Pay</span>
-              <span className="font-semibold text-amber-500">
-                {getActiveCurrencySymbol()}{(stats?.totalToPay ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-              </span>
-            </div>
+          {/* Total To Pay */}
+          <div className="h-9 inline-flex items-center gap-2 px-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs tabular-nums">
+            <ArrowUpRight className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="text-muted-foreground hidden sm:inline">To Pay:</span>
+            <span className="font-bold font-mono text-amber-600 dark:text-amber-400">
+              {getActiveCurrencySymbol()}{(stats?.totalToPay ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+            </span>
           </div>
 
           <Button
@@ -370,14 +367,14 @@ export const PartiesView: React.FC = () => {
                 sourceLabel: 'Parties',
               })
             }
-            className="gap-1.5"
+            className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5"
             title="Open Parties Ledger Analytics"
           >
-            <BarChart3 className="w-4 h-4 text-blue-600" />
+            <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
             <span>Analytics</span>
           </Button>
 
-          <Button size="sm" onClick={openCreateModal} className="gap-1.5 ml-1">
+          <Button size="sm" onClick={openCreateModal} className="h-9 rounded-lg px-4 font-semibold gap-1.5">
             <Plus className="w-4 h-4" />
             Add Party
           </Button>
@@ -385,9 +382,9 @@ export const PartiesView: React.FC = () => {
       </div>
 
       {/* Main Split-Pane Container */}
-      <div className="flex-1 flex flex-col md:flex-row">
+      <div className="flex-1 flex flex-col lg:flex-row gap-4 min-w-0 items-start">
         {/* Left Master List */}
-        <div className="w-full md:w-80 lg:w-96 border-r border-border flex flex-col bg-card/20 shrink-0 md:sticky md:top-0 md:self-start md:max-h-[calc(100vh-5.5rem)]">
+        <div className="w-full lg:w-[290px] xl:w-[320px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden shrink-0 lg:sticky lg:top-0 lg:h-[calc(100vh-14.5rem)]">
           {/* Search & Filter Bar */}
           <div className="p-3 border-b border-border space-y-2">
             <div className="relative">
@@ -485,15 +482,15 @@ export const PartiesView: React.FC = () => {
                       partyRowRefs.current[pIdx] = el;
                     }}
                     onClick={() => selectParty(party)}
-                    className={`p-3 cursor-pointer transition-colors flex items-center justify-between gap-3 ${isSelected
-                      ? 'bg-primary/10 border-l-4 border-primary'
-                      : 'hover:bg-secondary/40'
+                    className={`py-3 px-3.5 cursor-pointer transition-colors flex items-center justify-between gap-2 ${isSelected
+                      ? 'bg-blue-50/50 dark:bg-blue-950/30 border-l-2 border-l-blue-600'
+                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 border-l-transparent'
                       }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 mb-0.5">
-                        <span className="font-semibold text-xs text-foreground truncate">
-                          {party.full_name}
+                        <span className="font-semibold text-sm text-foreground truncate">
+                          {toTitleCase(party.full_name)}
                         </span>
                         {party.name_type === 1 && (
                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-400 font-medium shrink-0">
@@ -616,16 +613,16 @@ export const PartiesView: React.FC = () => {
         </div>
 
         {/* Right Details Pane */}
-        <div className="flex-1 flex flex-col min-w-0 bg-background">
+        <div className="flex-1 flex flex-col min-w-0 w-full space-y-4">
           {selectedParty ? (
-            <div className="flex flex-col">
+            <div className="flex flex-col space-y-4 min-w-0">
               {/* Top Party Details + Inline Profile & Addresses */}
-              <div className="px-5 py-3 border-b border-border bg-card/30 space-y-2.5">
-                <div className="flex items-start justify-between gap-3">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-base font-bold text-foreground truncate">
-                        {selectedParty.full_name}
+                      <h2 className="text-lg font-bold text-foreground truncate">
+                        {toTitleCase(selectedParty.full_name)}
                       </h2>
                       <Badge variant={selectedParty.gst_type === 'Regular' ? 'default' : 'outline'} className="text-[10px] py-0 h-5">
                         {selectedParty.gst_type}
@@ -655,18 +652,18 @@ export const PartiesView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setActiveTab(activeTab === 'profile' ? 'transactions' : 'profile')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors flex items-center gap-1 ${
+                      className={`h-9 px-3 rounded-lg text-xs font-semibold border transition-colors flex items-center gap-1.5 ${
                         activeTab === 'profile'
                           ? 'bg-primary text-primary-foreground border-primary'
                           : 'bg-secondary/60 text-foreground border-border hover:bg-secondary'
                       }`}
                     >
-                      <User className="w-3 h-3" />
-                      <span>{activeTab === 'profile' ? 'Hide Profile & Address' : 'Profile & Address'}</span>
+                      <User className="w-3.5 h-3.5" />
+                      <span>{activeTab === 'profile' ? 'Hide Profile' : 'Profile & Address'}</span>
                     </button>
                     <Button
                       variant="outline"
@@ -878,103 +875,104 @@ export const PartiesView: React.FC = () => {
                 )}
               </div>
 
-              {/* Bottom ~2/3 Dedicated Transaction Ledger Header + Table */}
-              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                <div className="flex items-center justify-between px-5 py-2 border-b border-border bg-card/20">
+              {/* Bottom Dedicated Transaction Ledger Card */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40">
                   <div className="flex items-center gap-2 text-xs font-bold text-primary">
                     <FileText className="w-4 h-4" />
                     <span>Transaction Ledger</span>
-                    <Badge variant="outline" className="text-[10px] font-mono">
+                    <Badge variant="outline" className="text-[10px] font-mono tabular-nums">
                       {partyTransactions.length} entries
                     </Badge>
                   </div>
                   <span className="text-[11px] text-muted-foreground">
-                    Click any transaction row to open editable bill / voucher
+                    Click any row to open editable bill / voucher
                   </span>
                 </div>
 
-                <div className="p-4">
-                  <div className="space-y-4">
-                    {isLoadingTxns ? (
-                      <div className="py-12 text-center text-xs text-muted-foreground">
-                        Loading transaction history...
-                      </div>
-                    ) : txnError ? (
-                      <div className="p-6 text-center border border-rose-500/30 bg-rose-500/5 rounded-xl space-y-2">
-                        <AlertCircle className="w-7 h-7 text-rose-500 mx-auto" />
-                        <h3 className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                          Unable to Load Transaction Ledger
-                        </h3>
-                        <p className="text-xs text-muted-foreground max-w-sm mx-auto">{txnError}</p>
-                      </div>
-                    ) : partyTransactions.length === 0 ? (
-                      <div className="p-8 text-center border border-dashed border-border rounded-xl space-y-2">
-                        <FileText className="w-8 h-8 text-muted-foreground/40 mx-auto" />
-                        <h3 className="text-xs font-semibold text-foreground">No Transactions Yet</h3>
-                        <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                          Invoices, payments, and credit notes for {selectedParty.full_name} will automatically appear in this chronological ledger.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="border border-border rounded-xl overflow-x-auto shadow-xs bg-card">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] font-semibold tracking-wider border-b border-border">
-                            <tr>
-                              <th className="py-2.5 px-3">Date</th>
-                              <th className="py-2.5 px-3">Type</th>
-                              <th className="py-2.5 px-3 font-mono">Reference ID</th>
-                              <th className="py-2.5 px-3">Description</th>
-                              <th className="py-2.5 px-3 text-right font-mono">Debit ({getActiveCurrencySymbol()})</th>
-                              <th className="py-2.5 px-3 text-right font-mono">Credit ({getActiveCurrencySymbol()})</th>
-                              <th className="py-2.5 px-3 text-right font-mono">Balance ({getActiveCurrencySymbol()})</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-border/60">
-                            {partyTransactions.map((tx, idx) => {
-                              const isClickable = !!tx.txn_id;
-                              return (
-                                <tr
-                                  key={tx.txn_id ? `${tx.txn_id}-${idx}` : idx}
-                                  data-row-id={tx.txn_id || undefined}
-                                  onClick={() => isClickable && handleOpenLedgerTransaction(tx)}
-                                  className={`transition-colors ${isClickable
-                                    ? 'hover:bg-primary/5 cursor-pointer group'
-                                    : 'hover:bg-secondary/30'
-                                    }`}
-                                  title={isClickable ? 'Click to open full bill or voucher' : undefined}
-                                >
-                                  <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap">{tx.date}</td>
-                                  <td className="py-2.5 px-3">
-                                    <Badge variant="outline" className="text-[10px] font-medium">
-                                      {tx.voucher_type}
-                                    </Badge>
-                                  </td>
-                                  <td className="py-2.5 px-3 font-mono font-semibold text-foreground">
-                                    <span className={isClickable ? 'inline-flex items-center gap-1 group-hover:text-primary transition-colors' : ''}>
-                                      <span>{tx.voucher_number || '-'}</span>
-                                      {isClickable && <ExternalLink className="w-3 h-3 opacity-50 group-hover:opacity-100 text-primary" />}
-                                    </span>
-                                  </td>
-                                  <td className="py-2.5 px-3 text-muted-foreground truncate max-w-xs">
-                                    {tx.description || '-'}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right font-mono font-semibold text-amber-600 dark:text-amber-400">
-                                    {tx.debit > 0 ? `${getActiveCurrencySymbol()}${tx.debit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '-'}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                                    {tx.credit > 0 ? `${getActiveCurrencySymbol()}${tx.credit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '-'}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
-                                    {getActiveCurrencySymbol()}{tx.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
+                <div className="min-w-0">
+                  {isLoadingTxns ? (
+                    <div className="py-12 text-center text-xs text-muted-foreground">
+                      Loading transaction history...
+                    </div>
+                  ) : txnError ? (
+                    <div className="m-4 p-6 text-center border border-rose-500/30 bg-rose-500/5 rounded-xl space-y-2">
+                      <AlertCircle className="w-7 h-7 text-rose-500 mx-auto" />
+                      <h3 className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        Unable to Load Transaction Ledger
+                      </h3>
+                      <p className="text-xs text-muted-foreground max-w-sm mx-auto">{txnError}</p>
+                    </div>
+                  ) : partyTransactions.length === 0 ? (
+                    <div className="m-4 p-8 text-center border border-dashed border-border rounded-xl space-y-2">
+                      <FileText className="w-8 h-8 text-muted-foreground/40 mx-auto" />
+                      <h3 className="text-xs font-semibold text-foreground">No Transactions Yet</h3>
+                      <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                        Invoices, payments, and credit notes for {toTitleCase(selectedParty.full_name)} will automatically appear in this chronological ledger.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-muted-foreground uppercase text-[10.5px] font-semibold tracking-wider border-b border-slate-200 dark:border-slate-800">
+                          <tr>
+                            <th className="py-2.5 px-3 whitespace-nowrap">Date</th>
+                            <th className="py-2.5 px-3 whitespace-nowrap">Type</th>
+                            <th className="py-2.5 px-3 font-mono whitespace-nowrap">Ref #</th>
+                            <th className="py-2.5 px-3">Description</th>
+                            <th className="py-2.5 px-3 text-right font-mono whitespace-nowrap">Debit ({getActiveCurrencySymbol()})</th>
+                            <th className="py-2.5 px-3 text-right font-mono whitespace-nowrap">Credit ({getActiveCurrencySymbol()})</th>
+                            <th className="py-2.5 px-3 text-right font-mono whitespace-nowrap">Balance ({getActiveCurrencySymbol()})</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                          {partyTransactions.map((tx, idx) => {
+                            const isClickable = !!tx.txn_id;
+                            const cleanDesc = tx.description
+                              ? toTitleCase(tx.description.replace(/^(Customer|Supplier|Party)\s*:\s*/i, ''))
+                              : '—';
+                            return (
+                              <tr
+                                key={tx.txn_id ? `${tx.txn_id}-${idx}` : idx}
+                                data-row-id={tx.txn_id || undefined}
+                                onClick={() => isClickable && handleOpenLedgerTransaction(tx)}
+                                className={`transition-colors ${isClickable
+                                  ? 'hover:bg-primary/5 cursor-pointer group'
+                                  : 'hover:bg-secondary/30'
+                                  }`}
+                                title={isClickable ? 'Click to open full bill or voucher' : undefined}
+                              >
+                                <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap tabular-nums">{tx.date}</td>
+                                <td className="py-2.5 px-3 whitespace-nowrap">
+                                  <Badge variant="outline" className="rounded-md px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">
+                                    {tx.voucher_type}
+                                  </Badge>
+                                </td>
+                                <td className="py-2.5 px-3 font-mono font-semibold text-foreground whitespace-nowrap">
+                                  <span className={isClickable ? 'inline-flex items-center gap-1 group-hover:text-primary transition-colors' : ''}>
+                                    <span>{tx.voucher_number || '-'}</span>
+                                    {isClickable && <ExternalLink className="w-3 h-3 opacity-50 group-hover:opacity-100 text-primary shrink-0" />}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-3 text-muted-foreground truncate max-w-[220px]" title={tx.description || undefined}>
+                                  {cleanDesc}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap tabular-nums">
+                                  {tx.debit > 0 ? `${getActiveCurrencySymbol()}${tx.debit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '-'}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">
+                                  {tx.credit > 0 ? `${getActiveCurrencySymbol()}${tx.credit.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}` : '-'}
+                                </td>
+                                <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground whitespace-nowrap tabular-nums">
+                                  {getActiveCurrencySymbol()}{tx.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

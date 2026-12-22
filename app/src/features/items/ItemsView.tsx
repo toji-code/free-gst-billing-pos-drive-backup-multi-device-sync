@@ -43,6 +43,7 @@ import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { formatQty, getActiveCurrencySymbol, getBaseCurrencyMeta } from '../../utils/currency';
+import { toTitleCase } from '../../utils/text-format';
 
 interface ItemTxnRecord {
   lineitem_id: number;
@@ -386,50 +387,45 @@ export const ItemsView: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full flex flex-col space-y-5">
-      {/* Top Header & Compact KPI Pills */}
-      <div className="rounded-xl border border-slate-200/90 dark:border-border bg-white dark:bg-card px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4 min-h-[72px]">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
-            <Package className="w-5 h-5" />
+    <div className="min-h-full w-full max-w-[1600px] mx-auto px-4 lg:px-6 py-4 flex flex-col space-y-4 min-w-0">
+      {/* Compact Header & KPI Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary border border-primary/15 flex items-center justify-center shrink-0">
+            <Package className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="font-sans text-[19px] font-bold tracking-[-0.015em] text-slate-900 dark:text-foreground leading-snug">Items &amp; Inventory</h1>
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-foreground leading-tight">Items &amp; Inventory</h1>
               <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
-                {stats?.totalItems ?? items.length} Items
+                {stats?.totalItems ?? items.length} items
               </Badge>
             </div>
-            <p className="text-[13px] font-normal text-slate-500 dark:text-muted-foreground leading-normal mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-muted-foreground mt-0.5 truncate">
               Product catalog, HSN/SAC tax rates, godown stock &amp; unit conversions
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs">
-            <Layers className="w-3.5 h-3.5 text-emerald-500" />
-            <div>
-              <span className="text-muted-foreground block text-[10px] leading-tight">Stock Value</span>
-              <span className="font-semibold font-mono text-emerald-500">
-                {getActiveCurrencySymbol()}{(stats?.totalStockValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-              </span>
-            </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="h-9 inline-flex items-center gap-2 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs tabular-nums">
+            <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="text-muted-foreground hidden sm:inline">Stock:</span>
+            <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              {getActiveCurrencySymbol()}{(stats?.totalStockValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+            </span>
           </div>
 
           <button
             type="button"
             onClick={() => setFilter({ low_stock: !filter.low_stock })}
-            className={`flex items-center gap-2 px-3 py-1 rounded-lg border text-xs transition-colors ${filter.low_stock
-              ? 'bg-amber-500/20 border-amber-500 text-amber-500'
-              : 'bg-amber-500/10 border-amber-500/20 text-amber-500 hover:bg-amber-500/15'
+            className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border text-xs font-semibold tabular-nums transition-colors ${filter.low_stock
+              ? 'bg-amber-500/20 border-amber-500 text-amber-600 dark:text-amber-400'
+              : 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400 hover:bg-amber-500/15'
               }`}
           >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <div className="text-left">
-              <span className="text-muted-foreground block text-[10px] leading-tight">Low Stock</span>
-              <span className="font-semibold font-mono">{stats?.lowStockCount || 0} Alerts</span>
-            </div>
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span>{stats?.lowStockCount || 0} Low</span>
           </button>
 
           <Button
@@ -444,7 +440,7 @@ export const ItemsView: React.FC = () => {
                 loadStockMovements({ item_id: selectedItemId });
               }
             }}
-            className="h-8 px-2.5"
+            className="h-9 w-9 p-0 rounded-lg"
             title="Refresh Items & Warehouses"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -495,7 +491,7 @@ export const ItemsView: React.FC = () => {
                 },
               });
             }}
-            className="h-8 text-xs gap-1"
+            className="h-9 rounded-lg px-3 text-xs gap-1.5 font-medium"
             title="Print Stock Valuation Report"
           >
             <Printer className="w-3.5 h-3.5 text-primary" />
@@ -509,7 +505,7 @@ export const ItemsView: React.FC = () => {
               captureForOverlay(selectedItemId);
               setIsPartyRatesOpen(true);
             }}
-            className="h-8 text-xs gap-1"
+            className="h-9 rounded-lg px-3 text-xs gap-1.5 font-medium"
           >
             <Tag className="w-3.5 h-3.5 text-primary" />
             <span>Party Rates</span>
@@ -526,7 +522,7 @@ export const ItemsView: React.FC = () => {
                 sourceLabel: 'Items',
               })
             }
-            className="h-8 text-xs gap-1"
+            className="h-9 rounded-lg px-3 text-xs gap-1.5 font-medium"
             title="Open Items & Stock Valuation Analytics"
           >
             <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
@@ -540,13 +536,13 @@ export const ItemsView: React.FC = () => {
               captureForOverlay(selectedItemId);
               setIsBulkUpdateOpen(true);
             }}
-            className="h-8 text-xs gap-1"
+            className="h-9 rounded-lg px-3 text-xs gap-1.5 font-medium"
           >
             <Layers className="w-3.5 h-3.5 text-primary" />
             <span>Bulk Update</span>
           </Button>
 
-          <Button size="sm" onClick={() => openCreateModal()} className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
+          <Button size="sm" onClick={() => openCreateModal()} className="h-9 rounded-lg px-4 gap-1.5 font-semibold bg-primary hover:bg-primary/90 text-primary-foreground">
             <Plus className="w-4 h-4" />
             <span>Add Item</span>
           </Button>
@@ -554,9 +550,9 @@ export const ItemsView: React.FC = () => {
       </div>
 
       {/* Main Split-Pane Container */}
-      <div className="flex-1 flex flex-col md:flex-row">
+      <div className="flex-1 flex flex-col lg:flex-row gap-4 min-w-0 items-start">
         {/* Left Master List: Item Catalog + Warehouse & Category Filters */}
-        <div className="w-full md:w-80 lg:w-96 border-r border-border flex flex-col bg-card/20 shrink-0 md:sticky md:top-0 md:self-start md:max-h-[calc(100vh-5.5rem)]">
+        <div className="w-full lg:w-[290px] xl:w-[320px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden shrink-0 lg:sticky lg:top-0 lg:h-[calc(100vh-14.5rem)]">
           <div className="p-3 border-b border-border space-y-2">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-2.5 top-2 text-muted-foreground" />
@@ -670,13 +666,13 @@ export const ItemsView: React.FC = () => {
                       itemRowRefs.current[iIdx] = el;
                     }}
                     onClick={() => selectItem(item)}
-                    className={`p-3 cursor-pointer transition-colors flex items-center justify-between gap-2 ${isSelected ? 'bg-primary/10 border-l-4 border-primary' : 'hover:bg-secondary/40'
+                    className={`py-3 px-3.5 cursor-pointer transition-colors flex items-center justify-between gap-2 ${isSelected ? 'bg-blue-50/50 dark:bg-blue-950/30 border-l-2 border-l-blue-600' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 border-l-transparent'
                       }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 mb-0.5">
-                        <span className="font-semibold text-xs text-foreground truncate">
-                          {item.item_name}
+                        <span className="font-semibold text-sm text-foreground truncate">
+                          {toTitleCase(item.item_name)}
                         </span>
                         <span
                           className={`text-[9px] px-1.5 py-0.2 rounded font-medium shrink-0 ${item.item_type === 1
@@ -776,16 +772,16 @@ export const ItemsView: React.FC = () => {
         </div>
 
         {/* Right Details, Warehouses, Batches & Transaction Ledger */}
-        <div className="flex-1 flex flex-col min-w-0 bg-background">
+        <div className="flex-1 flex flex-col min-w-0 w-full space-y-4">
           {selectedItem ? (
-            <div className="flex flex-col">
+            <div className="flex flex-col space-y-4 min-w-0">
               {/* Top Specifications & Pricing Summary */}
-              <div className="px-5 py-3.5 border-b border-border bg-card/30 space-y-3">
-                <div className="flex items-start justify-between gap-3">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-base font-bold text-foreground truncate">
-                        {selectedItem.item_name}
+                      <h2 className="text-lg font-bold text-foreground truncate">
+                        {toTitleCase(selectedItem.item_name)}
                       </h2>
                       <Badge variant={selectedItem.item_type === 1 ? 'default' : 'outline'} className="text-[10px] py-0 h-5">
                         {selectedItem.item_type === 1 ? 'Goods' : 'Service'}
@@ -819,26 +815,26 @@ export const ItemsView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     {selectedItem.item_type === 1 && (
                       <>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => openAdjustStockModal(selectedItem)}
-                          className="h-7 px-2.5 text-[11px] gap-1"
+                          className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5"
                         >
-                          <SlidersHorizontal className="w-3 h-3 text-primary" />
+                          <SlidersHorizontal className="w-3.5 h-3.5 text-primary" />
                           Adjust Stock
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => setBarcodeModalItem(selectedItem)}
-                          className="h-7 px-2"
+                          className="h-9 w-9 p-0 rounded-lg"
                           title="Print Barcode Label"
                         >
-                          <Barcode className="w-3.5 h-3.5 text-primary" />
+                          <Barcode className="w-4 h-4 text-primary" />
                         </Button>
                       </>
                     )}
@@ -846,19 +842,19 @@ export const ItemsView: React.FC = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => openEditModal(selectedItem)}
-                      className="h-7 px-2.5 text-[11px] gap-1"
+                      className="h-9 rounded-lg px-3 text-xs font-medium gap-1.5"
                     >
-                      <Edit2 className="w-3 h-3" />
+                      <Edit2 className="w-3.5 h-3.5" />
                       Edit
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => handleArchive(selectedItem)}
-                      className="h-7 px-2 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
+                      className="h-9 w-9 p-0 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                       title="Deactivate Item"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
                 </div>
@@ -988,40 +984,44 @@ export const ItemsView: React.FC = () => {
 
               {/* TAB 1: ITEM TRANSACTIONS (SALES, PURCHASES, RETURNS) */}
               {detailTab === 'transactions' && (
-                <div className="p-4">
+                <div className="min-w-0">
                   {isLoadingHistory ? (
                     <div className="py-12 text-center text-xs text-muted-foreground">
                       Loading item transaction history...
                     </div>
                   ) : filteredHistory.length === 0 ? (
-                    <div className="p-8 text-center border border-dashed border-border rounded-xl space-y-2">
+                    <div className="p-8 text-center border border-dashed border-border rounded-xl space-y-2 bg-white dark:bg-slate-900">
                       <Package className="w-8 h-8 text-muted-foreground/40 mx-auto" />
                       <h3 className="text-xs font-semibold text-foreground">No Transactions Found</h3>
                       <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                        Bills, purchase invoices, returns, and orders containing {selectedItem.item_name} will appear here.
+                        Bills, purchase invoices, returns, and orders containing {toTitleCase(selectedItem.item_name)} will appear here.
                       </p>
                     </div>
                   ) : (
-                    <div className="border border-border rounded-xl overflow-x-auto shadow-xs bg-card">
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto bg-white dark:bg-slate-900">
                       <table className="w-full text-left text-xs border-collapse">
-                        <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] font-semibold tracking-wider border-b border-border">
+                        <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-muted-foreground uppercase text-[10.5px] font-semibold tracking-wider border-b border-slate-200 dark:border-slate-800">
                           <tr>
-                            <th className="py-2.5 px-3">Date</th>
-                            <th className="py-2.5 px-3">Type</th>
-                            <th className="py-2.5 px-3 font-mono">Reference ID</th>
-                            <th className="py-2.5 px-3">Warehouse</th>
-                            <th className="py-2.5 px-3">Batch / Exp</th>
-                            <th className="py-2.5 px-3">Party Name</th>
-                            <th className="py-2.5 px-3 text-right font-mono">Qty</th>
-                            <th className="py-2.5 px-3 text-right font-mono">Price / Unit</th>
-                            <th className="py-2.5 px-3 text-right font-mono">Amount ({getActiveCurrencySymbol()})</th>
+                            <th className="py-2.5 px-3 whitespace-nowrap">Date</th>
+                            <th className="py-2.5 px-3 whitespace-nowrap">Type</th>
+                            <th className="py-2.5 px-3 font-mono whitespace-nowrap">Ref #</th>
+                            <th className="py-2.5 px-3">Party</th>
+                            <th className="py-2.5 px-3 text-right font-mono whitespace-nowrap">Qty</th>
+                            <th className="py-2.5 px-3 text-right font-mono whitespace-nowrap">Price/Unit</th>
+                            <th className="py-2.5 px-3 text-right font-mono whitespace-nowrap">Amount ({getActiveCurrencySymbol()})</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-border/60">
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                           {filteredHistory.map((h) => {
                             const isSale = h.txn_type === 1 || h.txn_type === 101;
                             const isPurchase = h.txn_type === 2;
                             const totalQty = (h.quantity || 0) + (h.lineitem_free_quantity || 0);
+                            const subMeta = [
+                              h.store_name || null,
+                              h.batch_number || h.expiry_date
+                                ? `${h.batch_number || 'Batch'}${h.expiry_date ? ` (${String(h.expiry_date).slice(0, 10)})` : ''}`
+                                : null,
+                            ].filter(Boolean).join(' · ');
                             return (
                               <tr
                                 key={`${h.txn_id}-${h.lineitem_id}`}
@@ -1030,44 +1030,43 @@ export const ItemsView: React.FC = () => {
                                 className="hover:bg-primary/5 cursor-pointer transition-colors group"
                                 title="Click to open editable bill / invoice"
                               >
-                                <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap">
+                                <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap tabular-nums">
                                   {h.txn_date}
                                 </td>
-                                <td className="py-2.5 px-3">
+                                <td className="py-2.5 px-3 whitespace-nowrap">
                                   <Badge
                                     variant={isSale ? 'default' : isPurchase ? 'secondary' : 'outline'}
-                                    className="text-[10px] font-medium"
+                                    className="rounded-md px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap"
                                   >
                                     {getTxnLabel(h.txn_type)}
                                   </Badge>
                                 </td>
-                                <td className="py-2.5 px-3 font-mono font-semibold text-foreground">
+                                <td className="py-2.5 px-3 font-mono font-semibold text-foreground whitespace-nowrap">
                                   <span className="inline-flex items-center gap-1 group-hover:text-primary transition-colors">
                                     <span>{h.txn_ref_number_char || `TXN-${h.txn_id}`}</span>
-                                    <ExternalLink className="w-3 h-3 opacity-50 group-hover:opacity-100 text-primary" />
+                                    <ExternalLink className="w-3 h-3 opacity-50 group-hover:opacity-100 text-primary shrink-0" />
                                   </span>
                                 </td>
-                                <td className="py-2.5 px-3 text-muted-foreground truncate max-w-[130px]">
-                                  {h.store_name || 'Main Warehouse'}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
-                                  {h.batch_number || h.expiry_date
-                                    ? `${h.batch_number || 'Auto'}${h.expiry_date ? ` (${String(h.expiry_date).slice(0, 10)})` : ''}`
-                                    : '—'}
-                                </td>
-                                <td className="py-2.5 px-3 text-foreground truncate max-w-[160px]">
-                                  {h.party_name || 'Cash / Direct'}
+                                <td className="py-2.5 px-3 text-foreground min-w-[140px]">
+                                  <div className="truncate font-medium">
+                                    {toTitleCase(h.party_name || 'Cash / Direct')}
+                                  </div>
+                                  {subMeta && (
+                                    <div className="text-[10.5px] text-muted-foreground truncate">
+                                      {subMeta}
+                                    </div>
+                                  )}
                                 </td>
                                 <td
-                                  className={`py-2.5 px-3 text-right font-mono font-bold ${isSale ? 'text-rose-500' : isPurchase ? 'text-emerald-500' : 'text-foreground'
+                                  className={`py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap tabular-nums ${isSale ? 'text-rose-500' : isPurchase ? 'text-emerald-500' : 'text-foreground'
                                     }`}
                                 >
                                   {isSale ? `-${totalQty}` : isPurchase ? `+${totalQty}` : totalQty}
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
+                                <td className="py-2.5 px-3 text-right font-mono text-muted-foreground whitespace-nowrap tabular-nums">
                                   {getActiveCurrencySymbol()}{Number(h.priceperunit || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
+                                <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground whitespace-nowrap tabular-nums">
                                   {getActiveCurrencySymbol()}{Number(h.total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                                 </td>
                               </tr>
