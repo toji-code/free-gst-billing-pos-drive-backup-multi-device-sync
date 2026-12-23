@@ -47,6 +47,11 @@ interface UniversalPrintPreviewModalProps {
   onClose: () => void;
 }
 
+// Double-click guard: prevent duplicate silent spools for the exact same document within 1000 ms.
+const DIRECT_PRINT_COOLDOWN_MS = 1000;
+let lastDirectPrintKey = '';
+let lastDirectPrintAt = 0;
+
 export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProps> = ({
   target,
   isOpen,
@@ -181,6 +186,14 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                   target.voucher.expense?.txn_ref_number_char ||
                   'Voucher'
                 : target.report.title;
+
+        const now = Date.now();
+        const dedupeKey = `${resolvedModuleKey}:${title}:${effectiveRoute.mode}:${effectiveRoute.deviceName || ''}`;
+        if (lastDirectPrintKey === dedupeKey && now - lastDirectPrintAt < DIRECT_PRINT_COOLDOWN_MS) {
+          return;
+        }
+        lastDirectPrintKey = dedupeKey;
+        lastDirectPrintAt = now;
 
         const html = buildPrintableHtmlDocument({
           bodyHtml: container.innerHTML,

@@ -436,6 +436,18 @@ export const PrintSettingsDesigner: React.FC = () => {
                 onChange={(checked) => updateConfig({ directPrintByDefault: checked })}
               />
             </div>
+            <div className="flex items-center justify-between py-2 text-xs">
+              <div>
+                <div className="font-bold text-foreground">Auto-Print after Saving Sale / POS Bill</div>
+                <div className="text-[10.5px] text-muted-foreground">
+                  Automatically spool receipt when saving a new invoice (default OFF)
+                </div>
+              </div>
+              <SettingToggleSwitch
+                checked={Boolean(config.autoPrintOnSave)}
+                onChange={(checked) => updateConfig({ autoPrintOnSave: checked })}
+              />
+            </div>
             <div className="grid grid-cols-2 gap-2 py-2 text-[11px]">
               <div>
                 <label className="block font-semibold text-muted-foreground mb-1">Thermal Engine</label>

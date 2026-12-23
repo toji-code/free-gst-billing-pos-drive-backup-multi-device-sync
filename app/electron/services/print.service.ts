@@ -9,6 +9,7 @@ import {
 import {
   buildThermalEscPosBuffer,
   buildThermalHtml,
+  sanitizeEscPosAscii,
   ThermalBuildOptions,
   ThermalDocumentData,
 } from './escpos-builder';
@@ -19,6 +20,7 @@ export {
   resolvePrintRouteForModule,
   buildThermalEscPosBuffer,
   buildThermalHtml,
+  sanitizeEscPosAscii,
 };
 
 export interface NativePrintHtmlOptions {
@@ -371,13 +373,32 @@ export class PrintService {
         options = { ...options, deviceName: found.name };
       }
 
-      const pageSize = resolveElectronPrintPageSize(options);
+      let pageSize = resolveElectronPrintPageSize(options);
       const isThermal = Boolean(
         options.isThermal ||
           options.paperSize === '2inch' ||
           options.paperSize === '3inch' ||
           options.paperSize === '4inch'
       );
+
+      // Measure exact rendered content height for thermal roll so Windows drivers don't waste blank tail paper
+      if (isThermal && !options.thermalHeightMm) {
+        try {
+          const measuredPx = await printWindow.webContents.executeJavaScript(
+            'Math.ceil(Math.max(document.body?.scrollHeight || 0, document.documentElement?.scrollHeight || 0))'
+          );
+          if (typeof measuredPx === 'number' && measuredPx > 20) {
+            const widthMm = resolveThermalWidthMm(options.paperSize);
+            const heightMicrons = Math.max(
+              40_000,
+              Math.min(2_000_000, Math.round(measuredPx * 264.583 + 6_000))
+            );
+            pageSize = { width: Math.round(widthMm * 1000), height: heightMicrons };
+          }
+        } catch {
+          // keep fallback pageSize
+        }
+      }
 
       const mmToMicrons = (mm: number) => Math.max(0, Math.round(mm * 1000));
       const margins = isThermal

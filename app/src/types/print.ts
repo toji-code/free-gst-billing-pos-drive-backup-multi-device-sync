@@ -157,6 +157,7 @@ export interface PrintConfig {
   defaultRegularPrinter: string;
   directSilentPrint: boolean;
   directPrintByDefault?: boolean;
+  autoPrintOnSave?: boolean;
   copies: number;
   copyLabels: [string, string, string];
   accentColor: string;
@@ -273,6 +274,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   defaultRegularPrinter: '',
   directSilentPrint: true,
   directPrintByDefault: true,
+  autoPrintOnSave: false,
   copies: 1,
   copyLabels: [
     'ORIGINAL FOR RECIPIENT',

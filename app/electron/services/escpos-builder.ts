@@ -30,6 +30,22 @@ export interface ThermalBuildOptions {
   darkness?: 'normal' | 'dark' | 'extra-dark';
   autoCut?: boolean;
   openDrawer?: boolean;
+  copies?: number;
+}
+
+/**
+ * Sanitizes UTF-8 text into safe CP437/ASCII for Indian thermal printers.
+ * Converts ₹ → Rs., smart quotes/dashes to ASCII, and strips unsupported multi-byte characters.
+ */
+export function sanitizeEscPosAscii(input: string): string {
+  return String(input || '')
+    .replace(/₹/g, 'Rs.')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[^\x20-\x7e]/g, '');
 }
 
 const ESC = 0x1b;
@@ -70,105 +86,109 @@ export function buildThermalEscPosBuffer(
   opts: ThermalBuildOptions = {}
 ): Buffer {
   const cols = opts.rollWidth === '58mm' ? 32 : 48;
+  const copyCount = Math.max(1, Math.min(10, Math.floor(Number(opts.copies || 1))));
   const chunks: Buffer[] = [];
   const push = (...bytes: number[]) => chunks.push(Buffer.from(bytes));
-  const text = (s: string) => chunks.push(Buffer.from(`${s}\n`, 'ascii'));
+  const text = (s: string) => chunks.push(Buffer.from(`${sanitizeEscPosAscii(s)}\n`, 'ascii'));
   const divider = (ch = '-') => text(ch.repeat(cols));
 
-  // Initialize printer
-  push(ESC, 0x40); // ESC @
+  for (let copyIdx = 0; copyIdx < copyCount; copyIdx++) {
+    // Initialize printer
+    push(ESC, 0x40); // ESC @
 
-  // Store header (centered, bold, double height/width)
-  push(ESC, 0x61, 0x01); // center
-  push(ESC, 0x45, 0x01); // bold ON
-  push(GS, 0x21, 0x11); // double width + height
-  text(String(doc.companyName || 'BUSINESS').toUpperCase().slice(0, Math.floor(cols / 2)));
-  push(GS, 0x21, 0x00); // normal size
-  if (doc.companyAddress) text(doc.companyAddress.slice(0, cols));
-  if (doc.companyPhone) text(`Ph: ${doc.companyPhone}`.slice(0, cols));
-  if (doc.companyGstin) text(`GSTIN: ${doc.companyGstin}`.slice(0, cols));
-  push(ESC, 0x45, 0x00); // bold OFF
-  divider('=');
+    // Store header (centered, bold, double height/width)
+    push(ESC, 0x61, 0x01); // center
+    push(ESC, 0x45, 0x01); // bold ON
+    push(GS, 0x21, 0x11); // double width + height
+    text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, Math.floor(cols / 2)));
+    push(GS, 0x21, 0x00); // normal size
+    if (doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
+    if (doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
+    if (doc.companyGstin) text(`GSTIN: ${sanitizeEscPosAscii(doc.companyGstin)}`.slice(0, cols));
+    push(ESC, 0x45, 0x00); // bold OFF
+    divider('=');
 
-  // Invoice meta
-  push(ESC, 0x61, 0x00); // left align
-  if (doc.title) {
-    push(ESC, 0x45, 0x01);
-    text(doc.title.toUpperCase());
-    push(ESC, 0x45, 0x00);
-  }
-  text(linePair(`Bill: ${doc.refNumber}`, doc.date, cols));
-  if (doc.partyName) text(`Party: ${doc.partyName}`.slice(0, cols));
-  divider('-');
-
-  // Column headers
-  push(ESC, 0x45, 0x01);
-  if (cols === 32) {
-    text(`${padRight('ITEM', 14)} ${padLeft('QTY', 4)} ${padLeft('AMT', 12)}`);
-  } else {
-    text(`${padRight('ITEM', 22)} ${padLeft('QTY', 5)} ${padLeft('RATE', 9)} ${padLeft('AMT', 9)}`);
-  }
-  push(ESC, 0x45, 0x00);
-  divider('-');
-
-  // Line items
-  for (const li of doc.lines) {
-    if (cols === 32) {
-      text(
-        `${padRight(li.name, 14)} ${padLeft(String(li.qty), 4)} ${padLeft(li.amount.toFixed(2), 12)}`
-      );
-    } else {
-      text(
-        `${padRight(li.name, 22)} ${padLeft(String(li.qty), 5)} ${padLeft(li.rate.toFixed(2), 9)} ${padLeft(li.amount.toFixed(2), 9)}`
-      );
+    // Invoice meta
+    push(ESC, 0x61, 0x00); // left align
+    if (doc.title) {
+      push(ESC, 0x45, 0x01);
+      text(sanitizeEscPosAscii(doc.title).toUpperCase());
+      push(ESC, 0x45, 0x00);
     }
-  }
-  divider('-');
-
-  // Totals
-  if (doc.subtotal != null && doc.subtotal !== doc.grandTotal) {
-    text(linePair('Subtotal', doc.subtotal.toFixed(2), cols));
-  }
-  if (doc.discountAmount && doc.discountAmount > 0) {
-    text(linePair('Discount', `-${doc.discountAmount.toFixed(2)}`, cols));
-  }
-  if (doc.taxAmount && doc.taxAmount > 0) {
-    text(linePair('GST Tax', doc.taxAmount.toFixed(2), cols));
-  }
-
-  push(ESC, 0x45, 0x01);
-  push(GS, 0x21, 0x01); // double height for Grand Total
-  text(linePair('TOTAL', `Rs ${doc.grandTotal.toFixed(2)}`, cols));
-  push(GS, 0x21, 0x00);
-  push(ESC, 0x45, 0x00);
-
-  if (doc.paidAmount != null && doc.paidAmount > 0) {
-    text(linePair('Received', doc.paidAmount.toFixed(2), cols));
-  }
-  if (doc.balanceDue != null && doc.balanceDue > 0) {
-    text(linePair('Balance Due', doc.balanceDue.toFixed(2), cols));
-  }
-
-  // Optional footer note — strictly omitted when blank
-  const cleanFooter = String(doc.footerNote || '').trim();
-  if (cleanFooter) {
+    text(linePair(`Bill: ${doc.refNumber}`, doc.date, cols));
+    if (doc.partyName) text(`Party: ${sanitizeEscPosAscii(doc.partyName)}`.slice(0, cols));
     divider('-');
-    push(ESC, 0x61, 0x01);
-    text(cleanFooter);
-    push(ESC, 0x61, 0x00);
-  }
 
-  // Feed lines before cut
-  push(ESC, 0x64, 0x03); // ESC d 3
+    // Column headers
+    push(ESC, 0x45, 0x01);
+    if (cols === 32) {
+      text(`${padRight('ITEM', 14)} ${padLeft('QTY', 4)} ${padLeft('AMT', 12)}`);
+    } else {
+      text(`${padRight('ITEM', 22)} ${padLeft('QTY', 5)} ${padLeft('RATE', 9)} ${padLeft('AMT', 9)}`);
+    }
+    push(ESC, 0x45, 0x00);
+    divider('-');
 
-  // Optional cash drawer kick (ESC p 0 25 250)
-  if (opts.openDrawer) {
-    push(ESC, 0x70, 0x00, 0x19, 0xfa);
-  }
+    // Line items
+    for (const li of doc.lines) {
+      const cleanName = sanitizeEscPosAscii(li.name);
+      if (cols === 32) {
+        text(
+          `${padRight(cleanName, 14)} ${padLeft(String(li.qty), 4)} ${padLeft(li.amount.toFixed(2), 12)}`
+        );
+      } else {
+        text(
+          `${padRight(cleanName, 22)} ${padLeft(String(li.qty), 5)} ${padLeft(li.rate.toFixed(2), 9)} ${padLeft(li.amount.toFixed(2), 9)}`
+        );
+      }
+    }
+    divider('-');
 
-  // Hardware auto-cut (GS V 66 0)
-  if (opts.autoCut) {
-    push(GS, 0x56, 0x42, 0x00);
+    // Totals
+    if (doc.subtotal != null && doc.subtotal !== doc.grandTotal) {
+      text(linePair('Subtotal', doc.subtotal.toFixed(2), cols));
+    }
+    if (doc.discountAmount && doc.discountAmount > 0) {
+      text(linePair('Discount', `-${doc.discountAmount.toFixed(2)}`, cols));
+    }
+    if (doc.taxAmount && doc.taxAmount > 0) {
+      text(linePair('GST Tax', doc.taxAmount.toFixed(2), cols));
+    }
+
+    push(ESC, 0x45, 0x01);
+    push(GS, 0x21, 0x01); // double height for Grand Total
+    text(linePair('TOTAL', `Rs. ${doc.grandTotal.toFixed(2)}`, cols));
+    push(GS, 0x21, 0x00);
+    push(ESC, 0x45, 0x00);
+
+    if (doc.paidAmount != null && doc.paidAmount > 0) {
+      text(linePair('Received', doc.paidAmount.toFixed(2), cols));
+    }
+    if (doc.balanceDue != null && doc.balanceDue > 0) {
+      text(linePair('Balance Due', doc.balanceDue.toFixed(2), cols));
+    }
+
+    // Optional footer note — strictly omitted when blank
+    const cleanFooter = sanitizeEscPosAscii(doc.footerNote || '').trim();
+    if (cleanFooter) {
+      divider('-');
+      push(ESC, 0x61, 0x01);
+      text(cleanFooter);
+      push(ESC, 0x61, 0x00);
+    }
+
+    // Feed lines before cut
+    push(ESC, 0x64, 0x03); // ESC d 3
+
+    // Optional cash drawer kick only on the first copy (ESC p 0 25 250)
+    if (opts.openDrawer && copyIdx === 0) {
+      push(ESC, 0x70, 0x00, 0x19, 0xfa);
+    }
+
+    // Hardware auto-cut per copy (GS V 66 0)
+    if (opts.autoCut) {
+      push(GS, 0x56, 0x42, 0x00);
+    }
   }
 
   return Buffer.concat(chunks);

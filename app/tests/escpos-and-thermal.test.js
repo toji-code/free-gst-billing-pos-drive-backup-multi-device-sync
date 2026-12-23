@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {
   buildThermalEscPosBuffer,
   buildThermalHtml,
+  sanitizeEscPosAscii,
   DEFAULT_MODULE_ROUTING,
   resolvePrintRouteForModule,
 } = require('../dist-electron/electron/services/print.service');
@@ -23,6 +24,11 @@ const SAMPLE_DOC = {
   footerNote: '',
 };
 
+test('sanitizeEscPosAscii converts Rupee symbol to Rs. and strips non-ASCII', () => {
+  assert.equal(sanitizeEscPosAscii('Total ₹1,250 – “Paid”…'), 'Total Rs.1,250 - "Paid"...');
+  assert.equal(sanitizeEscPosAscii('Item™ ★'), 'Item ');
+});
+
 test('buildThermalEscPosBuffer ends with GS V 66 0 when autoCut is true and omits when false', () => {
   const cutBuf = buildThermalEscPosBuffer(SAMPLE_DOC, { rollWidth: '80mm', autoCut: true });
   assert.equal(isValidEscPosBuffer(cutBuf), true);
@@ -31,6 +37,22 @@ test('buildThermalEscPosBuffer ends with GS V 66 0 when autoCut is true and omit
   const noCutBuf = buildThermalEscPosBuffer(SAMPLE_DOC, { rollWidth: '58mm', autoCut: false });
   assert.equal(isValidEscPosBuffer(noCutBuf), true);
   assert.notEqual(noCutBuf.subarray(-4).toString('hex'), '1d564200');
+});
+
+test('buildThermalEscPosBuffer repeats receipt and auto-cut for multiple copies', () => {
+  const buf = buildThermalEscPosBuffer(
+    { ...SAMPLE_DOC, companyName: '₹ Store' },
+    { rollWidth: '80mm', autoCut: true, copies: 2 }
+  );
+  const cutMarker = Buffer.from([0x1d, 0x56, 0x42, 0x00]);
+  let cutCount = 0;
+  let idx = 0;
+  while ((idx = buf.indexOf(cutMarker, idx)) !== -1) {
+    cutCount++;
+    idx += cutMarker.length;
+  }
+  assert.equal(cutCount, 2);
+  assert.equal(buf.toString('ascii').includes('Rs. Store'.toUpperCase()), true);
 });
 
 test('raw-spooler rejects raw %PDF payloads for safety', () => {
