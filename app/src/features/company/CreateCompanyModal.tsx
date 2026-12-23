@@ -3,6 +3,8 @@ import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { useCompanyStore } from '../../store/company.store';
+import { useUIStore } from '../../store/ui.store';
+import { Database, FileCode } from 'lucide-react';
 import { CompanyProfile, CompanyProfileSchema } from '../../types/company';
 import { ModernSelect } from '../../components/common/ModernSelect';
 
@@ -44,6 +46,12 @@ const GST_STATE_CODES: Record<string, string> = {
 export const CreateCompanyModal: React.FC = () => {
   const { isCreateModalOpen, setCreateModalOpen, createCompany, isLoading, error } =
     useCompanyStore();
+  const { setCurrentRoute } = useUIStore();
+
+  const handleOpenImporter = (route: 'utilities-import-vyapar' | 'utilities-import-tally') => {
+    setCreateModalOpen(false);
+    setCurrentRoute(route);
+  };
 
   const [formData, setFormData] = useState<CompanyProfile>({
     firm_name: '',
@@ -226,6 +234,45 @@ export const CreateCompanyModal: React.FC = () => {
           <Button type="submit" disabled={isLoading} className="min-w-[120px]">
             {isLoading ? 'Creating...' : 'Create Company'}
           </Button>
+        </div>
+
+        {/* Quick Migration Shortcuts */}
+        <div className="pt-3 border-t border-border/70 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <div className="h-px flex-1 bg-border/60" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Or migrate an existing business
+            </span>
+            <div className="h-px flex-1 bg-border/60" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleOpenImporter('utilities-import-vyapar')}
+              className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-border bg-secondary/30 hover:bg-primary/10 hover:border-primary/40 text-left transition-colors"
+            >
+              <div className="h-8 w-8 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <Database className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-foreground">Import from Vyapar</div>
+                <div className="text-[10.5px] text-muted-foreground">.vyb / .vyp / .zip backup</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenImporter('utilities-import-tally')}
+              className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-border bg-secondary/30 hover:bg-primary/10 hover:border-primary/40 text-left transition-colors"
+            >
+              <div className="h-8 w-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <FileCode className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-foreground">Import from Tally</div>
+                <div className="text-[10.5px] text-muted-foreground">TallyPrime XML masters</div>
+              </div>
+            </button>
+          </div>
         </div>
       </form>
     </Modal>

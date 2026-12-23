@@ -75,25 +75,25 @@ export const UtilitiesImportView: React.FC = () => {
   const tabs: Array<{ id: ImportTab; label: string; desc: string; icon: React.ReactNode }> = [
     {
       id: 'vyapar',
-      label: 'Import From Vyapar (.vyb / .vyp / .zip)',
-      desc: 'Read-Only .vyb, .vyp & .zip Migration Engine',
+      label: 'Import from Vyapar',
+      desc: '.vyb / .vyp / .zip Migration Engine',
       icon: <Database className="w-4 h-4" />,
     },
     {
       id: 'items',
       label: 'Import Items',
-      desc: 'Excel / CSV, Barcode Scanner & Store Stock',
+      desc: 'Excel / CSV & Store Stock',
       icon: <PackagePlus className="w-4 h-4" />,
     },
     {
       id: 'parties',
       label: 'Import Parties',
-      desc: 'Customers & Suppliers with GSTIN Validation',
+      desc: 'Customers, Suppliers & GSTIN',
       icon: <Users className="w-4 h-4" />,
     },
     {
       id: 'tally',
-      label: 'Import From Tally',
+      label: 'Import from Tally',
       desc: 'TallyPrime XML Masters & Ledgers',
       icon: <FileCode className="w-4 h-4" />,
     },

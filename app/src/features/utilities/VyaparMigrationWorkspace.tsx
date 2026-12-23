@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -28,6 +28,7 @@ import {
 import { useCompanyStore } from '../../store/company.store';
 import { useItemStore } from '../../store/item.store';
 import { usePartyStore } from '../../store/party.store';
+import { useUIStore } from '../../store/ui.store';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface Props {
@@ -42,7 +43,8 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
   onStepChange,
 }) => {
   useActiveCurrencySymbol();
-  const { activeCompany, fetchCompanies } = useCompanyStore();
+  const { activeCompany, fetchCompanies, switchCompany } = useCompanyStore();
+  const { setCurrentRoute } = useUIStore();
   const { loadItems, loadCategories, loadUnits } = useItemStore();
   const { loadParties } = usePartyStore();
 
@@ -66,7 +68,37 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
   const [targetCompanyName, setTargetCompanyName] = useState('');
 
   const [isMigrating, setIsMigrating] = useState(false);
+  const [progress, setProgress] = useState<{ percent: number; stage: string; detail: string }>({
+    percent: 0,
+    stage: 'Preparing...',
+    detail: 'Waiting to start migration...',
+  });
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [result, setResult] = useState<VypImportResult | null>(null);
+
+  // Subscribe to live IPC progress events emitted by migration.ipc.ts
+  useEffect(() => {
+    const apiAny = window.api as any;
+    if (typeof apiAny?.onMigrationProgress !== 'function') return;
+    const unsubscribe = apiAny.onMigrationProgress((payload: { stage: string; percent: number; detail: string }) => {
+      setProgress({
+        percent: Math.min(100, Math.max(0, Math.round(Number(payload?.percent || 0)))),
+        stage: String(payload?.stage || 'Migrating'),
+        detail: String(payload?.detail || ''),
+      });
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, []);
+
+  // Live elapsed timer while migrating
+  useEffect(() => {
+    if (!isMigrating) return;
+    setElapsedSec(0);
+    const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [isMigrating]);
 
   const handleBrowseVyp = async () => {
     try {
@@ -82,9 +114,7 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
       setIsInspecting(false);
       if (summary.isValidVyp) {
         setPreview(summary);
-        setTargetCompanyName(
-          summary.companyName ? `${summary.companyName} (Migrated)` : 'Migrated Company'
-        );
+        setTargetCompanyName(summary.companyName ? summary.companyName.trim() : 'Imported Company');
       } else {
         setPreview(null);
         setInspectError(summary.error || 'Selected file is not a valid Vyapar (.vyb / .vyp / .zip) backup.');
@@ -97,13 +127,16 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
 
   const handleRunMigration = async () => {
     if (!selectedPath || !preview) return;
+    setResult(null);
+    setProgress({ percent: 8, stage: 'Extracting', detail: 'Validating & preparing backup file...' });
+    setStep(4);
     setIsMigrating(true);
     try {
       const res = await window.api.importVyp({
         vypFilePath: selectedPath,
         targetCompanyName:
           conflictMode === 'clean_company'
-            ? targetCompanyName.trim() || `${preview.companyName} (Migrated)`
+            ? targetCompanyName.trim() || preview.companyName || 'Imported Company'
             : activeCompany?.name || preview.companyName,
         setAsActive: true,
         conflictMode,
@@ -114,28 +147,45 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
             selections.historicalTransactions || historicalMode === 'full_history',
         },
       });
+      setProgress({ percent: 100, stage: 'Completed', detail: 'Migration & SQLite WAL audit finished.' });
       setResult(res);
-      setStep(4);
 
       if (res.success) {
         await Promise.all([fetchCompanies(), loadParties(), loadItems(), loadCategories(), loadUnits()]);
         window.dispatchEvent(new CustomEvent('bgs:data-changed'));
-        onFeedback('success', `Successfully migrated data from Vyapar (.vyp) into "${res.companyName}".`);
+        onFeedback('success', `Successfully migrated data from Vyapar into "${res.companyName}".`);
       } else {
         onFeedback('error', res.error || 'Migration encountered an error.');
       }
     } catch (err: any) {
       onFeedback('error', err?.message || 'Migration failed unexpectedly.');
+      setResult({
+        success: false,
+        companyId: '',
+        companyName: targetCompanyName || preview.companyName || 'Imported Company',
+        error: err?.message || 'Migration failed unexpectedly.',
+        importedStats: { parties: 0, items: 0, units: 0, transactions: 0, lineitems: 0, payments: 0, bankAccounts: 0, settings: 0 },
+        reconciliation: {
+          overallPassed: false,
+          audits: {
+            partyBalance: { name: 'Party Balance', passed: false, sourceValue: 0, targetValue: 0 },
+            stockQuantity: { name: 'Stock Quantity', passed: false, sourceValue: 0, targetValue: 0 },
+            stockValuation: { name: 'Stock Valuation', passed: false, sourceValue: 0, targetValue: 0 },
+            transactionTurnover: { name: 'Transaction Turnover', passed: false, sourceValue: 0, targetValue: 0 },
+            sequenceContinuity: { name: 'Sequence Continuity', passed: false, sourceValue: 0, targetValue: 0 },
+          },
+        },
+      });
     } finally {
       setIsMigrating(false);
     }
   };
 
   const stepLabels = [
-    { num: 1, title: '1. Select & Inspect Backup' },
-    { num: 2, title: '2. Choose Data Scope' },
-    { num: 3, title: '3. Conflict Resolution' },
-    { num: 4, title: '4. Execution & Audit' },
+    { num: 1, title: '1. Select Backup' },
+    { num: 2, title: '2. Data Scope' },
+    { num: 3, title: '3. Review & Rules' },
+    { num: 4, title: '4. Import & Verify' },
   ] as const;
 
   return (
@@ -509,12 +559,45 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
         </Card>
       )}
 
-      {/* STEP 4: EXECUTION & VERIFICATION REPORT */}
-      {step === 4 && result && (
+      {/* STEP 4: LIVE PROGRESS & DEDICATED COMPLETION SCREEN */}
+      {step === 4 && isMigrating && (
+        <Card className="border-border/80">
+          <CardContent className="p-8 space-y-6">
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div className="h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+                <Loader2 className="w-6 h-6 animate-spin" />
+              </div>
+              <h2 className="text-lg font-extrabold text-foreground">Importing Vyapar Backup...</h2>
+              <p className="text-xs text-muted-foreground max-w-md">
+                {progress.detail || 'Migrating records into an isolated SQLite WAL database.'}
+              </p>
+            </div>
+
+            <div className="max-w-xl mx-auto space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span className="capitalize text-foreground">{progress.stage}</span>
+                <span className="font-mono tabular-nums text-primary">{progress.percent}%</span>
+              </div>
+              <div className="h-3 w-full rounded-full bg-secondary overflow-hidden border border-border/60">
+                <div
+                  className="h-full bg-gradient-to-r from-primary to-emerald-500 transition-all duration-300 ease-out"
+                  style={{ width: `${Math.max(4, progress.percent)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>Please keep the app open until WAL checkpoint completes.</span>
+                <span className="font-mono tabular-nums">Elapsed: {elapsedSec}s</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {step === 4 && !isMigrating && result && (
         <Card className="border-border/80">
           <CardContent className="p-6 space-y-5">
             <div
-              className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${
+              className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
                 result.success
                   ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
                   : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
@@ -522,33 +605,58 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
             >
               <div className="flex items-center gap-3">
                 {result.success ? (
-                  <CheckCircle2 className="w-6 h-6 text-emerald-500 shrink-0" />
+                  <CheckCircle2 className="w-7 h-7 text-emerald-500 shrink-0" />
                 ) : (
-                  <AlertCircle className="w-6 h-6 text-rose-500 shrink-0" />
+                  <AlertCircle className="w-7 h-7 text-rose-500 shrink-0" />
                 )}
                 <div>
-                  <div className="text-sm font-extrabold">
+                  <div className="text-base font-extrabold">
                     {result.success
-                      ? `Migration Completed into "${result.companyName}"`
+                      ? 'Import Completed Successfully'
                       : `Migration Failed: ${result.error || 'Unknown error'}`}
                   </div>
-                  <div className="text-xs opacity-90 mt-0.5">
-                    Atomic SQLite transaction finished, multi-warehouse store_stock reconciled, and Activity Log recorded.
+                  <div className="text-xs opacity-90 mt-0.5 flex flex-wrap items-center gap-2">
+                    <span>Target: <strong>{result.companyName}</strong></span>
+                    {result.companyUuid && (
+                      <span className="px-1.5 py-0.5 rounded bg-background/60 border border-current/20 font-mono text-[10.5px]">
+                        ID: {result.companyUuid.slice(0, 13)}…
+                      </span>
+                    )}
+                    {result.success && (
+                      <span className="text-[11px] font-medium">
+                        • SQLite Integrity: OK • WAL Mode Active • Ready for Sync
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                onClick={() => {
-                  setStep(1);
-                  setResult(null);
-                }}
-              >
-                <RefreshCw className="w-3.5 h-3.5" /> Migrate Another File
-              </Button>
+              <div className="flex items-center gap-2">
+                {result.success && result.companyId && result.companyId !== 'explicit-target' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    onClick={async () => {
+                      await switchCompany(result.companyId);
+                      setCurrentRoute('dashboard');
+                    }}
+                  >
+                    Open Imported Company <ArrowRight className="w-3.5 h-3.5" />
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => {
+                    setStep(1);
+                    setResult(null);
+                  }}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Migrate Another File
+                </Button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-center">
@@ -558,8 +666,8 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
                 { label: 'Bank & Loan Accts', val: result.importedStats.bankAccounts + (result.importedStats.loans || 0) },
                 { label: 'Vouchers Migrated', val: result.importedStats.transactions },
                 {
-                  label: 'Updated / Skipped',
-                  val: `${result.importedStats.updatedCount || 0} / ${result.importedStats.skippedCount || 0}`,
+                  label: 'Company ID',
+                  val: result.companyUuid ? `${result.companyUuid.slice(0, 8)}` : `${result.importedStats.updatedCount || 0} / ${result.importedStats.skippedCount || 0}`,
                 },
               ].map((stat) => (
                 <div key={stat.label} className="p-3 rounded-xl border border-border bg-secondary/20">

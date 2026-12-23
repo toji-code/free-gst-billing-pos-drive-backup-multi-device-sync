@@ -314,7 +314,7 @@ export class CompanyManager {
     const id = 'COMP_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6);
     const meta: CompanyMeta = {
       id,
-      companyUuid: input.companyUuid || `uuid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      companyUuid: input.companyUuid || crypto.randomUUID(),
       deviceRole: 'CLIENT',
       syncKind: 'LAN_SYNCED',
       name: resolvedName,

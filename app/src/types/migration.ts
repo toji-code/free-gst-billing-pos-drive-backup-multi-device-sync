@@ -72,6 +72,7 @@ export interface VypReconciliationReport {
 export interface VypImportResult {
   success: boolean;
   companyId: string;
+  companyUuid?: string;
   companyName: string;
   importedStats: {
     parties: number;

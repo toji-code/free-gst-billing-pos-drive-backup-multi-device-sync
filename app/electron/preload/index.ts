@@ -269,6 +269,11 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('migration:saveFileDialog', defaultName, ext),
   inspectVyp: (filePath: string) => ipcRenderer.invoke('migration:inspectVyp', filePath),
   importVyp: (options: any) => ipcRenderer.invoke('migration:importVyp', options),
+  onMigrationProgress: (cb: (payload: { stage: string; percent: number; detail: string }) => void) => {
+    const handler = (_event: any, payload: { stage: string; percent: number; detail: string }) => cb(payload);
+    ipcRenderer.on('migration:progress', handler);
+    return () => ipcRenderer.removeListener('migration:progress', handler);
+  },
   exportTallyXml: (options: any) => ipcRenderer.invoke('migration:exportTallyXml', options),
   importTallyXml: (xmlContent: string) => ipcRenderer.invoke('migration:importTallyXml', xmlContent),
   importTallyXmlFile: (filePath: string) => ipcRenderer.invoke('migration:importTallyXmlFile', filePath),

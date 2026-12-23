@@ -430,6 +430,7 @@ export class VypMigrationService {
     } = options;
 
     let createdCompanyId = '';
+    let createdCompanyUuid = '';
     let createdCompanyName = targetCompanyName || 'Migrated Company';
 
     const stats = {
@@ -506,12 +507,14 @@ export class VypMigrationService {
             } else if (conflictMode === 'clean_company' && companyManager) {
               const companyMeta = await companyManager.createCompany(firmProfile);
               createdCompanyId = companyMeta.id;
+              createdCompanyUuid = companyMeta.companyUuid || '';
               createdCompanyName = companyMeta.name;
               targetConn = getDatabaseConnection();
             } else {
               targetConn = getDatabaseConnection();
               const activeMeta = companyManager?.getActiveCompany();
               createdCompanyId = activeMeta?.id || 'active-company';
+              createdCompanyUuid = activeMeta?.companyUuid || '';
               createdCompanyName = activeMeta?.name || firmProfile.firm_name;
             }
 
@@ -1614,6 +1617,7 @@ export class VypMigrationService {
             return {
               success: true,
               companyId: createdCompanyId,
+              companyUuid: createdCompanyUuid || undefined,
               companyName: createdCompanyName,
               importedStats: stats,
               reconciliation,
