@@ -27,6 +27,44 @@ interface PrintStoreState {
 }
 
 const STORAGE_KEY = 'billing_print_config_v2';
+const LEGACY_BLOB_MAX_BYTES = 100 * 1024;
+
+/** Safely removes oversized (> 100 KB) legacy base64 blob keys from localStorage on startup. */
+export function purgeOversizedLegacyLocalStorageBlobs(): number {
+  let removed = 0;
+  try {
+    if (typeof localStorage === 'undefined') return 0;
+    const keysToCheck: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (
+        key === 'print_config_v2' ||
+        key === STORAGE_KEY ||
+        key === 'company_logo_data_url' ||
+        key === 'setting_company_logo_data_url' ||
+        key === 'setting_company_signature_data_url' ||
+        key.startsWith('company_logo_') ||
+        key.startsWith('company_sig_') ||
+        key.startsWith('company_signature_') ||
+        key === 'company_sig' ||
+        key === 'company_signature'
+      ) {
+        keysToCheck.push(key);
+      }
+    }
+    for (const key of keysToCheck) {
+      const val = localStorage.getItem(key);
+      if (val && val.length > LEGACY_BLOB_MAX_BYTES) {
+        localStorage.removeItem(key);
+        removed++;
+      }
+    }
+  } catch {
+    // ignore storage access errors
+  }
+  return removed;
+}
 
 function mergeWithDefaults(raw: Partial<PrintConfig> | null | undefined): PrintConfig {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_PRINT_CONFIG };

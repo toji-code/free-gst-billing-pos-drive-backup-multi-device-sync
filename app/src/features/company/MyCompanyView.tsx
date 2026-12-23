@@ -562,7 +562,6 @@ export const MyCompanyView: React.FC = () => {
         extended: { ...(formData.extended || {}), logo_data_url: result },
       };
       setFormData(updatedForm);
-      localStorage.setItem(`company_logo_${activeCompany?.id || 'default'}`, result);
       void updatePrintConfig({ logoDataUrl: result });
       try {
         await window.api?.updateCompanyProfile?.(updatedForm);
@@ -583,10 +582,7 @@ export const MyCompanyView: React.FC = () => {
       extended: { ...(formData.extended || {}), signature_data_url: nextSig },
     };
     setFormData(updatedForm);
-    if (nextSig) {
-      localStorage.setItem(`company_sig_${compKey}`, nextSig);
-      localStorage.setItem(`company_signature_${compKey}`, nextSig);
-    } else {
+    if (!nextSig) {
       localStorage.removeItem(`company_sig_${compKey}`);
       localStorage.removeItem(`company_signature_${compKey}`);
     }

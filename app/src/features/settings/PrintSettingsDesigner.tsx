@@ -201,10 +201,7 @@ export const PrintSettingsDesigner: React.FC = () => {
 
   const syncSignatureToCompany = async (sigDataUrl: string) => {
     const compKey = activeCompany?.id || 'default';
-    if (sigDataUrl) {
-      localStorage.setItem(`company_sig_${compKey}`, sigDataUrl);
-      localStorage.setItem(`company_signature_${compKey}`, sigDataUrl);
-    } else {
+    if (!sigDataUrl) {
       localStorage.removeItem(`company_sig_${compKey}`);
       localStorage.removeItem(`company_signature_${compKey}`);
     }

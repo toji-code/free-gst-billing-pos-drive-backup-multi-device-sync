@@ -1270,14 +1270,13 @@ export class MigrationRunner {
       console.log('[Migration] 036_remove_cash_sale_party applied successfully.');
     }
 
-    // 37. Drop redundant duplicate lineitem indexes, strip duplicated base64 blobs from print_config_v2 & refresh stats
+    // 37. Drop redundant duplicate lineitem indexes & ensure ANALYZE stats are fresh
     const applied037 = this.db
       .prepare('SELECT version FROM schema_migrations WHERE version = ?')
       .get('037_cleanup_duplicate_lineitem_indexes');
 
     if (!applied037) {
       console.log('[Migration] Applying 037_cleanup_duplicate_lineitem_indexes...');
-      let strippedPrintConfig = false;
       this.db.transaction(() => {
         this.db.exec(`
           DROP INDEX IF EXISTS idx_lineitems_txn_id;
@@ -1285,8 +1284,27 @@ export class MigrationRunner {
           DROP INDEX IF EXISTS idx_lineitems_item_txn;
           CREATE INDEX IF NOT EXISTS idx_txn_converted_from ON kb_transactions(converted_from_txn_id);
         `);
+        this.db
+          .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
+          .run('037_cleanup_duplicate_lineitem_indexes');
+      });
+      try {
+        this.db.exec('ANALYZE;');
+      } catch {
+        // non-fatal
+      }
+      console.log('[Migration] 037_cleanup_duplicate_lineitem_indexes applied successfully.');
+    }
 
-        // Strip duplicated base64 logo/signature blobs from print_config_v2 JSON (falls back to dedicated keys)
+    // 38. Strip duplicated base64 logo/signature blobs from print_config_v2 JSON & reclaim space
+    const applied038 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('038_strip_print_config_blobs');
+
+    if (!applied038) {
+      console.log('[Migration] Applying 038_strip_print_config_blobs...');
+      let strippedPrintConfig = false;
+      this.db.transaction(() => {
         try {
           const cfgRow = this.db
             .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'print_config_v2'")
@@ -1317,7 +1335,7 @@ export class MigrationRunner {
 
         this.db
           .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
-          .run('037_cleanup_duplicate_lineitem_indexes');
+          .run('038_strip_print_config_blobs');
       });
       if (strippedPrintConfig) {
         try {
@@ -1326,12 +1344,7 @@ export class MigrationRunner {
           // non-fatal
         }
       }
-      try {
-        this.db.exec('ANALYZE;');
-      } catch {
-        // non-fatal
-      }
-      console.log('[Migration] 037_cleanup_duplicate_lineitem_indexes applied successfully.');
+      console.log('[Migration] 038_strip_print_config_blobs applied successfully.');
     }
 
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER

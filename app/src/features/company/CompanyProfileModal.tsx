@@ -85,7 +85,7 @@ export const CompanyProfileModal: React.FC = () => {
       reader.onload = (event) => {
         const result = event.target?.result as string;
         setLogoPreview(result);
-        localStorage.setItem(`company_logo_${activeCompany?.id || 'default'}`, result);
+        void window.api?.setSetting?.('company_logo_data_url', result);
       };
       reader.readAsDataURL(file);
     }
@@ -98,7 +98,7 @@ export const CompanyProfileModal: React.FC = () => {
       reader.onload = (event) => {
         const result = event.target?.result as string;
         setSignaturePreview(result);
-        localStorage.setItem(`company_sig_${activeCompany?.id || 'default'}`, result);
+        void window.api?.setSetting?.('company_signature_data_url', result);
       };
       reader.readAsDataURL(file);
     }

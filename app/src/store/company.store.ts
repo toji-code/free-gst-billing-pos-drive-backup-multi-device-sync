@@ -7,6 +7,34 @@ import {
   CompanyProfile,
 } from '../types/company';
 
+async function resetCompanyScopedCaches(): Promise<void> {
+  try {
+    const [
+      { usePartyStore },
+      { useItemStore },
+      { useTaxStore },
+      { useInventoryStore },
+      { useSalesStore },
+      { usePurchaseStore },
+    ] = await Promise.all([
+      import('./party.store'),
+      import('./item.store'),
+      import('./tax.store'),
+      import('./inventory.store'),
+      import('./sales.store'),
+      import('./purchase.store'),
+    ]);
+    usePartyStore.setState({ parties: [], selectedParty: null });
+    useItemStore.setState({ items: [], selectedItem: null });
+    useTaxStore.setState({ taxCodes: [] });
+    useInventoryStore.setState({ stores: [] });
+    useSalesStore.setState({ paymentTypes: [], transactions: [] });
+    usePurchaseStore.setState({ paymentTypes: [], transactions: [] });
+  } catch (err) {
+    console.warn('[CompanyStore] Failed to reset company-scoped caches:', err);
+  }
+}
+
 interface CompanyState {
   companies: CompanyMeta[];
   activeCompany: CompanyMeta | null;
@@ -113,6 +141,7 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
       if (window.api) {
         const res = await window.api.switchCompany(companyId);
         if (res.success && res.company) {
+          await resetCompanyScopedCaches();
           await get().fetchCompanies();
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
           set({ isLoading: false });
@@ -150,6 +179,7 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
       if (window.api) {
         const res = await window.api.closeFiscalYearAndRollover(input);
         if (res.success) {
+          await resetCompanyScopedCaches();
           await get().fetchCompanies();
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
           set({ isLoading: false });
