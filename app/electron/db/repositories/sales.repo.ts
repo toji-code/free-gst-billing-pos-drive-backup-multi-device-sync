@@ -932,12 +932,7 @@ export class SalesRepository {
              s.store_name,
              parent.txn_ref_number_char AS converted_from_ref_number,
              oso.order_code AS online_order_code,
-             oso.status AS online_order_status,
-             (SELECT child.txn_ref_number_char FROM kb_transactions child
-              WHERE child.converted_from_txn_id = t.txn_id
-                AND COALESCE(child.is_deleted, 0) = 0
-                AND child.txn_type IN (${TXN_TYPE_SALE_INVOICE}, ${TXN_TYPE_POS_SALE})
-              ORDER BY child.txn_id DESC LIMIT 1) AS converted_to_ref_number
+             oso.status AS online_order_status
       FROM kb_transactions t
       LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
       LEFT JOIN kb_paymentTypes p ON t.txn_payment_type_id = p.payment_type_id
@@ -1073,12 +1068,7 @@ export class SalesRepository {
              p.payment_type_name,
              parent.txn_ref_number_char AS converted_from_ref_number,
              oso.order_code AS online_order_code,
-             oso.status AS online_order_status,
-             (SELECT child.txn_ref_number_char FROM kb_transactions child
-              WHERE child.converted_from_txn_id = t.txn_id
-                AND COALESCE(child.is_deleted, 0) = 0
-                AND child.txn_type IN (${TXN_TYPE_SALE_INVOICE}, ${TXN_TYPE_POS_SALE})
-              ORDER BY child.txn_id DESC LIMIT 1) AS converted_to_ref_number
+             oso.status AS online_order_status
       FROM kb_transactions t
       LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
       LEFT JOIN kb_paymentTypes p ON t.txn_payment_type_id = p.payment_type_id
@@ -1139,12 +1129,40 @@ export class SalesRepository {
     if (Number.isFinite(rawLimit) && rawLimit > 0) {
       query += ' LIMIT ? OFFSET ?';
       params.push(Math.min(5000, Math.floor(rawLimit)), Math.max(0, Number.isFinite(rawOffset) ? Math.floor(rawOffset) : 0));
-    } else if (!filter?.search && !filter?.start_date && !filter?.end_date && !filter?.name_id) {
-      // Prevent accidentally pulling 15,000+ rows into renderer memory on initial unfiltered load
+    } else {
+      // Always bound list queries to prevent pulling 14,000+ rows over IPC on wide date/search filters
       query += ' LIMIT 500';
     }
 
     const rows = conn.prepare(query).all(...params) as any[];
+
+    // Single batched lookup for converted_to_ref_number (replaces O(N^2) correlated subquery)
+    const convertedToMap = new Map<number, string>();
+    if (rows.length > 0) {
+      const ids = rows.map((r) => Number(r.txn_id)).filter((id) => Number.isFinite(id) && id > 0);
+      if (ids.length > 0) {
+        const CHUNK = 500;
+        for (let i = 0; i < ids.length; i += CHUNK) {
+          const slice = ids.slice(i, i + CHUNK);
+          const placeholders = slice.map(() => '?').join(',');
+          const childRows = conn
+            .prepare(
+              `SELECT converted_from_txn_id, txn_ref_number_char
+               FROM kb_transactions
+               WHERE converted_from_txn_id IN (${placeholders})
+                 AND COALESCE(is_deleted, 0) = 0
+                 AND txn_type IN (${TXN_TYPE_SALE_INVOICE}, ${TXN_TYPE_POS_SALE})
+               ORDER BY txn_id DESC`
+            )
+            .all(...slice) as Array<{ converted_from_txn_id: number; txn_ref_number_char: string }>;
+          for (const cr of childRows) {
+            if (!convertedToMap.has(cr.converted_from_txn_id)) {
+              convertedToMap.set(cr.converted_from_txn_id, cr.txn_ref_number_char || '');
+            }
+          }
+        }
+      }
+    }
 
     return rows.map((row) => {
       let additionalCharges: any[] = [];
@@ -1194,7 +1212,7 @@ export class SalesRepository {
         txn_terms: row.txn_terms || '',
         converted_from_txn_id: row.converted_from_txn_id,
         converted_from_ref_number: row.converted_from_ref_number,
-        converted_to_ref_number: row.converted_to_ref_number || '',
+        converted_to_ref_number: convertedToMap.get(Number(row.txn_id)) || '',
         is_online_order: Number(row.is_online_order || 0),
         online_order_id: row.online_order_id ?? null,
         online_order_code: row.online_order_code || '',

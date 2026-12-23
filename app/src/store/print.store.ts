@@ -81,11 +81,17 @@ function syncLegacyKeys(cfg: PrintConfig): Record<string, string> {
 
 async function persistConfig(cfg: PrintConfig): Promise<void> {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
-    const legacy = syncLegacyKeys(cfg);
-    Object.entries(legacy).forEach(([k, v]) => localStorage.setItem('setting_' + k, v));
+    // Strip multi-MB base64 signature data URL before caching in localStorage (avoids QuotaExceededError & main-thread stalls)
+    const lightCfg = { ...cfg, signatureDataUrl: '' };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(lightCfg));
+      const legacy = syncLegacyKeys(cfg);
+      Object.entries(legacy).forEach(([k, v]) => localStorage.setItem('setting_' + k, v));
+    } catch {
+      // ignore localStorage quota errors
+    }
     if (window.api?.setSetting) {
-      await window.api.setSetting('print_config_v2', JSON.stringify(cfg));
+      await window.api.setSetting('print_config_v2', JSON.stringify(lightCfg));
       // Mirror critical flat keys for cross-module lookup
       await Promise.all([
         window.api.setSetting('business_upi_id', cfg.upiId || ''),
@@ -121,11 +127,20 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
   loadConfig: async () => {
     try {
       if (window.api?.getSettings) {
-        const all = await window.api.getSettings();
+        const [all, printConfigRaw, sigRaw] = await Promise.all([
+          window.api.getSettings(),
+          window.api.getSetting ? window.api.getSetting('print_config_v2') : Promise.resolve(''),
+          window.api.getSetting ? window.api.getSetting('company_signature_data_url') : Promise.resolve(''),
+        ]);
         let merged = { ...DEFAULT_PRINT_CONFIG };
-        if (all?.print_config_v2) {
+        const rawCfg = printConfigRaw || all?.print_config_v2;
+        if (rawCfg) {
           try {
-            merged = mergeWithDefaults(JSON.parse(all.print_config_v2));
+            const parsed = JSON.parse(rawCfg);
+            if (!parsed.signatureDataUrl && sigRaw) {
+              parsed.signatureDataUrl = sigRaw;
+            }
+            merged = mergeWithDefaults(parsed);
           } catch {
             // fallback to legacy settings below
           }

@@ -127,6 +127,26 @@ export const SalesListView: React.FC = () => {
   const [registerPrintTarget, setRegisterPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const lastListScrollRef = useRef(0);
   const wasEditorOpenRef = useRef(isEditorOpen);
+  const [searchInput, setSearchInput] = useState(filter.search || '');
+  const searchDebounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setSearchInput(filter.search || '');
+  }, [filter.search]);
+
+  const handleSearchChange = (val: string) => {
+    setSearchInput(val);
+    if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = window.setTimeout(() => {
+      setFilter({ search: val });
+    }, 200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isEditorOpen) return;
@@ -629,16 +649,20 @@ export const SalesListView: React.FC = () => {
             <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              value={filter.search || ''}
-              onChange={(e) => setFilter({ search: e.target.value })}
+              value={searchInput}
+              onChange={(e) => handleSearchChange(e.target.value)}
               onKeyDown={handleSearchKeyDown}
               placeholder="Search Reference ID, Customer, Phone..."
               className="w-full h-8 bg-secondary/35 border border-border rounded-lg pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/40 transition-all"
             />
-            {(filter.search || '') && (
+            {searchInput && (
               <button
                 type="button"
-                onClick={() => setFilter({ search: '' })}
+                onClick={() => {
+                  setSearchInput('');
+                  if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
+                  setFilter({ search: '' });
+                }}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded"
                 title="Clear search"
               >

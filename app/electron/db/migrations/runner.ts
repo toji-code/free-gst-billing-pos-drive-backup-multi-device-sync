@@ -1270,6 +1270,32 @@ export class MigrationRunner {
       console.log('[Migration] 036_remove_cash_sale_party applied successfully.');
     }
 
+    // 37. Drop redundant duplicate lineitem indexes & ensure ANALYZE stats are fresh
+    const applied037 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('037_cleanup_duplicate_lineitem_indexes');
+
+    if (!applied037) {
+      console.log('[Migration] Applying 037_cleanup_duplicate_lineitem_indexes...');
+      this.db.transaction(() => {
+        this.db.exec(`
+          DROP INDEX IF EXISTS idx_lineitems_txn_id;
+          DROP INDEX IF EXISTS idx_lineitems_item_id;
+          DROP INDEX IF EXISTS idx_lineitems_item_txn;
+          CREATE INDEX IF NOT EXISTS idx_txn_converted_from ON kb_transactions(converted_from_txn_id);
+        `);
+        this.db
+          .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
+          .run('037_cleanup_duplicate_lineitem_indexes');
+      });
+      try {
+        this.db.exec('ANALYZE;');
+      } catch {
+        // non-fatal
+      }
+      console.log('[Migration] 037_cleanup_duplicate_lineitem_indexes applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

@@ -75,7 +75,15 @@ export class SettingsRepository {
 
   public getAll(): SettingsMap {
     const db = this.getConn();
-    const rows = db.prepare('SELECT setting_key, setting_value FROM kb_settings').all() as Array<{
+    // Exclude multi-MB base64 media/print blobs from bulk IPC payloads; fetch them lazily via get(key).
+    const rows = db
+      .prepare(
+        `SELECT setting_key, setting_value
+         FROM kb_settings
+         WHERE setting_key NOT IN ('company_logo_data_url', 'company_signature_data_url', 'print_config_v2')
+           AND COALESCE(LENGTH(setting_value), 0) <= 65536`
+      )
+      .all() as Array<{
       setting_key: string;
       setting_value: string;
     }>;

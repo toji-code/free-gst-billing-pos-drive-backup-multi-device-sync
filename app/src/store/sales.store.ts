@@ -118,8 +118,8 @@ export const useSalesStore = create<SalesState>((set, get) => ({
   },
 
   setActiveDocType: (docType) => {
+    if (get().activeDocType === docType && get().filter.txn_type === docType) return;
     set({ activeDocType: docType, filter: { ...get().filter, txn_type: docType } });
-    get().loadTransactions();
   },
 
   openCreateEditor: (docType) => {

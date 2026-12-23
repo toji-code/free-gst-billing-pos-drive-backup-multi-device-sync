@@ -186,6 +186,12 @@ function reconcileAllAfterImport(targetConn: SQLiteConnection): void {
   }
 
   try {
+    targetConn.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  } catch {
+    // non-fatal
+  }
+
+  try {
     targetConn.exec('ANALYZE;');
   } catch {
     // non-fatal

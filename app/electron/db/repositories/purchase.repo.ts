@@ -1197,7 +1197,7 @@ export class PurchaseRepository {
     if (Number.isFinite(rawLimit) && rawLimit > 0) {
       limitSql = ' LIMIT ? OFFSET ?';
       params.push(Math.min(5000, Math.floor(rawLimit)), Math.max(0, Number.isFinite(rawOffset) ? Math.floor(rawOffset) : 0));
-    } else if (!filter.search && !filter.start_date && !filter.end_date && !filter.name_id) {
+    } else {
       limitSql = ' LIMIT 500';
     }
 
