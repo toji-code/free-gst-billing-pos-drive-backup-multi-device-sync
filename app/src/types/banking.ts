@@ -143,6 +143,10 @@ export interface AccountStatementResult {
   totalDeposits: number;
   totalWithdrawals: number;
   entries: AccountStatementEntry[];
+  totalCount?: number;
+  hasMore?: boolean;
+  openingBeforeRange?: number;
+  hasAnyEntries?: boolean;
 }
 
 export const AdjustBankBalanceSchema = z.object({

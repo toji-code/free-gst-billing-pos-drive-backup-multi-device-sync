@@ -161,8 +161,10 @@ contextBridge.exposeInMainWorld('api', {
   deleteBankTransactionEntry: (txnId: number) =>
     ipcRenderer.invoke('banking:delete-bank-entry', txnId),
   transferBankToBank: (data: any) => ipcRenderer.invoke('banking:transfer', data),
-  getAccountStatement: (accountId: number, filter?: { startDate?: string; endDate?: string }) =>
-    ipcRenderer.invoke('banking:get-account-statement', accountId, filter),
+  getAccountStatement: (
+    accountId: number,
+    filter?: { startDate?: string; endDate?: string; search?: string; limit?: number; offset?: number }
+  ) => ipcRenderer.invoke('banking:get-account-statement', accountId, filter),
   listCheques: (filter?: any) => ipcRenderer.invoke('banking:list-cheques', filter),
   createCheque: (data: any) => ipcRenderer.invoke('banking:create-cheque', data),
   updateChequeEntry: (chequeId: number, data: any) =>

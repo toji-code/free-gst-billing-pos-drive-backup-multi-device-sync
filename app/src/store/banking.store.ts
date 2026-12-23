@@ -18,6 +18,8 @@ import {
   UpdateBusinessUpiInput,
 } from '../types/banking';
 
+let latestStatementRequestId = 0;
+
 function emitDataChanged() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('bgs:data-changed'));
@@ -66,7 +68,7 @@ interface BankingState {
   loadUpiIds: () => Promise<void>;
   loadAccountStatement: (
     accountId: number,
-    filter?: { startDate?: string; endDate?: string }
+    filter?: { startDate?: string; endDate?: string; search?: string; limit?: number; offset?: number; append?: boolean }
   ) => Promise<AccountStatementResult | null>;
 
   createAccount: (data: CreateBankAccountInput) => Promise<boolean>;
@@ -183,15 +185,28 @@ export const useBankingStore = create<BankingState>((set, get) => ({
   },
 
   loadAccountStatement: async (accountId, filter) => {
+    const reqId = ++latestStatementRequestId;
     try {
-      const res = await window.api.getAccountStatement(accountId, filter);
+      const { append, ...ipcFilter } = filter || {};
+      const res = await window.api.getAccountStatement(accountId, ipcFilter);
+      if (reqId !== latestStatementRequestId) return null;
       if (res.success && res.statement) {
+        const prev = get().accountStatement;
+        if (append && prev && prev.account.account_id === accountId) {
+          const seen = new Set(prev.entries.map((e) => e.id));
+          const merged = [...prev.entries, ...res.statement.entries.filter((e) => !seen.has(e.id))];
+          const nextStmt = { ...res.statement, entries: merged };
+          set({ accountStatement: nextStmt });
+          return nextStmt;
+        }
         set({ accountStatement: res.statement });
         return res.statement;
       }
       return null;
     } catch (err: any) {
-      console.error('[BankingStore] loadAccountStatement error:', err);
+      if (reqId === latestStatementRequestId) {
+        console.error('[BankingStore] loadAccountStatement error:', err);
+      }
       return null;
     }
   },

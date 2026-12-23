@@ -120,15 +120,22 @@ export function registerBankingIPC(): void {
     }
   });
 
-  ipcMain.handle('banking:get-account-statement', async (_event, accountId: number, filter?: { startDate?: string; endDate?: string }) => {
-    try {
-      const statement = bankingRepo.getAccountStatement(accountId, filter);
-      return { success: true, statement };
-    } catch (err: any) {
-      console.error('[IPC] banking:get-account-statement error:', err);
-      return { success: false, error: err.message || 'Failed to load account statement' };
+  ipcMain.handle(
+    'banking:get-account-statement',
+    async (
+      _event,
+      accountId: number,
+      filter?: { startDate?: string; endDate?: string; search?: string; limit?: number; offset?: number }
+    ) => {
+      try {
+        const statement = bankingRepo.getAccountStatement(accountId, filter);
+        return { success: true, statement };
+      } catch (err: any) {
+        console.error('[IPC] banking:get-account-statement error:', err);
+        return { success: false, error: err.message || 'Failed to load account statement' };
+      }
     }
-  });
+  );
 
   ipcMain.handle('banking:create-cheque', async (_event, input: CreateChequeInput) => {
     try {

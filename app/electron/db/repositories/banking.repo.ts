@@ -1,5 +1,5 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
-import { roundMoney, subMoney } from '../../../src/utils/money';
+import { addMoney, roundMoney, subMoney } from '../../../src/utils/money';
 import {
   AccountStatementEntry,
   AccountStatementResult,
@@ -1321,7 +1321,7 @@ export class BankingRepository {
 
   public getAccountStatement(
     accountId: number,
-    filter?: { startDate?: string; endDate?: string }
+    filter?: { startDate?: string; endDate?: string; search?: string; limit?: number; offset?: number }
   ): AccountStatementResult {
     const conn = this.getConn();
     const accountRow = conn
@@ -1351,37 +1351,85 @@ export class BankingRepository {
 
     const rawEvents: Array<Omit<AccountStatementEntry, 'running_balance'> & { sortOrder: number }> = [];
 
-    const meta = this.getTxnCashMeta(conn);
+    const cols = conn.prepare('PRAGMA table_info(kb_transactions)').all() as any[];
+    const hasFromCol = cols.some((c) => c.name === 'from_bank_account_id');
+    const hasIsDeleted = cols.some((c) => c.name === 'is_deleted');
+    const hasIsReconciled = cols.some((c) => c.name === 'is_reconciled');
     const isCash = accountId === 1 || account.account_type === 'CASH';
 
-    // 1. Transactions touching this account (Sales/POS/Purchases/Payments/Expenses/Contra/Bank Adj)
+    // 1. Indexed lookup for all non-deleted transactions touching this account (no correlated subquery)
     const txnSql = `
       SELECT t.txn_id, t.txn_type, t.txn_sub_type, t.txn_status, t.txn_date,
              t.txn_cash_amount, t.txn_total_amount, t.txn_balance_amount,
              t.txn_payment_type_id, t.txn_ref_number_char, t.txn_description, t.bank_account_id,
-             ${meta.hasFromCol ? 't.from_bank_account_id,' : 'NULL as from_bank_account_id,'}
-             ${meta.hasIsReconciled ? 'COALESCE(t.is_reconciled, 0) as is_reconciled,' : '0 as is_reconciled,'}
-             t.cheque_number, n.full_name as party_name,
-             COALESCE(lsum.linked_settled, 0) as linked_settled
+             ${hasFromCol ? 't.from_bank_account_id,' : 'NULL as from_bank_account_id,'}
+             ${hasIsReconciled ? 'COALESCE(t.is_reconciled, 0) as is_reconciled,' : '0 as is_reconciled,'}
+             t.cheque_number, n.full_name as party_name
       FROM kb_transactions t
       LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
-      ${meta.linkedSubquerySql}
       WHERE t.txn_status != 4
-        ${meta.hasIsDeleted ? 'AND COALESCE(t.is_deleted, 0) = 0' : ''}
+        ${hasIsDeleted ? 'AND COALESCE(t.is_deleted, 0) = 0' : ''}
         AND COALESCE(t.cheque_number, '') = ''
         AND (
           t.bank_account_id = ?
-          ${meta.hasFromCol ? 'OR t.from_bank_account_id = ?' : ''}
+          ${hasFromCol ? 'OR t.from_bank_account_id = ?' : ''}
           ${isCash ? 'OR (t.bank_account_id IS NULL AND COALESCE(t.txn_payment_type_id, 1) = 1)' : ''}
         )
       ORDER BY t.txn_date ASC, t.txn_id ASC
     `;
 
-    const txnParams = meta.hasFromCol ? [accountId, accountId] : [accountId];
+    const txnParams = hasFromCol ? [accountId, accountId] : [accountId];
     const txns = conn.prepare(txnSql).all(...txnParams) as any[];
 
+    // Single chunked IN(...) lookup for linked Payment-In/Out settlements on bill/return rows (zero N+1)
+    const billTxnIds = txns
+      .filter(
+        (t) =>
+          t.txn_type === TXN_TYPE_SALE_INVOICE ||
+          t.txn_type === TXN_TYPE_POS_SALE ||
+          t.txn_type === TXN_TYPE_PURCHASE_BILL ||
+          t.txn_type === TXN_TYPE_SALE_RETURN ||
+          t.txn_type === TXN_TYPE_PURCHASE_RETURN
+      )
+      .map((t) => Number(t.txn_id))
+      .filter((id) => id > 0);
+
+    const linkedMap = new Map<number, number>();
+    if (billTxnIds.length > 0) {
+      const ltCols = conn.prepare('PRAGMA table_info(kb_linked_transactions)').all() as any[];
+      if (ltCols.length > 0) {
+        const hasInv = ltCols.some((c) => c.name === 'invoice_txn_id');
+        const hasAlloc = ltCols.some((c) => c.name === 'allocated_amount');
+        const invExpr = hasInv ? 'COALESCE(lt.invoice_txn_id, lt.target_txn_id)' : 'lt.target_txn_id';
+        const payExpr = hasInv ? 'COALESCE(lt.payment_txn_id, lt.source_txn_id)' : 'lt.source_txn_id';
+        const amtExpr = hasAlloc
+          ? 'COALESCE(NULLIF(lt.allocated_amount, 0), lt.linked_amount, 0)'
+          : 'COALESCE(lt.linked_amount, 0)';
+        const CHUNK = 500;
+        for (let i = 0; i < billTxnIds.length; i += CHUNK) {
+          const slice = billTxnIds.slice(i, i + CHUNK);
+          const placeholders = slice.map(() => '?').join(',');
+          const rows = conn
+            .prepare(`
+              SELECT ${invExpr} AS invoice_txn_id, COALESCE(SUM(${amtExpr}), 0) AS linked_settled
+              FROM kb_linked_transactions lt
+              JOIN kb_transactions pt ON pt.txn_id = ${payExpr}
+              WHERE pt.txn_status != 4
+                ${hasIsDeleted ? 'AND COALESCE(pt.is_deleted, 0) = 0' : ''}
+                AND ${invExpr} IN (${placeholders})
+              GROUP BY ${invExpr}
+            `)
+            .all(...slice) as Array<{ invoice_txn_id: number; linked_settled: number }>;
+          for (const r of rows) {
+            linkedMap.set(Number(r.invoice_txn_id), Number(r.linked_settled || 0));
+          }
+        }
+      }
+    }
+
     for (const t of txns) {
-      const delta = this.resolveCashFlowDelta(t, accountId, isCash);
+      const enriched = { ...t, linked_settled: linkedMap.get(Number(t.txn_id)) || 0 };
+      const delta = this.resolveCashFlowDelta(enriched, accountId, isCash);
       if (!delta) continue;
 
       rawEvents.push({
@@ -1470,10 +1518,10 @@ export class BankingRepository {
         `)
         .all(accountId) as any[];
       for (const lt of loanTxns) {
-        const total = Number(lt.principal_paid || 0) + Number(lt.interest_paid || 0);
+        const total = addMoney(Number(lt.principal_paid || 0), Number(lt.interest_paid || 0));
         if (total <= 0) continue;
         const isInflow =
-          (lt.txn_kind === 'DISBURSAL' || lt.txn_kind === 'TOP_UP')
+          lt.txn_kind === 'DISBURSAL' || lt.txn_kind === 'TOP_UP'
             ? lt.loan_type === 'BORROWED'
             : lt.loan_type === 'LENT';
         rawEvents.push({
@@ -1491,18 +1539,19 @@ export class BankingRepository {
       }
     }
 
-    // Sort chronologically & compute running balance
+    // Sort chronologically & compute exact paise-safe running balance
     rawEvents.sort((a, b) => {
       const cmp = a.entry_date.localeCompare(b.entry_date);
       if (cmp !== 0) return cmp;
       return a.sortOrder - b.sortOrder;
     });
 
-    let running = account.opening_balance;
+    let running = roundMoney(account.opening_balance);
+    let openingBeforeRange = running;
     let totalDeposits = 0;
     let totalWithdrawals = 0;
     const allWithRunning: AccountStatementEntry[] = rawEvents.map((ev) => {
-      running = running + ev.deposit_amount - ev.withdrawal_amount;
+      running = subMoney(addMoney(running, ev.deposit_amount), ev.withdrawal_amount);
       return {
         id: ev.id,
         txn_id: ev.txn_id,
@@ -1514,21 +1563,42 @@ export class BankingRepository {
         ref_number: ev.ref_number,
         party_or_desc: ev.party_or_desc,
         entry_date: ev.entry_date,
-        deposit_amount: ev.deposit_amount,
-        withdrawal_amount: ev.withdrawal_amount,
+        deposit_amount: roundMoney(ev.deposit_amount),
+        withdrawal_amount: roundMoney(ev.withdrawal_amount),
         running_balance: running,
       };
     });
 
+    const startDate = filter?.startDate?.trim() || '';
+    const endDate = filter?.endDate?.trim() || '';
+    const searchQ = filter?.search?.trim().toLowerCase() || '';
+
+    if (startDate) {
+      for (const e of allWithRunning) {
+        if (e.entry_date < startDate) {
+          openingBeforeRange = e.running_balance;
+        } else {
+          break;
+        }
+      }
+    }
+
     const filtered = allWithRunning.filter((e) => {
-      if (filter?.startDate && e.entry_date < filter.startDate) return false;
-      if (filter?.endDate && e.entry_date > filter.endDate) return false;
+      if (startDate && e.entry_date < startDate) return false;
+      if (endDate && e.entry_date > endDate) return false;
+      if (searchQ) {
+        const match =
+          e.type_label.toLowerCase().includes(searchQ) ||
+          e.ref_number.toLowerCase().includes(searchQ) ||
+          e.party_or_desc.toLowerCase().includes(searchQ);
+        if (!match) return false;
+      }
       return true;
     });
 
     for (const e of filtered) {
-      totalDeposits += e.deposit_amount;
-      totalWithdrawals += e.withdrawal_amount;
+      totalDeposits = addMoney(totalDeposits, e.deposit_amount);
+      totalWithdrawals = addMoney(totalWithdrawals, e.withdrawal_amount);
     }
 
     const trueClosingBalance = roundMoney(running);
@@ -1538,13 +1608,25 @@ export class BankingRepository {
         .run(trueClosingBalance, accountId);
     }
 
+    // Newest first with strict LIMIT + OFFSET pagination
+    const newestFirst = filtered.reverse();
+    const totalCount = newestFirst.length;
+    const rawLimit = filter?.limit != null && Number(filter.limit) > 0 ? Math.floor(Number(filter.limit)) : 200;
+    const limit = Math.min(rawLimit, 5000);
+    const offset = Math.max(0, Math.floor(Number(filter?.offset || 0)));
+    const pagedEntries = newestFirst.slice(offset, offset + limit);
+
     return {
       account: { ...account, current_balance: trueClosingBalance },
-      openingBalance: account.opening_balance,
+      openingBalance: roundMoney(account.opening_balance),
       closingBalance: trueClosingBalance,
-      totalDeposits,
-      totalWithdrawals,
-      entries: filtered.reverse(), // newest first for crisp UI reading while keeping chronological running balances
+      totalDeposits: roundMoney(totalDeposits),
+      totalWithdrawals: roundMoney(totalWithdrawals),
+      entries: pagedEntries,
+      totalCount,
+      hasMore: offset + pagedEntries.length < totalCount,
+      openingBeforeRange: roundMoney(openingBeforeRange),
+      hasAnyEntries: allWithRunning.length > 0,
     };
   }
 

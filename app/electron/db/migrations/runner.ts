@@ -1347,6 +1347,73 @@ export class MigrationRunner {
       console.log('[Migration] 038_strip_print_config_blobs applied successfully.');
     }
 
+    // 39. Composite partial indexes for fast bank statement queries & backfill blank bank names / unmapped bank txns
+    const applied039 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('039_bank_statement_indexes');
+
+    if (!applied039) {
+      console.log('[Migration] Applying 039_bank_statement_indexes...');
+      this.db.transaction(() => {
+        this.db.exec(`
+          CREATE INDEX IF NOT EXISTS idx_txn_bank_date_id
+            ON kb_transactions(bank_account_id, txn_date DESC, txn_id DESC)
+            WHERE COALESCE(is_deleted, 0) = 0;
+          CREATE INDEX IF NOT EXISTS idx_txn_payment_type_date_id
+            ON kb_transactions(txn_payment_type_id, txn_date DESC, txn_id DESC)
+            WHERE COALESCE(is_deleted, 0) = 0;
+        `);
+
+        // Ensure bank accounts imported from Vyapar have account_name populated
+        try {
+          this.db.exec(`
+            UPDATE kb_bank_accounts
+            SET account_name = account_display_name
+            WHERE COALESCE(TRIM(account_name), '') = ''
+              AND COALESCE(TRIM(account_display_name), '') != '';
+          `);
+        } catch {
+          // non-fatal
+        }
+
+        // Backfill unmapped bank-mode transactions (3=Bank, 4=UPI, 5=Credit Card, 6=Debit Card) to default bank account
+        try {
+          const defaultBank = this.db
+            .prepare(`
+              SELECT account_id FROM kb_bank_accounts
+              WHERE account_id > 1 AND account_type = 1 AND is_active = 1
+                AND LOWER(COALESCE(account_display_name, '')) NOT LIKE '%cheque%'
+              ORDER BY is_default DESC, account_id ASC
+              LIMIT 1
+            `)
+            .get() as { account_id?: number } | undefined;
+          if (defaultBank?.account_id) {
+            this.db
+              .prepare(`
+                UPDATE kb_transactions
+                SET bank_account_id = ?
+                WHERE txn_payment_type_id IN (3, 4, 5, 6)
+                  AND (bank_account_id IS NULL OR bank_account_id = 1)
+                  AND COALESCE(is_deleted, 0) = 0
+              `)
+              .run(defaultBank.account_id);
+          }
+        } catch {
+          // non-fatal
+        }
+
+        this.db
+          .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
+          .run('039_bank_statement_indexes');
+      });
+      try {
+        this.db.exec('ANALYZE;');
+      } catch {
+        // non-fatal
+      }
+      console.log('[Migration] 039_bank_statement_indexes applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

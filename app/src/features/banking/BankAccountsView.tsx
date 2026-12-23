@@ -91,6 +91,13 @@ export const BankAccountsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState(
     () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
   );
+  const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery), 200);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [dateFilter, setDateFilter] = useState<StandardDatePreset>(
     () => (initialSnapFilters?.dateFilter as StandardDatePreset) || 'this_year'
   );
@@ -194,9 +201,15 @@ export const BankAccountsView: React.FC = () => {
 
   useEffect(() => {
     if (selectedBankId) {
-      loadAccountStatement(selectedBankId, { startDate, endDate });
+      loadAccountStatement(selectedBankId, {
+        startDate,
+        endDate,
+        search: debouncedSearch || undefined,
+        limit: 200,
+        offset: 0,
+      });
     }
-  }, [selectedBankId, startDate, endDate, loadAccountStatement]);
+  }, [selectedBankId, startDate, endDate, debouncedSearch, loadAccountStatement]);
 
 
   const activeBank = useMemo(
@@ -247,16 +260,8 @@ export const BankAccountsView: React.FC = () => {
   }, [bankAccounts, accountSearch]);
 
   const filteredEntries = useMemo(() => {
-    const entries = accountStatement?.account.account_id === selectedBankId ? accountStatement.entries : [];
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(
-      (e) =>
-        e.type_label.toLowerCase().includes(q) ||
-        e.ref_number.toLowerCase().includes(q) ||
-        e.party_or_desc.toLowerCase().includes(q)
-    );
-  }, [accountStatement, selectedBankId, searchQuery]);
+    return accountStatement?.account.account_id === selectedBankId ? accountStatement.entries : [];
+  }, [accountStatement, selectedBankId]);
 
   const { sortState, toggleSort, sortedItems } = useTableSort<AccountStatementEntry, BankStmtSortCol>(
     filteredEntries,
@@ -846,8 +851,23 @@ export const BankAccountsView: React.FC = () => {
                     <tbody className="divide-y divide-border/60">
                       {sortedItems.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="py-12 text-center text-muted-foreground">
-                            No bank statement entries found in this period.
+                          <td colSpan={8} className="py-12 text-center text-muted-foreground space-y-2.5">
+                            <div>No bank statement entries found in this period.</div>
+                            {accountStatement?.account.account_id === selectedBankId &&
+                              accountStatement.hasAnyEntries &&
+                              !(startDate === '1970-01-01' && endDate === '2099-12-31') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDateFilter('custom');
+                                    setStartDate('1970-01-01');
+                                    setEndDate('2099-12-31');
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold transition-colors"
+                                >
+                                  View All Time
+                                </button>
+                              )}
                           </td>
                         </tr>
                       ) : (
@@ -879,26 +899,26 @@ export const BankAccountsView: React.FC = () => {
                                 )}
                               </div>
                             </td>
-                            <td className="py-2.5 px-3 font-mono font-semibold text-foreground">
+                            <td className="py-2.5 px-3 font-mono font-semibold text-foreground whitespace-nowrap tabular-nums">
                               {entry.ref_number}
                             </td>
                             <td className="py-2.5 px-3 text-foreground max-w-[220px] truncate">
                               {entry.party_or_desc}
                             </td>
-                            <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                            <td className="py-2.5 px-3 font-mono text-muted-foreground whitespace-nowrap tabular-nums">
                               {entry.entry_date}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                            <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">
                               {entry.deposit_amount > 0
                                 ? `+${getActiveCurrencySymbol()}${entry.deposit_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
                                 : '—'}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-500">
+                            <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-500 whitespace-nowrap tabular-nums">
                               {entry.withdrawal_amount > 0
                                 ? `-${getActiveCurrencySymbol()}${entry.withdrawal_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`
                                 : '—'}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
+                            <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground whitespace-nowrap tabular-nums">
                               {getActiveCurrencySymbol()}{entry.running_balance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                             </td>
                             <td
@@ -984,6 +1004,33 @@ export const BankAccountsView: React.FC = () => {
                       )}
                     </tbody>
                   </table>
+                  {accountStatement?.account.account_id === selectedBankId && accountStatement.hasMore && (
+                    <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground tabular-nums">
+                        Showing {accountStatement.entries.length} of {accountStatement.totalCount ?? accountStatement.entries.length} entries
+                      </span>
+                      <button
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={async () => {
+                          if (!selectedBankId) return;
+                          setLoadingMore(true);
+                          await loadAccountStatement(selectedBankId, {
+                            startDate,
+                            endDate,
+                            search: debouncedSearch || undefined,
+                            limit: 200,
+                            offset: accountStatement.entries.length,
+                            append: true,
+                          });
+                          setLoadingMore(false);
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-semibold disabled:opacity-50"
+                      >
+                        {loadingMore ? 'Loading...' : 'Load More (200)'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </>

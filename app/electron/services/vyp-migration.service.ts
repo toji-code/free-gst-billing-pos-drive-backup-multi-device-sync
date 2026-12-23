@@ -1136,6 +1136,7 @@ export class VypMigrationService {
                           targetConn
                             .prepare(`
                               UPDATE kb_bank_accounts SET
+                                account_name = COALESCE(NULLIF(account_name, ''), ?),
                                 bank_name = COALESCE(NULLIF(?, ''), bank_name),
                                 account_number = COALESCE(NULLIF(?, ''), account_number),
                                 ifsc_code = COALESCE(NULLIF(?, ''), ifsc_code),
@@ -1145,6 +1146,7 @@ export class VypMigrationService {
                               WHERE account_id = ?
                             `)
                             .run(
+                              ptName,
                               pt.paymentType_bankName || '',
                               pt.paymentType_accountNumber || '',
                               pt.pt_bank_ifsc_code || '',
@@ -1159,11 +1161,12 @@ export class VypMigrationService {
                         const insBank = targetConn
                           .prepare(`
                             INSERT INTO kb_bank_accounts (
-                              account_display_name, bank_name, account_number,
+                              account_name, account_display_name, bank_name, account_number,
                               ifsc_code, opening_balance, current_balance, account_type, is_active
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
                           `)
                           .run(
+                            ptName,
                             ptName,
                             pt.paymentType_bankName || ptName,
                             pt.paymentType_accountNumber || null,
@@ -1241,6 +1244,49 @@ export class VypMigrationService {
                   const txnInterStateMap = new Map<number, boolean>();
                   const firmStateKey = normalizeStateKey(sourceFirm.firm_state);
                   const txns = getAll(sourceDb, 'SELECT * FROM kb_transactions');
+
+                  // Read Vyapar txn_payment_mapping (where real Vyapar stores exact bank/cash links per txn)
+                  const txnPayMap = new Map<number, { paymentId: number; amount: number; reference: string }>();
+                  if (tableExists(sourceDb, 'txn_payment_mapping')) {
+                    const tpmRows = getAll(sourceDb, 'SELECT txn_id, payment_id, amount, payment_reference FROM txn_payment_mapping');
+                    for (const m of tpmRows) {
+                      const tid = Number(m.txn_id);
+                      const pid = Number(m.payment_id);
+                      if (tid > 0 && pid > 0) {
+                        const prev = txnPayMap.get(tid);
+                        const amt = Number(m.amount) || 0;
+                        // Prefer non-zero / larger payment mapping if multiple exist
+                        if (!prev || amt > prev.amount) {
+                          txnPayMap.set(tid, {
+                            paymentId: pid,
+                            amount: amt,
+                            reference: String(m.payment_reference || ''),
+                          });
+                        }
+                      }
+                    }
+                  }
+
+                  // Lookup bank account types & default bank for fallback resolution
+                  const targetBankTypeMap = new Map<number, { type: number; name: string }>();
+                  const targetBankRows = targetConn
+                    .prepare('SELECT account_id, account_type, account_display_name, is_default FROM kb_bank_accounts WHERE is_active = 1 ORDER BY is_default DESC, account_id ASC')
+                    .all() as Array<{ account_id: number; account_type: number; account_display_name: string; is_default: number }>;
+                  let defaultTargetBankId: number | null = null;
+                  for (const br of targetBankRows) {
+                    const bid = Number(br.account_id);
+                    const bname = String(br.account_display_name || '');
+                    targetBankTypeMap.set(bid, { type: Number(br.account_type || 1), name: bname });
+                    if (
+                      defaultTargetBankId === null &&
+                      bid > 1 &&
+                      Number(br.account_type) === 1 &&
+                      !bname.toLowerCase().includes('cheque')
+                    ) {
+                      defaultTargetBankId = bid;
+                    }
+                  }
+
                   onProgress?.('transactions', 62, `Importing ${txns.length} transactions...`);
 
                   for (const t of txns) {
@@ -1291,6 +1337,40 @@ export class VypMigrationService {
                             ? 2
                             : 1;
 
+                    // Resolve exact bank_account_id & txn_payment_type_id from Vyapar txn_payment_mapping
+                    let resolvedBankAccountId = 1;
+                    let resolvedPayTypeId = 1;
+                    const tpm = txnPayMap.get(Number(t.txn_id));
+                    if (tpm) {
+                      const mappedBankId = bankIdMap.get(tpm.paymentId);
+                      if (mappedBankId && mappedBankId > 0) {
+                        const info = targetBankTypeMap.get(mappedBankId);
+                        if (!info || info.type === 2 || mappedBankId === 1) {
+                          resolvedBankAccountId = 1;
+                          resolvedPayTypeId = 1; // Cash
+                        } else if (info.name.toLowerCase().includes('cheque')) {
+                          resolvedBankAccountId = mappedBankId;
+                          resolvedPayTypeId = 2; // Cheque
+                        } else {
+                          resolvedBankAccountId = mappedBankId;
+                          resolvedPayTypeId = 3; // Bank Transfer
+                        }
+                      }
+                    } else if (t.txn_payment_type_id != null) {
+                      const rawPt = Number(t.txn_payment_type_id);
+                      const mappedBankId = bankIdMap.get(rawPt);
+                      if (mappedBankId && mappedBankId > 1) {
+                        const info = targetBankTypeMap.get(mappedBankId);
+                        resolvedBankAccountId = info?.type === 2 ? 1 : mappedBankId;
+                        resolvedPayTypeId = info?.type === 2 ? 1 : info?.name.toLowerCase().includes('cheque') ? 2 : 3;
+                      } else if ([3, 4, 5, 6].includes(rawPt) && defaultTargetBankId) {
+                        resolvedBankAccountId = defaultTargetBankId;
+                        resolvedPayTypeId = rawPt;
+                      } else {
+                        resolvedPayTypeId = rawPt > 0 ? rawPt : 1;
+                      }
+                    }
+
                     const insTxn = targetConn
                       .prepare(`
                         INSERT INTO kb_transactions (
@@ -1300,8 +1380,8 @@ export class VypMigrationService {
                           txn_cgst_amount, txn_sgst_amount, txn_igst_amount, txn_cess_amount,
                           txn_ref_number_char, txn_status, txn_reverse_charge, txn_place_of_supply,
                           txn_round_off_amount, txn_itc_applicable, txn_eway_bill_number, txn_irn_number,
-                          txn_einvoice_qr, txn_payment_type_id, store_id, txn_description, txn_notes, txn_terms
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          txn_einvoice_qr, txn_payment_type_id, bank_account_id, store_id, txn_description, txn_notes, txn_terms
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                       `)
                       .run(
                         isCleanCompany ? t.txn_id : null,
@@ -1332,7 +1412,8 @@ export class VypMigrationService {
                         t.txn_eway_bill_number || null,
                         t.txn_irn_number || null,
                         t.txn_einvoice_qr || null,
-                        t.txn_payment_type_id ?? 1,
+                        resolvedPayTypeId,
+                        resolvedBankAccountId,
                         mappedStoreId,
                         t.txn_description || null,
                         t.txn_notes || '',
