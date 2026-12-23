@@ -89,10 +89,61 @@ export interface CustomTransactionTitles {
   expense: string;
 }
 
+export type PrintModuleKey =
+  | 'sale'
+  | 'pos'
+  | 'purchase'
+  | 'reports'
+  | 'accounting'
+  | 'analytics';
+
+export type PrintModuleRoute = 'thermal' | 'normal';
+
+export const DEFAULT_MODULE_ROUTING: Record<PrintModuleKey, PrintModuleRoute> = {
+  sale: 'thermal',
+  pos: 'thermal',
+  purchase: 'normal',
+  reports: 'normal',
+  accounting: 'normal',
+  analytics: 'normal',
+};
+
+export interface ResolvedPrintRoute {
+  mode: PrintModuleRoute;
+  isThermal: boolean;
+  deviceName: string;
+  paperSize: 'A4' | 'A5' | 'Letter' | '2inch' | '3inch' | '4inch';
+  copies: number;
+}
+
+export function resolvePrintRouteForModule(
+  config: Partial<PrintConfig> | null | undefined,
+  moduleKey: PrintModuleKey
+): ResolvedPrintRoute {
+  const mode: PrintModuleRoute =
+    config?.moduleRouting?.[moduleKey] || DEFAULT_MODULE_ROUTING[moduleKey] || 'normal';
+  const isThermal = mode === 'thermal';
+  return {
+    mode,
+    isThermal,
+    deviceName: isThermal
+      ? String(config?.thermalPrinterName || '').trim()
+      : String(config?.defaultRegularPrinter || '').trim(),
+    paperSize: isThermal
+      ? (config?.thermalPageSize as '2inch' | '3inch' | '4inch') || '3inch'
+      : (config?.paperSize as 'A4' | 'A5' | 'Letter') || 'A4',
+    copies: Math.max(
+      1,
+      Math.min(20, Number(isThermal ? config?.thermalCopies : config?.copies) || 1)
+    ),
+  };
+}
+
 export interface PrintConfig {
   // General mode & hardware
   defaultMode: 'regular' | 'thermal';
   posDefaultPrintMode: 'thermal' | 'regular';
+  moduleRouting?: Record<PrintModuleKey, PrintModuleRoute>;
   regularTheme: RegularThemeId;
   paperSize: PaperSizeRegular;
   orientation: PrintOrientation;
@@ -205,6 +256,7 @@ export interface PrintConfig {
 export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   defaultMode: 'regular',
   posDefaultPrintMode: 'thermal',
+  moduleRouting: { ...DEFAULT_MODULE_ROUTING },
   regularTheme: 'bgs-standard',
   paperSize: 'A4',
   orientation: 'portrait',

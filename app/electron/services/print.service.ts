@@ -2,6 +2,12 @@ import { app, BrowserWindow, dialog, WebContents } from 'electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import {
+  DEFAULT_MODULE_ROUTING,
+  resolvePrintRouteForModule,
+} from '../../src/types/print';
+
+export { DEFAULT_MODULE_ROUTING, resolvePrintRouteForModule };
 
 export interface NativePrintHtmlOptions {
   silent?: boolean;
@@ -206,6 +212,67 @@ export class PrintService {
     return printers;
   }
 
+  static async printDirectHtml(
+    sender: WebContents,
+    params: {
+      html: string;
+      mode: 'thermal' | 'normal';
+      deviceName?: string;
+      paperSize?: 'A4' | 'A5' | '58mm' | '80mm' | '2inch' | '3inch' | '4inch';
+      copies?: number;
+    }
+  ): Promise<{ success: boolean; printerUsed: string; error?: string }> {
+    const requestedName = String(params.deviceName || '').trim();
+    const printers = await sender.getPrintersAsync();
+
+    let resolvedDevice = '';
+    if (requestedName) {
+      const match = printers.find(
+        (p) => p.name === requestedName || p.displayName === requestedName
+      );
+      if (!match) {
+        return {
+          success: false,
+          printerUsed: '',
+          error: `Configured printer "${requestedName}" not found. Please select a printer in Settings → Print Settings.`,
+        };
+      }
+      resolvedDevice = match.name;
+    } else {
+      const defPrinter = printers.find((p) => Boolean((p as any).isDefault)) || printers[0];
+      resolvedDevice = defPrinter?.name || '';
+      if (!resolvedDevice) {
+        return {
+          success: false,
+          printerUsed: '',
+          error: 'No printer installed or selected. Please configure a printer in Settings → Print Settings.',
+        };
+      }
+    }
+
+    const mappedSize: NativePrintHtmlOptions['paperSize'] =
+      params.paperSize === '58mm'
+        ? '2inch'
+        : params.paperSize === '80mm'
+          ? '3inch'
+          : (params.paperSize as NativePrintHtmlOptions['paperSize']) ||
+            (params.mode === 'thermal' ? '3inch' : 'A4');
+
+    const res = await this.printHtml(params.html, {
+      silent: true,
+      deviceName: resolvedDevice,
+      isThermal: params.mode === 'thermal',
+      paperSize: mappedSize,
+      copies: params.copies ?? 1,
+    });
+
+    return {
+      success: res.success,
+      printerUsed: resolvedDevice,
+      ...(res.error ? { error: res.error } : {}),
+    };
+  }
+
   static async printHtml(
     htmlContent: string,
     options: NativePrintHtmlOptions = {}
@@ -213,6 +280,22 @@ export class PrintService {
     let printWindow: BrowserWindow | null = null;
     try {
       printWindow = await createHiddenRenderWindow(htmlContent);
+
+      // Guard against spooling to an unknown/missing deviceName (prevents wrong-driver garbage pages)
+      const requestedDevice = String(options.deviceName || '').trim();
+      if (requestedDevice) {
+        const installed = await printWindow.webContents.getPrintersAsync();
+        const found = installed.find(
+          (p) => p.name === requestedDevice || p.displayName === requestedDevice
+        );
+        if (!found) {
+          return {
+            success: false,
+            error: `Configured printer "${requestedDevice}" not found. Please select a printer in Settings → Print Settings.`,
+          };
+        }
+        options = { ...options, deviceName: found.name };
+      }
 
       const pageSize = resolveElectronPrintPageSize(options);
       const isThermal = Boolean(

@@ -418,6 +418,14 @@ contextBridge.exposeInMainWorld('api', {
 
   // Native Print Bridge APIs
   listPrinters: () => ipcRenderer.invoke('print:listPrinters'),
+  getPrinters: () => ipcRenderer.invoke('print:getPrinters'),
+  printDirectHtml: (params: {
+    html: string;
+    mode: 'thermal' | 'normal';
+    deviceName?: string;
+    paperSize?: 'A4' | 'A5' | '58mm' | '80mm' | '2inch' | '3inch' | '4inch';
+    copies?: number;
+  }) => ipcRenderer.invoke('print:directHtml', params),
   printHtml: (htmlContent: string, options?: any) => ipcRenderer.invoke('print:html', htmlContent, options),
   exportPdf: (htmlContent: string, options?: any) => ipcRenderer.invoke('print:exportPdf', htmlContent, options),
 

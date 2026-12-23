@@ -14,7 +14,33 @@ export function registerPrintIPC(): void {
     }
   });
 
-  // 2. Print HTML directly (Thermal ESC/POS receipt or standard A4/A5 invoice)
+  ipcMain.handle('print:getPrinters', async (event) => {
+    try {
+      const printers = await PrintService.listPrinters(event.sender);
+      return { success: true, printers };
+    } catch (err: any) {
+      return { success: false, printers: [], error: err.message };
+    }
+  });
+
+  // 2. Unified safe silent direct print (hidden offscreen BrowserWindow — never raw bytes)
+  ipcMain.handle(
+    'print:directHtml',
+    async (
+      event,
+      params: {
+        html: string;
+        mode: 'thermal' | 'normal';
+        deviceName?: string;
+        paperSize?: 'A4' | 'A5' | '58mm' | '80mm' | '2inch' | '3inch' | '4inch';
+        copies?: number;
+      }
+    ) => {
+      return PrintService.printDirectHtml(event.sender, params);
+    }
+  );
+
+  // 3. Print HTML directly (Thermal receipt or standard A4/A5 invoice)
   ipcMain.handle(
     'print:html',
     async (_, htmlContent: string, options: NativePrintHtmlOptions = {}) => {

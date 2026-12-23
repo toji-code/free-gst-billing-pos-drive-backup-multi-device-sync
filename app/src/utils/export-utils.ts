@@ -43,23 +43,43 @@ import { buildPrintableHtmlDocument } from './print-calculations';
 /**
  * Prints the active report container (or falls back to window.print) via native Electron print engine
  */
+import { usePrintStore } from '../store/print.store';
+import { resolvePrintRouteForModule } from '../types/print';
+
 export async function printReportView(title = 'Financial & GST Report'): Promise<void> {
   const container = document.getElementById('reports-printable-area');
-  if (container && window.api?.printHtml) {
-    const html = buildPrintableHtmlDocument({
-      bodyHtml: `<div style="padding:8px;background:#fff;color:#0f172a;">${container.innerHTML}</div>`,
-      title,
-      paperSize: 'A4',
-      orientation: 'portrait',
-      marginTopMm: 8,
-      marginBottomMm: 8,
-      marginLeftMm: 8,
-      marginRightMm: 8,
+  if (!container) return;
+  const route = resolvePrintRouteForModule(usePrintStore.getState().config, 'reports');
+  const html = buildPrintableHtmlDocument({
+    bodyHtml: `<div style="padding:8px;background:#fff;color:#0f172a;">${container.innerHTML}</div>`,
+    title,
+    paperSize: route.isThermal ? route.paperSize : 'A4',
+    orientation: 'portrait',
+    marginTopMm: route.isThermal ? 0 : 8,
+    marginBottomMm: route.isThermal ? 0 : 8,
+    marginLeftMm: route.isThermal ? 0 : 8,
+    marginRightMm: route.isThermal ? 0 : 8,
+  });
+  const apiAny = window.api as any;
+  if (typeof apiAny?.printDirectHtml === 'function') {
+    await apiAny.printDirectHtml({
+      html,
+      mode: route.mode,
+      deviceName: route.deviceName,
+      paperSize: route.paperSize,
+      copies: route.copies,
     });
-    await window.api.printHtml(html, { silent: false, paperSize: 'A4' });
     return;
   }
-  window.print();
+  if (window.api?.printHtml) {
+    await window.api.printHtml(html, {
+      silent: true,
+      deviceName: route.deviceName,
+      isThermal: route.isThermal,
+      paperSize: route.paperSize,
+      copies: route.copies,
+    });
+  }
 }
 
 /**
@@ -83,9 +103,7 @@ export async function exportReportToPdf(defaultFileName = 'Financial_Report'): P
       paperSize: 'A4',
       orientation: 'portrait',
     });
-    return;
   }
-  window.print();
 }
 
 /**

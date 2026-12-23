@@ -18,9 +18,12 @@ import {
 } from 'lucide-react';
 import {
   ACCENT_COLOR_PRESETS,
+  DEFAULT_MODULE_ROUTING,
   PaperSizeRegular,
   PaperSizeThermal,
   PrintConfig,
+  PrintModuleKey,
+  PrintModuleRoute,
   REGULAR_THEMES,
   RegularThemeId,
   THERMAL_THEMES,
@@ -349,6 +352,123 @@ export const PrintSettingsDesigner: React.FC = () => {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* LEFT PANE: CONTROLS (5 cols) */}
       <div className="lg:col-span-5 space-y-4">
+        {/* Module-Wise Printer Routing Card */}
+        <div className="rounded-xl border border-border bg-card p-3.5 space-y-2.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Printer className="w-4 h-4 text-primary" />
+              <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                Module-Wise Printer Routing
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={async () => {
+                  const apiAny = window.api as any;
+                  if (typeof apiAny?.printDirectHtml !== 'function') return;
+                  setBusyAction(true);
+                  try {
+                    const html = buildPrintableHtmlDocument({
+                      bodyHtml: `<div style="padding:16px;font-family:sans-serif;text-align:center;"><h2>BGS Billing — Normal Test Print</h2><p>A4/A5 Printer OK • ${new Date().toLocaleString('en-IN')}</p></div>`,
+                      title: 'Normal Test Print',
+                      paperSize: config.paperSize || 'A4',
+                    });
+                    const res = await apiAny.printDirectHtml({
+                      html,
+                      mode: 'normal',
+                      deviceName: config.defaultRegularPrinter,
+                      paperSize: config.paperSize || 'A4',
+                      copies: 1,
+                    });
+                    notify(res.success ? `Sent test page to ${res.printerUsed}` : res.error || 'Normal test print failed');
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+                className="px-2 py-1 rounded-md border border-border bg-secondary/50 hover:bg-secondary text-[10.5px] font-semibold"
+              >
+                Test Normal
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={async () => {
+                  const apiAny = window.api as any;
+                  if (typeof apiAny?.printDirectHtml !== 'function') return;
+                  setBusyAction(true);
+                  try {
+                    const html = buildPrintableHtmlDocument({
+                      bodyHtml: `<div style="padding:8px;font-family:monospace;text-align:center;"><strong>BGS BILLING</strong><br/>Thermal Printer OK<br/>${new Date().toLocaleString('en-IN')}</div>`,
+                      title: 'Thermal Test Print',
+                      isThermal: true,
+                      paperSize: config.thermalPageSize || '3inch',
+                    });
+                    const res = await apiAny.printDirectHtml({
+                      html,
+                      mode: 'thermal',
+                      deviceName: config.thermalPrinterName,
+                      paperSize: config.thermalPageSize || '3inch',
+                      copies: 1,
+                    });
+                    notify(res.success ? `Sent test slip to ${res.printerUsed}` : res.error || 'Thermal test print failed');
+                  } finally {
+                    setBusyAction(false);
+                  }
+                }}
+                className="px-2 py-1 rounded-md border border-border bg-secondary/50 hover:bg-secondary text-[10.5px] font-semibold"
+              >
+                Test Thermal
+              </button>
+            </div>
+          </div>
+          <div className="divide-y divide-border/60">
+            {(
+              [
+                ['sale', 'Sale Invoices'],
+                ['pos', 'High-Speed POS'],
+                ['purchase', 'Purchase Bills & Orders'],
+                ['reports', 'Reports & GST'],
+                ['accounting', 'Accounting & Ledgers'],
+                ['analytics', 'Analytics & Bank Statements'],
+              ] as Array<[PrintModuleKey, string]>
+            ).map(([key, label]) => {
+              const current: PrintModuleRoute =
+                config.moduleRouting?.[key] || DEFAULT_MODULE_ROUTING[key];
+              return (
+                <div key={key} className="flex items-center justify-between py-1.5 text-xs">
+                  <span className="font-medium text-foreground">{label}</span>
+                  <div className="inline-flex rounded-md border border-border bg-secondary/40 p-0.5 text-[10.5px]">
+                    {(['thermal', 'normal'] as PrintModuleRoute[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() =>
+                          updateConfig({
+                            moduleRouting: {
+                              ...DEFAULT_MODULE_ROUTING,
+                              ...(config.moduleRouting || {}),
+                              [key]: mode,
+                            },
+                          })
+                        }
+                        className={`px-2 py-0.5 rounded font-semibold capitalize transition-colors ${
+                          current === mode
+                            ? 'bg-primary text-primary-foreground shadow-xs'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Top Mode Tabs: REGULAR PRINTER | THERMAL PRINTER */}
         <div className="flex border border-border bg-card rounded-xl overflow-hidden shadow-sm">
           <button
