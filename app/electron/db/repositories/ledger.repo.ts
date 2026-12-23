@@ -657,8 +657,9 @@ export class LedgerRepository {
     };
   }
 
-  public getDayBook(dateRange?: { startDate?: string; endDate?: string; voucherType?: string }): DayBookItem[] {
+  public getDayBook(dateRange?: { startDate?: string; endDate?: string; voucherType?: string; limit?: number }): DayBookItem[] {
     const conn = this.getConn();
+    const limit = Math.min(Math.max(1, Number(dateRange?.limit || 500)), 5000);
     const where: string[] = [
       't.txn_status != 4',
       'COALESCE(t.is_deleted, 0) = 0',
@@ -667,12 +668,12 @@ export class LedgerRepository {
     const params: any[] = [];
 
     if (dateRange?.startDate) {
-      where.push('DATE(SUBSTR(t.txn_date, 1, 10)) >= DATE(?)');
+      where.push('t.txn_date >= ?');
       params.push(cleanYMD(dateRange.startDate));
     }
     if (dateRange?.endDate) {
-      where.push('DATE(SUBSTR(t.txn_date, 1, 10)) <= DATE(?)');
-      params.push(cleanYMD(dateRange.endDate));
+      where.push('t.txn_date <= ?');
+      params.push(`${cleanYMD(dateRange.endDate)} 23:59:59`);
     }
 
     const txnRows = conn
@@ -691,8 +692,9 @@ export class LedgerRepository {
         LEFT JOIN kb_bank_accounts b ON t.bank_account_id = b.account_id
         WHERE ${where.join(' AND ')}
         ORDER BY t.txn_date DESC, t.txn_id DESC
+        LIMIT ?
       `)
-      .all(...params) as any[];
+      .all(...params, limit) as any[];
 
     const voucherNames: Record<number, string> = {
       [TXN_TYPE_SALE_INVOICE]: 'Sale Invoice',
@@ -761,12 +763,12 @@ export class LedgerRepository {
     ];
     const jvParams: any[] = [];
     if (dateRange?.startDate) {
-      jvWhere.push('DATE(SUBSTR(e.entry_date, 1, 10)) >= DATE(?)');
+      jvWhere.push('e.entry_date >= ?');
       jvParams.push(cleanYMD(dateRange.startDate));
     }
     if (dateRange?.endDate) {
-      jvWhere.push('DATE(SUBSTR(e.entry_date, 1, 10)) <= DATE(?)');
-      jvParams.push(cleanYMD(dateRange.endDate));
+      jvWhere.push('e.entry_date <= ?');
+      jvParams.push(`${cleanYMD(dateRange.endDate)} 23:59:59`);
     }
 
     const jvQuery = `
@@ -781,9 +783,10 @@ export class LedgerRepository {
       WHERE ${jvWhere.join(' AND ')}
       GROUP BY e.entry_id
       ORDER BY e.entry_date DESC, e.entry_id DESC
+      LIMIT ?
     `;
 
-    const jvRows = conn.prepare(jvQuery).all(...jvParams) as any[];
+    const jvRows = conn.prepare(jvQuery).all(...jvParams, limit) as any[];
     for (const j of jvRows) {
       const kind = (j.voucher_type || 'JV') as AccountingVoucherKind;
       const meta = ACCOUNTING_VOUCHER_META[kind] || ACCOUNTING_VOUCHER_META.JV;
@@ -811,7 +814,7 @@ export class LedgerRepository {
         ? items.filter((it) => it.voucher_kind === dateRange.voucherType)
         : items;
 
-    return filtered.sort((a, b) => b.entry_date.localeCompare(a.entry_date));
+    return filtered.sort((a, b) => b.entry_date.localeCompare(a.entry_date)).slice(0, limit);
   }
 
   public getAccountLedger(

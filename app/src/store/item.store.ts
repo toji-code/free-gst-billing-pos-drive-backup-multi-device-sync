@@ -51,6 +51,8 @@ interface ItemState {
   getItemHistory: (itemId: number, itemName?: string) => Promise<any[]>;
 }
 
+let itemReqSeq = 0;
+
 export const useItemStore = create<ItemState>((set, get) => ({
   items: [],
   selectedItem: null,
@@ -68,9 +70,11 @@ export const useItemStore = create<ItemState>((set, get) => ({
   error: null,
 
   loadItems: async () => {
+    const reqId = ++itemReqSeq;
     set({ isLoading: true, error: null });
     try {
       const rawItems = await window.api.listItems(get().filter);
+      if (reqId !== itemReqSeq) return;
       const items = (rawItems || []).map((i: any) => ({
         ...i,
         id: i.item_id ?? i.id,
@@ -85,6 +89,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
 
       set({ items, selectedItem: newSelected, isLoading: false });
     } catch (err: any) {
+      if (reqId !== itemReqSeq) return;
       console.error('[ItemStore] loadItems error:', err);
       set({ isLoading: false, error: err.message || 'Failed to load items' });
     }

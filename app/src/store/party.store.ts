@@ -27,6 +27,8 @@ interface PartyState {
   archiveParty: (id: number) => Promise<boolean>;
 }
 
+let partyReqSeq = 0;
+
 export const usePartyStore = create<PartyState>((set, get) => ({
   parties: [],
   selectedParty: null,
@@ -41,9 +43,11 @@ export const usePartyStore = create<PartyState>((set, get) => ({
   error: null,
 
   loadParties: async () => {
+    const reqId = ++partyReqSeq;
     set({ isLoading: true, error: null });
     try {
       const parties = await window.api.listParties(get().filter);
+      if (reqId !== partyReqSeq) return;
       const currentSelected = get().selectedParty;
       let newSelected = parties.length > 0 ? parties[0] : null;
 
@@ -54,6 +58,7 @@ export const usePartyStore = create<PartyState>((set, get) => ({
 
       set({ parties, selectedParty: newSelected, isLoading: false });
     } catch (err: any) {
+      if (reqId !== partyReqSeq) return;
       console.error('[PartyStore] loadParties error:', err);
       set({ isLoading: false, error: err.message || 'Failed to load parties' });
     }

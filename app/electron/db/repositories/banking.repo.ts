@@ -1397,7 +1397,8 @@ export class BankingRepository {
     const linkedMap = new Map<number, number>();
     if (billTxnIds.length > 0) {
       const ltCols = conn.prepare('PRAGMA table_info(kb_linked_transactions)').all() as any[];
-      if (ltCols.length > 0) {
+      const hasAnyLinked = ltCols.length > 0 && Boolean(conn.prepare('SELECT 1 FROM kb_linked_transactions LIMIT 1').get());
+      if (hasAnyLinked) {
         const hasInv = ltCols.some((c) => c.name === 'invoice_txn_id');
         const hasAlloc = ltCols.some((c) => c.name === 'allocated_amount');
         const invExpr = hasInv ? 'COALESCE(lt.invoice_txn_id, lt.target_txn_id)' : 'lt.target_txn_id';
@@ -1405,7 +1406,7 @@ export class BankingRepository {
         const amtExpr = hasAlloc
           ? 'COALESCE(NULLIF(lt.allocated_amount, 0), lt.linked_amount, 0)'
           : 'COALESCE(lt.linked_amount, 0)';
-        const CHUNK = 500;
+        const CHUNK = 900;
         for (let i = 0; i < billTxnIds.length; i += CHUNK) {
           const slice = billTxnIds.slice(i, i + CHUNK);
           const placeholders = slice.map(() => '?').join(',');

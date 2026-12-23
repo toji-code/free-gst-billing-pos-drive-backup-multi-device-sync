@@ -1414,6 +1414,40 @@ export class MigrationRunner {
       console.log('[Migration] 039_bank_statement_indexes applied successfully.');
     }
 
+    // 40. App-wide composite indexes for sub-50ms Day Book, Items, Parties & Lineitem lookups
+    const applied040 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('040_appwide_performance_indexes');
+
+    if (!applied040) {
+      console.log('[Migration] Applying 040_appwide_performance_indexes...');
+      this.db.transaction(() => {
+        this.db.exec(`
+          CREATE INDEX IF NOT EXISTS idx_txn_date_id
+            ON kb_transactions(txn_date DESC, txn_id DESC)
+            WHERE COALESCE(is_deleted, 0) = 0;
+          CREATE INDEX IF NOT EXISTS idx_txn_type_status_date_id
+            ON kb_transactions(txn_type, txn_status, txn_date DESC, txn_id DESC)
+            WHERE COALESCE(is_deleted, 0) = 0;
+          CREATE INDEX IF NOT EXISTS idx_lineitems_txn_item
+            ON kb_lineitems(lineitem_txn_id, item_id);
+          CREATE INDEX IF NOT EXISTS idx_items_active_name
+            ON kb_items(item_is_active, item_name);
+          CREATE INDEX IF NOT EXISTS idx_names_active_name
+            ON kb_names(name_is_active, full_name);
+        `);
+        this.db
+          .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
+          .run('040_appwide_performance_indexes');
+      });
+      try {
+        this.db.exec('ANALYZE;');
+      } catch {
+        // non-fatal
+      }
+      console.log('[Migration] 040_appwide_performance_indexes applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

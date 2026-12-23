@@ -32,7 +32,7 @@ export class ItemRepository {
     return this.db || getDatabaseConnection();
   }
 
-  private attachWarehouseBreakdown(conn: SQLiteConnection, items: any[]): Item[] {
+  private attachWarehouseBreakdown(conn: SQLiteConnection, items: any[], includePurchasedFrom = false): Item[] {
     if (items.length === 0) return [];
     const itemIds = items.map((i) => Number(i.item_id)).filter((id) => id > 0);
     const breakdownMap = new Map<number, Array<{
@@ -45,32 +45,68 @@ export class ItemRepository {
       min_stock_level: number;
     }>>();
 
-    if (itemIds.length > 0) {
-      const placeholders = itemIds.map(() => '?').join(',');
-      const rows = conn
-        .prepare(`
-          SELECT ss.item_id, ss.store_id, s.store_name, s.store_code, s.is_default,
-                 ss.quantity, COALESCE(ss.rack_bin_location, '') AS rack_bin_location,
-                 COALESCE(ss.min_stock_level, 0) AS min_stock_level
-          FROM store_stock ss
-          JOIN stores s ON ss.store_id = s.store_id
-          WHERE ss.item_id IN (${placeholders}) AND s.is_active = 1
-          ORDER BY s.is_default DESC, ss.quantity DESC, s.store_name ASC
-        `)
-        .all(...itemIds) as any[];
+    const defaultStoreRow = conn
+      .prepare('SELECT store_name FROM stores WHERE is_active = 1 ORDER BY is_default DESC, store_id ASC LIMIT 1')
+      .get() as { store_name?: string } | undefined;
+    const defaultStoreName = defaultStoreRow?.store_name || 'Main Warehouse / Store';
 
-      for (const r of rows) {
-        const list = breakdownMap.get(r.item_id) || [];
-        list.push({
-          store_id: Number(r.store_id),
-          store_name: r.store_name,
-          store_code: r.store_code,
-          is_default: Number(r.is_default) || 0,
-          quantity: Number(r.quantity) || 0,
-          rack_bin_location: r.rack_bin_location || '',
-          min_stock_level: Number(r.min_stock_level) || 0,
-        });
-        breakdownMap.set(r.item_id, list);
+    if (itemIds.length > 0) {
+      const CHUNK = 900;
+      for (let idx = 0; idx < itemIds.length; idx += CHUNK) {
+        const slice = itemIds.slice(idx, idx + CHUNK);
+        const placeholders = slice.map(() => '?').join(',');
+        const rows = conn
+          .prepare(`
+            SELECT ss.item_id, ss.store_id, s.store_name, s.store_code, s.is_default,
+                   ss.quantity, COALESCE(ss.rack_bin_location, '') AS rack_bin_location,
+                   COALESCE(ss.min_stock_level, 0) AS min_stock_level
+            FROM store_stock ss
+            JOIN stores s ON ss.store_id = s.store_id
+            WHERE ss.item_id IN (${placeholders}) AND s.is_active = 1
+            ORDER BY s.is_default DESC, ss.quantity DESC, s.store_name ASC
+          `)
+          .all(...slice) as any[];
+
+        for (const r of rows) {
+          const list = breakdownMap.get(r.item_id) || [];
+          list.push({
+            store_id: Number(r.store_id),
+            store_name: r.store_name,
+            store_code: r.store_code,
+            is_default: Number(r.is_default) || 0,
+            quantity: Number(r.quantity) || 0,
+            rack_bin_location: r.rack_bin_location || '',
+            min_stock_level: Number(r.min_stock_level) || 0,
+          });
+          breakdownMap.set(r.item_id, list);
+        }
+      }
+    }
+
+    // Single-pass lookup for latest supplier name per item (replaces O(N * 70k) correlated subquery)
+    const purchasedFromMap = new Map<number, string>();
+    if (includePurchasedFrom && itemIds.length > 0) {
+      try {
+        const rows = conn
+          .prepare(`
+            SELECT li.item_id, COALESCE(NULLIF(n.full_name, ''), NULLIF(tx.txn_description, '')) AS supplier_name
+            FROM kb_transactions tx
+            JOIN kb_lineitems li ON li.lineitem_txn_id = tx.txn_id
+            LEFT JOIN kb_names n ON tx.txn_name_id = n.name_id
+            WHERE tx.txn_type IN (2, 28)
+              AND tx.txn_status != 4
+              AND li.item_id IS NOT NULL
+            ORDER BY tx.txn_date DESC, tx.txn_id DESC
+          `)
+          .all() as Array<{ item_id: number; supplier_name: string | null }>;
+        for (const r of rows) {
+          const iid = Number(r.item_id);
+          if (!purchasedFromMap.has(iid) && r.supplier_name) {
+            purchasedFromMap.set(iid, r.supplier_name);
+          }
+        }
+      } catch {
+        // non-fatal
       }
     }
 
@@ -82,11 +118,14 @@ export class ItemRepository {
           ? nonZero.map((b) => `${b.store_name}: ${b.quantity}`).join(' | ')
           : nonZero.length === 1
           ? nonZero[0].store_name
-          : breakdown[0]?.store_name || r.godown_name || 'Main Warehouse / Store';
+          : breakdown[0]?.store_name || (r.item_location && String(r.item_location).trim()) || defaultStoreName;
 
       return {
         ...r,
         godown_name: dynamicGodownName,
+        purchased_from: includePurchasedFrom
+          ? purchasedFromMap.get(Number(r.item_id)) || r.purchased_from || null
+          : r.purchased_from || null,
         warehouse_breakdown: breakdown,
         conversion_rate: r.conversion_rate ?? 1.0,
       };
@@ -104,31 +143,7 @@ export class ItemRepository {
              c.category_name,
              t.tax_code_name,
              t.tax_rate,
-             m.conversion_rate,
-             COALESCE(
-               (
-                 SELECT s.store_name
-                 FROM store_stock ss
-                 JOIN stores s ON ss.store_id = s.store_id
-                 WHERE ss.item_id = i.item_id AND s.is_active = 1
-                 ORDER BY ss.quantity DESC, s.is_default DESC, s.store_id ASC
-                 LIMIT 1
-               ),
-               NULLIF(i.item_location, ''),
-               (SELECT s.store_name FROM stores s WHERE s.is_active = 1 ORDER BY s.is_default DESC, s.store_id ASC LIMIT 1),
-               'Main Warehouse / Store'
-             ) AS godown_name,
-             (
-               SELECT COALESCE(NULLIF(n.full_name, ''), NULLIF(tx.txn_description, ''))
-               FROM kb_lineitems li
-               JOIN kb_transactions tx ON li.lineitem_txn_id = tx.txn_id
-               LEFT JOIN kb_names n ON tx.txn_name_id = n.name_id
-               WHERE li.item_id = i.item_id
-                 AND tx.txn_type IN (2, 28)
-                 AND tx.txn_status != 4
-               ORDER BY tx.txn_date DESC, tx.txn_id DESC
-               LIMIT 1
-             ) AS purchased_from
+             m.conversion_rate
       FROM kb_items i
       LEFT JOIN kb_item_units u ON i.base_unit_id = u.unit_id
       LEFT JOIN kb_item_units u2 ON i.secondary_unit_id = u2.unit_id
@@ -162,7 +177,7 @@ export class ItemRepository {
     query += ' ORDER BY i.item_name ASC';
     const rows = conn.prepare(query).all(...params) as any[];
 
-    return this.attachWarehouseBreakdown(conn, rows);
+    return this.attachWarehouseBreakdown(conn, rows, true);
   }
 
   public getItemById(id: number): Item | null {
@@ -176,31 +191,7 @@ export class ItemRepository {
              c.category_name,
              t.tax_code_name,
              t.tax_rate,
-             m.conversion_rate,
-             COALESCE(
-               (
-                 SELECT s.store_name
-                 FROM store_stock ss
-                 JOIN stores s ON ss.store_id = s.store_id
-                 WHERE ss.item_id = i.item_id AND s.is_active = 1
-                 ORDER BY ss.quantity DESC, s.is_default DESC, s.store_id ASC
-                 LIMIT 1
-               ),
-               NULLIF(i.item_location, ''),
-               (SELECT s.store_name FROM stores s WHERE s.is_active = 1 ORDER BY s.is_default DESC, s.store_id ASC LIMIT 1),
-               'Main Warehouse / Store'
-             ) AS godown_name,
-             (
-               SELECT COALESCE(NULLIF(n.full_name, ''), NULLIF(tx.txn_description, ''))
-               FROM kb_lineitems li
-               JOIN kb_transactions tx ON li.lineitem_txn_id = tx.txn_id
-               LEFT JOIN kb_names n ON tx.txn_name_id = n.name_id
-               WHERE li.item_id = i.item_id
-                 AND tx.txn_type IN (2, 28)
-                 AND tx.txn_status != 4
-               ORDER BY tx.txn_date DESC, tx.txn_id DESC
-               LIMIT 1
-             ) AS purchased_from
+             m.conversion_rate
       FROM kb_items i
       LEFT JOIN kb_item_units u ON i.base_unit_id = u.unit_id
       LEFT JOIN kb_item_units u2 ON i.secondary_unit_id = u2.unit_id
@@ -211,7 +202,7 @@ export class ItemRepository {
     `;
     const row = conn.prepare(query).get(id) as any;
     if (!row) return null;
-    return this.attachWarehouseBreakdown(conn, [row])[0] || null;
+    return this.attachWarehouseBreakdown(conn, [row], true)[0] || null;
   }
 
   public createItem(data: ItemInput): Item {
