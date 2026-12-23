@@ -17,14 +17,14 @@ jobs:
   build:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    continue-on-error: ${{ startsWith(matrix.os, 'macos-') }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         os:
           - windows-latest
-          - macos-latest
+          - macos-14
           - ubuntu-latest
 
     steps:
@@ -76,7 +76,7 @@ jobs:
         run: npx electron-builder --win --x64 --publish never
 
       - name: Package macOS Disk Image (.dmg & .zip)
-        if: matrix.os == 'macos-latest'
+        if: startsWith(matrix.os, 'macos-')
         working-directory: app
         run: npx electron-builder --mac --x64 --arm64 --publish never
 
@@ -106,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all OS release artifacts
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v6
         with:
           path: release-assets
           merge-multiple: true
