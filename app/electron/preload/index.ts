@@ -704,6 +704,7 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('window:state-changed', handler);
   },
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
+  factoryResetLocalData: () => ipcRenderer.invoke('app:factoryResetLocalData'),
   checkForUpdates: () => ipcRenderer.invoke('app:checkForUpdates'),
   installUpdate: (payload?: { downloadUrl?: string; releaseUrl?: string; assetName?: string }) =>
     ipcRenderer.invoke('app:installUpdate', payload),

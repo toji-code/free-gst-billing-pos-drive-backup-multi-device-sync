@@ -18,8 +18,10 @@ import {
   RotateCcw,
   ScanBarcode,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Sliders,
+  Trash2,
   Upload,
   Users,
   X,
@@ -114,7 +116,24 @@ export const SettingsView: React.FC = () => {
   );
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFactoryReset = async () => {
+    if (resetConfirmText.trim() !== 'DELETE' || isResetting) return;
+    setIsResetting(true);
+    try {
+      const apiAny = window.api as any;
+      if (typeof apiAny?.factoryResetLocalData === 'function') {
+        await apiAny.factoryResetLocalData();
+      }
+    } catch (err: any) {
+      setBannerMessage(`Factory reset failed: ${err?.message || 'Unknown error'}`);
+      setIsResetting(false);
+    }
+  };
 
   useRouteNavigationState({
     route: 'settings',
@@ -553,10 +572,105 @@ export const SettingsView: React.FC = () => {
               </CardContent>
             </Card>
           ) : (
-            renderCategoryContent()
+            <div className="space-y-6">
+              {renderCategoryContent()}
+
+              {activeCategory === 'general' && (
+                <Card className="border-rose-500/35 bg-rose-500/5">
+                  <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-bold text-rose-600 dark:text-rose-400">
+                        <ShieldAlert className="w-4 h-4" />
+                        <span>Danger Zone — Erase All Local App Data</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground max-w-2xl">
+                        Permanently removes all local company SQLite databases, settings, registries, and browser caches on this PC, then restarts the app fresh.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 shrink-0 gap-1.5"
+                      onClick={() => {
+                        setResetConfirmText('');
+                        setIsResetModalOpen(true);
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Erase All Local Data...
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           )}
         </div>
       </div>
+
+      {isResetModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isResetting) setIsResetModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-card shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-border bg-rose-500/10 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold text-sm">
+                <ShieldAlert className="w-4 h-4" />
+                <span>Erase All Local App Data (Factory Reset)</span>
+              </div>
+              {!isResetting && (
+                <button type="button" onClick={() => setIsResetModalOpen(false)} className="text-muted-foreground hover:text-foreground">
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <div className="p-5 space-y-4 text-xs">
+              <ul className="space-y-2 text-muted-foreground list-disc pl-4">
+                <li>Permanently deletes <strong className="text-foreground">all local company SQLite databases</strong>, settings, and caches on this PC.</li>
+                <li>Does <strong className="text-foreground">not</strong> delete data already synced to Cloud/Host, but any unsynced local changes will be lost forever.</li>
+                <li>We strongly recommend taking a backup before continuing.</li>
+              </ul>
+              <div className="space-y-1.5">
+                <label className="font-semibold text-foreground block">
+                  Type <code className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-mono">DELETE</code> to confirm
+                </label>
+                <Input
+                  value={resetConfirmText}
+                  onChange={(e) => setResetConfirmText(e.target.value)}
+                  placeholder="Type DELETE"
+                  disabled={isResetting}
+                  className="font-mono"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button type="button" variant="ghost" onClick={() => setIsResetModalOpen(false)} disabled={isResetting}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={resetConfirmText.trim() !== 'DELETE' || isResetting}
+                  onClick={handleFactoryReset}
+                  className="bg-rose-600 hover:bg-rose-700 text-white gap-1.5"
+                >
+                  {isResetting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Erasing local data &amp; restarting...
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Confirm Factory Reset
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <input
         ref={fileInputRef}

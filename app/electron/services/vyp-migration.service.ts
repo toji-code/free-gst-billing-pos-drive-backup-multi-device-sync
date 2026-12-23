@@ -1592,6 +1592,28 @@ export class VypMigrationService {
 
                 reconcileAllAfterImport(targetConn);
 
+                // Clear any stale sync_outbox rows created during bulk import and bump sync_epoch
+                try {
+                  const hasOutbox = targetConn
+                    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_outbox'")
+                    .get();
+                  if (hasOutbox) {
+                    targetConn.exec('DELETE FROM sync_outbox;');
+                  }
+                  const epochRow = targetConn
+                    .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'sync_epoch'")
+                    .get() as { setting_value?: string } | undefined;
+                  const nextEpoch = Math.max(1, Number(epochRow?.setting_value || 0) + (isCleanCompany ? 0 : 1));
+                  targetConn
+                    .prepare(
+                      `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('sync_epoch', ?)
+                       ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+                    )
+                    .run(String(nextEpoch));
+                } catch {
+                  // non-fatal
+                }
+
                 try {
                   ActivityLoggerService.log(
                     {

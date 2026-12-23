@@ -1,7 +1,10 @@
-import { app, BrowserWindow, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, session } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { CompanyManager } from './company-manager';
+import { applyPendingFactoryResetIfPresent, performLocalDataWipe } from './factory-reset';
+import { closeActiveDatabase } from '../db/connection';
+import { isMaintenanceActive } from '../services/maintenance-lock';
 import { registerCompanyIPC } from '../ipc/company.ipc';
 import { registerSettingsIPC } from '../ipc/settings.ipc';
 import { registerDatabaseIPC } from '../ipc/db.ipc';
@@ -358,6 +361,11 @@ async function createWindow(): Promise<BrowserWindow> {
 }
 
 app.whenReady().then(async () => {
+  const { userDataDir } = getStartupPaths();
+  if (applyPendingFactoryResetIfPresent(userDataDir)) {
+    appendStartupLog('INFO', 'Completed pending factory reset wipe before startup.');
+  }
+
   console.log('[Main] App is ready. Initializing Company Manager...');
   companyManager = new CompanyManager();
 
@@ -399,6 +407,45 @@ app.whenReady().then(async () => {
   registerActivityLogsIPC();
   registerSyncIPC(companyManager);
   registerCompanyHubIPC();
+
+  ipcMain.handle('app:factoryResetLocalData', async () => {
+    try {
+      if (autoBackupTimer) {
+        clearInterval(autoBackupTimer);
+        autoBackupTimer = null;
+      }
+      DriveDeltaSyncService.stopPolling();
+      StoreOrderSyncService.stopBackgroundPolling();
+      AutoWhatsAppSchedulerService.stop();
+      void WhatsAppService.shutdownAll().catch(() => undefined);
+      LanSyncService.disconnectClient();
+      LanSyncService.stopLanDiscoveryListener();
+      void LanSyncService.stopHost().catch(() => undefined);
+
+      closeActiveDatabase();
+
+      try {
+        await session.defaultSession.clearStorageData();
+        await session.defaultSession.clearCache();
+      } catch (err) {
+        console.warn('[FactoryReset] clearStorageData/clearCache warning:', err);
+      }
+
+      const { userDataDir: resetUserData } = getStartupPaths();
+      const wipeResult = performLocalDataWipe(resetUserData);
+      appendStartupLog('WARN', `Factory reset executed (wiped=${wipeResult.wiped}, sentinel=${wipeResult.sentinelWritten})`);
+
+      closeBackupDone = true;
+      setTimeout(() => {
+        app.relaunch();
+        app.exit(0);
+      }, 250);
+      return { success: true, ...wipeResult };
+    } catch (err: any) {
+      console.error('[FactoryReset] Failed:', err);
+      return { success: false, error: err?.message || 'Factory reset failed' };
+    }
+  });
 
   await createWindow();
 
@@ -519,6 +566,7 @@ app.whenReady().then(async () => {
   // Periodic automatic cloud & local backup check (every 5 minutes against custom scheduler slot)
   autoBackupTimer = setInterval(async () => {
     try {
+      if (isMaintenanceActive()) return;
       if (!companyManager || !companyManager.getActiveCompany()) return;
       const now = new Date();
       const tokens = SecureVaultService.getGoogleTokens();

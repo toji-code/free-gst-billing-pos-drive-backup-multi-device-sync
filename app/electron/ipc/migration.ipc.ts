@@ -4,6 +4,7 @@ import path from 'path';
 import { CompanyManager } from '../main/company-manager';
 import { VypReader } from '../db/migration-vyp/vyp-reader';
 import { VypImporter } from '../db/migration-vyp/vyp-importer';
+import { withMaintenanceLock } from '../services/maintenance-lock';
 import { TallyXmlService } from '../services/tally-xml.service';
 import { ExcelImportService } from '../services/excel-import.service';
 import { BackupVaultService } from '../services/backup-vault.service';
@@ -63,11 +64,13 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
   });
 
   ipcMain.handle('migration:importVyp', async (event, options: VypImportOptions) => {
-    return await VypImporter.importVyp(options, companyManager, (stage, percent, detail) => {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send('migration:progress', { stage, percent, detail });
-      }
-    });
+    return await withMaintenanceLock('Vyapar Import', () =>
+      VypImporter.importVyp(options, companyManager, (stage, percent, detail) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send('migration:progress', { stage, percent, detail });
+        }
+      })
+    );
   });
 
   // 3. Tally XML Handlers
