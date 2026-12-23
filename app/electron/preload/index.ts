@@ -623,6 +623,11 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('sync:transfer-progress', handler);
     return () => ipcRenderer.removeListener('sync:transfer-progress', handler);
   },
+  onFullCompanySyncProgress: (callback: (progress: any) => void) => {
+    const handler = (_: any, progress: any) => callback(progress);
+    ipcRenderer.on('sync:fullCompanyProgress', handler);
+    return () => ipcRenderer.removeListener('sync:fullCompanyProgress', handler);
+  },
   onCloudProgress: (
     callback: (progress: { phase: 'DISCOVERY' | 'LAUNCH'; percent: number; message: string }) => void
   ) => {

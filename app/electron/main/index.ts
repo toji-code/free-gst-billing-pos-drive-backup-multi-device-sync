@@ -480,6 +480,11 @@ app.whenReady().then(async () => {
       if (!w.isDestroyed()) w.webContents.send('sync:transfer-progress', progress);
     });
   });
+  syncEventBus.on('full-company-progress', (progress) => {
+    BrowserWindow.getAllWindows().forEach((w) => {
+      if (!w.isDestroyed()) w.webContents.send('sync:fullCompanyProgress', progress);
+    });
+  });
   syncEventBus.on('cloud-progress', (progress) => {
     BrowserWindow.getAllWindows().forEach((w) => {
       if (!w.isDestroyed()) w.webContents.send('auth:cloud-progress', progress);

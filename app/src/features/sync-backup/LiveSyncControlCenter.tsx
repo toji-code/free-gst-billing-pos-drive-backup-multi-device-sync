@@ -29,6 +29,9 @@ import {
 } from '../../types/sync';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { useCompanyStore } from '../../store/company.store';
+import { useUIStore } from '../../store/ui.store';
+import { FullCompanySyncModal, FullCompanySyncProgressState } from './FullCompanySyncModal';
 
 interface LiveSyncControlCenterProps {
   isOwner: boolean;
@@ -135,6 +138,107 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
     message: string;
     diagnostic?: string;
   } | null>(null);
+
+  // Large Full-Company Sync Progress Modal state
+  const { activeCompany, fetchCompanies, switchCompany } = useCompanyStore();
+  const { setCurrentRoute } = useUIStore();
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncModalRunning, setSyncModalRunning] = useState(false);
+  const [syncModalMode, setSyncModalMode] = useState<'import_new' | 'replace_current'>('import_new');
+  const [syncModalError, setSyncModalError] = useState<string | null>(null);
+  const [syncModalResultCompanyId, setSyncModalResultCompanyId] = useState<string | null>(null);
+  const [syncModalProgress, setSyncModalProgress] = useState<FullCompanySyncProgressState>({
+    percent: 0,
+    stageId: 'connecting',
+    stageLabel: 'Connecting to Host PC...',
+    detail: 'Preparing atomic database sync.',
+  });
+
+  useEffect(() => {
+    const apiAny = window.api as any;
+    if (typeof apiAny?.onFullCompanySyncProgress !== 'function') return;
+    const unsubscribe = apiAny.onFullCompanySyncProgress((payload: FullCompanySyncProgressState) => {
+      setSyncModalProgress((prev) => ({
+        ...prev,
+        ...payload,
+        percent: Math.min(100, Math.max(0, Math.round(Number(payload?.percent || 0)))),
+      }));
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, []);
+
+  const runFullCompanySyncWithModal = async (choice: 'import_new' | 'replace_current') => {
+    setPreSwapModal(null);
+    setSyncModalMode(choice);
+    setSyncModalError(null);
+    setSyncModalResultCompanyId(null);
+    setSyncModalProgress({
+      percent: 10,
+      stageId: 'connecting',
+      stageLabel: 'Connecting to Host PC & pausing background jobs...',
+      detail: 'Acquiring maintenance lock.',
+      hostName: cfg.pairedHostName || cfg.pairedHostIp || 'LAN Host',
+      companyName: activeCompany?.name || 'Host Company',
+      companyUuid: activeCompany?.companyUuid,
+      mode: choice === 'import_new' ? 'created' : 'updated',
+    });
+    setSyncModalOpen(true);
+    setSyncModalRunning(true);
+    setBusy(true);
+    try {
+      const r = await window.api.pullLanBootstrap(choice);
+      if (r.success) {
+        await fetchCompanies();
+        setSyncModalResultCompanyId(r.newCompanyId || activeCompany?.id || null);
+        setSyncModalProgress((prev) => ({
+          ...prev,
+          percent: 100,
+          stageId: 'completed',
+          stageLabel: 'Sync Completed Successfully',
+          detail:
+            choice === 'import_new'
+              ? `Imported "${r.newCompanyName || 'Host Company'}" as a new isolated company.`
+              : `Updated current company (${r.upsertedRows || 0} rows synced).`,
+          companyName: r.newCompanyName || prev.companyName,
+          mode: choice === 'import_new' ? 'created' : 'updated',
+        }));
+        onFeedback(
+          'success',
+          choice === 'import_new'
+            ? `Imported "${r.newCompanyName || 'Host Company'}" as a new company (${r.upsertedRows || 0} rows).`
+            : `Full company sync replaced current company (${r.upsertedRows || 0} rows pulled).`
+        );
+        window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+      } else {
+        const msg = r.error || 'Full-company sync failed.';
+        setSyncModalError(msg);
+        setSyncModalProgress((prev) => ({
+          ...prev,
+          stageId: 'error',
+          stageLabel: 'Sync Failed',
+          detail: msg,
+          error: msg,
+        }));
+        onFeedback('error', msg);
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Full-company sync failed unexpectedly.';
+      setSyncModalError(msg);
+      setSyncModalProgress((prev) => ({
+        ...prev,
+        stageId: 'error',
+        stageLabel: 'Sync Failed',
+        detail: msg,
+        error: msg,
+      }));
+      onFeedback('error', msg);
+    } finally {
+      setSyncModalRunning(false);
+      setBusy(false);
+    }
+  };
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -1312,24 +1416,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                 type="button"
                 size="sm"
                 disabled={busy}
-                onClick={async () => {
-                  setPreSwapModal(null);
-                  setBusy(true);
-                  try {
-                    const r = await window.api.pullLanBootstrap('import_new');
-                    if (r.success) {
-                      onFeedback(
-                        'success',
-                        `Imported "${r.newCompanyName || 'Host Company'}" as a new company (${r.upsertedRows || 0} rows). Your previous company is untouched!`
-                      );
-                      window.dispatchEvent(new CustomEvent('bgs:data-changed'));
-                    } else {
-                      onFeedback('error', r.error || 'Import as new company failed.');
-                    }
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
+                onClick={() => void runFullCompanySyncWithModal('import_new')}
               >
                 Import as New Company (Recommended)
               </Button>
@@ -1338,21 +1425,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={async () => {
-                  setPreSwapModal(null);
-                  setBusy(true);
-                  try {
-                    const r = await window.api.pullLanBootstrap('replace_current');
-                    if (r.success) {
-                      onFeedback('success', `Full company sync replaced current company (${r.upsertedRows || 0} rows pulled).`);
-                      window.dispatchEvent(new CustomEvent('bgs:data-changed'));
-                    } else {
-                      onFeedback('error', r.error || 'Replace current company failed.');
-                    }
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
+                onClick={() => void runFullCompanySyncWithModal('replace_current')}
               >
                 Replace Current Company
               </Button>
@@ -1369,6 +1442,29 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
           </div>
         </div>
       )}
+
+      <FullCompanySyncModal
+        isOpen={syncModalOpen}
+        isSyncing={syncModalRunning}
+        hostName={cfg.pairedHostName || cfg.pairedHostIp || 'LAN Host'}
+        companyName={syncModalProgress.companyName || activeCompany?.name || 'Host Company'}
+        companyUuid={syncModalProgress.companyUuid || activeCompany?.companyUuid}
+        mode={syncModalMode === 'import_new' ? 'created' : 'updated'}
+        progress={syncModalProgress}
+        errorMessage={syncModalError}
+        onClose={() => {
+          setSyncModalOpen(false);
+          setSyncModalError(null);
+        }}
+        onRetry={() => void runFullCompanySyncWithModal(syncModalMode)}
+        onOpenSyncedCompany={async () => {
+          if (syncModalResultCompanyId && syncModalResultCompanyId !== activeCompany?.id) {
+            await switchCompany(syncModalResultCompanyId);
+          }
+          setSyncModalOpen(false);
+          setCurrentRoute('dashboard');
+        }}
+      />
     </div>
   );
 };

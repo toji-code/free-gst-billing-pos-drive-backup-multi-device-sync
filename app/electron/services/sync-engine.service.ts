@@ -174,6 +174,37 @@ const STATIC_FK_VALIDATION: Record<string, Array<{ col: string; refTable: string
   kb_lineitems: [{ col: 'lineitem_tax_id', refTable: 'kb_tax_code', refPk: 'tax_code_id' }],
 };
 
+export type FullCompanySyncStageId =
+  | 'connecting'
+  | 'downloading'
+  | 'validating'
+  | 'swapping'
+  | 'optimizing'
+  | 'completed'
+  | 'error';
+
+export interface FullCompanySyncProgressPayload {
+  percent: number;
+  stageId: FullCompanySyncStageId;
+  stageLabel: string;
+  detail: string;
+  hostName?: string;
+  companyName?: string;
+  companyUuid?: string;
+  bytesReceived?: number;
+  totalBytes?: number;
+  mode?: 'created' | 'updated';
+  syncEpoch?: number;
+  error?: string;
+}
+
+export function emitFullCompanySyncProgress(payload: FullCompanySyncProgressPayload): void {
+  syncEventBus.emit('full-company-progress', {
+    ...payload,
+    percent: Math.min(100, Math.max(0, Math.round(Number(payload.percent) || 0))),
+  });
+}
+
 export const syncEventBus = new EventEmitter();
 
 export interface FullCompanySnapshot {
@@ -1436,8 +1467,16 @@ export class SyncEngineService {
     let stagingConn: SQLiteConnection | null = null;
     let swapped = false;
     let reopened = false;
+    let nextEpoch = 1;
 
     try {
+      emitFullCompanySyncProgress({
+        percent: 10,
+        stageId: 'connecting',
+        stageLabel: 'Connecting to Host PC & pausing background jobs...',
+        detail: 'Acquired maintenance lock for atomic database swap.',
+      });
+
       // Remove any leftover staging file before starting
       if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
       removeSidecars(tmpPath);
@@ -1450,16 +1489,45 @@ export class SyncEngineService {
         }
       }
 
+      emitFullCompanySyncProgress({
+        percent: 30,
+        stageId: 'downloading',
+        stageLabel: 'Applying company snapshot from Host PC...',
+        detail: 'Staging tables inside isolated temporary SQLite file.',
+      });
+
       stagingConn = await SQLiteConnection.open(tmpPath);
       const runner = new MigrationRunner(stagingConn);
       runner.runMigrations();
 
-      const res = this.applyFullCompanySnapshot(snapshot, stagingConn, onProgress);
+      const res = this.applyFullCompanySnapshot(snapshot, stagingConn, (stage, pct) => {
+        emitFullCompanySyncProgress({
+          percent: 30 + Math.round((Math.min(100, Math.max(0, pct)) / 100) * 35),
+          stageId: 'downloading',
+          stageLabel: 'Downloading & staging company snapshot...',
+          detail: stage,
+        });
+        onProgress?.(stage, pct);
+      });
+
+      emitFullCompanySyncProgress({
+        percent: 75,
+        stageId: 'validating',
+        stageLabel: 'Verifying SQLite snapshot integrity...',
+        detail: 'Running PRAGMA foreign_key_check & SHA-256 verification.',
+      });
 
       const fkViolations = stagingConn.prepare('PRAGMA foreign_key_check').all() as any[];
       if (Array.isArray(fkViolations) && fkViolations.length > 0) {
         console.warn('[SyncEngine] Staging PRAGMA foreign_key_check warnings:', fkViolations.slice(0, 5));
       }
+
+      emitFullCompanySyncProgress({
+        percent: 95,
+        stageId: 'optimizing',
+        stageLabel: 'Optimizing WAL, indexes & sync epoch...',
+        detail: 'Clearing stale sync_outbox, running ANALYZE & wal_checkpoint(TRUNCATE).',
+      });
 
       // Clear stale sync_outbox rows & increment sync_epoch so delta sync never collides with the fresh snapshot
       try {
@@ -1470,7 +1538,7 @@ export class SyncEngineService {
         const epochRow = stagingConn
           .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'sync_epoch'")
           .get() as { setting_value?: string } | undefined;
-        const nextEpoch = Math.max(1, Number(epochRow?.setting_value || 0) + 1);
+        nextEpoch = Math.max(1, Number(epochRow?.setting_value || 0) + 1);
         stagingConn
           .prepare(
             `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('sync_epoch', ?)
@@ -1555,6 +1623,13 @@ export class SyncEngineService {
       }
       removeSidecars(targetDbPath);
 
+      emitFullCompanySyncProgress({
+        percent: 88,
+        stageId: 'swapping',
+        stageLabel: 'Atomically replacing local database...',
+        detail: 'Clearing stale WAL/SHM sidecars & reopening in WAL mode.',
+      });
+
       // Atomic same-volume rename swap
       fs.renameSync(tmpPath, targetDbPath);
       swapped = true;
@@ -1572,6 +1647,15 @@ export class SyncEngineService {
         affectedPartyIds: [],
         affectedItemIds: [],
         affectedPeriods: [],
+      });
+
+      emitFullCompanySyncProgress({
+        percent: 100,
+        stageId: 'completed',
+        stageLabel: 'Sync Completed Successfully',
+        detail: `Updated existing company (${res.upsertedRows} rows synced).`,
+        mode: 'updated',
+        syncEpoch: nextEpoch,
       });
 
       return { upsertedRows: res.upsertedRows, sha256, ...(preSyncBackupPath ? { preSyncBackupPath } : {}) };
