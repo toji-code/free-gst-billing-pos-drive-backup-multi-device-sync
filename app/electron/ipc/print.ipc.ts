@@ -34,9 +34,19 @@ export function registerPrintIPC(): void {
         deviceName?: string;
         paperSize?: 'A4' | 'A5' | '58mm' | '80mm' | '2inch' | '3inch' | '4inch';
         copies?: number;
+        autoCut?: boolean;
+        darkness?: 'normal' | 'dark' | 'extra-dark';
       }
     ) => {
       return PrintService.printDirectHtml(event.sender, params);
+    }
+  );
+
+  // 2b. Native ESC/POS thermal receipt spool (pure ESC/POS bytes + optional GS V 66 0 cut)
+  ipcMain.handle(
+    'print:escpos',
+    async (event, doc: any, options: any = {}) => {
+      return PrintService.printEscPos(event.sender, doc, options);
     }
   );
 

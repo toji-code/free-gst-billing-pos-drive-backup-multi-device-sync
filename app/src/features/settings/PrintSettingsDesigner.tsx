@@ -424,6 +424,49 @@ export const PrintSettingsDesigner: React.FC = () => {
             </div>
           </div>
           <div className="divide-y divide-border/60">
+            <div className="flex items-center justify-between py-2 text-xs">
+              <div>
+                <div className="font-bold text-foreground">Direct Print by Default</div>
+                <div className="text-[10.5px] text-muted-foreground">
+                  Print immediately without opening a preview popup
+                </div>
+              </div>
+              <SettingToggleSwitch
+                checked={config.directPrintByDefault !== false}
+                onChange={(checked) => updateConfig({ directPrintByDefault: checked })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 py-2 text-[11px]">
+              <div>
+                <label className="block font-semibold text-muted-foreground mb-1">Thermal Engine</label>
+                <ModernSelect
+                  value={config.thermalEngine || 'driver'}
+                  onChange={(e) =>
+                    updateConfig({ thermalEngine: e.target.value as 'driver' | 'escpos' })
+                  }
+                  className={SETTINGS_SELECT_CLASS}
+                >
+                  <option value="driver">Windows Driver (Dark)</option>
+                  <option value="escpos">Native ESC/POS (Cut)</option>
+                </ModernSelect>
+              </div>
+              <div>
+                <label className="block font-semibold text-muted-foreground mb-1">Thermal Darkness</label>
+                <ModernSelect
+                  value={config.thermalDarkness || 'dark'}
+                  onChange={(e) =>
+                    updateConfig({
+                      thermalDarkness: e.target.value as 'normal' | 'dark' | 'extra-dark',
+                    })
+                  }
+                  className={SETTINGS_SELECT_CLASS}
+                >
+                  <option value="normal">Normal</option>
+                  <option value="dark">Dark (Recommended)</option>
+                  <option value="extra-dark">Extra Dark</option>
+                </ModernSelect>
+              </div>
+            </div>
             {(
               [
                 ['sale', 'Sale Invoices'],

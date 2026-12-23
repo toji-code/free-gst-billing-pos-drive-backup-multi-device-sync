@@ -425,7 +425,10 @@ contextBridge.exposeInMainWorld('api', {
     deviceName?: string;
     paperSize?: 'A4' | 'A5' | '58mm' | '80mm' | '2inch' | '3inch' | '4inch';
     copies?: number;
+    autoCut?: boolean;
+    darkness?: 'normal' | 'dark' | 'extra-dark';
   }) => ipcRenderer.invoke('print:directHtml', params),
+  printEscPos: (doc: any, options?: any) => ipcRenderer.invoke('print:escpos', doc, options),
   printHtml: (htmlContent: string, options?: any) => ipcRenderer.invoke('print:html', htmlContent, options),
   exportPdf: (htmlContent: string, options?: any) => ipcRenderer.invoke('print:exportPdf', htmlContent, options),
 

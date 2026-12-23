@@ -156,6 +156,7 @@ export interface PrintConfig {
   expandTableToPage: boolean;
   defaultRegularPrinter: string;
   directSilentPrint: boolean;
+  directPrintByDefault?: boolean;
   copies: number;
   copyLabels: [string, string, string];
   accentColor: string;
@@ -230,6 +231,8 @@ export interface PrintConfig {
   thermalPageSize: PaperSizeThermal;
   thermalCustomChars: number;
   thermalPrinterName: string;
+  thermalEngine?: 'driver' | 'escpos';
+  thermalDarkness?: 'normal' | 'dark' | 'extra-dark';
   thermalTextSize: PrintTextSize;
   thermalBoldHeaders: boolean;
   thermalAutoCut: boolean;
@@ -268,7 +271,8 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   minEmptyRows: 4,
   expandTableToPage: false,
   defaultRegularPrinter: '',
-  directSilentPrint: false,
+  directSilentPrint: true,
+  directPrintByDefault: true,
   copies: 1,
   copyLabels: [
     'ORIGINAL FOR RECIPIENT',
@@ -339,7 +343,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   upiPayeeName: '',
 
   showTerms: true,
-  defaultTerms: 'Goods once sold will not be taken back without valid invoice.',
+  defaultTerms: '',
   showDescription: true,
   showSignature: true,
   signatureLabel: 'Authorized Signatory',
@@ -356,6 +360,8 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalPageSize: '3inch',
   thermalCustomChars: 42,
   thermalPrinterName: '',
+  thermalEngine: 'driver',
+  thermalDarkness: 'dark',
   thermalTextSize: 'medium',
   thermalBoldHeaders: true,
   thermalAutoCut: true,
@@ -376,7 +382,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalShowUpiQr: true,
   thermalShowTerms: true,
   thermalShowDescription: true,
-  thermalFooterText: '*** THANK YOU VISIT AGAIN ***',
+  thermalFooterText: '',
 };
 
 export interface PrintableReportColumn {

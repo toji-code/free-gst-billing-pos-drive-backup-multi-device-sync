@@ -1,0 +1,261 @@
+export interface ThermalDocumentLine {
+  name: string;
+  qty: number;
+  rate: number;
+  amount: number;
+  hsn?: string;
+}
+
+export interface ThermalDocumentData {
+  companyName: string;
+  companyAddress?: string;
+  companyPhone?: string;
+  companyGstin?: string;
+  title?: string;
+  refNumber: string;
+  date: string;
+  partyName?: string;
+  lines: ThermalDocumentLine[];
+  subtotal?: number;
+  discountAmount?: number;
+  taxAmount?: number;
+  grandTotal: number;
+  paidAmount?: number;
+  balanceDue?: number;
+  footerNote?: string;
+}
+
+export interface ThermalBuildOptions {
+  rollWidth?: '58mm' | '80mm';
+  darkness?: 'normal' | 'dark' | 'extra-dark';
+  autoCut?: boolean;
+  openDrawer?: boolean;
+}
+
+const ESC = 0x1b;
+const GS = 0x1d;
+
+function padRight(str: string, width: number): string {
+  const s = str.slice(0, width);
+  return s + ' '.repeat(Math.max(0, width - s.length));
+}
+
+function padLeft(str: string, width: number): string {
+  const s = str.slice(0, width);
+  return ' '.repeat(Math.max(0, width - s.length)) + s;
+}
+
+function linePair(left: string, right: string, width: number): string {
+  const r = right.slice(0, width);
+  const maxLeft = Math.max(1, width - r.length - 1);
+  const l = left.slice(0, maxLeft);
+  const gap = Math.max(1, width - l.length - r.length);
+  return `${l}${' '.repeat(gap)}${r}`;
+}
+
+function escapeHtml(text: string): string {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Pure deterministic ESC/POS buffer builder for 58mm (32 chars) and 80mm (48 chars) thermal printers.
+ * Always starts with ESC @ (initialize) and ends with GS V 66 0 when autoCut is true.
+ */
+export function buildThermalEscPosBuffer(
+  doc: ThermalDocumentData,
+  opts: ThermalBuildOptions = {}
+): Buffer {
+  const cols = opts.rollWidth === '58mm' ? 32 : 48;
+  const chunks: Buffer[] = [];
+  const push = (...bytes: number[]) => chunks.push(Buffer.from(bytes));
+  const text = (s: string) => chunks.push(Buffer.from(`${s}\n`, 'ascii'));
+  const divider = (ch = '-') => text(ch.repeat(cols));
+
+  // Initialize printer
+  push(ESC, 0x40); // ESC @
+
+  // Store header (centered, bold, double height/width)
+  push(ESC, 0x61, 0x01); // center
+  push(ESC, 0x45, 0x01); // bold ON
+  push(GS, 0x21, 0x11); // double width + height
+  text(String(doc.companyName || 'BUSINESS').toUpperCase().slice(0, Math.floor(cols / 2)));
+  push(GS, 0x21, 0x00); // normal size
+  if (doc.companyAddress) text(doc.companyAddress.slice(0, cols));
+  if (doc.companyPhone) text(`Ph: ${doc.companyPhone}`.slice(0, cols));
+  if (doc.companyGstin) text(`GSTIN: ${doc.companyGstin}`.slice(0, cols));
+  push(ESC, 0x45, 0x00); // bold OFF
+  divider('=');
+
+  // Invoice meta
+  push(ESC, 0x61, 0x00); // left align
+  if (doc.title) {
+    push(ESC, 0x45, 0x01);
+    text(doc.title.toUpperCase());
+    push(ESC, 0x45, 0x00);
+  }
+  text(linePair(`Bill: ${doc.refNumber}`, doc.date, cols));
+  if (doc.partyName) text(`Party: ${doc.partyName}`.slice(0, cols));
+  divider('-');
+
+  // Column headers
+  push(ESC, 0x45, 0x01);
+  if (cols === 32) {
+    text(`${padRight('ITEM', 14)} ${padLeft('QTY', 4)} ${padLeft('AMT', 12)}`);
+  } else {
+    text(`${padRight('ITEM', 22)} ${padLeft('QTY', 5)} ${padLeft('RATE', 9)} ${padLeft('AMT', 9)}`);
+  }
+  push(ESC, 0x45, 0x00);
+  divider('-');
+
+  // Line items
+  for (const li of doc.lines) {
+    if (cols === 32) {
+      text(
+        `${padRight(li.name, 14)} ${padLeft(String(li.qty), 4)} ${padLeft(li.amount.toFixed(2), 12)}`
+      );
+    } else {
+      text(
+        `${padRight(li.name, 22)} ${padLeft(String(li.qty), 5)} ${padLeft(li.rate.toFixed(2), 9)} ${padLeft(li.amount.toFixed(2), 9)}`
+      );
+    }
+  }
+  divider('-');
+
+  // Totals
+  if (doc.subtotal != null && doc.subtotal !== doc.grandTotal) {
+    text(linePair('Subtotal', doc.subtotal.toFixed(2), cols));
+  }
+  if (doc.discountAmount && doc.discountAmount > 0) {
+    text(linePair('Discount', `-${doc.discountAmount.toFixed(2)}`, cols));
+  }
+  if (doc.taxAmount && doc.taxAmount > 0) {
+    text(linePair('GST Tax', doc.taxAmount.toFixed(2), cols));
+  }
+
+  push(ESC, 0x45, 0x01);
+  push(GS, 0x21, 0x01); // double height for Grand Total
+  text(linePair('TOTAL', `Rs ${doc.grandTotal.toFixed(2)}`, cols));
+  push(GS, 0x21, 0x00);
+  push(ESC, 0x45, 0x00);
+
+  if (doc.paidAmount != null && doc.paidAmount > 0) {
+    text(linePair('Received', doc.paidAmount.toFixed(2), cols));
+  }
+  if (doc.balanceDue != null && doc.balanceDue > 0) {
+    text(linePair('Balance Due', doc.balanceDue.toFixed(2), cols));
+  }
+
+  // Optional footer note — strictly omitted when blank
+  const cleanFooter = String(doc.footerNote || '').trim();
+  if (cleanFooter) {
+    divider('-');
+    push(ESC, 0x61, 0x01);
+    text(cleanFooter);
+    push(ESC, 0x61, 0x00);
+  }
+
+  // Feed lines before cut
+  push(ESC, 0x64, 0x03); // ESC d 3
+
+  // Optional cash drawer kick (ESC p 0 25 250)
+  if (opts.openDrawer) {
+    push(ESC, 0x70, 0x00, 0x19, 0xfa);
+  }
+
+  // Hardware auto-cut (GS V 66 0)
+  if (opts.autoCut) {
+    push(GS, 0x56, 0x42, 0x00);
+  }
+
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Pure deterministic high-contrast 1-bit HTML builder for thermal driver printing.
+ * Uses pure #000000 ink, zero grays, disabled antialiasing, bold weights, and omits blank footer notes.
+ */
+export function buildThermalHtml(
+  doc: ThermalDocumentData,
+  opts: ThermalBuildOptions = {}
+): string {
+  const widthMm = opts.rollWidth === '58mm' ? '58mm' : '80mm';
+  const baseWeight =
+    opts.darkness === 'extra-dark' ? 800 : opts.darkness === 'normal' ? 600 : 700;
+  const fontSize = opts.rollWidth === '58mm' ? '10.5px' : '11.5px';
+  const cleanFooter = String(doc.footerNote || '').trim();
+
+  const rowsHtml = doc.lines
+    .map(
+      (li) => `
+      <tr>
+        <td style="text-align:left;padding:2px 0;vertical-align:top;">${escapeHtml(li.name)}</td>
+        <td style="text-align:right;padding:2px 4px;white-space:nowrap;">${li.qty}</td>
+        <td style="text-align:right;padding:2px 0;white-space:nowrap;">${li.amount.toFixed(2)}</td>
+      </tr>`
+    )
+    .join('');
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(doc.refNumber)}</title>
+<style>
+  @page { size: ${widthMm} auto; margin: 0; }
+  * {
+    box-sizing: border-box;
+    color: #000000 !important;
+    background: #FFFFFF !important;
+    -webkit-font-smoothing: none !important;
+    text-rendering: geometricPrecision !important;
+  }
+  html, body {
+    margin: 0;
+    padding: 2mm 2.5mm;
+    width: ${widthMm};
+    font-family: "Courier New", Consolas, monospace;
+    font-size: ${fontSize};
+    font-weight: ${baseWeight};
+    line-height: 1.3;
+  }
+  .center { text-align: center; }
+  .bold { font-weight: 800; }
+  .hr { border: 0; border-top: 1.5px dashed #000000; margin: 4px 0; }
+  .hr-solid { border: 0; border-top: 1.5px solid #000000; margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  .row { display: flex; justify-content: space-between; margin: 1px 0; }
+</style>
+</head>
+<body>
+  <div class="center bold" style="font-size:1.25em;">${escapeHtml(doc.companyName)}</div>
+  ${doc.companyAddress ? `<div class="center">${escapeHtml(doc.companyAddress)}</div>` : ''}
+  ${doc.companyPhone ? `<div class="center">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
+  ${doc.companyGstin ? `<div class="center">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
+  <hr class="hr-solid" />
+  ${doc.title ? `<div class="center bold">${escapeHtml(doc.title)}</div>` : ''}
+  <div class="row"><span>Bill: ${escapeHtml(doc.refNumber)}</span><span>${escapeHtml(doc.date)}</span></div>
+  ${doc.partyName ? `<div>Party: ${escapeHtml(doc.partyName)}</div>` : ''}
+  <hr class="hr" />
+  <table>
+    <thead>
+      <tr style="border-bottom:1.5px solid #000000;">
+        <th style="text-align:left;padding-bottom:2px;">ITEM</th>
+        <th style="text-align:right;padding:0 4px 2px;">QTY</th>
+        <th style="text-align:right;padding-bottom:2px;">AMT</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <hr class="hr" />
+  ${doc.taxAmount && doc.taxAmount > 0 ? `<div class="row"><span>GST Tax</span><span>${doc.taxAmount.toFixed(2)}</span></div>` : ''}
+  <div class="row bold" style="font-size:1.2em;"><span>TOTAL</span><span>Rs ${doc.grandTotal.toFixed(2)}</span></div>
+  ${doc.paidAmount && doc.paidAmount > 0 ? `<div class="row"><span>Received</span><span>${doc.paidAmount.toFixed(2)}</span></div>` : ''}
+  ${doc.balanceDue && doc.balanceDue > 0 ? `<div class="row"><span>Balance Due</span><span>${doc.balanceDue.toFixed(2)}</span></div>` : ''}
+  ${cleanFooter ? `<hr class="hr" /><div class="center" data-testid="footer-note">${escapeHtml(cleanFooter)}</div>` : ''}
+</body>
+</html>`;
+}

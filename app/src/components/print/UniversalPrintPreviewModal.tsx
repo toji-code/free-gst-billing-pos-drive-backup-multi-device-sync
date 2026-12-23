@@ -95,8 +95,8 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
 
   const routedPrint = resolvePrintRouteForModule(config, resolvedModuleKey);
 
-  // Always bypass blocking Print & PDF Preview modal and print directly via safe offscreen silent print
-  const isDirectSalesPrint = Boolean(isOpen && target);
+  // Direct Print is ON by default; users can disable it in Settings → Print Settings to show preview first
+  const isDirectSalesPrint = Boolean(isOpen && target && config.directPrintByDefault !== false);
 
   useEffect(() => {
     if (!isOpen) {
@@ -148,8 +148,10 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
       let closeDelayMs = 1200;
       try {
         const container = document.getElementById('universal-print-document-root');
-        if (!container) {
-          onClose();
+        if (!container || container.innerHTML.trim().length < 20) {
+          setToastKind('error');
+          setStatusMessage('Document layout was not ready to print. Please try again.');
+          closeDelayMs = 2400;
           return;
         }
         const effectiveRoute =
@@ -200,6 +202,8 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
             deviceName: effectiveRoute.deviceName || undefined,
             paperSize: effectiveRoute.paperSize,
             copies: effectiveRoute.copies,
+            autoCut: effectiveRoute.isThermal ? Boolean(config.thermalAutoCut) : false,
+            darkness: config.thermalDarkness || 'dark',
           });
           if (res?.success) {
             setToastKind('success');

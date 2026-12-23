@@ -6,8 +6,20 @@ import {
   DEFAULT_MODULE_ROUTING,
   resolvePrintRouteForModule,
 } from '../../src/types/print';
+import {
+  buildThermalEscPosBuffer,
+  buildThermalHtml,
+  ThermalBuildOptions,
+  ThermalDocumentData,
+} from './escpos-builder';
+import { sendRawCutCommand, sendRawEscPosToPrinter } from './raw-spooler';
 
-export { DEFAULT_MODULE_ROUTING, resolvePrintRouteForModule };
+export {
+  DEFAULT_MODULE_ROUTING,
+  resolvePrintRouteForModule,
+  buildThermalEscPosBuffer,
+  buildThermalHtml,
+};
 
 export interface NativePrintHtmlOptions {
   silent?: boolean;
@@ -212,6 +224,47 @@ export class PrintService {
     return printers;
   }
 
+  static async printEscPos(
+    sender: WebContents,
+    doc: ThermalDocumentData,
+    options: ThermalBuildOptions & { deviceName?: string } = {}
+  ): Promise<{ success: boolean; printerUsed: string; error?: string }> {
+    const requestedName = String(options.deviceName || '').trim();
+    const printers = await sender.getPrintersAsync();
+    let resolvedDevice = '';
+    if (requestedName) {
+      const match = printers.find(
+        (p) => p.name === requestedName || p.displayName === requestedName
+      );
+      if (!match) {
+        return {
+          success: false,
+          printerUsed: '',
+          error: `Configured printer "${requestedName}" not found. Please select a printer in Settings → Print Settings.`,
+        };
+      }
+      resolvedDevice = match.name;
+    } else {
+      const defPrinter = printers.find((p) => Boolean((p as any).isDefault)) || printers[0];
+      resolvedDevice = defPrinter?.name || '';
+      if (!resolvedDevice) {
+        return {
+          success: false,
+          printerUsed: '',
+          error: 'No thermal printer installed or selected. Please configure a printer in Settings → Print Settings.',
+        };
+      }
+    }
+
+    const payload = buildThermalEscPosBuffer(doc, options);
+    const res = await sendRawEscPosToPrinter(resolvedDevice, payload);
+    return {
+      success: res.success,
+      printerUsed: resolvedDevice,
+      ...(res.error ? { error: res.error } : {}),
+    };
+  }
+
   static async printDirectHtml(
     sender: WebContents,
     params: {
@@ -220,6 +273,8 @@ export class PrintService {
       deviceName?: string;
       paperSize?: 'A4' | 'A5' | '58mm' | '80mm' | '2inch' | '3inch' | '4inch';
       copies?: number;
+      autoCut?: boolean;
+      darkness?: 'normal' | 'dark' | 'extra-dark';
     }
   ): Promise<{ success: boolean; printerUsed: string; error?: string }> {
     const requestedName = String(params.deviceName || '').trim();
@@ -258,13 +313,32 @@ export class PrintService {
           : (params.paperSize as NativePrintHtmlOptions['paperSize']) ||
             (params.mode === 'thermal' ? '3inch' : 'A4');
 
-    const res = await this.printHtml(params.html, {
+    // Inject high-contrast pure #000000 thermal CSS so Windows thermal drivers never dither grays
+    let finalHtml = params.html;
+    if (params.mode === 'thermal' && finalHtml && !finalHtml.includes('data-bgs-dark-thermal')) {
+      const weight =
+        params.darkness === 'extra-dark' ? 800 : params.darkness === 'normal' ? 600 : 700;
+      const thermalOverride = `<style data-bgs-dark-thermal="1">
+        * { color: #000000 !important; -webkit-font-smoothing: none !important; text-rendering: geometricPrecision !important; }
+        body, td, th, div, span, p { font-weight: ${weight} !important; }
+        hr, table, tr, td, th { border-color: #000000 !important; }
+      </style>`;
+      finalHtml = finalHtml.includes('</head>')
+        ? finalHtml.replace('</head>', `${thermalOverride}</head>`)
+        : `${thermalOverride}${finalHtml}`;
+    }
+
+    const res = await this.printHtml(finalHtml, {
       silent: true,
       deviceName: resolvedDevice,
       isThermal: params.mode === 'thermal',
       paperSize: mappedSize,
       copies: params.copies ?? 1,
     });
+
+    if (res.success && params.mode === 'thermal' && params.autoCut) {
+      await sendRawCutCommand(resolvedDevice).catch(() => undefined);
+    }
 
     return {
       success: res.success,
