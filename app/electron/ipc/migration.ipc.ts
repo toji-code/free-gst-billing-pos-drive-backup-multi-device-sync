@@ -84,13 +84,17 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
   });
 
   ipcMain.handle('migration:importTallyXml', async (_, xmlContent: string) => {
-    return TallyXmlService.importTallyXml(xmlContent);
+    return await withMaintenanceLock('Tally Import', async () =>
+      TallyXmlService.importTallyXml(xmlContent)
+    );
   });
 
   ipcMain.handle('migration:importTallyXmlFile', async (_, filePath: string) => {
     try {
       const xmlContent = fs.readFileSync(filePath, 'utf-8');
-      return TallyXmlService.importTallyXml(xmlContent);
+      return await withMaintenanceLock('Tally Import', async () =>
+        TallyXmlService.importTallyXml(xmlContent)
+      );
     } catch (err: any) {
       return { success: false, importedLedgers: 0, importedItems: 0, errors: [err.message] };
     }

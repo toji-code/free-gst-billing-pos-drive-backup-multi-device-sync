@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { EventEmitter } from 'events';
+import { withMaintenanceLock } from './maintenance-lock';
 import { closeActiveDatabase, getDatabaseConnection, hasActiveDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
 import { reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
@@ -1419,6 +1420,7 @@ export class SyncEngineService {
     expectedSha256?: string,
     preservePreSyncBackup = true
   ): Promise<{ upsertedRows: number; sha256: string; preSyncBackupPath?: string }> {
+    return await withMaintenanceLock('Full-Company Sync', async () => {
     const tmpPath = `${targetDbPath}.sync.tmp`;
     const bakPath = `${targetDbPath}.sync.bak`;
     const removeSidecars = (basePath: string) => {
@@ -1457,6 +1459,32 @@ export class SyncEngineService {
       const fkViolations = stagingConn.prepare('PRAGMA foreign_key_check').all() as any[];
       if (Array.isArray(fkViolations) && fkViolations.length > 0) {
         console.warn('[SyncEngine] Staging PRAGMA foreign_key_check warnings:', fkViolations.slice(0, 5));
+      }
+
+      // Clear stale sync_outbox rows & increment sync_epoch so delta sync never collides with the fresh snapshot
+      try {
+        const hasOutbox = stagingConn
+          .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_outbox'")
+          .get();
+        if (hasOutbox) stagingConn.exec('DELETE FROM sync_outbox;');
+        const epochRow = stagingConn
+          .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'sync_epoch'")
+          .get() as { setting_value?: string } | undefined;
+        const nextEpoch = Math.max(1, Number(epochRow?.setting_value || 0) + 1);
+        stagingConn
+          .prepare(
+            `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('sync_epoch', ?)
+             ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+          )
+          .run(String(nextEpoch));
+      } catch {
+        // non-fatal
+      }
+
+      try {
+        stagingConn.exec('ANALYZE;');
+      } catch {
+        // non-fatal
       }
 
       stagingConn.checkpoint('TRUNCATE');
@@ -1577,6 +1605,7 @@ export class SyncEngineService {
         } catch {}
       }
     }
+    });
   }
 
   /**
@@ -1681,6 +1710,32 @@ export class SyncEngineService {
       stagingConn = await SQLiteConnection.open(tmpPath);
       new MigrationRunner(stagingConn).runMigrations();
       const res = this.applyFullCompanySnapshot(snapshot, stagingConn, options?.onProgress);
+
+      // Clear stale sync_outbox rows & increment sync_epoch so delta sync never collides with the fresh snapshot
+      try {
+        const hasOutbox = stagingConn
+          .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_outbox'")
+          .get();
+        if (hasOutbox) stagingConn.exec('DELETE FROM sync_outbox;');
+        const epochRow = stagingConn
+          .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'sync_epoch'")
+          .get() as { setting_value?: string } | undefined;
+        const nextEpoch = Math.max(1, Number(epochRow?.setting_value || 0) + 1);
+        stagingConn
+          .prepare(
+            `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('sync_epoch', ?)
+             ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+          )
+          .run(String(nextEpoch));
+      } catch {
+        // non-fatal
+      }
+
+      try {
+        stagingConn.exec('ANALYZE;');
+      } catch {
+        // non-fatal
+      }
 
       stagingConn.checkpoint('TRUNCATE');
       stagingConn.close();
