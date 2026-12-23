@@ -71,6 +71,36 @@ export const PartiesView: React.FC = () => {
   const [isLoadingTxns, setIsLoadingTxns] = useState(false);
   const [txnError, setTxnError] = useState<string | null>(null);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const [visibleCount, setVisibleCount] = useState(100);
+  const [searchInput, setSearchInput] = useState(() => String(initialSnapFilters?.search || ''));
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setVisibleCount(100);
+  }, [filter.type, balanceFilter]);
+
+  useEffect(() => {
+    if (!searchDebounceRef.current && (filter.search || '') !== searchInput) {
+      setSearchInput(filter.search || '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter.search]);
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, []);
+
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    setVisibleCount(100);
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = setTimeout(() => {
+      searchDebounceRef.current = null;
+      setFilter({ search: value });
+    }, 150);
+  };
 
   useEffect(() => {
     if (initialSnapFilters) {
@@ -392,8 +422,8 @@ export const PartiesView: React.FC = () => {
               <input
                 type="text"
                 placeholder="Search name, phone, address, place, GSTIN..."
-                value={filter.search || ''}
-                onChange={(e) => setFilter({ search: e.target.value })}
+                value={searchInput}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 onKeyDown={handlePartySearchKeyDown}
                 className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
               />
@@ -470,7 +500,8 @@ export const PartiesView: React.FC = () => {
                 )}
               </div>
             ) : (
-              filteredAndSortedParties.map((party, pIdx) => {
+              <>
+              {filteredAndSortedParties.slice(0, visibleCount).map((party, pIdx) => {
                 const isSelected = selectedParty?.name_id === party.name_id;
                 const isReceivable = party.amount > 0;
                 const isPayable = party.amount < 0;
@@ -607,7 +638,21 @@ export const PartiesView: React.FC = () => {
                     </div>
                   </div>
                 );
-              })
+              })}
+              {filteredAndSortedParties.length > visibleCount && (
+                <div className="p-2.5 text-center border-t border-border/50">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setVisibleCount((prev) => prev + 100)}
+                    className="w-full h-8 text-xs font-medium"
+                  >
+                    Show more ({filteredAndSortedParties.length - visibleCount} remaining)
+                  </Button>
+                </div>
+              )}
+              </>
             )}
           </div>
         </div>

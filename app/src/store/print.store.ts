@@ -81,8 +81,8 @@ function syncLegacyKeys(cfg: PrintConfig): Record<string, string> {
 
 async function persistConfig(cfg: PrintConfig): Promise<void> {
   try {
-    // Strip multi-MB base64 signature data URL before caching in localStorage (avoids QuotaExceededError & main-thread stalls)
-    const lightCfg = { ...cfg, signatureDataUrl: '' };
+    // Strip multi-MB base64 logo/signature data URLs before caching in localStorage/print_config_v2 (avoids QuotaExceededError & DB bloat)
+    const lightCfg = { ...cfg, logoDataUrl: '', signatureDataUrl: '' };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(lightCfg));
       const legacy = syncLegacyKeys(cfg);
@@ -102,6 +102,7 @@ async function persistConfig(cfg: PrintConfig): Promise<void> {
         window.api.setSetting('print_show_you_saved', cfg.showYouSaved ? '1' : '0'),
         window.api.setSetting('print_show_upi_qr', cfg.showUpiQr ? '1' : '0'),
         window.api.setSetting('print_paper_size', cfg.paperSize),
+        window.api.setSetting('company_logo_data_url', cfg.logoDataUrl || ''),
         window.api.setSetting('company_signature_data_url', cfg.signatureDataUrl || ''),
       ]);
     }
@@ -127,9 +128,10 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
   loadConfig: async () => {
     try {
       if (window.api?.getSettings) {
-        const [all, printConfigRaw, sigRaw] = await Promise.all([
+        const [all, printConfigRaw, logoRaw, sigRaw] = await Promise.all([
           window.api.getSettings(),
           window.api.getSetting ? window.api.getSetting('print_config_v2') : Promise.resolve(''),
+          window.api.getSetting ? window.api.getSetting('company_logo_data_url') : Promise.resolve(''),
           window.api.getSetting ? window.api.getSetting('company_signature_data_url') : Promise.resolve(''),
         ]);
         let merged = { ...DEFAULT_PRINT_CONFIG };
@@ -137,6 +139,9 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
         if (rawCfg) {
           try {
             const parsed = JSON.parse(rawCfg);
+            if (!parsed.logoDataUrl && logoRaw) {
+              parsed.logoDataUrl = logoRaw;
+            }
             if (!parsed.signatureDataUrl && sigRaw) {
               parsed.signatureDataUrl = sigRaw;
             }

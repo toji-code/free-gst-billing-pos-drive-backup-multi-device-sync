@@ -390,14 +390,29 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     setExchangeRate(nextRate);
   };
 
-  // Initial load
+  // Initial load (reuse already-cached Zustand reference lists; always fetch next voucher number fresh)
   useEffect(() => {
-    loadParties();
-    loadItems();
-    useItemStore.getState().setFilter({ search: '', category_id: 0, low_stock: false });
-    loadTaxCodes();
-    loadPaymentTypes();
-    loadStores();
+    if (usePartyStore.getState().parties.length === 0) {
+      loadParties();
+    }
+    const itemState = useItemStore.getState();
+    const hasItemFilter = Boolean(
+      itemState.filter.search || itemState.filter.category_id || itemState.filter.low_stock
+    );
+    if (hasItemFilter) {
+      itemState.setFilter({ search: '', category_id: 0, low_stock: false });
+    } else if (itemState.items.length === 0) {
+      loadItems();
+    }
+    if (useTaxStore.getState().taxCodes.length === 0) {
+      loadTaxCodes();
+    }
+    if (useSalesStore.getState().paymentTypes.length === 0) {
+      loadPaymentTypes();
+    }
+    if (useInventoryStore.getState().stores.length === 0) {
+      loadStores();
+    }
     window.api.listSalesmen?.().then((list) => {
       if (Array.isArray(list)) setSalesmen(list);
     });

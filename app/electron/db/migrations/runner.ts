@@ -1270,13 +1270,14 @@ export class MigrationRunner {
       console.log('[Migration] 036_remove_cash_sale_party applied successfully.');
     }
 
-    // 37. Drop redundant duplicate lineitem indexes & ensure ANALYZE stats are fresh
+    // 37. Drop redundant duplicate lineitem indexes, strip duplicated base64 blobs from print_config_v2 & refresh stats
     const applied037 = this.db
       .prepare('SELECT version FROM schema_migrations WHERE version = ?')
       .get('037_cleanup_duplicate_lineitem_indexes');
 
     if (!applied037) {
       console.log('[Migration] Applying 037_cleanup_duplicate_lineitem_indexes...');
+      let strippedPrintConfig = false;
       this.db.transaction(() => {
         this.db.exec(`
           DROP INDEX IF EXISTS idx_lineitems_txn_id;
@@ -1284,10 +1285,47 @@ export class MigrationRunner {
           DROP INDEX IF EXISTS idx_lineitems_item_txn;
           CREATE INDEX IF NOT EXISTS idx_txn_converted_from ON kb_transactions(converted_from_txn_id);
         `);
+
+        // Strip duplicated base64 logo/signature blobs from print_config_v2 JSON (falls back to dedicated keys)
+        try {
+          const cfgRow = this.db
+            .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'print_config_v2'")
+            .get() as { setting_value?: string } | undefined;
+          if (cfgRow?.setting_value) {
+            const parsed = JSON.parse(cfgRow.setting_value);
+            if (parsed && typeof parsed === 'object') {
+              let changed = false;
+              if (typeof parsed.logoDataUrl === 'string' && parsed.logoDataUrl.length > 0) {
+                parsed.logoDataUrl = '';
+                changed = true;
+              }
+              if (typeof parsed.signatureDataUrl === 'string' && parsed.signatureDataUrl.length > 0) {
+                parsed.signatureDataUrl = '';
+                changed = true;
+              }
+              if (changed) {
+                this.db
+                  .prepare("UPDATE kb_settings SET setting_value = ? WHERE setting_key = 'print_config_v2'")
+                  .run(JSON.stringify(parsed));
+                strippedPrintConfig = true;
+              }
+            }
+          }
+        } catch {
+          // non-fatal if kb_settings doesn't exist or JSON is malformed
+        }
+
         this.db
           .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
           .run('037_cleanup_duplicate_lineitem_indexes');
       });
+      if (strippedPrintConfig) {
+        try {
+          this.db.exec('PRAGMA incremental_vacuum;');
+        } catch {
+          // non-fatal
+        }
+      }
       try {
         this.db.exec('ANALYZE;');
       } catch {

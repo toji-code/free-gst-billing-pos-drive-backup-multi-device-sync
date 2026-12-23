@@ -139,6 +139,9 @@ export const ItemsView: React.FC = () => {
 
   // Quick Add Batch modal inside Items -> Batches tab
   const [isQuickBatchOpen, setIsQuickBatchOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(100);
+  const [searchInput, setSearchInput] = useState(() => String(initialSnapFilters?.search || ''));
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [quickBatchForm, setQuickBatchForm] = useState({
     store_id: 1,
     batch_number: '',
@@ -191,6 +194,33 @@ export const ItemsView: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadItems, loadCategories, loadUnits, loadUnitConversions, loadStats, loadStores, loadTaxCodes]);
+
+  useEffect(() => {
+    setVisibleCount(100);
+  }, [filter.category_id, filter.type, filter.low_stock, storeFilter]);
+
+  useEffect(() => {
+    if (!searchDebounceRef.current && (filter.search || '') !== searchInput) {
+      setSearchInput(filter.search || '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter.search]);
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, []);
+
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    setVisibleCount(100);
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = setTimeout(() => {
+      searchDebounceRef.current = null;
+      setFilter({ search: value });
+    }, 150);
+  };
 
   const selectedItemId = Number(selectedItem?.item_id || selectedItem?.id || 0);
 
@@ -559,8 +589,8 @@ export const ItemsView: React.FC = () => {
               <input
                 type="text"
                 placeholder="Search item, SKU, HSN, MRP..."
-                value={filter.search || ''}
-                onChange={(e) => setFilter({ search: e.target.value })}
+                value={searchInput}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 onKeyDown={handleItemSearchKeyDown}
                 className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
               />
@@ -647,7 +677,8 @@ export const ItemsView: React.FC = () => {
                 </Button>
               </div>
             ) : (
-              visibleItems.map((item, iIdx) => {
+              <>
+              {visibleItems.slice(0, visibleCount).map((item, iIdx) => {
                 const itemId = item.item_id || item.id || 0;
                 const isSelected = selectedItemId === itemId;
                 const displayQty =
@@ -766,7 +797,21 @@ export const ItemsView: React.FC = () => {
                     </div>
                   </div>
                 );
-              })
+              })}
+              {visibleItems.length > visibleCount && (
+                <div className="p-2.5 text-center border-t border-border/50">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setVisibleCount((prev) => prev + 100)}
+                    className="w-full h-8 text-xs font-medium"
+                  >
+                    Show more ({visibleItems.length - visibleCount} remaining)
+                  </Button>
+                </div>
+              )}
+              </>
             )}
           </div>
         </div>

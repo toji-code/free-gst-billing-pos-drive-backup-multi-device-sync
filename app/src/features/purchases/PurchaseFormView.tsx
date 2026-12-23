@@ -400,14 +400,29 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     setExchangeRate(nextRate);
   };
 
-  // Initial load
+  // Initial load (reuse already-cached Zustand reference lists)
   useEffect(() => {
-    loadParties();
-    loadItems();
-    useItemStore.getState().setFilter({ search: '', category_id: 0, low_stock: false });
-    loadStores();
-    loadTaxCodes();
-    loadPaymentTypes();
+    if (usePartyStore.getState().parties.length === 0) {
+      loadParties();
+    }
+    const itemState = useItemStore.getState();
+    const hasItemFilter = Boolean(
+      itemState.filter.search || itemState.filter.category_id || itemState.filter.low_stock
+    );
+    if (hasItemFilter) {
+      itemState.setFilter({ search: '', category_id: 0, low_stock: false });
+    } else if (itemState.items.length === 0) {
+      loadItems();
+    }
+    if (useInventoryStore.getState().stores.length === 0) {
+      loadStores();
+    }
+    if (useTaxStore.getState().taxCodes.length === 0) {
+      loadTaxCodes();
+    }
+    if (usePurchaseStore.getState().paymentTypes.length === 0) {
+      loadPaymentTypes();
+    }
   }, [editingTxn, loadParties, loadItems, loadStores, loadTaxCodes, loadPaymentTypes]);
 
   // Dismiss supplier dropdown when clicking outside so navigation is unrestricted
