@@ -23,6 +23,7 @@ export interface ThermalDocumentData {
   paidAmount?: number;
   balanceDue?: number;
   footerNote?: string;
+  upiQrData?: string;
 }
 
 export interface ThermalBuildOptions {
@@ -30,6 +31,7 @@ export interface ThermalBuildOptions {
   darkness?: 'normal' | 'dark' | 'extra-dark';
   autoCut?: boolean;
   openDrawer?: boolean;
+  showUpiQr?: boolean;
   copies?: number;
 }
 
@@ -50,6 +52,33 @@ export function sanitizeEscPosAscii(input: string): string {
 
 const ESC = 0x1b;
 const GS = 0x1d;
+
+/**
+ * Builds standard ESC/POS native QR code command sequence using GS ( k (Model 2, ECC level M).
+ * Renders razor-sharp, scannable QR codes directly in thermal printer firmware.
+ */
+export function buildEscPosQrCodeBuffer(data: string, moduleSize = 6): Buffer {
+  const payload = Buffer.from(sanitizeEscPosAscii(data), 'ascii');
+  if (payload.length === 0) return Buffer.alloc(0);
+  const clampedSize = Math.max(3, Math.min(8, Math.floor(moduleSize)));
+  const storeLen = payload.length + 3;
+  const pL = storeLen & 0xff;
+  const pH = (storeLen >> 8) & 0xff;
+
+  return Buffer.concat([
+    // Function 165: Select QR Code model 2 (n1=50, n2=0)
+    Buffer.from([GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]),
+    // Function 167: Set module size
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, clampedSize]),
+    // Function 169: Set error correction level M (49)
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31]),
+    // Function 180: Store data in symbol storage area
+    Buffer.from([GS, 0x28, 0x6b, pL, pH, 0x31, 0x50, 0x30]),
+    payload,
+    // Function 181: Print the QR code symbol
+    Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]),
+  ]);
+}
 
 function padRight(str: string, width: number): string {
   const s = str.slice(0, width);
@@ -166,6 +195,17 @@ export function buildThermalEscPosBuffer(
     }
     if (doc.balanceDue != null && doc.balanceDue > 0) {
       text(linePair('Balance Due', doc.balanceDue.toFixed(2), cols));
+    }
+
+    // Optional native ESC/POS UPI QR code (GS ( k)
+    const cleanQr = String(doc.upiQrData || '').trim();
+    if (opts.showUpiQr && cleanQr) {
+      divider('-');
+      push(ESC, 0x61, 0x01); // center
+      text('Scan to Pay (UPI)');
+      chunks.push(buildEscPosQrCodeBuffer(cleanQr, opts.rollWidth === '58mm' ? 5 : 6));
+      push(0x0a); // newline after QR
+      push(ESC, 0x61, 0x00); // left
     }
 
     // Optional footer note — strictly omitted when blank

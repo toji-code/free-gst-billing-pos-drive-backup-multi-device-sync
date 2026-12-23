@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 
 export const ESC_POS_CUT_BYTES = Buffer.from([0x1b, 0x64, 0x03, 0x1d, 0x56, 0x42, 0x00]); // ESC d 3 + GS V 66 0
+export const RAW_SPOOL_TIMEOUT_MS = 10_000;
 
 /**
  * Validates that a raw buffer is a legitimate ESC/POS command sequence and NOT a raw PDF/PostScript dump.
@@ -108,26 +109,49 @@ $ok = [RawPrinterHelper]::SendFile('${escapedPrinter}', '${escapedFile}')
 if (-not $ok) { exit 2 }
 `;
 
-    execFile(
+    let settled = false;
+    const finish = (result: { success: boolean; error?: string }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+      } catch {
+        // ignore cleanup warning
+      }
+      resolve(result);
+    };
+
+    const child = execFile(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript],
-      { timeout: 12000 },
+      { timeout: RAW_SPOOL_TIMEOUT_MS },
       (err) => {
-        try {
-          if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
-        } catch {
-          // ignore cleanup warning
-        }
         if (err) {
-          resolve({
+          const timedOut = Boolean((err as any).killed) || /timed?\s*out/i.test(String(err.message || ''));
+          finish({
             success: false,
-            error: `ESC/POS spool failed for "${cleanPrinter}": ${err.message}`,
+            error: timedOut
+              ? `Printer "${cleanPrinter}" appears offline or timed out (10s).`
+              : `ESC/POS spool failed for "${cleanPrinter}": ${err.message}`,
           });
         } else {
-          resolve({ success: true });
+          finish({ success: true });
         }
       }
     );
+
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // ignore kill error
+      }
+      finish({
+        success: false,
+        error: `Printer "${cleanPrinter}" appears offline or timed out (10s).`,
+      });
+    }, RAW_SPOOL_TIMEOUT_MS);
   });
 }
 

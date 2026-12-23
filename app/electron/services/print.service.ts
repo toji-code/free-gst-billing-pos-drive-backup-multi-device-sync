@@ -7,6 +7,7 @@ import {
   resolvePrintRouteForModule,
 } from '../../src/types/print';
 import {
+  buildEscPosQrCodeBuffer,
   buildThermalEscPosBuffer,
   buildThermalHtml,
   sanitizeEscPosAscii,
@@ -18,10 +19,31 @@ import { sendRawCutCommand, sendRawEscPosToPrinter } from './raw-spooler';
 export {
   DEFAULT_MODULE_ROUTING,
   resolvePrintRouteForModule,
+  buildEscPosQrCodeBuffer,
   buildThermalEscPosBuffer,
   buildThermalHtml,
   sanitizeEscPosAscii,
 };
+
+const PRINT_TIMEOUT_MS = 10_000;
+const PRINTER_STATUS_OFFLINE = 0x00000080;
+const PRINTER_STATUS_PAPER_OUT = 0x00000010;
+const PRINTER_STATUS_ERROR = 0x00000002;
+
+function getPrinterOfflineError(printer: any): string | null {
+  if (!printer) return null;
+  const status = Number(printer.status || 0);
+  if (status & PRINTER_STATUS_OFFLINE) {
+    return `Printer "${printer.displayName || printer.name}" appears offline. Please check power and USB cable.`;
+  }
+  if (status & PRINTER_STATUS_PAPER_OUT) {
+    return `Printer "${printer.displayName || printer.name}" is out of paper.`;
+  }
+  if (status & PRINTER_STATUS_ERROR) {
+    return `Printer "${printer.displayName || printer.name}" reported an error state.`;
+  }
+  return null;
+}
 
 export interface NativePrintHtmlOptions {
   silent?: boolean;
@@ -245,9 +267,17 @@ export class PrintService {
           error: `Configured printer "${requestedName}" not found. Please select a printer in Settings → Print Settings.`,
         };
       }
+      const offlineErr = getPrinterOfflineError(match);
+      if (offlineErr) {
+        return { success: false, printerUsed: match.name, error: offlineErr };
+      }
       resolvedDevice = match.name;
     } else {
       const defPrinter = printers.find((p) => Boolean((p as any).isDefault)) || printers[0];
+      const offlineErr = getPrinterOfflineError(defPrinter);
+      if (offlineErr) {
+        return { success: false, printerUsed: defPrinter?.name || '', error: offlineErr };
+      }
       resolvedDevice = defPrinter?.name || '';
       if (!resolvedDevice) {
         return {
@@ -294,9 +324,17 @@ export class PrintService {
           error: `Configured printer "${requestedName}" not found. Please select a printer in Settings → Print Settings.`,
         };
       }
+      const offlineErr = getPrinterOfflineError(match);
+      if (offlineErr) {
+        return { success: false, printerUsed: match.name, error: offlineErr };
+      }
       resolvedDevice = match.name;
     } else {
       const defPrinter = printers.find((p) => Boolean((p as any).isDefault)) || printers[0];
+      const offlineErr = getPrinterOfflineError(defPrinter);
+      if (offlineErr) {
+        return { success: false, printerUsed: defPrinter?.name || '', error: offlineErr };
+      }
       resolvedDevice = defPrinter?.name || '';
       if (!resolvedDevice) {
         return {
@@ -417,6 +455,24 @@ export class PrintService {
           return;
         }
 
+        let settled = false;
+        const finish = (result: { success: boolean; error?: string }) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          if (printWindow && !printWindow.isDestroyed()) {
+            printWindow.close();
+          }
+          resolve(result);
+        };
+
+        const timeoutId = setTimeout(() => {
+          finish({
+            success: false,
+            error: 'Printer appears offline or timed out (10s).',
+          });
+        }, PRINT_TIMEOUT_MS);
+
         printWindow.webContents.print(
           {
             silent: options.silent ?? false,
@@ -428,13 +484,10 @@ export class PrintService {
             margins,
           },
           (success, failureReason) => {
-            if (printWindow && !printWindow.isDestroyed()) {
-              printWindow.close();
-            }
             if (!success) {
-              resolve({ success: false, error: failureReason || 'Print cancelled or failed' });
+              finish({ success: false, error: failureReason || 'Print cancelled or failed' });
             } else {
-              resolve({ success: true });
+              finish({ success: true });
             }
           }
         );

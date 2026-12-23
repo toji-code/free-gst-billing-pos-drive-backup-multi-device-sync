@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
+  buildEscPosQrCodeBuffer,
   buildThermalEscPosBuffer,
   buildThermalHtml,
   sanitizeEscPosAscii,
@@ -53,6 +54,26 @@ test('buildThermalEscPosBuffer repeats receipt and auto-cut for multiple copies'
   }
   assert.equal(cutCount, 2);
   assert.equal(buf.toString('ascii').includes('Rs. Store'.toUpperCase()), true);
+});
+
+test('buildThermalEscPosBuffer emits native GS ( k UPI QR bytes only when enabled', () => {
+  const qrPrefix = Buffer.from([0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]);
+  const upiUri = 'upi://pay?pa=store@upi&pn=Bagi%20Stores&am=94.50&cu=INR';
+
+  const withQr = buildThermalEscPosBuffer(
+    { ...SAMPLE_DOC, upiQrData: upiUri },
+    { rollWidth: '80mm', showUpiQr: true, autoCut: true }
+  );
+  assert.equal(withQr.includes(qrPrefix), true);
+  assert.equal(withQr.includes(Buffer.from(upiUri, 'ascii')), true);
+
+  const withoutQr = buildThermalEscPosBuffer(
+    { ...SAMPLE_DOC, upiQrData: upiUri },
+    { rollWidth: '80mm', showUpiQr: false, autoCut: true }
+  );
+  assert.equal(withoutQr.includes(qrPrefix), false);
+
+  assert.equal(buildEscPosQrCodeBuffer('').length, 0);
 });
 
 test('raw-spooler rejects raw %PDF payloads for safety', () => {

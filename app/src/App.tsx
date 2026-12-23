@@ -68,6 +68,15 @@ export const App: React.FC = () => {
     checkAuthStatus();
     void useAppSettingsStore.getState().loadAllSettings();
 
+    // Prevent Electron/Chromium Ctrl+P / Cmd+P from ever triggering raw window.print() on the app shell
+    const handleGlobalPrintShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('bgs:ctrl-p'));
+      }
+    };
+    window.addEventListener('keydown', handleGlobalPrintShortcut, true);
+
     const unsubPolicy = window.api?.onSecurityPolicyChanged?.((status) => {
       useAuthStore.getState().applySyncedSecurityPolicy(status);
     });
@@ -85,6 +94,7 @@ export const App: React.FC = () => {
       void useAuthStore.getState().handleRevokedAndWiped();
     });
     return () => {
+      window.removeEventListener('keydown', handleGlobalPrintShortcut, true);
       unsubPolicy?.();
       unsubRemoteApplied?.();
       unsubUsersSynced?.();
