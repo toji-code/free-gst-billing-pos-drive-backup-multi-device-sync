@@ -17,9 +17,11 @@ import {
 import {
   PaperSizeRegular,
   PaperSizeThermal,
+  PrintModuleKey,
   PrintPreviewTarget,
   REGULAR_THEMES,
   RegularThemeId,
+  resolvePrintRouteForModule,
   THERMAL_THEMES,
   ThermalThemeId,
 } from '../../types/print';
@@ -76,21 +78,31 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
   const [isPrinting, setIsPrinting] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [toastKind, setToastKind] = useState<'info' | 'success' | 'error'>('info');
   const directPrintTriggeredRef = useRef(false);
 
   useEscapeKeyDismiss(isOpen && Boolean(target), onClose);
 
-  const isDirectSalesPrint = Boolean(
-    isOpen &&
-      target &&
-      config.directSilentPrint &&
-      (target.kind === 'sale' ||
-        (target.kind === 'voucher' && target.voucher.kind === 'payment_in'))
-  );
+  const resolvedModuleKey: PrintModuleKey = (() => {
+    if (!target) return 'reports';
+    if (target.kind === 'sale') {
+      return Number((target.transaction as any)?.txn_sub_type) === 101 ? 'pos' : 'sale';
+    }
+    if (target.kind === 'purchase') return 'purchase';
+    if (target.kind === 'voucher') return 'accounting';
+    return 'reports';
+  })();
+
+  const routedPrint = resolvePrintRouteForModule(config, resolvedModuleKey);
+
+  // Always bypass blocking Print & PDF Preview modal and print directly via safe offscreen silent print
+  const isDirectSalesPrint = Boolean(isOpen && target);
 
   useEffect(() => {
     if (!isOpen) {
       directPrintTriggeredRef.current = false;
+      setStatusMessage(null);
+      setToastKind('info');
     }
   }, [isOpen]);
 
@@ -107,20 +119,15 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
   useEffect(() => {
     if (!target) return;
     if (target.kind === 'sale' || target.kind === 'purchase') {
-      const isPosTxn =
-        target.kind === 'sale' && Number((target.transaction as any)?.txn_sub_type) === 101;
-      const initialMode =
-        target.forceMode ||
-        (isPosTxn ? config.posDefaultPrintMode || 'thermal' : undefined) ||
-        (config.thermalMakeDefault ? 'thermal' : config.defaultMode) ||
-        'regular';
+      const initialMode: 'regular' | 'thermal' =
+        target.forceMode || (routedPrint.mode === 'thermal' ? 'thermal' : 'regular');
       setMode(initialMode);
       setSelectedPrinter(
         initialMode === 'thermal' ? config.thermalPrinterName : config.defaultRegularPrinter
       );
     } else {
-      setMode('regular');
-      setSelectedPrinter(config.defaultRegularPrinter);
+      setMode(routedPrint.mode === 'thermal' ? 'thermal' : 'regular');
+      setSelectedPrinter(routedPrint.deviceName);
     }
     setRegularTheme(config.regularTheme);
     setThermalTheme(config.thermalTheme);
@@ -138,66 +145,102 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
     directPrintTriggeredRef.current = true;
 
     const timer = window.setTimeout(async () => {
+      let closeDelayMs = 1200;
       try {
         const container = document.getElementById('universal-print-document-root');
         if (!container) {
           onClose();
           return;
         }
-        const isPosTxn =
-          target.kind === 'sale' && Number((target.transaction as any)?.txn_sub_type) === 101;
-        const resolvedMode =
+        const effectiveRoute =
+          (target.kind === 'sale' || target.kind === 'purchase') && target.forceMode
+            ? {
+                ...routedPrint,
+                mode: target.forceMode === 'thermal' ? ('thermal' as const) : ('normal' as const),
+                isThermal: target.forceMode === 'thermal',
+                deviceName:
+                  target.forceMode === 'thermal'
+                    ? String(config.thermalPrinterName || '').trim()
+                    : String(config.defaultRegularPrinter || '').trim(),
+                paperSize:
+                  target.forceMode === 'thermal'
+                    ? (config.thermalPageSize as '2inch' | '3inch' | '4inch') || '3inch'
+                    : (config.paperSize as 'A4' | 'A5' | 'Letter') || 'A4',
+              }
+            : routedPrint;
+
+        const title =
           target.kind === 'sale'
-            ? target.forceMode ||
-              (isPosTxn ? config.posDefaultPrintMode || 'thermal' : undefined) ||
-              (config.thermalMakeDefault ? 'thermal' : config.defaultMode) ||
-              'regular'
-            : 'regular';
-        const isThermalMode = target.kind === 'sale' && resolvedMode === 'thermal';
-        const targetDevice = isThermalMode
-          ? config.thermalPrinterName
-          : config.defaultRegularPrinter;
+            ? `Invoice ${target.transaction.txn_ref_number_char || 'Doc'}`
+            : target.kind === 'purchase'
+              ? `Purchase ${target.transaction.txn_ref_number_char || 'Doc'}`
+              : target.kind === 'voucher'
+                ? target.voucher.payment?.txn_ref_number_char ||
+                  target.voucher.expense?.txn_ref_number_char ||
+                  'Voucher'
+                : target.report.title;
 
         const html = buildPrintableHtmlDocument({
           bodyHtml: container.innerHTML,
-          title:
-            target.kind === 'sale'
-              ? `Invoice_${target.transaction.txn_ref_number_char || 'Doc'}`
-              : 'Payment_Receipt',
-          isThermal: isThermalMode,
-          paperSize: isThermalMode ? config.thermalPageSize : config.paperSize,
+          title,
+          isThermal: effectiveRoute.isThermal,
+          paperSize: effectiveRoute.paperSize,
           orientation: config.orientation,
-          marginTopMm: config.marginTopMm,
-          marginBottomMm: config.marginBottomMm,
-          marginLeftMm: config.marginLeftMm,
-          marginRightMm: config.marginRightMm,
+          marginTopMm: effectiveRoute.isThermal ? 0 : config.marginTopMm,
+          marginBottomMm: effectiveRoute.isThermal ? 0 : config.marginBottomMm,
+          marginLeftMm: effectiveRoute.isThermal ? 0 : config.marginLeftMm,
+          marginRightMm: effectiveRoute.isThermal ? 0 : config.marginRightMm,
         });
 
-        if (html && window.api?.printHtml) {
-          await window.api.printHtml(html, {
-            silent: true,
-            deviceName: targetDevice || undefined,
-            isThermal: isThermalMode,
-            paperSize: isThermalMode ? config.thermalPageSize : config.paperSize,
-            orientation: config.orientation,
-            copies: isThermalMode ? config.thermalCopies || 1 : config.copies || 1,
-            marginTopMm: config.marginTopMm,
-            marginBottomMm: config.marginBottomMm,
-            marginLeftMm: config.marginLeftMm,
-            marginRightMm: config.marginRightMm,
+        const apiAny = window.api as any;
+        if (typeof apiAny?.printDirectHtml === 'function') {
+          const res = await apiAny.printDirectHtml({
+            html,
+            mode: effectiveRoute.mode,
+            deviceName: effectiveRoute.deviceName || undefined,
+            paperSize: effectiveRoute.paperSize,
+            copies: effectiveRoute.copies,
           });
-        } else {
-          window.print();
+          if (res?.success) {
+            setToastKind('success');
+            setStatusMessage(`Sent ${title} to ${res.printerUsed || effectiveRoute.deviceName || effectiveRoute.mode}`);
+            closeDelayMs = 1400;
+          } else {
+            setToastKind('error');
+            setStatusMessage(
+              res?.error || 'Printer not configured — open Settings → Print Settings.'
+            );
+            closeDelayMs = 2800;
+          }
+        } else if (window.api?.printHtml) {
+          const res = await window.api.printHtml(html, {
+            silent: true,
+            deviceName: effectiveRoute.deviceName || undefined,
+            isThermal: effectiveRoute.isThermal,
+            paperSize: effectiveRoute.paperSize,
+            orientation: config.orientation,
+            copies: effectiveRoute.copies,
+          });
+          setToastKind(res?.success ? 'success' : 'error');
+          setStatusMessage(
+            res?.success
+              ? `Sent ${title} to ${effectiveRoute.deviceName || 'Default Printer'}`
+              : res?.error || 'Print failed'
+          );
+          closeDelayMs = res?.success ? 1400 : 2800;
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('[UniversalPrintPreview] Direct silent print failed:', err);
+        setToastKind('error');
+        setStatusMessage(err?.message || 'Direct silent print failed.');
+        closeDelayMs = 2800;
       } finally {
-        onClose();
+        window.setTimeout(() => onClose(), closeDelayMs);
       }
     }, 180);
 
     return () => window.clearTimeout(timer);
-  }, [isDirectSalesPrint, target, config, onClose]);
+  }, [isDirectSalesPrint, target, config, routedPrint, onClose]);
 
   if (!isOpen || !target) return null;
 
@@ -535,22 +578,37 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
 
   if (isDirectSalesPrint) {
     const directDevice =
-      isInvoiceTarget && mode === 'thermal'
-        ? config.thermalPrinterName || 'Default Thermal Printer'
-        : config.defaultRegularPrinter || 'Default System Printer';
+      routedPrint.deviceName ||
+      (routedPrint.isThermal ? 'Thermal Printer' : 'Normal Printer');
 
     return (
       <>
-        <div className="fixed bottom-4 right-4 z-[120] bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2 text-xs font-semibold">
-          <Printer className="w-4 h-4 text-emerald-400 animate-pulse" />
-          <span>Printing directly to {directDevice}...</span>
+        <div
+          className={`fixed bottom-4 right-4 z-[120] px-4 py-2.5 rounded-xl shadow-2xl border flex items-center gap-2 text-xs font-semibold ${
+            toastKind === 'error'
+              ? 'bg-rose-950 text-rose-100 border-rose-700'
+              : toastKind === 'success'
+                ? 'bg-emerald-950 text-emerald-100 border-emerald-700'
+                : 'bg-slate-900 text-white border-slate-700'
+          }`}
+        >
+          <Printer
+            className={`w-4 h-4 shrink-0 ${
+              toastKind === 'error'
+                ? 'text-rose-400'
+                : toastKind === 'success'
+                  ? 'text-emerald-400'
+                  : 'text-sky-400 animate-pulse'
+            }`}
+          />
+          <span>{statusMessage || `Sending ${docTitle} to ${directDevice}...`}</span>
         </div>
         <div className="fixed -left-[10000px] top-0 pointer-events-none opacity-0" aria-hidden="true">
           <div id={containerId}>
-            {target.kind === 'sale' ? (
+            {target.kind === 'sale' || target.kind === 'purchase' ? (
               mode === 'thermal' ? (
                 <ThermalReceiptTemplate
-                  kind="sale"
+                  kind={target.kind}
                   transaction={enrichedTransaction || target.transaction}
                   config={effectiveConfig}
                   company={activeCompany}
@@ -561,7 +619,7 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                 Array.from({ length: copyCount }).map((_, idx) => (
                   <div key={idx} className="print-copy-page bg-white">
                     <RegularInvoiceTemplate
-                      kind="sale"
+                      kind={target.kind}
                       transaction={enrichedTransaction || target.transaction}
                       config={effectiveConfig}
                       company={activeCompany}
@@ -583,7 +641,13 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
                 company={activeCompany}
                 previousPartyBalance={target.previousPartyBalance}
               />
-            ) : null}
+            ) : (
+              <ReportAndRegisterPrintTemplate
+                report={target.report}
+                config={effectiveConfig}
+                company={activeCompany}
+              />
+            )}
           </div>
         </div>
       </>
