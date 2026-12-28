@@ -5,6 +5,7 @@ import type { Duplex } from 'stream';
 import dgram from 'dgram';
 import crypto from 'crypto';
 import os from 'os';
+import zlib from 'zlib';
 import { getDatabaseConnection, hasActiveDatabaseConnection, SQLiteConnection } from '../db/connection';
 import { CompanyManager } from '../main/company-manager';
 import { SecureVaultService } from './secure-vault.service';
@@ -15,6 +16,66 @@ import { DiscoveredLanHost, SyncOutboxEvent } from '../../src/types/sync';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const UDP_DISCOVERY_PORT = 47821;
+const VIRTUAL_ADAPTER_RE = /loopback|vethernet|wsl|hyper-v|docker|tailscale|zerotier|vmware|virtualbox/i;
+
+/**
+ * Unwraps Node 22 / undici generic "fetch failed" errors to expose real network cause codes.
+ */
+export function formatLanFetchError(err: any, hostIp: string, hostPort: number): string {
+  const code = String(err?.cause?.code || err?.code || '').toUpperCase();
+  const name = String(err?.name || '');
+  const baseMsg = String(err?.message || 'Network error');
+
+  if (code === 'ECONNREFUSED') {
+    return `Connection refused by ${hostIp}:${hostPort}. Make sure the Host PC app is open and Host Mode is enabled.`;
+  }
+  if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT' || name === 'AbortError') {
+    return `Connection timed out reaching ${hostIp}:${hostPort}. Check that the Host IP hasn't changed and Windows Firewall allows TCP ${hostPort}.`;
+  }
+  if (code === 'EHOSTUNREACH' || code === 'ENETUNREACH') {
+    return `Host ${hostIp} is unreachable. Verify both PCs are on the same Wi-Fi/LAN network.`;
+  }
+  if (code === 'UND_ERR_HEADERS_TIMEOUT' || code === 'UND_ERR_BODY_TIMEOUT' || code === 'ECONNRESET') {
+    return `Host ${hostIp} took too long or dropped the connection during transfer. Please retry.`;
+  }
+  return code ? `${baseMsg} (${code})` : baseMsg;
+}
+
+/** Computes an IPv4 directed subnet broadcast address from an IP and dotted netmask. */
+export function computeDirectedBroadcast(ip: string, netmask: string): string | null {
+  const ipParts = String(ip || '').trim().split('.').map(Number);
+  const maskParts = String(netmask || '').trim().split('.').map(Number);
+  if (ipParts.length !== 4 || maskParts.length !== 4) return null;
+  if ([...ipParts, ...maskParts].some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+
+  const ipInt =
+    (((ipParts[0] << 24) | (ipParts[1] << 16) | (ipParts[2] << 8) | ipParts[3]) >>> 0);
+  const maskInt =
+    (((maskParts[0] << 24) | (maskParts[1] << 16) | (maskParts[2] << 8) | maskParts[3]) >>> 0);
+  const bcastInt = (ipInt | (~maskInt >>> 0)) >>> 0;
+
+  return [
+    (bcastInt >>> 24) & 0xff,
+    (bcastInt >>> 16) & 0xff,
+    (bcastInt >>> 8) & 0xff,
+    bcastInt & 0xff,
+  ].join('.');
+}
+
+/** Returns deduplicated directed subnet broadcast IPs for active non-virtual IPv4 NICs + 255.255.255.255. */
+export function getDirectedBroadcastAddresses(): string[] {
+  const targets = new Set<string>(['255.255.255.255']);
+  const nets = os.networkInterfaces();
+  for (const [ifaceName, entries] of Object.entries(nets)) {
+    if (!entries || VIRTUAL_ADAPTER_RE.test(ifaceName)) continue;
+    for (const info of entries) {
+      if (info.family !== 'IPv4' || info.internal || !info.netmask) continue;
+      const bcast = computeDirectedBroadcast(info.address, info.netmask);
+      if (bcast) targets.add(bcast);
+    }
+  }
+  return Array.from(targets);
+}
 
 interface ConnectedClient {
   connId: string;
@@ -364,12 +425,14 @@ export class LanSyncService {
           // ignore invalid datagrams
         }
       });
-      sock.on('error', () => undefined);
+      sock.on('error', (err) => {
+        console.warn('[LAN-Sync] UDP discovery listener error:', err?.message || err);
+      });
       sock.bind(UDP_DISCOVERY_PORT, () => {
         try {
           sock.setBroadcast(true);
-        } catch {
-          // ignore
+        } catch (err: any) {
+          console.warn('[LAN-Sync] Failed to enable UDP broadcast on listener:', err?.message || err);
         }
       });
       this.udpDiscoveryListener = sock;
@@ -765,10 +828,27 @@ export class LanSyncService {
             percent: 15,
           });
           try {
+            res.setTimeout(180_000);
             const snapshot = SyncEngineService.exportFullCompanySnapshot(db);
             const curProg = this.activeHostBootstrapByDeviceId.get(bootKey);
             if (curProg) curProg.updatedAt = Date.now();
-            res.end(JSON.stringify({ success: true, snapshot }));
+            const rawBuf = Buffer.from(JSON.stringify({ success: true, snapshot }), 'utf-8');
+            const acceptEnc = String(req.headers['accept-encoding'] || '');
+            if (acceptEnc.includes('gzip') && rawBuf.byteLength > 4096) {
+              zlib.gzip(rawBuf, (gzErr, gzBuf) => {
+                if (gzErr || !gzBuf) {
+                  res.setHeader('Content-Length', rawBuf.byteLength);
+                  res.end(rawBuf);
+                  return;
+                }
+                res.setHeader('Content-Encoding', 'gzip');
+                res.setHeader('Content-Length', gzBuf.byteLength);
+                res.end(gzBuf);
+              });
+            } else {
+              res.setHeader('Content-Length', rawBuf.byteLength);
+              res.end(rawBuf);
+            }
           } catch (bootErr) {
             this.clearHostBootstrapProgress(bootKey, bootName);
             throw bootErr;
@@ -1042,6 +1122,7 @@ export class LanSyncService {
         const addr = server.address();
         this.hostPort = typeof addr === 'object' && addr ? addr.port : targetPort;
         this.server = server;
+        console.log(`[LAN-Sync] Host listening on 0.0.0.0:${this.hostPort} (IPs: ${this.getLocalIpv4Addresses().join(', ') || 'none'})`);
         resolve();
       });
     });
@@ -1098,10 +1179,17 @@ export class LanSyncService {
           }),
           'utf-8'
         );
-        try {
-          this.udpBroadcastSocket.send(payload, 0, payload.length, UDP_DISCOVERY_PORT, '255.255.255.255');
-        } catch {
-          // ignore broadcast failure
+        const targets = getDirectedBroadcastAddresses();
+        for (const targetIp of targets) {
+          try {
+            this.udpBroadcastSocket.send(payload, 0, payload.length, UDP_DISCOVERY_PORT, targetIp, (err) => {
+              if (err && targetIp === '255.255.255.255') {
+                console.warn(`[LAN-Sync] UDP beacon send failed (${targetIp}:${UDP_DISCOVERY_PORT}):`, err.message);
+              }
+            });
+          } catch (err: any) {
+            console.warn(`[LAN-Sync] UDP beacon exception (${targetIp}:${UDP_DISCOVERY_PORT}):`, err?.message || err);
+          }
         }
       };
 
@@ -1239,15 +1327,23 @@ export class LanSyncService {
     companyManager?: CompanyManager
   ): Promise<{ success: boolean; hostDeviceName?: string; companyUuid?: string; upsertedRows?: number; error?: string }> {
     const cfg = SecureVaultService.getSyncConfig();
-    const pairRes = await fetch(`http://${hostIp}:${hostPort}/api/sync/pair`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pairingPin: pairingPin.trim(),
-        deviceId: cfg.deviceId,
-        deviceName: cfg.deviceName,
-      }),
-    });
+    let pairRes: Response;
+    const pairCtrl = new AbortController();
+    const pairTimer = setTimeout(() => pairCtrl.abort(), 10_000);
+    try {
+      pairRes = await fetch(`http://${hostIp}:${hostPort}/api/sync/pair`, {
+        method: 'POST',
+        signal: pairCtrl.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pairingPin: pairingPin.trim(),
+          deviceId: cfg.deviceId,
+          deviceName: cfg.deviceName,
+        }),
+      }).finally(() => clearTimeout(pairTimer));
+    } catch (err: any) {
+      return { success: false, error: formatLanFetchError(err, hostIp, hostPort) };
+    }
     const pairJson = (await pairRes.json()) as any;
     if (!pairRes.ok || !pairJson.success || !pairJson.authToken) {
       return { success: false, error: pairJson.error || `Pairing failed (HTTP ${pairRes.status})` };
@@ -1364,16 +1460,29 @@ export class LanSyncService {
     let succeeded = false;
     try {
       await this.notifyProgress('Downloading Company Snapshot', 15);
-      const res = await fetch(
-        `http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/bootstrap`,
-        {
-          headers: {
-            Authorization: `Bearer ${cfg.pairedHostToken}`,
-            'x-device-id': cfg.deviceId,
-            'x-device-name': cfg.deviceName,
-          },
-        }
-      );
+      const bootCtrl = new AbortController();
+      const bootTimer = setTimeout(() => bootCtrl.abort(), 120_000);
+      let res: Response;
+      try {
+        res = await fetch(
+          `http://${cfg.pairedHostIp}:${cfg.pairedHostPort}/api/sync/bootstrap`,
+          {
+            signal: bootCtrl.signal,
+            headers: {
+              Authorization: `Bearer ${cfg.pairedHostToken}`,
+              'Accept-Encoding': 'gzip',
+              'x-device-id': cfg.deviceId,
+              'x-device-name': cfg.deviceName,
+            },
+          }
+        ).finally(() => clearTimeout(bootTimer));
+      } catch (err: any) {
+        return {
+          success: false,
+          upsertedRows: 0,
+          error: formatLanFetchError(err, cfg.pairedHostIp, cfg.pairedHostPort || 47820),
+        };
+      }
       const json = (await res.json()) as any;
       if (!res.ok || !json.success || !json.snapshot) {
         return { success: false, upsertedRows: 0, error: json.error || 'Bootstrap download failed.' };
@@ -1905,9 +2014,7 @@ export class LanSyncService {
     } catch (err: any) {
       const stale = !this.clientLastLanSuccessAt || Date.now() - this.clientLastLanSuccessAt >= LAN_HYSTERESIS_MS;
       if (!this.clientConnected && stale) {
-        this.clientError = err?.name === 'AbortError'
-          ? `Timeout connecting to ${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}`
-          : err?.message || 'LAN Host unreachable';
+        this.clientError = formatLanFetchError(err, cfg.pairedHostIp, cfg.pairedHostPort || 47820);
         this.scheduleStatusChangedEmit();
       }
       return { pushed: 0, pulled: 0, ok: false };
@@ -1943,29 +2050,37 @@ export class LanSyncService {
     }
 
     if (cfg.pairedHostIp && cfg.pairedHostToken) {
-      const res = await fetch(`http://${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}/api/sync/push`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.pairedHostToken}`,
-          'x-device-id': cfg.deviceId,
-          'x-device-name': cfg.deviceName,
-        },
-        body: JSON.stringify({
-          sourceDeviceId: cfg.deviceId,
-          sourceDeviceName: cfg.deviceName,
-          events: pending,
-        }),
-      });
-      const pushJson = (await res.json().catch(() => ({}))) as any;
-      if (res.ok && pushJson.success !== false) {
-        const deferredSet = new Set<string>(Array.isArray(pushJson.deferredEventUuids) ? pushJson.deferredEventUuids : []);
-        const syncedUuids = pending.map((p) => p.event_uuid).filter((id) => !deferredSet.has(id));
-        if (syncedUuids.length > 0) {
-          SyncEngineService.markOutboxSynced('lan', syncedUuids, db);
+      const pushCtrl = new AbortController();
+      const pushTimer = setTimeout(() => pushCtrl.abort(), 10_000);
+      try {
+        const res = await fetch(`http://${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}/api/sync/push`, {
+          method: 'POST',
+          signal: pushCtrl.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${cfg.pairedHostToken}`,
+            'x-device-id': cfg.deviceId,
+            'x-device-name': cfg.deviceName,
+          },
+          body: JSON.stringify({
+            sourceDeviceId: cfg.deviceId,
+            sourceDeviceName: cfg.deviceName,
+            events: pending,
+          }),
+        }).finally(() => clearTimeout(pushTimer));
+        const pushJson = (await res.json().catch(() => ({}))) as any;
+        if (res.ok && pushJson.success !== false) {
+          const deferredSet = new Set<string>(Array.isArray(pushJson.deferredEventUuids) ? pushJson.deferredEventUuids : []);
+          const syncedUuids = pending.map((p) => p.event_uuid).filter((id) => !deferredSet.has(id));
+          if (syncedUuids.length > 0) {
+            SyncEngineService.markOutboxSynced('lan', syncedUuids, db);
+          }
+          this.lanLastSyncUtc = new Date().toISOString();
+          return syncedUuids.length;
         }
-        this.lanLastSyncUtc = new Date().toISOString();
-        return syncedUuids.length;
+      } catch (err: any) {
+        this.clientError = formatLanFetchError(err, cfg.pairedHostIp, cfg.pairedHostPort || 47820);
+        this.scheduleStatusChangedEmit();
       }
     }
     return 0;
@@ -1983,16 +2098,19 @@ export class LanSyncService {
       const qs = new URLSearchParams();
       if (since) qs.set('since', since);
       qs.set('sinceSeq', String(sinceSeq));
+      const pullCtrl = new AbortController();
+      const pullTimer = setTimeout(() => pullCtrl.abort(), 10_000);
       const res = await fetch(
         `http://${cfg.pairedHostIp}:${cfg.pairedHostPort || 47820}/api/sync/deltas?${qs.toString()}`,
         {
+          signal: pullCtrl.signal,
           headers: {
             Authorization: `Bearer ${cfg.pairedHostToken}`,
             'x-device-id': cfg.deviceId,
             'x-device-name': cfg.deviceName,
           },
         }
-      );
+      ).finally(() => clearTimeout(pullTimer));
       const json = (await res.json()) as any;
       if (res.ok && json.success && Array.isArray(json.events)) {
         let appliedCount = 0;
@@ -2051,7 +2169,7 @@ export class LanSyncService {
     const startedMs = Date.now();
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 3500);
+      const t = setTimeout(() => ctrl.abort(), 4000);
       const res = await fetch(`http://${hostIp}:${hostPort}/health`, {
         signal: ctrl.signal,
         headers: { 'x-device-id': cfg.deviceId, 'x-device-name': cfg.deviceName },
@@ -2092,17 +2210,14 @@ export class LanSyncService {
         diagnostic: `Reachable (${latencyMs}ms). Host "${json.deviceName || hostIp}" listening on :${hostPort}.`,
       };
     } catch (err: any) {
-      const isTimeout = err?.name === 'AbortError';
-      const msg = isTimeout
-        ? `Timed out reaching ${hostIp}:${hostPort} after 3.5s.`
-        : err?.message || `Failed to connect to ${hostIp}:${hostPort}`;
+      const msg = formatLanFetchError(err, hostIp, hostPort);
       return {
         success: false,
         hostIp,
         hostPort,
         error: msg,
         diagnostic:
-          `Windows Firewall / Wi-Fi Check: On Host PC (${hostIp}), allow inbound TCP port ${hostPort} & UDP port 47821 in Windows Defender Firewall, set Wi-Fi profile to "Private", and verify both PCs are on the same subnet.`,
+          `Windows Firewall / Wi-Fi Check: Click "Allow in Windows Firewall" on the Host PC (${hostIp}) to enable TCP ${hostPort} & UDP 47821, set Wi-Fi profile to "Private", and verify both PCs are on the same subnet.`,
       };
     }
   }

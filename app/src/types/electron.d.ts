@@ -1092,6 +1092,7 @@ export interface ElectronAPI {
     diagnostic?: string;
     status?: SyncStatusSnapshot;
   }>;
+  allowWindowsFirewall: () => Promise<{ success: boolean; message: string }>;
   reconnectLan: () => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
   updateSyncConfig: (partial: Partial<SyncDeviceConfig>) => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;
   regenerateLanPairingPin: () => Promise<{ success: boolean; status?: SyncStatusSnapshot; error?: string }>;

@@ -1203,6 +1203,26 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                           <span>{testingLan ? 'Testing...' : 'Test LAN Connection'}</span>
                         </Button>
 
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={async () => {
+                            try {
+                              const r = await window.api.allowWindowsFirewall();
+                              onFeedback(r.success ? 'success' : 'error', r.message);
+                            } catch (err: any) {
+                              onFeedback('error', err?.message || 'Failed to update Windows Firewall rules.');
+                            }
+                          }}
+                          className="text-xs gap-1.5"
+                          title="Add Windows Defender Firewall allow rules for TCP 47820 and UDP 47821"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
+                          <span>Allow in Windows Firewall</span>
+                        </Button>
+
                         {cfg.pairedHostIp && (
                           <Button
                             type="button"
@@ -1246,6 +1266,23 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                       >
                         <div className="font-bold">{lanTestResult.message}</div>
                         {lanTestResult.diagnostic && <div className="mt-0.5 opacity-90">{lanTestResult.diagnostic}</div>}
+                        {!lanTestResult.success && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const r = await window.api.allowWindowsFirewall();
+                                onFeedback(r.success ? 'success' : 'error', r.message);
+                              } catch (err: any) {
+                                onFeedback('error', err?.message || 'Failed to update Windows Firewall rules.');
+                              }
+                            }}
+                            className="mt-2 inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/20 dark:text-rose-200"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Allow in Windows Firewall</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

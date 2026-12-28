@@ -1,4 +1,5 @@
 import { ipcMain, powerMonitor } from 'electron';
+import { execFile } from 'child_process';
 import { CompanyManager } from '../main/company-manager';
 import { DeviceIdentityService } from '../main/device-identity';
 import { hasActiveDatabaseConnection } from '../db/connection';
@@ -267,6 +268,41 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
     } catch (err: any) {
       return { success: false, hosts: [], error: err.message };
     }
+  });
+
+  ipcMain.handle('sync:allowWindowsFirewall', async () => {
+    if (process.platform !== 'win32') {
+      return { success: false, message: 'Windows Firewall rules apply only on Windows PCs.' };
+    }
+    const cfg = SecureVaultService.getSyncConfig();
+    const port = Number(cfg.lanPort || 47820) || 47820;
+    const netshArgs =
+      `/c netsh advfirewall firewall delete rule name="BGS Billing LAN Sync (TCP ${port})" >nul 2>&1 & ` +
+      `netsh advfirewall firewall add rule name="BGS Billing LAN Sync (TCP ${port})" dir=in action=allow protocol=TCP localport=${port} profile=private,domain & ` +
+      `netsh advfirewall firewall delete rule name="BGS Billing LAN Discovery (UDP 47821)" >nul 2>&1 & ` +
+      `netsh advfirewall firewall add rule name="BGS Billing LAN Discovery (UDP 47821)" dir=in action=allow protocol=UDP localport=47821 profile=private,domain`;
+    const psCmd = `Start-Process -FilePath 'cmd.exe' -ArgumentList '${netshArgs.replace(/'/g, "''")}' -Verb RunAs -Wait -WindowStyle Hidden`;
+
+    return await new Promise<{ success: boolean; message: string }>((resolve) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psCmd],
+        { timeout: 60_000 },
+        (err) => {
+          if (err) {
+            resolve({
+              success: false,
+              message: `Firewall rule update cancelled or failed: ${err.message}`,
+            });
+          } else {
+            resolve({
+              success: true,
+              message: `Windows Firewall rules enabled for TCP ${port} and UDP 47821 (Private & Domain).`,
+            });
+          }
+        }
+      );
+    });
   });
 
   ipcMain.handle('sync:updateConfig', async (_, partial: Partial<SyncDeviceConfig>) => {

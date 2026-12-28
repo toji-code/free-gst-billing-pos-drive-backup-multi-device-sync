@@ -597,6 +597,7 @@ contextBridge.exposeInMainWorld('api', {
   discoverLanHosts: () => ipcRenderer.invoke('sync:discoverLanHosts'),
   testLanConnection: (input?: { hostIp?: string; hostPort?: number }) =>
     ipcRenderer.invoke('sync:testLanConnection', input),
+  allowWindowsFirewall: () => ipcRenderer.invoke('sync:allowWindowsFirewall'),
   reconnectLan: () => ipcRenderer.invoke('sync:reconnectLan'),
   updateSyncConfig: (partial: any) => ipcRenderer.invoke('sync:updateConfig', partial),
   regenerateLanPairingPin: () => ipcRenderer.invoke('sync:regeneratePin'),
