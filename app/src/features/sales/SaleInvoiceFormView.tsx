@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { usePrintStore } from '../../store/print.store';
+import { dispatchPrint } from '../../services/print-dispatcher';
 import {
   Plus,
   Trash2,
@@ -1415,8 +1417,18 @@ Thank you for your business!`;
 
     if (savedTxn) {
       const savedRef = savedTxn.txn_ref_number_char || activeDraft.voucherNumber || 'Voucher';
-      if (andPrint) {
-        openPrintModal(savedTxn);
+      const autoPrint = !editingTxn && Boolean(usePrintStore.getState().config.autoPrintOnSave);
+      if (andPrint || autoPrint) {
+        if (andPrint) {
+          openPrintModal(savedTxn);
+        } else {
+          void dispatchPrint({
+            module: 'sale',
+            kind: 'sale',
+            title: savedRef,
+            data: { transaction: savedTxn },
+          });
+        }
       } else if (!editingTxn) {
         const triggerKey: MessageTriggerKey | null =
           docType === TXN_TYPE_SALE_INVOICE

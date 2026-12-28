@@ -77,7 +77,7 @@ interface AuthState {
     pin?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   applySyncedSecurityPolicy: (status: SecurityStatusSnapshot) => void;
-  handleRevokedAndWiped: () => Promise<void>;
+  handleRevokedAndWiped: (companyName?: string) => Promise<void>;
   setUserPin: (userId: number, pin: string | null, ownerPassword?: string) => Promise<boolean>;
   setCurrentUser: (user: User) => void;
   canAccessRoute: (route: AppRoute) => boolean;
@@ -699,12 +699,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  handleRevokedAndWiped: async () => {
+  handleRevokedAndWiped: async (companyName?: string) => {
     await get().checkAuthStatus();
     set({
       isAuthenticated: false,
       isLocked: false,
-      error: 'Terminal access was revoked by Host PC and local company data has been securely wiped.',
+      error: `Access to ${companyName || 'this company'} was revoked by the Host PC.`,
     });
   },
 

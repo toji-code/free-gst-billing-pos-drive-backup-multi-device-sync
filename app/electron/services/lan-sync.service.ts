@@ -1352,6 +1352,9 @@ export class LanSyncService {
     // Rule 5A: Isolate joined Host company into its own company_uuid workspace (never merge into unrelated company)
     this.clientDbOverride = null;
     let targetDbPath: string | undefined;
+    if (pairJson.companyUuid) {
+      SecureVaultService.unmarkCompanyRevoked(String(pairJson.companyUuid));
+    }
     if (companyManager && pairJson.companyUuid) {
       const workspace = await companyManager.findOrCreateIsolatedWorkspaceForUuid({
         companyUuid: String(pairJson.companyUuid),

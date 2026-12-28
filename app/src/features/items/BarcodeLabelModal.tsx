@@ -8,6 +8,7 @@ import { cn } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
+import { dispatchPrint } from '../../services/print-dispatcher';
 
 interface BarcodeLabelModalProps {
   item: Item | null;
@@ -229,9 +230,12 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({ item, isOp
     }
 
     try {
-      await window.api.printHtml(html, {
-        isThermal: layout === 'thermal',
-        silent: false,
+      await dispatchPrint({
+        module: layout === 'thermal' ? 'pos' : 'reports',
+        kind: 'html',
+        title: `Barcode_${item.item_name || 'Label'}`,
+        data: html,
+        forceMode: layout === 'thermal' ? 'thermal' : 'normal',
       });
     } catch (err) {
       console.error('[Barcode] Print failed:', err);

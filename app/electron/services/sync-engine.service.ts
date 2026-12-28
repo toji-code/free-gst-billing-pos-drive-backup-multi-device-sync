@@ -207,6 +207,53 @@ export function emitFullCompanySyncProgress(payload: FullCompanySyncProgressPayl
 
 export const syncEventBus = new EventEmitter();
 
+// Shared in-process mutex preventing LAN Sync and Drive Delta Sync from racing on applyRemoteSyncBatch
+let syncBatchChain: Promise<unknown> = Promise.resolve();
+export function withSyncBatchLock<T>(fn: () => Promise<T> | T): Promise<T> {
+  const run = syncBatchChain.then(() => fn());
+  syncBatchChain = run.catch(() => undefined);
+  return run;
+}
+
+function recordSyncConflict(
+  db: SQLiteConnection,
+  entry: {
+    tableName: string;
+    recordUuid: string;
+    localPayload: unknown;
+    remotePayload: unknown;
+    winningSide: 'LOCAL' | 'REMOTE';
+    reason: string;
+  }
+): void {
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS sync_conflicts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      table_name TEXT,
+      record_uuid TEXT,
+      local_payload TEXT,
+      remote_payload TEXT,
+      winning_side TEXT,
+      reason TEXT,
+      resolved_at TEXT
+    )`);
+    db.prepare(
+      `INSERT INTO sync_conflicts (table_name, record_uuid, local_payload, remote_payload, winning_side, reason, resolved_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      entry.tableName,
+      entry.recordUuid,
+      JSON.stringify(entry.localPayload ?? null).slice(0, 4000),
+      JSON.stringify(entry.remotePayload ?? null).slice(0, 4000),
+      entry.winningSide,
+      entry.reason,
+      new Date().toISOString()
+    );
+  } catch {
+    // Audit logging must never abort sync processing
+  }
+}
+
 export interface FullCompanySnapshot {
   schemaVersion: number;
   generatedAtUtc: string;
@@ -771,6 +818,16 @@ export class SyncEngineService {
             ? incomingSeq < localSeq
             : Boolean(existingRow?.updated_at_utc && incomingUpdated < String(existingRow.updated_at_utc));
           if (!bypassTimestampLww && isStaleByClock) {
+            recordSyncConflict(db, {
+              tableName: desc.table,
+              recordUuid: incomingUuid,
+              localPayload: existingRow,
+              remotePayload: resolvedRow,
+              winningSide: 'LOCAL',
+              reason: hasMonotonicSeq
+                ? `seq ${localSeq} > ${incomingSeq}`
+                : `updated_at_utc ${existingRow?.updated_at_utc} > ${incomingUpdated}`,
+            });
             db.prepare(
               `INSERT OR IGNORE INTO sync_applied_events (event_uuid, source_device_id, table_name, record_uuid, applied_at_utc)
                VALUES (?, ?, ?, ?, ?)`

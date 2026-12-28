@@ -1400,6 +1400,7 @@ export class CompanyManager {
   public async executeRevokeAndWipe(companyIdOrUuid?: string): Promise<{
     wiped: boolean;
     companyUuid?: string;
+    companyName?: string;
     zeroCompanies: boolean;
   }> {
     if (this.isRevoking) {
@@ -1423,6 +1424,7 @@ export class CompanyManager {
       }
       if (targetKey) SecureVaultService.markCompanyRevoked(targetKey);
 
+      const wipedName = targets[0]?.name || 'this company';
       try {
         const { LanSyncService } = await import('../services/lan-sync.service');
         const { DriveDeltaSyncService } = await import('../services/drive-delta-sync.service');
@@ -1433,7 +1435,7 @@ export class CompanyManager {
         // ignore timer shutdown issues
       }
 
-      SecurityService.lockSession();
+      // Never lock the client device with a mystery PIN/password on revoke — simply detach and wipe the revoked company cleanly
       closeActiveDatabase();
       await new Promise((r) => setTimeout(r, 150));
 
@@ -1458,6 +1460,7 @@ export class CompanyManager {
       return {
         wiped: true,
         companyUuid: wipedUuid,
+        companyName: wipedName,
         zeroCompanies: this.registry.companies.length === 0,
       };
     } finally {

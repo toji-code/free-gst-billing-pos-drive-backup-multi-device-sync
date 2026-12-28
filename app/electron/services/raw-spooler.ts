@@ -56,8 +56,14 @@ export function sendRawEscPosToPrinter(
 
     const escapedPrinter = cleanPrinter.replace(/'/g, "''");
     const escapedFile = tmpFile.replace(/'/g, "''");
+    const dllPath = path.join(os.tmpdir(), 'bgs-raw-spooler-v1.dll');
+    const escapedDll = dllPath.replace(/'/g, "''");
     const psScript = `
-$code = @"
+$dll = '${escapedDll}'
+if (Test-Path $dll) {
+  [void][System.Reflection.Assembly]::LoadFrom($dll)
+} else {
+  $code = @"
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -104,7 +110,13 @@ public class RawPrinterHelper {
   }
 }
 "@
-Add-Type -TypeDefinition $code -Language CSharp
+  try {
+    Add-Type -TypeDefinition $code -Language CSharp -OutputAssembly $dll
+    [void][System.Reflection.Assembly]::LoadFrom($dll)
+  } catch {
+    Add-Type -TypeDefinition $code -Language CSharp
+  }
+}
 $ok = [RawPrinterHelper]::SendFile('${escapedPrinter}', '${escapedFile}')
 if (-not $ok) { exit 2 }
 `;

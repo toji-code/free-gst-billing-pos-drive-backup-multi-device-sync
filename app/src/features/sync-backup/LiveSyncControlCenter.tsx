@@ -1253,6 +1253,34 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                             <span>Sync Full Company Data from Host</span>
                           </Button>
                         )}
+
+                        {cfg.lanRole === 'CLIENT' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                const res = await window.api.updateSyncConfig({ lanRole: 'HOST' });
+                                if (res.success && res.status) {
+                                  setStatus(res.status);
+                                  onFeedback('success', 'This PC has been promoted to LAN Host and is now broadcasting on the local network.');
+                                } else {
+                                  onFeedback('error', res.error || 'Failed to promote this PC as Host.');
+                                }
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                            className="text-xs gap-1.5"
+                            title="Switch this PC to Host role if it holds the newer working database"
+                          >
+                            <Server className="w-3.5 h-3.5 text-amber-500" />
+                            <span>Promote This PC as Host</span>
+                          </Button>
+                        )}
                       </div>
                     </div>
 
