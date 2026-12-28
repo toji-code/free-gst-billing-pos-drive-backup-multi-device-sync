@@ -14,7 +14,13 @@ import {
   PaperSizeThermal,
   PrintModuleKey,
   PrintModuleRoute,
+  RegularThemeId,
+  ThermalThemeId,
 } from '../../types/print';
+import {
+  getTemplateDisplayName,
+  PrintTemplateGalleryModal,
+} from './PrintTemplateGalleryModal';
 import { dispatchPrint } from '../../services/print-dispatcher';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
@@ -46,6 +52,7 @@ export const PrintSettingsDesigner: React.FC = () => {
   const [testingThermal, setTestingThermal] = useState(false);
   const [testingRegular, setTestingRegular] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [galleryMode, setGalleryMode] = useState<'thermal' | 'regular' | null>(null);
 
   useEffect(() => {
     void loadConfig();
@@ -244,25 +251,41 @@ export const PrintSettingsDesigner: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-5 pt-2 border-t border-border/60">
-          <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(config.thermalAutoCut)}
-              onChange={(e) => updateConfig({ thermalAutoCut: e.target.checked })}
-              className="rounded border-border"
-            />
-            Auto-Cut Paper
-          </label>
-          <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(config.thermalOpenCashDrawer)}
-              onChange={(e) => updateConfig({ thermalOpenCashDrawer: e.target.checked })}
-              className="rounded border-border"
-            />
-            Open Cash Drawer
-          </label>
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-border/60">
+          <div className="flex flex-wrap gap-5">
+            <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(config.thermalAutoCut)}
+                onChange={(e) => updateConfig({ thermalAutoCut: e.target.checked })}
+                className="rounded border-border"
+              />
+              Auto-Cut Paper
+            </label>
+            <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(config.thermalOpenCashDrawer)}
+                onChange={(e) => updateConfig({ thermalOpenCashDrawer: e.target.checked })}
+                className="rounded border-border"
+              />
+              Open Cash Drawer
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-muted-foreground">
+              Template: <strong className="text-foreground">{getTemplateDisplayName('thermal', config.thermalTheme)}</strong>
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setGalleryMode('thermal')}
+              className="text-xs h-8"
+            >
+              Select Thermal Template
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -341,6 +364,20 @@ export const PrintSettingsDesigner: React.FC = () => {
               ))}
             </ModernSelect>
           </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border/60">
+          <span className="text-[11px] text-muted-foreground">
+            Template: <strong className="text-foreground">{getTemplateDisplayName('regular', config.regularTheme)}</strong>
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setGalleryMode('regular')}
+            className="text-xs h-8"
+          >
+            Select Regular Template
+          </Button>
         </div>
       </div>
 
@@ -434,6 +471,22 @@ export const PrintSettingsDesigner: React.FC = () => {
           />
         </div>
       </div>
+
+      <PrintTemplateGalleryModal
+        isOpen={galleryMode !== null}
+        mode={galleryMode || 'thermal'}
+        selectedTemplateId={
+          galleryMode === 'regular' ? config.regularTheme || 'tally' : config.thermalTheme || 'theme2'
+        }
+        onSelect={(templateId) => {
+          if (galleryMode === 'regular') {
+            void updateConfig({ regularTheme: templateId as RegularThemeId });
+          } else {
+            void updateConfig({ thermalTheme: templateId as ThermalThemeId });
+          }
+        }}
+        onClose={() => setGalleryMode(null)}
+      />
     </div>
   );
 };

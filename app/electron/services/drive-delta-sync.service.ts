@@ -5,7 +5,7 @@ import { DeviceIdentityService } from '../main/device-identity';
 import { buildDriveMultipartBody } from './google-drive-backup.service';
 import { SecureVaultService } from './secure-vault.service';
 import { SecurityService } from './security.service';
-import { FullCompanySnapshot, SyncEngineService, syncEventBus } from './sync-engine.service';
+import { FullCompanySnapshot, SyncEngineService, syncEventBus, withSyncBatchLock } from './sync-engine.service';
 import { DiscoveredCloudCompany, SyncOutboxEvent } from '../../src/types/sync';
 
 const LIVE_SYNC_ROOT_FOLDER = 'BGS_Live_Sync';
@@ -974,14 +974,16 @@ export class DriveDeltaSyncService {
           continue;
         }
 
-        const res = SyncEngineService.applyRemoteSyncBatch(
-          packet.events,
-          {
-            deviceId: packet.deviceId || f.appProperties?.deviceId || 'drive-peer',
-            deviceName: packet.deviceName || f.appProperties?.deviceName || 'Remote PC',
-            transport: 'DRIVE',
-          },
-          db
+        const res = await withSyncBatchLock(() =>
+          SyncEngineService.applyRemoteSyncBatch(
+            packet.events,
+            {
+              deviceId: packet.deviceId || f.appProperties?.deviceId || 'drive-peer',
+              deviceName: packet.deviceName || f.appProperties?.deviceName || 'Remote PC',
+              transport: 'DRIVE',
+            },
+            db
+          )
         );
         pulledCount += res.applied;
         if (createdTime && (!latestCursor || createdTime > latestCursor)) {

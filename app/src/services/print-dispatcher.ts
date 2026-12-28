@@ -177,8 +177,17 @@ export function buildDeterministicPrintHtml(
   }
 
   const doc = mapToThermalDoc(data, config, company);
+  const thermalTpl = config.thermalTheme || 'theme2';
+  const regularTpl = config.regularTheme || 'tally';
+  const isBoldHeader = isThermal && thermalTpl === 'theme4';
+  const isCompact = (isThermal && thermalTpl === 'theme3') || (!isThermal && regularTpl === 'compact-half');
+  const isExecRegular = !isThermal && regularTpl === 'modern';
+  const isGridRegular = !isThermal && (regularTpl === 'tally' || regularTpl === 'distributor-grid');
+  const cellPad = isCompact ? '2px 3px' : '4px 6px';
+  const tableBorderStyle = isGridRegular ? 'border:1px solid #334155;' : '';
+
   const weight = isThermal
-    ? config.thermalDarkness === 'extra-dark'
+    ? config.thermalDarkness === 'extra-dark' || isBoldHeader
       ? 800
       : config.thermalDarkness === 'normal'
         ? 600
@@ -188,42 +197,42 @@ export function buildDeterministicPrintHtml(
     .map(
       (li) => `
       <tr>
-        <td style="text-align:left;padding:3px 4px;border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};">${escapeHtml(li.name)}</td>
-        <td style="text-align:right;padding:3px 4px;border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};">${li.qty}</td>
-        <td style="text-align:right;padding:3px 4px;border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};">${li.rate.toFixed(2)}</td>
-        <td style="text-align:right;padding:3px 4px;border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};">${li.amount.toFixed(2)}</td>
+        <td style="text-align:left;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};${tableBorderStyle}">${escapeHtml(li.name)}</td>
+        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};${tableBorderStyle}">${li.qty}</td>
+        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};${tableBorderStyle}">${li.rate.toFixed(2)}</td>
+        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};${tableBorderStyle}">${li.amount.toFixed(2)}</td>
       </tr>`
     )
     .join('');
 
   const bodyHtml = `
-    <div style="font-family:${isThermal ? '"Courier New",Consolas,monospace' : 'Inter,Arial,sans-serif'};color:#000;font-weight:${weight};padding:${isThermal ? '2mm' : '8px'};">
-      <div style="text-align:center;">
-        <div style="font-size:${isThermal ? '14px' : '18px'};font-weight:800;">${escapeHtml(doc.companyName)}</div>
+    <div data-template="${escapeHtml(isThermal ? thermalTpl : regularTpl)}" style="font-family:${isThermal ? '"Courier New",Consolas,monospace' : 'Inter,Arial,sans-serif'};color:#000;font-weight:${weight};padding:${isThermal ? '2mm' : isCompact ? '6px' : '10px'};">
+      <div style="text-align:center;${isExecRegular ? 'background:#0f172a;color:#fff;padding:10px;border-radius:6px;' : isBoldHeader ? 'border-bottom:2px solid #000;padding-bottom:4px;' : ''}">
+        <div style="font-size:${isThermal ? (isBoldHeader ? '16px' : '14px') : isCompact ? '15px' : '18px'};font-weight:800;">${escapeHtml(doc.companyName)}</div>
         ${doc.companyAddress ? `<div style="font-size:11px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
         ${doc.companyPhone ? `<div style="font-size:11px;">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
         ${doc.companyGstin ? `<div style="font-size:11px;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
       </div>
-      <hr style="border:0;border-top:1.5px solid #000;margin:6px 0;" />
-      <div style="display:flex;justify-content:space-between;font-size:11px;">
+      <hr style="border:0;border-top:${isBoldHeader ? '2px dashed' : '1.5px solid'} #000;margin:6px 0;" />
+      <div style="display:flex;justify-content:space-between;font-size:${isCompact ? '10px' : '11px'};">
         <span><strong>Bill:</strong> ${escapeHtml(doc.refNumber)}</span>
         <span>${escapeHtml(doc.date)}</span>
       </div>
       ${doc.partyName ? `<div style="font-size:11px;margin-top:2px;"><strong>Party:</strong> ${escapeHtml(doc.partyName)}</div>` : ''}
-      <table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:6px;">
+      <table style="width:100%;border-collapse:collapse;font-size:${isCompact ? '10px' : '11px'};margin-top:6px;${tableBorderStyle}">
         <thead>
-          <tr style="border-bottom:1.5px solid #000;">
-            <th style="text-align:left;padding:3px 4px;">ITEM</th>
-            <th style="text-align:right;padding:3px 4px;">QTY</th>
-            <th style="text-align:right;padding:3px 4px;">RATE</th>
-            <th style="text-align:right;padding:3px 4px;">AMT</th>
+          <tr style="border-bottom:1.5px solid #000;${isGridRegular ? 'background:#f1f5f9;' : ''}">
+            <th style="text-align:left;padding:${cellPad};${tableBorderStyle}">ITEM</th>
+            <th style="text-align:right;padding:${cellPad};${tableBorderStyle}">QTY</th>
+            <th style="text-align:right;padding:${cellPad};${tableBorderStyle}">RATE</th>
+            <th style="text-align:right;padding:${cellPad};${tableBorderStyle}">AMT</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
       <div style="margin-top:8px;font-size:12px;">
         ${doc.taxAmount && doc.taxAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>GST Tax</span><span>Rs. ${doc.taxAmount.toFixed(2)}</span></div>` : ''}
-        <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;margin-top:2px;"><span>TOTAL</span><span>Rs. ${doc.grandTotal.toFixed(2)}</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;margin-top:2px;${isBoldHeader ? 'border:1.5px solid #000;padding:3px 6px;' : ''}"><span>TOTAL</span><span>Rs. ${doc.grandTotal.toFixed(2)}</span></div>
         ${doc.paidAmount && doc.paidAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Received</span><span>Rs. ${doc.paidAmount.toFixed(2)}</span></div>` : ''}
         ${doc.balanceDue && doc.balanceDue > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Balance Due</span><span>Rs. ${doc.balanceDue.toFixed(2)}</span></div>` : ''}
       </div>

@@ -441,7 +441,10 @@ export const POSBillingView: React.FC = () => {
       );
       return;
     }
-    const effectivePrint = andPrint || autoPrintOnCheckout;
+    const effectivePrint =
+      andPrint ||
+      autoPrintOnCheckout ||
+      Boolean(usePrintStore.getState().config.autoPrintOnSave);
     const baseMeta = getBaseCurrencyMeta(posSettings);
     const fxCfg = getActiveCurrenciesList(posSettings).find(
       (c) => c.code.toUpperCase() === selectedCurrencyCode.toUpperCase()
