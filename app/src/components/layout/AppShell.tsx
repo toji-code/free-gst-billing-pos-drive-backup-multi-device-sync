@@ -676,7 +676,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       <div className="flex flex-1 overflow-hidden relative">
         <LeftSidebar />
 
-        <div className="flex-1 flex flex-col overflow-hidden bg-background">
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-background">
           {activeCompany?.isFiscalArchive && (
             <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 flex items-center justify-between text-xs">
               <span className="font-semibold text-amber-800 dark:text-amber-300">

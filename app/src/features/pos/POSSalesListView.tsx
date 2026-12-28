@@ -206,6 +206,16 @@ export const POSSalesListView: React.FC = () => {
     status: (t) => t.txn_status || 0,
   });
 
+  useEffect(() => {
+    const onCtrlP = () => {
+      if (sortedAndFilteredTxns.length > 0) {
+        void handleOpenPrint(sortedAndFilteredTxns[0]);
+      }
+    };
+    window.addEventListener('bgs:ctrl-p', onCtrlP);
+    return () => window.removeEventListener('bgs:ctrl-p', onCtrlP);
+  }, [sortedAndFilteredTxns]);
+
   const { captureForOverlay, restoreAfterOverlay } = useRouteNavigationState({
     route: 'sales-pos',
     filters: {

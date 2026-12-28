@@ -121,6 +121,16 @@ export const PurchasesListView: React.FC = () => {
   const wasEditorOpenRef = useRef(isEditorOpen);
 
   useEffect(() => {
+    const onCtrlP = () => {
+      if (transactions.length > 0) {
+        openPrintModal(transactions[0]);
+      }
+    };
+    window.addEventListener('bgs:ctrl-p', onCtrlP);
+    return () => window.removeEventListener('bgs:ctrl-p', onCtrlP);
+  }, [transactions, openPrintModal]);
+
+  useEffect(() => {
     if (isEditorOpen) return;
     const mainEl = document.querySelector('[data-main-scroll="true"]') as HTMLElement | null;
     if (!mainEl) return;

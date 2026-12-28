@@ -29,6 +29,7 @@ export interface ThermalDocumentData {
 export interface ThermalBuildOptions {
   rollWidth?: '58mm' | '80mm';
   darkness?: 'normal' | 'dark' | 'extra-dark';
+  thermalTheme?: string;
   autoCut?: boolean;
   openDrawer?: boolean;
   showUpiQr?: boolean;
@@ -116,6 +117,11 @@ export function buildThermalEscPosBuffer(
 ): Buffer {
   const cols = opts.rollWidth === '58mm' ? 32 : 48;
   const copyCount = Math.max(1, Math.min(10, Math.floor(Number(opts.copies || 1))));
+  const theme = String(opts.thermalTheme || 'theme2');
+  const isCompact = theme === 'theme3' || theme === 'thermal_compact';
+  const isDetailedGst = theme === 'theme2' || theme === 'thermal_gst_detailed';
+  const isBoldHeader = theme === 'theme4' || theme === 'thermal_bold_header';
+  const isMinimal = theme === 'theme1' || theme === 'thermal_minimal';
   const chunks: Buffer[] = [];
   const push = (...bytes: number[]) => chunks.push(Buffer.from(bytes));
   const text = (s: string) => chunks.push(Buffer.from(`${sanitizeEscPosAscii(s)}\n`, 'ascii'));
@@ -125,27 +131,29 @@ export function buildThermalEscPosBuffer(
     // Initialize printer
     push(ESC, 0x40); // ESC @
 
-    // Store header (centered, bold, double height/width)
+    // Store header (template-aware)
     push(ESC, 0x61, 0x01); // center
     push(ESC, 0x45, 0x01); // bold ON
-    push(GS, 0x21, 0x11); // double width + height
-    text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, Math.floor(cols / 2)));
+    if (isBoldHeader || !isMinimal) {
+      push(GS, 0x21, isBoldHeader ? 0x11 : 0x01); // double width+height for bold storefront
+    }
+    text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, isBoldHeader ? Math.floor(cols / 2) : cols));
     push(GS, 0x21, 0x00); // normal size
-    if (doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
-    if (doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
-    if (doc.companyGstin) text(`GSTIN: ${sanitizeEscPosAscii(doc.companyGstin)}`.slice(0, cols));
+    if (!isMinimal && doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
+    if (!isMinimal && doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
+    if (isDetailedGst && doc.companyGstin) text(`GSTIN: ${sanitizeEscPosAscii(doc.companyGstin)}`.slice(0, cols));
     push(ESC, 0x45, 0x00); // bold OFF
-    divider('=');
+    if (!isCompact) divider(isBoldHeader ? '=' : '-');
 
     // Invoice meta
     push(ESC, 0x61, 0x00); // left align
-    if (doc.title) {
+    if (!isCompact && !isMinimal && doc.title) {
       push(ESC, 0x45, 0x01);
       text(sanitizeEscPosAscii(doc.title).toUpperCase());
       push(ESC, 0x45, 0x00);
     }
     text(linePair(`Bill: ${doc.refNumber}`, doc.date, cols));
-    if (doc.partyName) text(`Party: ${sanitizeEscPosAscii(doc.partyName)}`.slice(0, cols));
+    if (!isMinimal && doc.partyName) text(`Party: ${sanitizeEscPosAscii(doc.partyName)}`.slice(0, cols));
     divider('-');
 
     // Column headers
@@ -156,11 +164,12 @@ export function buildThermalEscPosBuffer(
       text(`${padRight('ITEM', 22)} ${padLeft('QTY', 5)} ${padLeft('RATE', 9)} ${padLeft('AMT', 9)}`);
     }
     push(ESC, 0x45, 0x00);
-    divider('-');
+    if (!isCompact) divider('-');
 
     // Line items
     for (const li of doc.lines) {
-      const cleanName = sanitizeEscPosAscii(li.name);
+      const hsnSuffix = isDetailedGst && li.hsn ? ` [${li.hsn}]` : '';
+      const cleanName = sanitizeEscPosAscii(`${li.name}${hsnSuffix}`);
       if (cols === 32) {
         text(
           `${padRight(cleanName, 14)} ${padLeft(String(li.qty), 4)} ${padLeft(li.amount.toFixed(2), 12)}`
@@ -174,21 +183,23 @@ export function buildThermalEscPosBuffer(
     divider('-');
 
     // Totals
-    if (doc.subtotal != null && doc.subtotal !== doc.grandTotal) {
+    if (!isMinimal && doc.subtotal != null && doc.subtotal !== doc.grandTotal) {
       text(linePair('Subtotal', doc.subtotal.toFixed(2), cols));
     }
-    if (doc.discountAmount && doc.discountAmount > 0) {
+    if (!isMinimal && doc.discountAmount && doc.discountAmount > 0) {
       text(linePair('Discount', `-${doc.discountAmount.toFixed(2)}`, cols));
     }
-    if (doc.taxAmount && doc.taxAmount > 0) {
-      text(linePair('GST Tax', doc.taxAmount.toFixed(2), cols));
+    if (!isMinimal && doc.taxAmount && doc.taxAmount > 0) {
+      text(linePair(isDetailedGst ? 'GST (CGST+SGST)' : 'GST Tax', doc.taxAmount.toFixed(2), cols));
     }
 
+    if (isBoldHeader) divider('=');
     push(ESC, 0x45, 0x01);
     push(GS, 0x21, 0x01); // double height for Grand Total
     text(linePair('TOTAL', `Rs. ${doc.grandTotal.toFixed(2)}`, cols));
     push(GS, 0x21, 0x00);
     push(ESC, 0x45, 0x00);
+    if (isBoldHeader) divider('=');
 
     if (doc.paidAmount != null && doc.paidAmount > 0) {
       text(linePair('Received', doc.paidAmount.toFixed(2), cols));

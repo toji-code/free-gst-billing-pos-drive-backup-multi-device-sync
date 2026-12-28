@@ -130,7 +130,7 @@ export const PrintSettingsDesigner: React.FC = () => {
   );
 
   return (
-    <div className="max-w-3xl space-y-5 pb-8">
+    <div className="w-full max-w-4xl min-w-0 space-y-5 pb-8">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
         <div>

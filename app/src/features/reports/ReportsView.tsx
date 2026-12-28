@@ -714,6 +714,14 @@ export const ReportsView: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const onCtrlP = () => {
+      void printReportView(activeCatalogItem.label);
+    };
+    window.addEventListener('bgs:ctrl-p', onCtrlP);
+    return () => window.removeEventListener('bgs:ctrl-p', onCtrlP);
+  }, [activeCatalogItem.label]);
+
   const handleRowPrint = async (row: Record<string, any>) => {
     if (!row.txnId || !row.txnType) return;
     const tp = Number(row.txnType);

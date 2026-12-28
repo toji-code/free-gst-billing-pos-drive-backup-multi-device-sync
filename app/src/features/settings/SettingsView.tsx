@@ -345,9 +345,9 @@ export const SettingsView: React.FC = () => {
   const ActiveTabIcon = CATEGORY_ICONS[activeCategoryMeta.id];
 
   return (
-    <div className="flex flex-col lg:flex-row gap-5 items-start min-h-[calc(100vh-8rem)]">
-      {/* Left Settings Sidebar — starts flush at the very top */}
-      <aside className="w-full lg:w-60 xl:w-64 shrink-0 lg:sticky lg:top-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 shadow-xs space-y-4">
+    <div className="flex flex-col lg:flex-row gap-5 items-start min-h-[calc(100vh-8rem)] min-w-0 w-full">
+      {/* Left Settings Sidebar — collapses to clean horizontal tab strip on < lg screens */}
+      <aside className="w-full lg:w-60 xl:w-64 shrink-0 flex lg:flex-col gap-2 lg:gap-0 overflow-x-auto lg:overflow-x-visible lg:sticky lg:top-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 shadow-xs lg:space-y-4">
         {SETTINGS_GROUPS.map((group) => {
           const cats = SETTINGS_CATEGORIES.filter((c) => c.group === group.id);
           if (cats.length === 0) return null;

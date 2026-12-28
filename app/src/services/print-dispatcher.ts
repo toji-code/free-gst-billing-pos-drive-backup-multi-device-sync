@@ -303,6 +303,7 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
         deviceName: deviceName || undefined,
         rollWidth,
         darkness: config.thermalDarkness || 'dark',
+        thermalTheme: config.thermalTheme || 'theme2',
         autoCut: Boolean(config.thermalAutoCut),
         openDrawer: Boolean(config.thermalOpenCashDrawer),
         showUpiQr: Boolean(config.showUpiQr && thermalDoc.upiQrData),
