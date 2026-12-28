@@ -10,6 +10,7 @@ interface ModalProps {
   children: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
+  locked?: boolean;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -20,8 +21,9 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   maxWidth,
   size = 'md',
+  locked = false,
 }) => {
-  useEscapeKeyDismiss(isOpen, onClose);
+  useEscapeKeyDismiss(isOpen && !locked, onClose);
 
   if (!isOpen) return null;
 
@@ -38,7 +40,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      onClick={onClose}
+      onClick={locked ? undefined : onClose}
       className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
     >
       <div
@@ -50,12 +52,14 @@ export const Modal: React.FC<ModalProps> = ({
             <h3 className="text-lg font-semibold text-foreground tracking-tight">{title}</h3>
             {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {!locked && (
+            <button
+              onClick={onClose}
+              className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
         <div className="px-6 py-4 overflow-y-auto flex-1">{children}</div>
       </div>

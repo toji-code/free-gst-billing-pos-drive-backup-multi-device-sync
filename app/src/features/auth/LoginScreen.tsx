@@ -20,6 +20,8 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
+import { useCompanyStore } from '../../store/company.store';
+import { CreateCompanyModal } from '../company/CreateCompanyModal';
 import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
 import { DiscoveredCloudCompany } from '../../types/sync';
 import { User } from '../../types/user';
@@ -745,73 +747,6 @@ export const LoginScreen: React.FC = () => {
                 Create New Company Instead
               </button>
             </div>
-          ) : showCreateForm ? (
-            <form onSubmit={handleCreateOfflineCompany} className="space-y-3.5">
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Business / Firm Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={firmName}
-                  onChange={(e) => setFirmName(e.target.value)}
-                  placeholder="e.g., Shree Ganesh Enterprises"
-                  className="w-full h-11 px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  State / Place of Supply *
-                </label>
-                <ModernSelect
-                  value={firmState}
-                  onChange={(e) => setFirmState(e.target.value)}
-                  className="w-full h-11 px-3.5 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
-                >
-                  {INDIAN_STATES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </ModernSelect>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  GSTIN <span className="text-slate-400 font-normal">(Optional)</span>
-                </label>
-                <input
-                  type="text"
-                  maxLength={15}
-                  value={firmGstin}
-                  onChange={(e) => setFirmGstin(e.target.value.toUpperCase())}
-                  placeholder="15-digit GSTIN (optional)"
-                  className="w-full h-11 px-3.5 text-sm font-mono uppercase bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all"
-                />
-              </div>
-
-              <div className="pt-1 flex flex-col gap-2">
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full h-11 rounded-2xl bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-60 text-white text-sm font-bold shadow-lg shadow-red-600/25 flex items-center justify-center gap-2 transition-all cursor-pointer"
-                >
-                  {isLoading ? 'Creating Workspace...' : 'Create Company & Open Dashboard'}
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateForm(false)}
-                  className="w-full h-10 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  Back to Options
-                </button>
-              </div>
-            </form>
           ) : (
             /* 3 Crisp Vertical Stacked Option Cards */
             <div className="space-y-3">
@@ -893,6 +828,16 @@ export const LoginScreen: React.FC = () => {
               </button>
             </div>
           )}
+          <CreateCompanyModal
+            isOpen={showCreateForm}
+            onClose={() => setShowCreateForm(false)}
+            onCompanyReady={async () => {
+              setShowCreateForm(false);
+              setForceWelcomeScreen(false);
+              await useCompanyStore.getState().fetchCompanies();
+              await checkAuthStatus();
+            }}
+          />
         </>,
         forceWelcomeScreen ? (
           <button

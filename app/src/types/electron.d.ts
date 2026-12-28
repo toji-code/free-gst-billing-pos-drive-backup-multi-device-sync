@@ -455,6 +455,9 @@ export interface ElectronAPI {
   saveFileDialog: (defaultName: string, ext: string) => Promise<{ canceled: boolean; filePath?: string }>;
   inspectVyp: (filePath: string) => Promise<VypPreviewSummary>;
   importVyp: (options: VypImportOptions) => Promise<VypImportResult>;
+  onMigrationProgress: (
+    cb: (payload: { stage: string; percent: number; detail: string }) => void
+  ) => () => void;
   exportTallyXml: (options: TallyExportOptions) => Promise<{ success: boolean; xml: string; error?: string }>;
   importTallyXml: (xmlContent: string) => Promise<TallyImportResult>;
   importTallyXmlFile: (filePath: string) => Promise<TallyImportResult>;
