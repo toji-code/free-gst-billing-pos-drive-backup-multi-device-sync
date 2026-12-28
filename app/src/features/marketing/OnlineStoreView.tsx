@@ -42,6 +42,7 @@ import { Button } from '../../components/ui/button';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import { toLocalYMD, formatVoucherDateShort, formatVoucherTime } from '../../utils/date';
 import { exportReportToExcel } from '../../utils/export-utils';
+import { dispatchPrint } from '../../services/print-dispatcher';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { PrintPreviewTarget } from '../../types/print';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
@@ -1256,7 +1257,12 @@ export const OnlineStoreView: React.FC<{ initialTab?: StoreTab }> = ({ initialTa
       <div style="text-align:right;margin-top:14px;font-size:15px"><strong>Grand Total: ${getActiveCurrencySymbol()}${order.total_amount.toFixed(2)}</strong></div>
     </body></html>`;
 
-    const res = await window.api.printHtml(html, { silent: false, paperSize: 'A4' });
+    const res = await dispatchPrint({
+      module: 'sale',
+      kind: 'html',
+      title: `Packing Slip ${order.order_code}`,
+      data: html,
+    });
     if (!res?.success && res?.error) {
       showToast('error', res.error);
     }

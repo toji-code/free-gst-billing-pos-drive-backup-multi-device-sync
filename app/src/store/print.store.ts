@@ -17,6 +17,8 @@ interface PrintStoreState {
   printers: SystemPrinterInfo[];
   loaded: boolean;
   saving: boolean;
+  isPrinting: boolean;
+  lastPrintError: string | null;
 
   loadConfig: () => Promise<void>;
   updateConfig: (partial: Partial<PrintConfig>) => Promise<void>;
@@ -24,6 +26,8 @@ interface PrintStoreState {
   resetConfig: () => Promise<void>;
   loadPrinters: () => Promise<void>;
   setBusinessUpi: (upiId: string, payeeName?: string) => Promise<void>;
+  setPrinting: (v: boolean) => void;
+  setLastPrintError: (msg: string | null) => void;
 }
 
 const STORAGE_KEY = 'billing_print_config_v2';
@@ -162,6 +166,11 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
   printers: [],
   loaded: false,
   saving: false,
+  isPrinting: false,
+  lastPrintError: null,
+
+  setPrinting: (v) => set({ isPrinting: v }),
+  setLastPrintError: (msg) => set({ lastPrintError: msg }),
 
   loadConfig: async () => {
     try {
@@ -235,7 +244,12 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
           }
         }
 
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        try {
+          const lightCfg = { ...merged, logoDataUrl: '', signatureDataUrl: '' };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(lightCfg));
+        } catch {
+          // ignore localStorage quota errors
+        }
         set({ config: merged, loaded: true });
         return;
       }
@@ -276,8 +290,10 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
 
   loadPrinters: async () => {
     try {
-      if (window.api?.listPrinters) {
-        const res = await window.api.listPrinters();
+      const apiAny = window.api as any;
+      const fn = typeof apiAny?.getPrinters === 'function' ? apiAny.getPrinters : apiAny?.listPrinters;
+      if (typeof fn === 'function') {
+        const res = await fn();
         if (res?.success && Array.isArray(res.printers)) {
           set({ printers: res.printers });
         }

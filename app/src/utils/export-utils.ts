@@ -43,43 +43,17 @@ import { buildPrintableHtmlDocument } from './print-calculations';
 /**
  * Prints the active report container (or falls back to window.print) via native Electron print engine
  */
-import { usePrintStore } from '../store/print.store';
-import { resolvePrintRouteForModule } from '../types/print';
+import { dispatchPrint } from '../services/print-dispatcher';
 
 export async function printReportView(title = 'Financial & GST Report'): Promise<void> {
   const container = document.getElementById('reports-printable-area');
   if (!container) return;
-  const route = resolvePrintRouteForModule(usePrintStore.getState().config, 'reports');
-  const html = buildPrintableHtmlDocument({
-    bodyHtml: `<div style="padding:8px;background:#fff;color:#0f172a;">${container.innerHTML}</div>`,
+  await dispatchPrint({
+    module: 'reports',
+    kind: 'html',
     title,
-    paperSize: route.isThermal ? route.paperSize : 'A4',
-    orientation: 'portrait',
-    marginTopMm: route.isThermal ? 0 : 8,
-    marginBottomMm: route.isThermal ? 0 : 8,
-    marginLeftMm: route.isThermal ? 0 : 8,
-    marginRightMm: route.isThermal ? 0 : 8,
+    data: `<div style="padding:8px;background:#fff;color:#0f172a;">${container.innerHTML}</div>`,
   });
-  const apiAny = window.api as any;
-  if (typeof apiAny?.printDirectHtml === 'function') {
-    await apiAny.printDirectHtml({
-      html,
-      mode: route.mode,
-      deviceName: route.deviceName,
-      paperSize: route.paperSize,
-      copies: route.copies,
-    });
-    return;
-  }
-  if (window.api?.printHtml) {
-    await window.api.printHtml(html, {
-      silent: true,
-      deviceName: route.deviceName,
-      isThermal: route.isThermal,
-      paperSize: route.paperSize,
-      copies: route.copies,
-    });
-  }
 }
 
 /**

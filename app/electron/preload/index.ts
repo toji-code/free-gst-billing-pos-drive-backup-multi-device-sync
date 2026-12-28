@@ -416,8 +416,8 @@ contextBridge.exposeInMainWorld('api', {
   // Universal Global Search APIs
   searchQuery: (query: string) => ipcRenderer.invoke('search:query', query),
 
-  // Native Print Bridge APIs
-  listPrinters: () => ipcRenderer.invoke('print:listPrinters'),
+  // Native Print Bridge APIs (print:getPrinters is canonical; listPrinters aliases it for compat)
+  listPrinters: () => ipcRenderer.invoke('print:getPrinters'),
   getPrinters: () => ipcRenderer.invoke('print:getPrinters'),
   printDirectHtml: (params: {
     html: string;

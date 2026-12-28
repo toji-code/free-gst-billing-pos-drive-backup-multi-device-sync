@@ -4,16 +4,7 @@ import { ExportPdfOptions, NativePrintHtmlOptions, PrintService } from '../servi
 export type PrintHtmlOptions = NativePrintHtmlOptions;
 
 export function registerPrintIPC(): void {
-  // 1. List installed Windows Printers
-  ipcMain.handle('print:listPrinters', async (event) => {
-    try {
-      const printers = await PrintService.listPrinters(event.sender);
-      return { success: true, printers };
-    } catch (err: any) {
-      return { success: false, printers: [], error: err.message };
-    }
-  });
-
+  // 1. Canonical installed OS printers listing
   ipcMain.handle('print:getPrinters', async (event) => {
     try {
       const printers = await PrintService.listPrinters(event.sender);

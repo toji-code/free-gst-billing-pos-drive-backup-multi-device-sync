@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { dispatchPrint } from '../../services/print-dispatcher';
 import {
   Activity,
   Download,
@@ -271,7 +272,12 @@ export const ActivityLogsView: React.FC = () => {
         orientation: 'landscape',
       });
     } else {
-      await window.api.printHtml(html, { silent: false, paperSize: 'A4', orientation: 'landscape' });
+      await dispatchPrint({
+        module: 'reports',
+        kind: 'html',
+        title: `Activity_Logs_${toLocalYMD(new Date())}`,
+        data: html,
+      });
     }
   };
 
