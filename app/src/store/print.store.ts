@@ -70,6 +70,33 @@ export function purgeOversizedLegacyLocalStorageBlobs(): number {
   return removed;
 }
 
+/**
+ * One-time versioned migration to canonical v2 thermal print defaults.
+ * Preserves user-selected OS printer names, module routing, UPI ID, logo & signature.
+ * Never overwrites preferences once printDefaultsVersion >= 2.
+ */
+export function migratePrintConfigToV2(
+  raw: Partial<PrintConfig> | null | undefined
+): PrintConfig {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_PRINT_CONFIG };
+  const currentVer = Number(raw.printDefaultsVersion || 0);
+  if (currentVer >= 2) {
+    return mergeWithDefaults(raw);
+  }
+  return {
+    ...DEFAULT_PRINT_CONFIG,
+    // Preserve machine/company-specific selections
+    thermalPrinterName: raw.thermalPrinterName || '',
+    defaultRegularPrinter: raw.defaultRegularPrinter || '',
+    moduleRouting: raw.moduleRouting || DEFAULT_PRINT_CONFIG.moduleRouting,
+    upiId: raw.upiId || '',
+    upiPayeeName: raw.upiPayeeName || '',
+    logoDataUrl: raw.logoDataUrl || '',
+    signatureDataUrl: raw.signatureDataUrl || '',
+    printDefaultsVersion: 2,
+  };
+}
+
 function mergeWithDefaults(raw: Partial<PrintConfig> | null | undefined): PrintConfig {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_PRINT_CONFIG };
   const normalizedTheme =
@@ -192,7 +219,10 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
             if (!parsed.signatureDataUrl && sigRaw) {
               parsed.signatureDataUrl = sigRaw;
             }
-            merged = mergeWithDefaults(parsed);
+            merged = migratePrintConfigToV2(parsed);
+            if (Number(parsed.printDefaultsVersion || 0) < 2) {
+              void persistConfig(merged);
+            }
           } catch {
             // fallback to legacy settings below
           }

@@ -7,6 +7,140 @@ import { usePrintStore } from '../store/print.store';
 import { useCompanyStore } from '../store/company.store';
 import { useAppSettingsStore } from '../store/settings.store';
 import { buildPrintableHtmlDocument } from '../utils/print-calculations';
+import { generateQrDataUrl } from '../utils/upi-qr';
+
+export interface ResolvedUpiQrPayload {
+  shouldRender: boolean;
+  reason?: 'disabled' | 'paid' | 'missing_default_qr';
+  mode?: 'upi_dynamic' | 'static_image';
+  upiUri?: string;
+  upiId?: string;
+  imageDataUrl?: string;
+  amount?: number;
+}
+
+/**
+ * Resolves the real dynamic payment mode label from transaction/split-payment data.
+ * Never returns hardcoded "UPI / Cash".
+ */
+export function resolvePaymentModeLabel(txn: any): string {
+  if (!txn || typeof txn !== 'object') return 'Paid';
+
+  // Split payments array (>= 2 non-zero entries)
+  const rawSplits = Array.isArray(txn.payments)
+    ? txn.payments
+    : Array.isArray(txn.split_payments)
+      ? txn.split_payments
+      : [];
+  const activeSplits = rawSplits.filter((p: any) => Number(p?.amount || 0) > 0.01);
+  if (activeSplits.length >= 2) {
+    return activeSplits
+      .map((p: any) => {
+        const name = String(p.mode || p.payment_type_name || p.name || 'Pay').trim();
+        const amt = Number(p.amount || 0);
+        return `${name} ${amt % 1 === 0 ? amt.toFixed(0) : amt.toFixed(2)}`;
+      })
+      .join(' + ');
+  }
+
+  const grandTotal = Number(txn.txn_total_amount ?? txn.grandTotal ?? txn.totalAmount ?? 0) || 0;
+  const paidAmount = Number(txn.txn_cash_amount ?? txn.paidAmount ?? txn.receivedAmount ?? 0) || 0;
+  const balanceDue =
+    txn.txn_balance_amount != null || txn.balanceDue != null || txn.balanceAmount != null
+      ? Number(txn.txn_balance_amount ?? txn.balanceDue ?? txn.balanceAmount ?? 0) || 0
+      : Math.max(0, grandTotal - paidAmount);
+
+  const rawMode = String(
+    txn.payment_type_name ||
+      txn.paymentMode ||
+      txn.payment_mode ||
+      txn.paymentMethod ||
+      (activeSplits[0]?.mode || activeSplits[0]?.payment_type_name || '')
+  ).trim();
+
+  if (paidAmount <= 0.01 && balanceDue > 0.01) {
+    return 'Unpaid / Credit';
+  }
+  if (paidAmount > 0.01 && balanceDue > 0.01) {
+    return rawMode ? `${rawMode} (Part Paid)` : 'Part Paid';
+  }
+  if (rawMode && rawMode.toLowerCase() !== 'upi / cash') {
+    return rawMode;
+  }
+  return 'Paid';
+}
+
+/**
+ * Smart Unpaid-Only Default UPI QR resolver.
+ * Gate 1: Toggle OFF -> no QR.
+ * Gate 2: Fully paid (due <= 0.01) -> no QR.
+ * Gate 3: Company/Print UPI ID -> Default Bank UPI ID -> Static QR image -> otherwise print nothing.
+ */
+export function resolveDefaultUpiQrPayload(params: {
+  showUpiQr: boolean;
+  totalAmount?: number;
+  receivedAmount?: number;
+  balanceAmount?: number;
+  invoiceNumber?: string;
+  companyName?: string;
+  printUpiId?: string;
+  companyUpiId?: string;
+  bankAccounts?: Array<{ upi_id?: string; is_default?: number | boolean; qr_code_data_url?: string }>;
+  staticQrDataUrl?: string;
+}): ResolvedUpiQrPayload {
+  if (!params.showUpiQr) {
+    return { shouldRender: false, reason: 'disabled' };
+  }
+
+  const total = Number(params.totalAmount ?? 0) || 0;
+  const received = Number(params.receivedAmount ?? 0) || 0;
+  const dueAmount = Math.max(
+    0,
+    params.balanceAmount !== undefined && params.balanceAmount !== null
+      ? Number(params.balanceAmount) || 0
+      : total - received
+  );
+
+  if (dueAmount <= 0.01) {
+    return { shouldRender: false, reason: 'paid' };
+  }
+
+  const isValidUpi = (val?: string) => Boolean(val && val.trim().includes('@'));
+  const payee = String(params.companyName || 'Store').trim();
+  const invNote = String(params.invoiceNumber || '').trim();
+
+  const buildUri = (upiId: string) => {
+    const clean = upiId.trim();
+    const tn = invNote ? `&tn=${encodeURIComponent(invNote)}` : '';
+    return `upi://pay?pa=${encodeURIComponent(clean)}&pn=${encodeURIComponent(payee)}&am=${dueAmount.toFixed(2)}&cu=INR${tn}`;
+  };
+
+  if (isValidUpi(params.printUpiId)) {
+    const upiId = params.printUpiId!.trim();
+    return { shouldRender: true, mode: 'upi_dynamic', upiUri: buildUri(upiId), upiId, amount: dueAmount };
+  }
+  if (isValidUpi(params.companyUpiId)) {
+    const upiId = params.companyUpiId!.trim();
+    return { shouldRender: true, mode: 'upi_dynamic', upiUri: buildUri(upiId), upiId, amount: dueAmount };
+  }
+
+  const banks = Array.isArray(params.bankAccounts) ? params.bankAccounts : [];
+  const defaultBank = banks.find((b) => Boolean(b.is_default) && isValidUpi(b.upi_id));
+  const anyUpiBank = defaultBank || banks.find((b) => isValidUpi(b.upi_id));
+  if (anyUpiBank?.upi_id) {
+    const upiId = anyUpiBank.upi_id.trim();
+    return { shouldRender: true, mode: 'upi_dynamic', upiUri: buildUri(upiId), upiId, amount: dueAmount };
+  }
+
+  const staticImg = String(
+    params.staticQrDataUrl || banks.find((b) => Boolean(b.qr_code_data_url))?.qr_code_data_url || ''
+  ).trim();
+  if (staticImg) {
+    return { shouldRender: true, mode: 'static_image', imageDataUrl: staticImg, amount: dueAmount };
+  }
+
+  return { shouldRender: false, reason: 'missing_default_qr' };
+}
 
 export interface ActiveCompanyPrintMeta {
   name: string;
@@ -117,6 +251,8 @@ export interface ThermalDocumentPayload {
   greetingText?: string;
   footerNote?: string;
   upiQrData?: string;
+  upiId?: string;
+  upiQrDataUrl?: string;
 }
 
 const DOUBLE_CLICK_COOLDOWN_MS = 1000;
@@ -186,7 +322,23 @@ export function mapToThermalDoc(
     Number(txn.txn_balance_amount ?? txn.balanceDue ?? Math.max(0, grandTotal - paidAmount)) || 0;
   const billDiscount = Number(txn.txn_discount_amount ?? txn.discountAmount ?? 0) || 0;
   const companyName = String(company?.name || txn.firm_name || 'Your Business').trim();
-  const qrAmount = config.upiQrOnlyWhenBalanceDue && balanceDue > 0 ? balanceDue : grandTotal;
+  const qrPayload = resolveDefaultUpiQrPayload({
+    showUpiQr: Boolean(config.showUpiQr && (config.thermalShowUpiQr ?? true)),
+    totalAmount: grandTotal,
+    receivedAmount: paidAmount,
+    balanceAmount: balanceDue,
+    invoiceNumber: String(txn.txn_ref_number_char || txn.refNumber || ''),
+    companyName: config.upiPayeeName || companyName,
+    printUpiId: config.upiId,
+    companyUpiId: company?.upiId,
+  });
+  const paymentMode = resolvePaymentModeLabel({
+    ...data,
+    ...txn,
+    grandTotal,
+    paidAmount,
+    balanceDue,
+  });
   const rawFooter =
     config.showFooterNote !== false ? String(config.thermalFooterText || '').trim() : '';
   const greetingText =
@@ -232,7 +384,7 @@ export function mapToThermalDoc(
     refNumber: String(txn.txn_ref_number_char || txn.refNumber || 'DOC'),
     date: String(txn.txn_date || txn.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
     partyName: txn.party_name || txn.full_name || data?.partyName || undefined,
-    paymentMode: txn.payment_type_name || data?.paymentMode || undefined,
+    paymentMode,
     lines: mappedLines,
     subtotal: Number(txn.txn_sub_total ?? txn.subtotal ?? grandTotal) || grandTotal,
     discountAmount: billDiscount,
@@ -243,7 +395,9 @@ export function mapToThermalDoc(
     youSaved: computeInvoiceSavings(mappedLines, billDiscount, explicitSaved),
     greetingText: greetingText || undefined,
     footerNote: cleanFooter || undefined,
-    upiQrData: buildUpiUri(config, qrAmount, companyName),
+    upiQrData: qrPayload.shouldRender && qrPayload.mode === 'upi_dynamic' ? qrPayload.upiUri : undefined,
+    upiId: qrPayload.shouldRender ? qrPayload.upiId : undefined,
+    upiQrDataUrl: data?.upiQrDataUrl || (qrPayload.shouldRender && qrPayload.mode === 'static_image' ? qrPayload.imageDataUrl : undefined),
   };
 }
 
@@ -426,6 +580,7 @@ export function buildDeterministicPrintHtml(
       </div>
       ${showYouSaved && doc.youSaved && doc.youSaved > 0.01 ? `<div data-testid="you-saved-banner" style="text-align:center;font-size:10.5px;font-weight:800;border:1.5px solid #000;padding:2px 4px;margin-top:4px;">*** YOU SAVED ₹${fmt(doc.youSaved)} ***</div>` : ''}
       ${showTaxBreakup && gstRowsHtml ? `<table data-testid="gst-breakup-table" style="width:100%;border-collapse:collapse;font-size:9px;margin-top:4px;border-top:1px dashed #000;border-bottom:1px dashed #000;"><thead><tr><th style="text-align:left;padding:1px 3px;">GST%</th><th style="text-align:right;padding:1px 3px;">Taxable</th><th style="text-align:right;padding:1px 3px;">CGST</th><th style="text-align:right;padding:1px 3px;">SGST</th></tr></thead><tbody>${gstRowsHtml}</tbody></table>` : ''}
+      ${doc.upiQrDataUrl && doc.balanceDue && doc.balanceDue > 0.01 ? `<div data-testid="upi-qr-block" style="text-align:center;margin-top:6px;padding-top:4px;border-top:1px dashed #000;"><div style="font-size:9.5px;font-weight:700;margin-bottom:3px;">Scan to Pay ₹${fmt(doc.balanceDue)} via UPI</div><img src="${escapeHtml(doc.upiQrDataUrl)}" alt="UPI QR" style="width:110px;height:110px;margin:0 auto;display:block;" />${doc.upiId ? `<div style="font-size:8.5px;font-family:monospace;margin-top:2px;">${escapeHtml(doc.upiId)}</div>` : ''}</div>` : ''}
       ${doc.footerNote || doc.greetingText ? `<div style="text-align:center;font-size:9.5px;margin-top:6px;border-top:1px dashed #000;padding-top:4px;">${doc.footerNote ? `<div data-testid="footer-note" style="font-size:9px;margin-bottom:${doc.greetingText ? '4px' : '0'};">${escapeHtml(doc.footerNote)}</div>` : ''}${doc.greetingText ? `<div data-testid="greeting-line" style="font-weight:700;letter-spacing:0.3px;">${escapeHtml(doc.greetingText)}</div>` : ''}</div>` : ''}
     </div>`;
 
@@ -510,7 +665,19 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
       return { success: true, engineUsed: 'escpos', printerUsed: res.printerUsed };
     }
 
-    const html = buildDeterministicPrintHtml(req.kind, req.data, config, companyMeta, isThermal, docTitle);
+    // Offline-first QR generation for unpaid bills when a default UPI ID is configured
+    let printPayload = req.data;
+    if (!isThermal || config.thermalEngine !== 'escpos') {
+      const prelimDoc = mapToThermalDoc(req.data, config, companyMeta);
+      if (prelimDoc.upiQrData && !prelimDoc.upiQrDataUrl) {
+        const qrImg = await generateQrDataUrl(prelimDoc.upiQrData, { width: 180, margin: 1 });
+        if (qrImg) {
+          printPayload = { ...req.data, upiQrDataUrl: qrImg };
+        }
+      }
+    }
+
+    const html = buildDeterministicPrintHtml(req.kind, printPayload, config, companyMeta, isThermal, docTitle);
     const paperSize = isThermal
       ? (config.thermalPageSize as '2inch' | '3inch' | '4inch' | 'custom') || '3inch'
       : (config.paperSize as 'A4' | 'A5') || 'A4';

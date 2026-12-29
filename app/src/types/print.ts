@@ -228,6 +228,7 @@ export interface PrintConfig {
 
   // Thermal Printer Settings
   thermalTheme: ThermalThemeId;
+  printDefaultsVersion?: number;
   thermalMakeDefault: boolean;
   thermalPageSize: PaperSizeThermal;
   thermalCustomWidthMm?: number;
@@ -374,6 +375,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   showComputerGeneratedNote: false,
 
   thermalTheme: 'theme2',
+  printDefaultsVersion: 2,
   thermalMakeDefault: false,
   thermalPageSize: '3inch',
   thermalCustomWidthMm: 68,
@@ -394,7 +396,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalShowAmountInWords: false,
   thermalShowPaymentMode: true,
   thermalShowDecimal: true,
-  thermalShowItemSNo: false,
+  thermalShowItemSNo: true,
   thermalShowUnit: true,
   thermalShowExpDate: false,
   thermalShowMfgDate: false,
@@ -406,11 +408,11 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalShowAddress: true,
   thermalShowGstin: true,
   thermalShowPhone: true,
-  thermalShowHsn: true,
+  thermalShowHsn: false,
   thermalShowMrp: true,
   thermalShowBatch: false,
-  thermalShowTax: true,
-  thermalShowDiscount: true,
+  thermalShowTax: false,
+  thermalShowDiscount: false,
   thermalShowYouSaved: true,
   thermalShowPrevBalance: true,
   thermalShowUpiQr: true,

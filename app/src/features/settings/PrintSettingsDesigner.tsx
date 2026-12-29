@@ -27,8 +27,10 @@ import {
   buildDeterministicPrintHtml,
   dispatchPrint,
   resolveActiveCompanyPrintMeta,
+  resolveDefaultUpiQrPayload,
   resolveThermalPrintableWidthMm,
 } from '../../services/print-dispatcher';
+import { generateQrDataUrl } from '../../utils/upi-qr';
 import {
   getTemplateDisplayName,
   PrintTemplateGalleryModal,
@@ -59,7 +61,7 @@ const SAMPLE_PREVIEW_BILL = {
   refNumber: 'INV-0042',
   date: new Date().toISOString().slice(0, 10),
   partyName: 'Walk-in Customer',
-  paymentMode: 'UPI / Cash',
+  paymentMode: 'Cash',
   lines: [
     { name: 'Basmati Rice 5kg', hsn: '1006', qty: 2, unit: 'BAG', mrp: 650, rate: 580, discount: 40, taxPercent: 5, amount: 1120 },
     { name: 'Sunflower Oil 1L', hsn: '1512', qty: 1, unit: 'BTL', mrp: 185, rate: 165, discount: 0, taxPercent: 5, amount: 165 },
@@ -100,11 +102,55 @@ export const PrintSettingsDesigner: React.FC = () => {
   const [galleryMode, setGalleryMode] = useState<'thermal' | 'regular' | null>(null);
   const [showPreviewMobile, setShowPreviewMobile] = useState(true);
   const [previewZoom, setPreviewZoom] = useState<'fit' | '100' | '115'>('fit');
+  const [previewPayState, setPreviewPayState] = useState<'paid' | 'unpaid'>('paid');
+  const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string>('');
 
   const companyMeta = useMemo(
     () => resolveActiveCompanyPrintMeta(activeCompany as any, appSettings),
     [activeCompany, appSettings]
   );
+
+  const previewBillData = useMemo(() => {
+    if (previewPayState === 'unpaid') {
+      return {
+        ...SAMPLE_PREVIEW_BILL,
+        paymentMode: 'Unpaid / Credit',
+        paidAmount: 0,
+        balanceDue: SAMPLE_PREVIEW_BILL.grandTotal,
+        upiQrDataUrl: previewQrDataUrl || undefined,
+      };
+    }
+    return SAMPLE_PREVIEW_BILL;
+  }, [previewPayState, previewQrDataUrl]);
+
+  const previewUpiResolution = useMemo(
+    () =>
+      resolveDefaultUpiQrPayload({
+        showUpiQr: Boolean(config.showUpiQr && (config.thermalShowUpiQr ?? true)),
+        totalAmount: previewBillData.grandTotal,
+        receivedAmount: previewBillData.paidAmount,
+        balanceAmount: previewBillData.balanceDue,
+        invoiceNumber: previewBillData.refNumber,
+        companyName: config.upiPayeeName || companyMeta.name,
+        printUpiId: config.upiId,
+        companyUpiId: companyMeta.upiId,
+      }),
+    [config.showUpiQr, config.thermalShowUpiQr, config.upiId, config.upiPayeeName, companyMeta.name, companyMeta.upiId, previewBillData]
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (previewPayState === 'unpaid' && previewUpiResolution.shouldRender && previewUpiResolution.upiUri) {
+      void generateQrDataUrl(previewUpiResolution.upiUri, { width: 160, margin: 1 }).then((url) => {
+        if (active) setPreviewQrDataUrl(url);
+      });
+    } else {
+      setPreviewQrDataUrl('');
+    }
+    return () => {
+      active = false;
+    };
+  }, [previewPayState, previewUpiResolution.shouldRender, previewUpiResolution.upiUri]);
 
   useEffect(() => {
     void loadConfig();
@@ -154,13 +200,13 @@ export const PrintSettingsDesigner: React.FC = () => {
     const isThermal = activeTab !== 'regular';
     return buildDeterministicPrintHtml(
       'sale',
-      SAMPLE_PREVIEW_BILL,
+      previewBillData,
       config,
       companyMeta,
       isThermal,
       'Live Preview'
     );
-  }, [activeTab, config, companyMeta]);
+  }, [activeTab, previewBillData, config, companyMeta]);
 
   const activeTemplateName = getTemplateDisplayName(
     activeTab === 'thermal' ? 'thermal' : 'regular',
@@ -535,6 +581,13 @@ export const PrintSettingsDesigner: React.FC = () => {
                 <ToggleRow label="You Saved Banner" checked={activeTab === 'thermal' ? Boolean(config.thermalShowYouSaved) : Boolean(config.showYouSaved)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowYouSaved: v } : { showYouSaved: v })} />
                 <ToggleRow label="Payment Mode" checked={config.thermalShowPaymentMode !== false} onChange={(v) => updateConfig({ thermalShowPaymentMode: v })} />
                 <ToggleRow label="UPI QR Code" checked={Boolean(config.showUpiQr)} onChange={(v) => updateConfig({ showUpiQr: v, thermalShowUpiQr: v })} />
+                <div className="sm:col-span-2 text-[10.5px] text-muted-foreground pt-0.5">
+                  {(config.upiId || companyMeta.upiId) ? (
+                    <span>Default UPI: <span className="font-mono font-semibold text-foreground">{config.upiId || companyMeta.upiId}</span> (Unpaid bills only)</span>
+                  ) : (
+                    <span>No default UPI ID set — unpaid bills will skip the QR section until one is configured in Company / Bank Settings.</span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -597,7 +650,23 @@ export const PrintSettingsDesigner: React.FC = () => {
                   {activeTab === 'thermal' ? `${printableMm}mm printable width` : config.paperSize || 'A4'} • {companyMeta.name || 'No company name'}
                 </div>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5">
+                  {(['paid', 'unpaid'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setPreviewPayState(st)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                        previewPayState === st
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {st === 'paid' ? 'Paid' : 'Unpaid'}
+                    </button>
+                  ))}
+                </div>
                 <div className="hidden sm:inline-flex rounded-lg border border-border bg-secondary/40 p-0.5">
                   {(['fit', '100', '115'] as const).map((z) => (
                     <button
@@ -637,6 +706,11 @@ export const PrintSettingsDesigner: React.FC = () => {
                   className="w-full h-[640px] rounded-md bg-white border border-slate-300 shadow-lg"
                 />
               </div>
+              {previewPayState === 'unpaid' && previewUpiResolution.reason === 'missing_default_qr' && (
+                <div className="mt-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
+                  No default UPI ID or QR configured — unpaid bills will skip the QR section until one is set.
+                </div>
+              )}
             </div>
           </div>
         </div>
