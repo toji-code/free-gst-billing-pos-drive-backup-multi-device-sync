@@ -743,7 +743,10 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
             (thermalDoc.balanceDue ?? 0) > 0.01
         ),
         showPaymentMode: config.thermalShowPaymentMode !== false,
-        showYouSaved: config.thermalShowYouSaved !== false,
+        isPurchaseDoc: String(req.kind || '').toLowerCase() === 'purchase' || Number((req.data as any)?.txn_type) === 2 || Number((req.data as any)?.txn_type) === 23,
+        showYouSaved:
+          !(String(req.kind || '').toLowerCase() === 'purchase' || Number((req.data as any)?.txn_type) === 2 || Number((req.data as any)?.txn_type) === 23) &&
+          config.thermalShowYouSaved !== false,
         showCompanyName: config.showCompanyName !== false,
         showCompanyAddress: config.showCompanyAddress !== false,
         showCompanyPhone: config.showCompanyPhone !== false,

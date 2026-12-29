@@ -253,6 +253,8 @@ test('DEFAULT_PRINT_CONFIG stays pinned at printDefaultsVersion: 3 with Note: Ke
   assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');
   assert.equal(DEFAULT_PRINT_CONFIG.forceDriverRawCut, false);
   assert.equal(DEFAULT_PRINT_CONFIG.accentColor, '#dc2626');
+  assert.equal(DEFAULT_PRINT_CONFIG.showYouSaved, false);
+  assert.equal(DEFAULT_PRINT_CONFIG.showBankDetails, false);
 });
 
 test('CreateCompanyModal reads importedStats & Tally voucher/bank counts (fixes 0/0/0/0 bug)', () => {
@@ -407,10 +409,16 @@ test('Runtime HTML toggle-matrix: all 10 Regular + 7 Thermal templates honor eve
       assert.ok(!htmlOff.includes('THANK YOU VISIT AGAIN'), `${tpl.id} OFF must hide greeting`);
       assert.ok(!htmlOff.includes('1,120.00'), `${tpl.id} OFF showDecimal=false must omit .00`);
 
-      // Purchase doc (txn_type = 2) must NEVER render merchant collection QR
-      const purDoc = mod.buildNormalizedPrintDocument({ ...sampleData, kind: 'purchase', txn_type: 2 }, cfgOn, company, { mode: 'regular', paymentMode: 'Unpaid / Credit', upiQrDataUrl: sampleData.upiQrDataUrl, upiId: company.upiId });
-      const purHtml = mod.renderTemplateHtml('regular', tpl.id, purDoc, cfgOn.accentColor);
-      assert.ok(!purHtml.includes('data-testid="upi-qr-block"'), `${tpl.id} Purchase must never show merchant UPI QR`);
+      // Purchase doc (txn_type = 2) & Purchase Return (txn_type = 23) must NEVER render merchant collection QR or YOU SAVED
+      for (const pType of [2, 23]) {
+        const purDoc = mod.buildNormalizedPrintDocument({ ...sampleData, kind: 'purchase', txn_type: pType }, { ...cfgOn, showBankDetails: false }, company, { mode: 'regular', paymentMode: 'Unpaid / Credit', upiQrDataUrl: sampleData.upiQrDataUrl, upiId: company.upiId });
+        const purHtml = mod.renderTemplateHtml('regular', tpl.id, purDoc, cfgOn.accentColor);
+        assert.ok(!purHtml.includes('data-testid="upi-qr-block"'), `${tpl.id} txn_type=${pType} must never show merchant UPI QR`);
+        assert.ok(!purHtml.includes('YOU SAVED'), `${tpl.id} txn_type=${pType} must never show YOU SAVED`);
+        assert.ok(!purHtml.includes('Bank Details'), `${tpl.id} showBankDetails=false must omit Bank Details`);
+      }
+      const bankOnDoc = mod.buildNormalizedPrintDocument(sampleData, { ...cfgOn, showBankDetails: true }, company, { mode: 'regular', paymentMode: 'Paid', upiId: company.upiId });
+      assert.ok(mod.renderTemplateHtml('regular', tpl.id, bankOnDoc, cfgOn.accentColor).includes('Bank Details'), `${tpl.id} showBankDetails=true must show Bank Details`);
     }
 
     // All 7 Thermal HTML templates
@@ -438,6 +446,22 @@ test('Runtime HTML toggle-matrix: all 10 Regular + 7 Thermal templates honor eve
       assert.ok(htmlOn.includes('data-testid="upi-qr-block"'), `${tpl.id} ON unpaid must show QR`);
       assert.ok(!htmlOff.includes('data-testid="upi-qr-block"'), `${tpl.id} OFF must hide QR`);
       assert.ok(!htmlOff.includes('1,120.00'), `${tpl.id} OFF showDecimal=false must omit .00`);
+      for (const pType of [2, 23]) {
+        const tPurDoc = mod.buildNormalizedPrintDocument({ ...sampleData, kind: 'purchase', txn_type: pType }, cfgOn, company, { mode: 'thermal', paymentMode: 'Unpaid / Credit', upiQrDataUrl: sampleData.upiQrDataUrl, upiId: company.upiId, paperWidthMm: 68 });
+        const tPurHtml = mod.renderTemplateHtml('thermal', tpl.id, tPurDoc);
+        assert.ok(!tPurHtml.includes('YOU SAVED'), `${tpl.id} thermal txn_type=${pType} must never show YOU SAVED`);
+      }
+      const escPur = buildThermalEscPosBuffer(
+        {
+          companyName: 'BAGI GENERAL STORES',
+          refNumber: 'PB-1',
+          date: '2026-12-29',
+          lines: [{ name: 'Rice', qty: 2, rate: 580, mrp: 650, discount: 40, amount: 1120 }],
+          grandTotal: 1120,
+        },
+        { rollWidth: '3inch', thermalTheme: tpl.id, showYouSaved: true, isPurchaseDoc: true }
+      ).toString('latin1');
+      assert.ok(!escPur.includes('YOU SAVED'), `${tpl.id} ESC/POS isPurchaseDoc must never show YOU SAVED`);
     }
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });

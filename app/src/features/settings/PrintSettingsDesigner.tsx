@@ -711,8 +711,15 @@ export const PrintSettingsDesigner: React.FC = () => {
                 <ToggleRow label="Total Item Quantity" checked={config.thermalShowTotalQty !== false} onChange={(v) => updateConfig({ thermalShowTotalQty: v })} />
                 <ToggleRow label="Amount with Decimal" checked={config.thermalShowDecimal !== false} onChange={(v) => updateConfig({ thermalShowDecimal: v })} />
                 <ToggleRow label="Full GST Tax Breakup" checked={activeTab === 'thermal' ? Boolean(config.thermalShowTax) : Boolean(config.showTaxBreakup)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowTax: v } : { showTaxBreakup: v })} />
-                <ToggleRow label="You Saved Banner" checked={activeTab === 'thermal' ? Boolean(config.thermalShowYouSaved) : Boolean(config.showYouSaved)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowYouSaved: v } : { showYouSaved: v })} />
-                <ToggleRow label="Payment Mode" checked={config.thermalShowPaymentMode !== false} onChange={(v) => updateConfig({ thermalShowPaymentMode: v })} />
+                <ToggleRow label="You Saved Banner" checked={activeTab === 'thermal' ? Boolean(config.thermalShowYouSaved) : Boolean(config.showYouSaved)} onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowYouSaved: v } : { showYouSaved: v })} />
+                {activeTab === 'regular' && (
+                  <ToggleRow
+                    label="Bank Account Details"
+                    checked={Boolean(config.showBankDetails)}
+                    onChange={(v) => persistConfig({ showBankDetails: v })}
+                  />
+                )}
+                <ToggleRow label="Payment Mode" checked={config.thermalShowPaymentMode !== false} onChange={(v) => persistConfig({ thermalShowPaymentMode: v })} />
                 <ToggleRow label="UPI QR Code" checked={Boolean(config.showUpiQr)} onChange={(v) => updateConfig({ showUpiQr: v, thermalShowUpiQr: v })} />
                 <div className="sm:col-span-2 text-[10.5px] text-muted-foreground pt-0.5">
                   {effectiveDefaultUpiId ? (

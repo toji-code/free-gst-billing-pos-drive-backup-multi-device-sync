@@ -169,11 +169,12 @@ function renderTotalsCard(doc: NormalizedPrintDocument, accent: string, solidTot
 }
 
 function regularFooterGrid(doc: NormalizedPrintDocument, accent: string, border = '#cbd5e1'): string {
+  const showBank = Boolean(doc.flags?.showBankDetails);
+  const bankSection = showBank ? `<b>Bank Details</b>${bankLinesHtml(doc)}` : '';
   return `<div class="no-break" style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;padding:8px 10px;border-top:1px solid ${escapeHtml(border)};align-items:end;font-size:9.5px;">
     <div>
-      <b>Bank Details</b>
-      ${bankLinesHtml(doc)}
-      ${doc.terms ? `<div style="margin-top:4px;"><b>Terms:</b> ${escapeHtml(doc.terms)}</div>` : ''}
+      ${bankSection}
+      ${doc.terms ? `<div style="margin-top:${showBank ? '4px' : '0'};"><b>Terms:</b> ${escapeHtml(doc.terms)}</div>` : ''}
       ${footerNoteAndGreetingHtml(doc, accent)}
     </div>
     <div>${renderResponsiveQrBlock(doc, { sizePx: 76 })}</div>

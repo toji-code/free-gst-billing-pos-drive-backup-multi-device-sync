@@ -59,6 +59,7 @@ export interface PrintToggleFlags {
   showDecimal: boolean;
   showTaxBreakup: boolean;
   showYouSaved: boolean;
+  showBankDetails: boolean;
   showPaymentMode: boolean;
   showUpiQr: boolean;
   showFooterNote: boolean;

@@ -44,6 +44,7 @@ export interface ThermalBuildOptions {
   extraLines?: number;
   openDrawer?: boolean;
   showUpiQr?: boolean;
+  isPurchaseDoc?: boolean;
   showPaymentMode?: boolean;
   showYouSaved?: boolean;
   showCompanyName?: boolean;
@@ -291,7 +292,7 @@ export function buildThermalEscPosBuffer(
             const mrpGain = li.mrp && li.mrp > li.rate ? (li.mrp - li.rate) * li.qty : 0;
             return sum + mrpGain + (li.discount || 0);
           }, 0) + (doc.discountAmount || 0);
-    if (opts.showYouSaved !== false && computedSavings > 0.01) {
+    if (!opts.isPurchaseDoc && opts.showYouSaved !== false && computedSavings > 0.01) {
       push(ESC, 0x61, 0x01);
       push(ESC, 0x45, 0x01);
       text(`*** YOU SAVED Rs. ${computedSavings.toFixed(2)} ***`);

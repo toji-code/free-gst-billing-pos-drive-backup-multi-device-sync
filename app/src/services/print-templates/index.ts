@@ -139,7 +139,12 @@ export function buildNormalizedPrintDocument(
     showTotalQty: config?.thermalShowTotalQty !== false,
     showDecimal: config?.thermalShowDecimal !== false,
     showTaxBreakup: opts.mode === 'thermal' ? Boolean(config?.thermalShowTax) : Boolean(config?.showTaxBreakup),
-    showYouSaved: opts.mode === 'thermal' ? config?.thermalShowYouSaved !== false : config?.showYouSaved !== false,
+    showYouSaved: isPurchaseDoc
+      ? false
+      : opts.mode === 'thermal'
+        ? config?.thermalShowYouSaved !== false
+        : Boolean(config?.showYouSaved),
+    showBankDetails: Boolean(config?.showBankDetails),
     showPaymentMode: config?.thermalShowPaymentMode !== false,
     showUpiQr: Boolean(config?.showUpiQr !== false && (opts.mode !== 'thermal' || (config?.thermalShowUpiQr ?? true))),
     showFooterNote: config?.showFooterNote !== false,
