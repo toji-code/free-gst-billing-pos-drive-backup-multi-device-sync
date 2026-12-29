@@ -359,16 +359,16 @@ export const SettingsView: React.FC = () => {
   const ActiveTabIcon = CATEGORY_ICONS[activeCategoryMeta.id];
 
   return (
-    <div className="flex flex-col lg:flex-row gap-5 items-start min-h-[calc(100vh-8rem)] min-w-0 w-full">
-      {/* Left Settings Sidebar — compact collapsible rail preserving text-sm font size */}
+    <div className="flex flex-col lg:flex-row gap-4 lg:gap-5 items-stretch h-full min-h-0 min-w-0 w-full overflow-hidden">
+      {/* Left Settings Sidebar — independent vertical scroll rail preserving text-sm font size */}
       <aside
-        className={`w-full shrink-0 flex lg:flex-col gap-1.5 lg:gap-0 overflow-x-auto lg:overflow-x-visible lg:sticky lg:top-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs lg:space-y-3 transition-all duration-200 ${
+        className={`w-full shrink-0 flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs transition-all duration-200 lg:h-full lg:min-h-0 overflow-hidden ${
           isSettingsNavCollapsed ? 'lg:w-14' : 'lg:w-48 xl:w-52'
         }`}
       >
-        {/* Collapse / Expand header button */}
+        {/* Fixed Collapse / Expand header button */}
         <div
-          className={`hidden lg:flex items-center pb-1 border-b border-slate-100 dark:border-slate-800 ${
+          className={`hidden lg:flex shrink-0 items-center pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-800 ${
             isSettingsNavCollapsed ? 'justify-center' : 'justify-between px-1.5'
           }`}
         >
@@ -391,63 +391,64 @@ export const SettingsView: React.FC = () => {
           </button>
         </div>
 
-        {SETTINGS_GROUPS.map((group) => {
-          const cats = SETTINGS_CATEGORIES.filter((c) => c.group === group.id);
-          if (cats.length === 0) return null;
-          return (
-            <div key={group.id} className="space-y-1">
-              {!isSettingsNavCollapsed && (
-                <div className="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {group.label}
-                </div>
-              )}
-              {cats.map((cat) => {
-                const Icon = CATEGORY_ICONS[cat.id];
-                const isActive = !searchQuery.trim() && activeCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    title={isSettingsNavCollapsed ? cat.label : undefined}
-                    onClick={() => {
-                      setActiveCategory(cat.id);
-                      setSearchQuery('');
-                    }}
-                    className={`w-full h-9 flex items-center rounded-lg text-left text-sm font-medium transition-all ${
-                      isSettingsNavCollapsed
-                        ? 'justify-center px-0'
-                        : 'justify-between gap-1.5 px-2.5'
-                    } ${
-                      isActive
-                        ? 'bg-primary text-primary-foreground shadow-xs font-semibold'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <span className={`flex items-center min-w-0 ${isSettingsNavCollapsed ? 'justify-center' : 'gap-2.5'}`}>
-                      <Icon className="h-4 w-4 shrink-0" />
-                      {!isSettingsNavCollapsed && <span className="truncate">{cat.label}</span>}
-                    </span>
-                    {!isSettingsNavCollapsed && (
-                      <ChevronRight
-                        className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                          isActive ? 'opacity-100 translate-x-0.5' : 'opacity-30'
-                        }`}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
+        {/* Independently scrollable nav list */}
+        <nav className="flex lg:flex-col gap-1.5 lg:gap-0 lg:space-y-3 flex-1 min-h-0 overflow-x-auto lg:overflow-x-hidden lg:overflow-y-auto overscroll-contain lg:pr-0.5 lg:pb-4">
+          {SETTINGS_GROUPS.map((group) => {
+            const cats = SETTINGS_CATEGORIES.filter((c) => c.group === group.id);
+            if (cats.length === 0) return null;
+            return (
+              <div key={group.id} className="flex lg:flex-col gap-1 lg:gap-0 lg:space-y-1 shrink-0">
+                {!isSettingsNavCollapsed && (
+                  <div className="hidden lg:block px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {group.label}
+                  </div>
+                )}
+                {cats.map((cat) => {
+                  const Icon = CATEGORY_ICONS[cat.id];
+                  const isActive = !searchQuery.trim() && activeCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      title={isSettingsNavCollapsed ? cat.label : undefined}
+                      onClick={() => {
+                        setActiveCategory(cat.id);
+                        setSearchQuery('');
+                      }}
+                      className={`h-9 shrink-0 lg:w-full flex items-center rounded-lg text-left text-sm font-medium transition-all ${
+                        isSettingsNavCollapsed
+                          ? 'justify-center px-2 lg:px-0'
+                          : 'justify-between gap-1.5 px-2.5'
+                      } ${
+                        isActive
+                          ? 'bg-primary text-primary-foreground shadow-xs font-semibold'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <span className={`flex items-center min-w-0 ${isSettingsNavCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+                        <Icon className="h-4 w-4 shrink-0" />
+                        {!isSettingsNavCollapsed && <span className="truncate whitespace-nowrap">{cat.label}</span>}
+                      </span>
+                      {!isSettingsNavCollapsed && (
+                        <ChevronRight
+                          className={`hidden lg:block h-3.5 w-3.5 shrink-0 transition-transform ${
+                            isActive ? 'opacity-100 translate-x-0.5' : 'opacity-30'
+                          }`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </nav>
       </aside>
 
-      {/* Right Content Area */}
+      {/* Right Content Area — independent vertical scroll pane */}
       <div
         ref={contentScrollRef}
-        className={`flex-1 min-w-0 w-full space-y-4 ${
-          activeCategory === 'print' ? 'max-w-none' : 'max-w-5xl'
-        }`}
+        className="flex-1 min-w-0 w-full h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain space-y-4 pr-0.5 pb-6"
       >
         {/* Right-Side Header Bar (Active Tab Title + Search + Actions) */}
         <header className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">

@@ -584,7 +584,7 @@ export const PrintSettingsDesigner: React.FC = () => {
           </div>
 
           {/* Right Column: Modern Studio Live Settings Preview (50%) */}
-          <div className="min-w-0 w-full lg:sticky lg:top-4 rounded-2xl border border-border bg-card p-3.5 space-y-2.5 shadow-xs">
+          <div className="min-w-0 w-full lg:sticky lg:top-0 rounded-2xl border border-border bg-card p-3.5 space-y-2.5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">

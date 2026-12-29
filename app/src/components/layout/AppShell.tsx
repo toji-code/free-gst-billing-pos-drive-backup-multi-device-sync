@@ -720,9 +720,17 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           <main
             ref={mainScrollRef}
             data-main-scroll="true"
-            className="w-full flex-1 overflow-y-auto overflow-x-hidden min-w-0 px-3 sm:px-4 md:px-6 xl:px-8 pt-4 pb-8 bg-secondary/15"
+            className={`w-full flex-1 overflow-x-hidden min-w-0 min-h-0 px-3 sm:px-4 md:px-6 xl:px-8 pt-3 bg-secondary/15 ${
+              currentRoute === 'settings'
+                ? 'overflow-hidden pb-3 flex flex-col'
+                : 'overflow-y-auto pb-8'
+            }`}
           >
-            <div className="w-full max-w-[1680px] mx-auto min-w-0">
+            <div
+              className={`w-full max-w-[1680px] mx-auto min-w-0 ${
+                currentRoute === 'settings' ? 'flex-1 min-h-0 flex flex-col' : ''
+              }`}
+            >
               {children}
             </div>
           </main>
