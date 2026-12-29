@@ -1592,8 +1592,10 @@ export class VypMigrationService {
                           'INSERT INTO txn_payment_splits (txn_id, bank_account_id, amount, payment_reference) VALUES (?, ?, ?, ?)'
                         );
                         for (const sp of allPays) {
+                          const splitAmt = round2(sp.amount);
+                          if (splitAmt <= 0.01) continue; // skip zero-amount unpaid credit bill mappings
                           const mappedBid = bankIdMap.get(sp.paymentId) ?? 1;
-                          insSplit.run(newTxnId, mappedBid, round2(sp.amount), sp.reference || '');
+                          insSplit.run(newTxnId, mappedBid, splitAmt, sp.reference || '');
                         }
                       } catch {
                         // non-fatal

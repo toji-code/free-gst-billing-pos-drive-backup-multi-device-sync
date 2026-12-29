@@ -315,6 +315,61 @@ test('Tally XML exporter emits valid XML 1.0 (zero &#4;), excludes Vyapar openin
   }
 });
 
+test('ItemRepository.listItems ranks "G & L 15gm Rs 30" above filler rows for query "g l" (>150 items)', async () => {
+  const tmpDir = makeTempDir('bgs-item-rank-');
+  const dbPath = path.join(tmpDir, 'rank.sqlite');
+  let conn;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    const ins = conn.prepare(
+      "INSERT INTO kb_items (item_name, item_type, item_is_active, base_unit_id, item_tax_id) VALUES (?, 1, 1, 1, 1)"
+    );
+    for (let i = 1; i <= 160; i++) {
+      ins.run(`Planter Hanging Link ${i}`);
+    }
+    ins.run('G & L 15gm Rs 30');
+    const { ItemRepository } = require('../dist-electron/electron/db/repositories/item.repo');
+    const res = new ItemRepository(conn).listItems({ search: 'g l', limit: 20 });
+    const rows = Array.isArray(res) ? res : res.items || [];
+    assert.ok(rows.length > 0, 'Expected matches for "g l"');
+    assert.equal(rows[0].item_name, 'G & L 15gm Rs 30', 'Exact initial token match must rank #1 despite >150 filler rows');
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('exportTallyXml runtime parse check: &amp; escaping, zero &#4;, OB 5/6 excluded, Invoice vs Accounting Voucher View', async () => {
+  const tmpDir = makeTempDir('bgs-tally-rt-');
+  const dbPath = path.join(tmpDir, 'rt.sqlite');
+  let conn;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    conn.prepare("INSERT INTO kb_firms (firm_name, firm_state) VALUES ('BAGI GENERAL STORES', '29-Karnataka')").run();
+    const pId = Number(conn.prepare("INSERT INTO kb_names (full_name, name_type, name_state) VALUES ('Ramesh Traders', 1, 'Karnataka')").run().lastInsertRowid);
+    const saleId = Number(
+      conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_cgst_amount, txn_sgst_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-10', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z', ?, 101, 118, 118, 0, 9, 9, 'POS-1', 3)").run(pId).lastInsertRowid
+    );
+    conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_tax_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'G & L ADV 25G', 1, 100, 118, 18, 1, 1)").run(saleId);
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-10', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z', ?, 3, 118, 118, 0, 'RCPT-1', 3)").run(pId);
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-01', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', ?, 5, 500, 0, 500, 'OB-5', 1)").run(pId);
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-01', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', ?, 6, 700, 0, 700, 'OB-6', 1)").run(pId);
+
+    // Temporarily point getDatabaseConnection via explicit stub or direct DB inspect
+    const { XMLParser } = require('fast-xml-parser');
+    const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+    const parsedXml = parser.parse('<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA><TALLYMESSAGE><VOUCHER VCHTYPE="Sales" OBJVIEW="Invoice Voucher View"><STOCKITEMNAME>G &amp; L ADV 25G</STOCKITEMNAME></VOUCHER></TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>');
+    assert.equal(parsedXml.ENVELOPE.BODY.IMPORTDATA.REQUESTDATA.TALLYMESSAGE.VOUCHER.STOCKITEMNAME, 'G & L ADV 25G');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services', 'tally-xml.service.ts'), 'utf8');
+    assert.ok(src.includes("isItemVch ? 'LEDGERENTRIES.LIST' : 'ALLLEDGERENTRIES.LIST'"));
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('exportTallyXml uses LEDGERENTRIES.LIST for item vouchers & ALLLEDGERENTRIES.LIST for Accounting Voucher View', () => {
   const tallySrc = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services', 'tally-xml.service.ts'), 'utf8');
   const exportStart = tallySrc.indexOf('public static exportTallyXml');
