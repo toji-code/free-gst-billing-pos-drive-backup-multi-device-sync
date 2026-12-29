@@ -3,35 +3,31 @@ import { Package, Plus } from 'lucide-react';
 import { Item } from '../../types/item';
 import { cn } from '../ui/button';
 import { HighlightMatch } from '../search/HighlightMatch';
+import { scoreSearchMatch } from '../../utils/search-tokenizer';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export function filterItemsForDropdown(items: Item[], query: string): Item[] {
-  const q = (query || '').trim().toLowerCase();
+  const q = (query || '').trim();
   const active = items.filter((it) => it.item_is_active !== 0);
   if (!q) return active.slice(0, 40);
-  const tokens = q.split(/\s+/).filter(Boolean);
 
-  const scored: Array<{ item: Item; rank: number }> = [];
+  const scored: Array<{ item: Item; score: number }> = [];
   for (const it of active) {
-    const name = (it.item_name || '').toLowerCase();
-    const code = (it.item_code || '').toLowerCase();
-    const hsn = (it.item_hsn_sac_code || '').toLowerCase();
-    const godown = (it.godown_name || '').toLowerCase();
-    const hay = `${name} ${code} ${hsn} ${godown}`;
-
-    if (code && code === q) {
-      scored.push({ item: it, rank: 1 });
-    } else if (name.startsWith(q)) {
-      scored.push({ item: it, rank: 2 });
-    } else if (tokens.length > 1 && tokens.every((t) => hay.includes(t))) {
-      scored.push({ item: it, rank: 3 });
-    } else if (hay.includes(q)) {
-      scored.push({ item: it, rank: 4 });
-    }
+    const s = scoreSearchMatch(
+      {
+        name: it.item_name || '',
+        code: it.item_code || '',
+        hsn: it.item_hsn_sac_code || '',
+        category: it.category_name || '',
+        extra: it.godown_name || '',
+      },
+      q
+    );
+    if (s > 0) scored.push({ item: it, score: s });
   }
 
   return scored
-    .sort((a, b) => a.rank - b.rank || a.item.item_name.localeCompare(b.item.item_name))
+    .sort((a, b) => b.score - a.score || a.item.item_name.localeCompare(b.item.item_name))
     .slice(0, 40)
     .map((s) => s.item);
 }

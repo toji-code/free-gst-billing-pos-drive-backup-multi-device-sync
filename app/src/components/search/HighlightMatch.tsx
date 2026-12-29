@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { normalizeTokens } from '../../utils/search-tokenizer';
 
 interface HighlightMatchProps {
   text: string;
@@ -13,7 +14,8 @@ function escapeRegExp(str: string): string {
 
 /**
  * Pure React token highlighter for search results.
- * Splits text safely into text nodes and <mark> spans without dangerouslySetInnerHTML.
+ * Uses normalizeTokens() so "g l" cleanly highlights G and L in "G & L 15gm Rs 30".
+ * Zero dangerouslySetInnerHTML.
  */
 export const HighlightMatch: React.FC<HighlightMatchProps> = ({
   text,
@@ -23,11 +25,7 @@ export const HighlightMatch: React.FC<HighlightMatchProps> = ({
 }) => {
   const parts = useMemo(() => {
     const source = String(text ?? '');
-    const tokens = String(query ?? '')
-      .trim()
-      .split(/\s+/)
-      .map((t) => t.replace(/[^a-zA-Z0-9\u0900-\u097F._/-]/g, ''))
-      .filter((t) => t.length > 0);
+    const tokens = normalizeTokens(query);
 
     if (!source || tokens.length === 0) {
       return [{ text: source, match: false }];

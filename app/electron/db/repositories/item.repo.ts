@@ -1,4 +1,5 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import { scoreSearchMatch } from '../../services/search-tokenizer';
 import { toTitleCase } from '../../../src/utils/text-format';
 import {
   Item,
@@ -168,14 +169,29 @@ export class ItemRepository {
       query += ' AND i.item_type = 1 AND i.item_stock_quantity <= i.item_min_stock_quantity AND i.item_min_stock_quantity > 0';
     }
 
-    if (filter?.search && filter.search.trim().length > 0) {
-      query += ' AND (i.item_name LIKE ? OR i.item_code LIKE ? OR i.item_hsn_sac_code LIKE ?)';
-      const term = `%${filter.search.trim()}%`;
-      params.push(term, term, term);
-    }
+    const searchQ = filter?.search ? filter.search.trim() : '';
 
     query += ' ORDER BY i.item_name ASC';
-    const rows = conn.prepare(query).all(...params) as any[];
+    let rows = conn.prepare(query).all(...params) as any[];
+
+    if (searchQ.length > 0) {
+      const scored: Array<{ row: any; score: number }> = [];
+      for (const r of rows) {
+        const s = scoreSearchMatch(
+          {
+            name: String(r.item_name || ''),
+            code: String(r.item_code || ''),
+            hsn: String(r.item_hsn_sac_code || ''),
+            category: String(r.category_name || ''),
+            extra: String(r.item_mrp || ''),
+          },
+          searchQ
+        );
+        if (s > 0) scored.push({ row: r, score: s });
+      }
+      scored.sort((a, b) => b.score - a.score || String(a.row.item_name || '').localeCompare(String(b.row.item_name || '')));
+      rows = scored.map((x) => x.row);
+    }
 
     return this.attachWarehouseBreakdown(conn, rows, true);
   }

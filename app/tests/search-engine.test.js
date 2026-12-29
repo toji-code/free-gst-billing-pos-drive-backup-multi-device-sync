@@ -74,7 +74,7 @@ function createTestDb() {
 
 test('sanitizeFtsQuery handles quotes, punctuation, and reserved keywords safely', () => {
   assert.equal(sanitizeFtsQuery('10" pipe'), '"10"* "pipe"*');
-  assert.equal(sanitizeFtsQuery('A&B C++'), '"A"* "B"* "C"*');
+  assert.equal(sanitizeFtsQuery('A&B C++'), '"a"* "b"* "c"*');
   assert.equal(sanitizeFtsQuery('bread AND butter OR jam NOT honey'), '"bread"* "butter"* "jam"* "honey"*');
   assert.equal(sanitizeFtsQuery('   *** !!!  '), null);
   assert.equal(sanitizeFtsQuery('AND OR NOT NEAR'), null);
@@ -187,4 +187,75 @@ test('ensureSearchIndexes is wired into DB lifecycle & GlobalSearchModal uses se
   assert.match(sync, /ensureSearchIndexes/);
   assert.match(modal, /searchGlobal/);
   assert.match(modal, /HighlightMatch/);
+});
+
+test('Retail tokenizer fixes "g l" vs "G & L", initials, unit spacing, barcode tail & avoids "Planter Hanging Link"', () => {
+  const { normalizeTokens, scoreSearchMatch } = require('../dist-electron/electron/services/search-tokenizer.js');
+
+  assert.deepEqual(normalizeTokens('G & L 15gm Rs 30'), ['g', 'l', '15gm', 'rs', '30']);
+  assert.deepEqual(normalizeTokens('g &'), ['g']);
+  assert.deepEqual(normalizeTokens('g l'), ['g', 'l']);
+
+  const catalog = [
+    { name: 'G & L 15gm Rs 30', code: '8909106102415', hsn: '33049910', category: 'Groceries' },
+    { name: 'G & L 50g', code: '8909106049680', hsn: '3304', category: 'Groceries' },
+    { name: 'G & L 80g', code: '8909106049697', hsn: '3304', category: 'Groceries' },
+    { name: 'G & L Adv 200ml', code: '8909106049673', hsn: '3304', category: 'Groceries' },
+    { name: 'Planter Hanging Link 7', code: 'PL7', hsn: '3924', category: 'Plastic Goods' },
+    { name: 'P&G Ariel 1kg', code: 'ARIEL1', hsn: '3402', category: 'Detergent' },
+    { name: 'Parle-G 100g', code: 'PARLE100', hsn: '1905', category: 'Biscuits' },
+    { name: 'M.D.H. Garam Masala 50g', code: 'MDH50', hsn: '0910', category: 'Spices' },
+    { name: 'Britannia Good Day 200g', code: 'BRIT200', hsn: '1905', category: 'Biscuits' },
+  ];
+
+  const rank = (q) =>
+    catalog
+      .map((c) => ({ name: c.name, score: scoreSearchMatch(c, q) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
+
+  // "g l" MUST return all 4 G & L items FIRST (strictly above any secondary hit like Planter Hanging Link 7)
+  const glRes = rank('g l');
+  assert.ok(glRes.length >= 4);
+  assert.ok(glRes.slice(0, 4).every((r) => r.name.startsWith('G & L')));
+  const planter = glRes.find((r) => r.name === 'Planter Hanging Link 7');
+  if (planter) {
+    assert.ok(glRes[0].score > planter.score, 'G & L must strictly outrank Planter Hanging Link 7');
+  }
+
+  // Variations: "g &", "g&l", "g & l", "G.L.", "gl"
+  for (const q of ['g &', 'g&l', 'g & l', 'G.L.', 'gl']) {
+    const r = rank(q);
+    assert.ok(r.some((x) => x.name === 'G & L 15gm Rs 30'), `Query "${q}" should match G & L 15gm Rs 30`);
+  }
+
+  // Word-order & unit normalization
+  assert.equal(rank('gl 80')[0].name, 'G & L 80g');
+  assert.equal(rank('30 g l')[0].name, 'G & L 15gm Rs 30');
+  assert.ok(rank('15 g').some((x) => x.name === 'G & L 15gm Rs 30'));
+  assert.ok(rank('1 kg').some((x) => x.name === 'P&G Ariel 1kg'));
+
+  // Collapsed brand names & typos
+  assert.equal(rank('parle g')[0].name, 'Parle-G 100g');
+  assert.equal(rank('parleg')[0].name, 'Parle-G 100g');
+  assert.equal(rank('mdh')[0].name, 'M.D.H. Garam Masala 50g');
+  assert.equal(rank('britania')[0].name, 'Britannia Good Day 200g');
+
+  // Barcode tail & party initials
+  assert.equal(rank('2415')[0].name, 'G & L 15gm Rs 30');
+  assert.ok(scoreSearchMatch({ name: 'A & B Traders', phone: '9876543210' }, 'a b') >= 400);
+});
+
+test('Unified tokenizer is wired into item.repo, party.repo, POSBillingView, ItemSearchDropdown & HighlightMatch', () => {
+  const itemRepo = fs.readFileSync(path.join(__dirname, '..', 'electron', 'db', 'repositories', 'item.repo.ts'), 'utf8');
+  const partyRepo = fs.readFileSync(path.join(__dirname, '..', 'electron', 'db', 'repositories', 'party.repo.ts'), 'utf8');
+  const pos = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'pos', 'POSBillingView.tsx'), 'utf8');
+  const dd = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'common', 'ItemSearchDropdown.tsx'), 'utf8');
+  const hl = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'search', 'HighlightMatch.tsx'), 'utf8');
+
+  assert.match(itemRepo, /scoreSearchMatch/);
+  assert.match(partyRepo, /scoreSearchMatch/);
+  assert.match(pos, /scoreSearchMatch/);
+  assert.match(dd, /scoreSearchMatch/);
+  assert.match(hl, /normalizeTokens/);
 });

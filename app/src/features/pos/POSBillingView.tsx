@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { HighlightMatch } from '../../components/search/HighlightMatch';
+import { scoreSearchMatch } from '../../utils/search-tokenizer';
 import {
   ArrowLeft,
   Banknote,
@@ -308,19 +309,28 @@ export const POSBillingView: React.FC = () => {
     };
   }, [upiChargeAmount, resolvedUpi.upiId, resolvedUpi.payeeName]);
 
-  // Search dropdown matches
+  // Search dropdown matches (punctuation-agnostic tokenized 6-tier ranking)
   const filteredItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     const active = items.filter((i) => i.item_is_active !== 0);
-    if (!q) return active.slice(0, 14);
+    if (!q) return active.slice(0, 20);
     return active
-      .filter(
-        (i) =>
-          i.item_name.toLowerCase().includes(q) ||
-          (i.item_code && i.item_code.toLowerCase().includes(q)) ||
-          (i.item_hsn_sac_code && i.item_hsn_sac_code.toLowerCase().includes(q))
-      )
-      .slice(0, 20);
+      .map((i) => ({
+        item: i,
+        score: scoreSearchMatch(
+          {
+            name: i.item_name || '',
+            code: i.item_code || '',
+            hsn: i.item_hsn_sac_code || '',
+            category: i.category_name || '',
+          },
+          q
+        ),
+      }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || a.item.item_name.localeCompare(b.item.item_name))
+      .slice(0, 20)
+      .map((x) => x.item);
   }, [items, searchQuery]);
 
   // Visual Catalog items
@@ -336,12 +346,23 @@ export const POSBillingView: React.FC = () => {
     }
     const q = searchQuery.trim().toLowerCase();
     if (q) {
-      list = list.filter(
-        (i) =>
-          i.item_name.toLowerCase().includes(q) ||
-          (i.item_code && i.item_code.toLowerCase().includes(q)) ||
-          (i.item_hsn_sac_code && i.item_hsn_sac_code.toLowerCase().includes(q))
-      );
+      return list
+        .map((i) => ({
+          item: i,
+          score: scoreSearchMatch(
+            {
+              name: i.item_name || '',
+              code: i.item_code || '',
+              hsn: i.item_hsn_sac_code || '',
+              category: i.category_name || '',
+            },
+            q
+          ),
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score || a.item.item_name.localeCompare(b.item.item_name))
+        .slice(0, 60)
+        .map((x) => x.item);
     }
     return list.slice(0, 60);
   }, [items, selectedCategoryId, inStockOnly, searchQuery, storeStockByItem]);

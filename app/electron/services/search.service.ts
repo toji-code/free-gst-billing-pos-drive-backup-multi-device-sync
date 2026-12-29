@@ -1,4 +1,5 @@
 import type { SQLiteConnection } from '../db/connection';
+import { normalizeTokens, scoreSearchMatch } from './search-tokenizer';
 
 export interface SearchItemResult {
   id: number;
@@ -45,16 +46,7 @@ const FTS_RESERVED_WORDS = new Set(['AND', 'OR', 'NOT', 'NEAR']);
  * Prevents syntax errors on quotes, punctuation (10" pipe, A&B, C++), and reserved keywords (AND/OR/NOT).
  */
 export function sanitizeFtsQuery(raw: string): string | null {
-  const cleaned = String(raw || '')
-    .replace(/[^a-zA-Z0-9\u0900-\u097F\s]/g, ' ')
-    .trim();
-  if (!cleaned) return null;
-
-  const tokens = cleaned
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter((t) => t.length > 0 && !FTS_RESERVED_WORDS.has(t.toUpperCase()));
-
+  const tokens = normalizeTokens(raw).filter((t) => !FTS_RESERVED_WORDS.has(t.toUpperCase()));
   if (tokens.length === 0) return null;
   return tokens.map((t) => `"${t}"*`).join(' ');
 }
@@ -236,11 +228,16 @@ export class SearchService {
     const hasActive = tableHasColumn(db, 'kb_items', 'item_is_active');
     const hasUnitId = tableHasColumn(db, 'kb_items', 'base_unit_id');
     const hasTaxId = tableHasColumn(db, 'kb_items', 'item_tax_id');
-    const hasCatId = tableHasColumn(db, 'kb_items', 'item_category_id');
-    const hasUnits = hasUnitId && tableExists(db, 'kb_units');
-    const hasTax = hasTaxId && tableExists(db, 'kb_tax_list');
-    const hasCats = hasCatId && tableExists(db, 'kb_categories');
-    const taxRateCol = hasTax && tableHasColumn(db, 'kb_tax_list', 'tax_rate') ? 'tax_rate' : 'tax_percent';
+    const hasUnits = hasUnitId && (tableExists(db, 'kb_item_units') || tableExists(db, 'kb_units'));
+    const unitTable = tableExists(db, 'kb_item_units') ? 'kb_item_units' : 'kb_units';
+    const hasTax = hasTaxId && (tableExists(db, 'kb_tax_code') || tableExists(db, 'kb_tax_list'));
+    const taxTable = tableExists(db, 'kb_tax_code') ? 'kb_tax_code' : 'kb_tax_list';
+    const taxPk = taxTable === 'kb_tax_code' ? 'tax_code_id' : 'tax_id';
+    const hasCatId = tableHasColumn(db, 'kb_items', 'category_id') || tableHasColumn(db, 'kb_items', 'item_category_id');
+    const catFk = tableHasColumn(db, 'kb_items', 'category_id') ? 'category_id' : 'item_category_id';
+    const hasCats = hasCatId && (tableExists(db, 'kb_item_categories') || tableExists(db, 'kb_categories'));
+    const catTable = tableExists(db, 'kb_item_categories') ? 'kb_item_categories' : 'kb_categories';
+    const taxRateCol = hasTax && tableHasColumn(db, taxTable, 'tax_rate') ? 'tax_rate' : 'tax_percent';
 
     const mrpExpr = hasMrp ? 'COALESCE(i.item_mrp, 0)' : '0';
     const unitExpr = hasUnits ? "COALESCE(u.unit_short_name, '')" : "''";
@@ -248,9 +245,9 @@ export class SearchService {
     const catExpr = hasCats ? "COALESCE(c.category_name, '')" : "''";
 
     const joins = [
-      hasUnits ? 'LEFT JOIN kb_units u ON u.unit_id = i.base_unit_id' : '',
-      hasTax ? 'LEFT JOIN kb_tax_list tl ON tl.tax_id = i.item_tax_id' : '',
-      hasCats ? 'LEFT JOIN kb_categories c ON c.category_id = i.item_category_id' : '',
+      hasUnits ? `LEFT JOIN ${unitTable} u ON u.unit_id = i.base_unit_id` : '',
+      hasTax ? `LEFT JOIN ${taxTable} tl ON tl.${taxPk} = i.item_tax_id` : '',
+      hasCats ? `LEFT JOIN ${catTable} c ON c.category_id = i.${catFk}` : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -374,26 +371,48 @@ export class SearchService {
       }
     }
 
-    // 4b. Lightweight typo/subsequence fallback ("britania" -> "Britannia") when still < 5 matches
-    if (results.length < 5 && results.length < limit && raw.length >= 4 && !raw.includes(' ')) {
-      const firstChar = raw[0];
-      const candidates = db
-        .prepare(
-          `${baseSelect}
-           WHERE LOWER(i.item_name) LIKE LOWER(?) ${baseFilters}
-           LIMIT 300`
-        )
-        .all(`${firstChar}%`) as any[];
-      for (const r of candidates) {
-        if (results.length >= limit) break;
-        if (!seen.has(r.item_id) && isFuzzyWordMatch(raw, String(r.item_name || ''))) {
-          seen.add(r.item_id);
-          results.push(mapRow(r, 5));
-        }
+    // Re-rank candidates using the shared 6-tier retail tokenizer scorer
+    // Ensures "g l", "g&l", "g &", "gl", "gl 80", "15 g" always rank G & L first
+    const allPoolRows = db
+      .prepare(`${baseSelect} WHERE 1=1 ${baseFilters} LIMIT 3000`)
+      .all() as any[];
+    for (const r of allPoolRows) {
+      if (seen.has(r.item_id)) continue;
+      const sc = scoreSearchMatch(
+        {
+          name: String(r.item_name || ''),
+          code: String(r.item_code || ''),
+          hsn: String(r.item_hsn_sac_code || ''),
+          category: String(r.category_name || ''),
+          extra: String(r.mrp || ''),
+        },
+        raw
+      );
+      if (sc > 0) {
+        seen.add(r.item_id);
+        results.push({ ...mapRow(r, 1), matchRank: sc });
       }
     }
 
-    return results;
+    // Re-score every collected hit with the exact same 6-tier scorer for consistent ordering
+    const rescored = results.map((item) => ({
+      item,
+      score: scoreSearchMatch(
+        {
+          name: item.name,
+          code: item.code,
+          hsn: item.hsn,
+          category: item.categoryName,
+          extra: String(item.mrp || ''),
+        },
+        raw
+      ),
+    }));
+    rescored.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
+    return rescored
+      .filter((x) => x.score > 0)
+      .slice(0, limit)
+      .map((x, idx) => ({ ...x.item, matchRank: idx + 1 }));
   }
 
   static searchParties(

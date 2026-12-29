@@ -1,4 +1,5 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import { scoreSearchMatch } from '../../services/search-tokenizer';
 import { toTitleCase } from '../../../src/utils/text-format';
 import { Party, PartyFilter, PartyGroup, PartyInput, PartySummaryStats } from '../../../src/types/party';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
@@ -36,14 +37,30 @@ export class PartyRepository {
       params.push(filter.group_id);
     }
 
-    if (filter?.search && filter.search.trim().length > 0) {
-      query += ' AND (full_name LIKE ? OR phone_number LIKE ? OR name_gstin_number LIKE ? OR address LIKE ? OR name_shipping_address LIKE ? OR pincode LIKE ? OR name_state LIKE ?)';
-      const term = `%${filter.search.trim()}%`;
-      params.push(term, term, term, term, term, term, term);
-    }
+    const searchQ = filter?.search ? filter.search.trim() : '';
 
     query += ' ORDER BY full_name ASC';
-    return conn.prepare(query).all(...params) as Party[];
+    let rows = conn.prepare(query).all(...params) as Party[];
+
+    if (searchQ.length > 0) {
+      const scored: Array<{ row: Party; score: number }> = [];
+      for (const r of rows) {
+        const s = scoreSearchMatch(
+          {
+            name: String(r.full_name || ''),
+            phone: String(r.phone_number || ''),
+            gstin: String(r.name_gstin_number || ''),
+            address: [r.address, r.name_shipping_address, r.name_state, r.pincode].filter(Boolean).join(' '),
+          },
+          searchQ
+        );
+        if (s > 0) scored.push({ row: r, score: s });
+      }
+      scored.sort((a, b) => b.score - a.score || String(a.row.full_name || '').localeCompare(String(b.row.full_name || '')));
+      rows = scored.map((x) => x.row);
+    }
+
+    return rows;
   }
 
   public getPartyById(id: number): Party | null {
