@@ -5,6 +5,12 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: 'Include macOS build (opt-in due to GitHub ARM64 runner capacity)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -22,10 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - windows-latest
-          - macos-latest
-          - ubuntu-latest
+        os: ${{ (github.event_name == 'workflow_dispatch' && inputs.include_macos) && fromJSON('["windows-latest","ubuntu-latest","macos-latest"]') || fromJSON('["windows-latest","ubuntu-latest"]') }}
 
     steps:
       - name: Checkout repository
