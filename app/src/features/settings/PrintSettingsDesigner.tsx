@@ -297,9 +297,9 @@ export const PrintSettingsDesigner: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col xl:flex-row gap-5 items-start min-w-0">
-          {/* Left Controls Column */}
-          <div className="flex-1 min-w-0 w-full space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start min-w-0 w-full">
+          {/* Left Controls Column (50%) */}
+          <div className="min-w-0 w-full space-y-4">
             {/* Card A: Printer & Paper Setup */}
             <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -583,8 +583,8 @@ export const PrintSettingsDesigner: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Column: Modern Studio Live Settings Preview */}
-          <div className="w-full xl:w-[410px] shrink-0 xl:sticky xl:top-4 rounded-2xl border border-border bg-card p-3.5 space-y-2.5 shadow-xs">
+          {/* Right Column: Modern Studio Live Settings Preview (50%) */}
+          <div className="min-w-0 w-full lg:sticky lg:top-4 rounded-2xl border border-border bg-card p-3.5 space-y-2.5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -615,14 +615,14 @@ export const PrintSettingsDesigner: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPreviewMobile((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground xl:hidden"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground lg:hidden"
                 >
                   {showPreviewMobile ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   <span>{showPreviewMobile ? 'Hide' : 'Show'}</span>
                 </button>
               </div>
             </div>
-            <div className={`${showPreviewMobile ? 'block' : 'hidden xl:block'} rounded-xl border border-border bg-slate-200/70 dark:bg-slate-950/70 p-3.5 overflow-y-auto overflow-x-auto max-h-[75vh]`}>
+            <div className={`${showPreviewMobile ? 'block' : 'hidden lg:block'} rounded-xl border border-border bg-slate-200/70 dark:bg-slate-950/70 p-3.5 overflow-y-auto overflow-x-auto max-h-[75vh]`}>
               <div
                 className="mx-auto transition-transform origin-top"
                 style={{

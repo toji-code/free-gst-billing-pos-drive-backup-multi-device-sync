@@ -13,6 +13,8 @@ import {
   Package,
   Palette,
   PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Printer,
   Receipt,
   RotateCcw,
@@ -119,7 +121,9 @@ export const SettingsView: React.FC = () => {
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
   const [isResetting, setIsResetting] = useState(false);
+  const [isSettingsNavCollapsed, setIsSettingsNavCollapsed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const contentScrollRef = useRef<HTMLDivElement>(null);
 
   const handleFactoryReset = async () => {
     if (resetConfirmText.trim() !== 'DELETE' || isResetting) return;
@@ -171,6 +175,16 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     setCurrentSubTab(activeCategory);
   }, [activeCategory, setCurrentSubTab]);
+
+  // Always scroll Settings content pane back to top when switching Settings tabs
+  useEffect(() => {
+    contentScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    const mainEl = contentScrollRef.current?.closest('main') || document.querySelector('[data-main-scroll="true"]');
+    if (mainEl instanceof HTMLElement) {
+      mainEl.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [activeCategory]);
 
   useEffect(() => {
     void Promise.all([
@@ -346,16 +360,47 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="flex flex-col lg:flex-row gap-5 items-start min-h-[calc(100vh-8rem)] min-w-0 w-full">
-      {/* Left Settings Sidebar — compact width preserving text-sm font size */}
-      <aside className="w-full lg:w-48 xl:w-52 shrink-0 flex lg:flex-col gap-1.5 lg:gap-0 overflow-x-auto lg:overflow-x-visible lg:sticky lg:top-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs lg:space-y-3">
+      {/* Left Settings Sidebar — compact collapsible rail preserving text-sm font size */}
+      <aside
+        className={`w-full shrink-0 flex lg:flex-col gap-1.5 lg:gap-0 overflow-x-auto lg:overflow-x-visible lg:sticky lg:top-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs lg:space-y-3 transition-all duration-200 ${
+          isSettingsNavCollapsed ? 'lg:w-14' : 'lg:w-48 xl:w-52'
+        }`}
+      >
+        {/* Collapse / Expand header button */}
+        <div
+          className={`hidden lg:flex items-center pb-1 border-b border-slate-100 dark:border-slate-800 ${
+            isSettingsNavCollapsed ? 'justify-center' : 'justify-between px-1.5'
+          }`}
+        >
+          {!isSettingsNavCollapsed && (
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Settings
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsSettingsNavCollapsed((v) => !v)}
+            title={isSettingsNavCollapsed ? 'Expand Settings Sidebar' : 'Collapse Settings Sidebar'}
+            className="h-7 w-7 flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
+          >
+            {isSettingsNavCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+
         {SETTINGS_GROUPS.map((group) => {
           const cats = SETTINGS_CATEGORIES.filter((c) => c.group === group.id);
           if (cats.length === 0) return null;
           return (
             <div key={group.id} className="space-y-1">
-              <div className="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                {group.label}
-              </div>
+              {!isSettingsNavCollapsed && (
+                <div className="px-2.5 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  {group.label}
+                </div>
+              )}
               {cats.map((cat) => {
                 const Icon = CATEGORY_ICONS[cat.id];
                 const isActive = !searchQuery.trim() && activeCategory === cat.id;
@@ -363,25 +408,32 @@ export const SettingsView: React.FC = () => {
                   <button
                     key={cat.id}
                     type="button"
+                    title={isSettingsNavCollapsed ? cat.label : undefined}
                     onClick={() => {
                       setActiveCategory(cat.id);
                       setSearchQuery('');
                     }}
-                    className={`w-full h-9 flex items-center justify-between gap-1.5 px-2.5 rounded-lg text-left text-sm font-medium transition-all ${
+                    className={`w-full h-9 flex items-center rounded-lg text-left text-sm font-medium transition-all ${
+                      isSettingsNavCollapsed
+                        ? 'justify-center px-0'
+                        : 'justify-between gap-1.5 px-2.5'
+                    } ${
                       isActive
                         ? 'bg-primary text-primary-foreground shadow-xs font-semibold'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5 min-w-0">
+                    <span className={`flex items-center min-w-0 ${isSettingsNavCollapsed ? 'justify-center' : 'gap-2.5'}`}>
                       <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{cat.label}</span>
+                      {!isSettingsNavCollapsed && <span className="truncate">{cat.label}</span>}
                     </span>
-                    <ChevronRight
-                      className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                        isActive ? 'opacity-100 translate-x-0.5' : 'opacity-30'
-                      }`}
-                    />
+                    {!isSettingsNavCollapsed && (
+                      <ChevronRight
+                        className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                          isActive ? 'opacity-100 translate-x-0.5' : 'opacity-30'
+                        }`}
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -391,7 +443,12 @@ export const SettingsView: React.FC = () => {
       </aside>
 
       {/* Right Content Area */}
-      <div className="flex-1 min-w-0 w-full max-w-5xl space-y-4">
+      <div
+        ref={contentScrollRef}
+        className={`flex-1 min-w-0 w-full space-y-4 ${
+          activeCategory === 'print' ? 'max-w-none' : 'max-w-5xl'
+        }`}
+      >
         {/* Right-Side Header Bar (Active Tab Title + Search + Actions) */}
         <header className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
