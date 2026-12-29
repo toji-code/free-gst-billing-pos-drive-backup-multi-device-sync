@@ -1104,7 +1104,7 @@ export interface ElectronAPI {
     hostPort: number;
     pairingPin: string;
     bootstrap?: boolean;
-  }) => Promise<{ success: boolean; hostDeviceName?: string; upsertedRows?: number; status?: SyncStatusSnapshot; error?: string }>;
+  }) => Promise<{ success: boolean; hostDeviceName?: string; companyUuid?: string; upsertedRows?: number; status?: SyncStatusSnapshot; error?: string }>;
   getPreSwapSyncSummary: () => Promise<{
     success: boolean;
     summary?: {
@@ -1142,6 +1142,7 @@ export interface ElectronAPI {
   onSyncStatusChanged: (callback: (status: SyncStatusSnapshot) => void) => () => void;
   onSyncRemoteApplied: (callback: (detail: any) => void) => () => void;
   onSyncTransferProgress: (callback: (progress: SyncTransferProgressEvent) => void) => () => void;
+  onFullCompanySyncProgress: (callback: (payload: { stage?: string; label?: string; percent?: number; detail?: string }) => void) => () => void;
   onCloudProgress: (
     callback: (progress: { phase: 'DISCOVERY' | 'LAUNCH'; percent: number; message: string }) => void
   ) => () => void;

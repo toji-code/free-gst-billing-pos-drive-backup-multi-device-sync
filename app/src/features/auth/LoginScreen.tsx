@@ -22,6 +22,7 @@ import {
 import { useAuthStore } from '../../store/auth.store';
 import { useCompanyStore } from '../../store/company.store';
 import { CreateCompanyModal } from '../company/CreateCompanyModal';
+import { JoinHostOnboardingModal } from '../sync-backup/JoinHostOnboardingModal';
 import { getCompanySyncLabel, resolveCompanySyncKind } from '../../utils/company-sync-badge';
 import { DiscoveredCloudCompany } from '../../types/sync';
 import { User } from '../../types/user';
@@ -153,6 +154,7 @@ export const LoginScreen: React.FC = () => {
   } = useAuthStore();
 
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showJoinHostModal, setShowJoinHostModal] = useState(false);
   const [forceWelcomeScreen, setForceWelcomeScreen] = useState(false);
   const [firmName, setFirmName] = useState('');
   const [firmState, setFirmState] = useState('29-Karnataka');
@@ -801,6 +803,30 @@ export const LoginScreen: React.FC = () => {
                 <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#DC2626] group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
 
+              {/* 2b. Secondary Card: Sync from Host Device (LAN) */}
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                  setLocalError(null);
+                  setShowJoinHostModal(true);
+                }}
+                className="w-full p-4 rounded-2xl border border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/40 hover:shadow-md hover:shadow-indigo-500/5 active:scale-[0.99] text-left transition-all flex items-center gap-3.5 group cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                  <Wifi className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-bold text-slate-900 leading-tight">
+                    Sync from Host Device (LAN)
+                  </div>
+                  <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
+                    Connect this PC as a counter terminal to an existing Host PC
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+
               <div className="flex items-center gap-3 py-0.5">
                 <div className="h-px flex-1 bg-slate-100" />
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -833,6 +859,16 @@ export const LoginScreen: React.FC = () => {
             onClose={() => setShowCreateForm(false)}
             onCompanyReady={async () => {
               setShowCreateForm(false);
+              setForceWelcomeScreen(false);
+              await useCompanyStore.getState().fetchCompanies();
+              await checkAuthStatus();
+            }}
+          />
+          <JoinHostOnboardingModal
+            isOpen={showJoinHostModal}
+            onClose={() => setShowJoinHostModal(false)}
+            onCompanyReady={async () => {
+              setShowJoinHostModal(false);
               setForceWelcomeScreen(false);
               await useCompanyStore.getState().fetchCompanies();
               await checkAuthStatus();

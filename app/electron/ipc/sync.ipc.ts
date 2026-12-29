@@ -383,7 +383,7 @@ export function registerSyncIPC(companyManager?: CompanyManager): void {
           input.hostIp.trim(),
           Number(input.hostPort || 47820),
           input.pairingPin.trim(),
-          true,
+          input.bootstrap !== false,
           undefined,
           companyManager
         );
