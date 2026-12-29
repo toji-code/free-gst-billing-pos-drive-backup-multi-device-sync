@@ -590,3 +590,44 @@ test('Print carryover default bill note is shortened cleanly & resolveFallbackUp
   assert.ok(storeSrc.includes('printDefaultsVersion: 3'));
   assert.ok(storeSrc.includes('OLD_DEFAULT_NOTE_V2'));
 });
+
+test('TallyXmlService.importTallyXmlFromFile returns accurate non-zero ledgers, items, vouchers & banks counts', async () => {
+  const tmpDir = makeTempDir('bgs-tally-counts-');
+  const dbPath = path.join(tmpDir, 'counts.sqlite');
+  const xmlPath = path.join(tmpDir, 'full.xml');
+  let conn;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    fs.writeFileSync(
+      xmlPath,
+      `<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA>
+        <TALLYMESSAGE><LEDGER NAME="Acme Buyer" ACTION="Create"><PARENT>Sundry Debtors</PARENT><OPENINGBALANCE>-1500.00</OPENINGBALANCE></LEDGER></TALLYMESSAGE>
+        <TALLYMESSAGE><LEDGER NAME="Canara Bank CA" ACTION="Create"><PARENT>Bank Accounts</PARENT><OPENINGBALANCE>-25000.00</OPENINGBALANCE><ACCOUNTNUMBER>1234567890</ACCOUNTNUMBER><IFSCODE>CNRB0001234</IFSCODE></LEDGER></TALLYMESSAGE>
+        <TALLYMESSAGE><STOCKITEM NAME="Basmati Rice 5kg" ACTION="Create"><BASEUNITS>BAG</BASEUNITS><OPENINGBALANCE>10 BAG</OPENINGBALANCE></STOCKITEM></TALLYMESSAGE>
+        <TALLYMESSAGE>
+          <VOUCHER VCHTYPE="Sales" ACTION="Create">
+            <DATE>20261215</DATE>
+            <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
+            <VOUCHERNUMBER>INV-9001</VOUCHERNUMBER>
+            <PARTYLEDGERNAME>Acme Buyer</PARTYLEDGERNAME>
+            <LEDGERENTRIES.LIST><LEDGERNAME>Acme Buyer</LEDGERNAME><ISPARTYLEDGER>Yes</ISPARTYLEDGER><AMOUNT>-1180</AMOUNT></LEDGERENTRIES.LIST>
+            <ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>Basmati Rice 5kg</STOCKITEMNAME><ACTUALQTY>2 BAG</ACTUALQTY><AMOUNT>1000</AMOUNT></ALLINVENTORYENTRIES.LIST>
+            <LEDGERENTRIES.LIST><LEDGERNAME>CGST</LEDGERNAME><AMOUNT>90</AMOUNT></LEDGERENTRIES.LIST>
+            <LEDGERENTRIES.LIST><LEDGERNAME>SGST</LEDGERNAME><AMOUNT>90</AMOUNT></LEDGERENTRIES.LIST>
+          </VOUCHER>
+        </TALLYMESSAGE>
+      </REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`,
+      'utf8'
+    );
+    const res = await TallyXmlService.importTallyXmlFromFile(xmlPath, conn);
+    assert.equal(res.success, true);
+    assert.equal(res.importedLedgers, 1, 'Expected 1 imported party ledger');
+    assert.equal(res.importedBankAccounts, 1, 'Expected 1 imported bank account');
+    assert.equal(res.importedItems, 1, 'Expected 1 imported stock item');
+    assert.equal(res.importedVouchers, 1, 'Expected 1 imported voucher');
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
