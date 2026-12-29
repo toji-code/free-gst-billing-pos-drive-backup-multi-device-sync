@@ -494,6 +494,22 @@ export class BackupVaultService {
         }
         await companyManager.switchCompany(target.id);
 
+        // Sync companies.json registry name & GSTIN from restored kb_firms when placeholder/default
+        try {
+          const restoredFirm = getDatabaseConnection()
+            .prepare('SELECT firm_name, firm_gstin_number, firm_state FROM kb_firms LIMIT 1')
+            .get() as { firm_name?: string; firm_gstin_number?: string; firm_state?: string } | undefined;
+          if (restoredFirm?.firm_name) {
+            companyManager.syncImportedCompanyProfile(target.id, {
+              name: restoredFirm.firm_name,
+              gstin: restoredFirm.firm_gstin_number,
+              state: restoredFirm.firm_state,
+            });
+          }
+        } catch {
+          // non-fatal
+        }
+
         // Preserve local UUID inside restored SQLite if snapshot came from legacy BGSBAK01 without UUID
         if (target.companyUuid) {
           try {

@@ -347,38 +347,42 @@ export class TallyXmlService {
             `)
             .all(tx.txn_id) as any[];
 
+          const isItemVch = liRows.length > 0;
+          const entryTag = isItemVch ? 'LEDGERENTRIES.LIST' : 'ALLLEDGERENTRIES.LIST';
+          const objViewAttr = isItemVch ? ' OBJVIEW="Invoice Voucher View"' : ' OBJVIEW="Accounting Voucher View"';
+
           const taxBlocks: string[] = [];
           if (cgst > 0) {
             taxBlocks.push(`
-                <LEDGERENTRIES.LIST>
+                <${entryTag}>
                   <LEDGERNAME>CGST</LEDGERNAME>
                   <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
                   <AMOUNT>${(isPartyDebit ? Math.abs(cgst) : -Math.abs(cgst)).toFixed(2)}</AMOUNT>
-                </LEDGERENTRIES.LIST>`);
+                </${entryTag}>`);
           }
           if (sgst > 0) {
             taxBlocks.push(`
-                <LEDGERENTRIES.LIST>
+                <${entryTag}>
                   <LEDGERNAME>SGST</LEDGERNAME>
                   <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
                   <AMOUNT>${(isPartyDebit ? Math.abs(sgst) : -Math.abs(sgst)).toFixed(2)}</AMOUNT>
-                </LEDGERENTRIES.LIST>`);
+                </${entryTag}>`);
           }
           if (igst > 0) {
             taxBlocks.push(`
-                <LEDGERENTRIES.LIST>
+                <${entryTag}>
                   <LEDGERNAME>IGST</LEDGERNAME>
                   <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
                   <AMOUNT>${(isPartyDebit ? Math.abs(igst) : -Math.abs(igst)).toFixed(2)}</AMOUNT>
-                </LEDGERENTRIES.LIST>`);
+                </${entryTag}>`);
           }
           if (Math.abs(roundOff) > 0.001) {
             taxBlocks.push(`
-                <LEDGERENTRIES.LIST>
+                <${entryTag}>
                   <LEDGERNAME>Round Off</LEDGERNAME>
                   <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
                   <AMOUNT>${roundOff.toFixed(2)}</AMOUNT>
-                </LEDGERENTRIES.LIST>`);
+                </${entryTag}>`);
           }
 
           const invBlocks = liRows.map((li) => {
@@ -400,24 +404,24 @@ export class TallyXmlService {
 
           xmlMessages.push(`
             <TALLYMESSAGE xmlns:UDF="TallyUDF">
-              <VOUCHER VCHTYPE="${vchType}" ACTION="Create"${liRows.length > 0 ? ' OBJVIEW="Invoice Voucher View"' : ''}>
+              <VOUCHER VCHTYPE="${vchType}" ACTION="Create"${objViewAttr}>
                 <DATE>${tallyDate}</DATE>
                 <VOUCHERTYPENAME>${vchType}</VOUCHERTYPENAME>
                 <VOUCHERNUMBER>${escapeXml(tx.txn_ref_number_char || String(tx.txn_id))}</VOUCHERNUMBER>
                 <PARTYLEDGERNAME>${escapeXml(party)}</PARTYLEDGERNAME>
                 <NARRATION>${escapeXml(tx.txn_description || '')}</NARRATION>
-                <LEDGERENTRIES.LIST>
+                <${entryTag}>
                   <LEDGERNAME>${escapeXml(party)}</LEDGERNAME>
                   <ISDEEMEDPOSITIVE>${partyDeemedPos}</ISDEEMEDPOSITIVE>
                   <AMOUNT>${partyAmt.toFixed(2)}</AMOUNT>
-                </LEDGERENTRIES.LIST>${
-                  liRows.length === 0
+                </${entryTag}>${
+                  !isItemVch
                     ? `
-                <LEDGERENTRIES.LIST>
+                <${entryTag}>
                   <LEDGERNAME>${counterLedger}</LEDGERNAME>
                   <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
                   <AMOUNT>${(isPartyDebit ? Math.max(0, Math.abs(totalAmount) - cgst - sgst - igst) : -Math.max(0, Math.abs(totalAmount) - cgst - sgst - igst)).toFixed(2)}</AMOUNT>
-                </LEDGERENTRIES.LIST>`
+                </${entryTag}>`
                     : ''
                 }${taxBlocks.join('')}${invBlocks.join('')}
               </VOUCHER>

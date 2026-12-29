@@ -1390,7 +1390,7 @@ export class CompanyManager {
         const entries = fs.readdirSync(dir);
         for (const file of entries) {
           const lower = file.toLowerCase();
-          if (!lower.endsWith('.bgsbak') && !lower.endsWith('.sqlite') && !lower.endsWith('.db')) continue;
+          if (!lower.endsWith('.bgs') && !lower.endsWith('.bgsbak') && !lower.endsWith('.sqlite') && !lower.endsWith('.db')) continue;
           const matchesUuid = uuidLower && lower.includes(uuidLower);
           const matchesId = idLower && lower.includes(idLower);
           const matchesSlug = nameSlug && nameSlug.length >= 3 && lower.includes(nameSlug);

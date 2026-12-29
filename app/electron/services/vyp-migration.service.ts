@@ -814,12 +814,12 @@ export class VypMigrationService {
                       const existing = targetConn
                         .prepare(`
                           SELECT name_id FROM kb_names
-                          WHERE LOWER(TRIM(full_name)) = LOWER(TRIM(?))
+                          WHERE (LOWER(TRIM(full_name)) = LOWER(TRIM(?)) AND COALESCE(name_type, 1) = ?)
                              OR (? != '' AND UPPER(TRIM(name_gstin_number)) = UPPER(TRIM(?)))
                              OR (? != '' AND TRIM(phone_number) = TRIM(?))
                           LIMIT 1
                         `)
-                        .get(fullName, gstinVal, gstinVal, phoneVal, phoneVal) as { name_id: number } | undefined;
+                        .get(fullName, Number(p.name_type ?? 1), gstinVal, gstinVal, phoneVal, phoneVal) as { name_id: number } | undefined;
 
                       if (existing) {
                         partyIdMap.set(Number(p.name_id), existing.name_id);

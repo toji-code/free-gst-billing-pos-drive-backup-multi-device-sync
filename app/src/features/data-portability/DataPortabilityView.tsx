@@ -917,7 +917,7 @@ export const DataPortabilityView: React.FC = () => {
                     ) : (
                       <ShieldCheck className="w-3.5 h-3.5" />
                     )}
-                    Generate Encrypted Snapshot (.bgsbak)
+                    Generate Encrypted Snapshot (.bgs)
                   </Button>
 
                   <Button

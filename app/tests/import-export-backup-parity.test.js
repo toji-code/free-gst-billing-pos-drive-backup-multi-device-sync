@@ -315,19 +315,55 @@ test('Tally XML exporter emits valid XML 1.0 (zero &#4;), excludes Vyapar openin
   }
 });
 
-test('exportTallyXml uses LEDGERENTRIES.LIST (not ALLLEDGERENTRIES.LIST) with GST breakup and ALLINVENTORYENTRIES.LIST', () => {
+test('exportTallyXml uses LEDGERENTRIES.LIST for item vouchers & ALLLEDGERENTRIES.LIST for Accounting Voucher View', () => {
   const tallySrc = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services', 'tally-xml.service.ts'), 'utf8');
   const exportStart = tallySrc.indexOf('public static exportTallyXml');
   const exportEnd = tallySrc.indexOf('Ingests TallyPrime Masters');
   const exportFnSlice = tallySrc.slice(exportStart, exportEnd);
-  assert.equal(exportFnSlice.includes('<ALLLEDGERENTRIES.LIST>'), false, 'exportTallyXml must use LEDGERENTRIES.LIST in Invoice Voucher View');
-  assert.ok(exportFnSlice.includes('<LEDGERENTRIES.LIST>'));
+  assert.ok(exportFnSlice.includes("isItemVch ? 'LEDGERENTRIES.LIST' : 'ALLLEDGERENTRIES.LIST'"));
+  assert.ok(exportFnSlice.includes('OBJVIEW="Invoice Voucher View"'));
+  assert.ok(exportFnSlice.includes('OBJVIEW="Accounting Voucher View"'));
   assert.ok(exportFnSlice.includes('<LEDGERNAME>CGST</LEDGERNAME>'));
   assert.ok(exportFnSlice.includes('<LEDGERNAME>SGST</LEDGERNAME>'));
   assert.ok(exportFnSlice.includes('<LEDGERNAME>IGST</LEDGERNAME>'));
   assert.ok(exportFnSlice.includes('<LEDGERNAME>Round Off</LEDGERNAME>'));
   assert.ok(exportFnSlice.includes('<ALLINVENTORYENTRIES.LIST>'));
   assert.equal(exportFnSlice.includes('&#4;'), false, 'exportTallyXml must not emit illegal &#4;');
+});
+
+test('importTallyXmlFromFile deduplicates blank VOUCHERNUMBER vouchers on re-import', async () => {
+  const tmpDir = makeTempDir('bgs-tally-dedupe-');
+  const dbPath = path.join(tmpDir, 'dedupe.sqlite');
+  const xmlPath = path.join(tmpDir, 'voucher.xml');
+  let conn;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    fs.writeFileSync(
+      xmlPath,
+      `<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA>
+        <TALLYMESSAGE>
+          <VOUCHER VCHTYPE="Purchase" ACTION="Create">
+            <DATE>20261203</DATE>
+            <VOUCHERTYPENAME>Purchase</VOUCHERTYPENAME>
+            <VOUCHERNUMBER></VOUCHERNUMBER>
+            <PARTYLEDGERNAME>M S MARKETING</PARTYLEDGERNAME>
+            <PLACEOFSUPPLY>Karnataka</PLACEOFSUPPLY>
+            <LEDGERENTRIES.LIST><LEDGERNAME>M S MARKETING</LEDGERNAME><ISPARTYLEDGER>Yes</ISPARTYLEDGER><AMOUNT>21105</AMOUNT></LEDGERENTRIES.LIST>
+            <LEDGERENTRIES.LIST><LEDGERNAME>IGST</LEDGERNAME><AMOUNT>-3219.41</AMOUNT></LEDGERENTRIES.LIST>
+          </VOUCHER>
+        </TALLYMESSAGE>
+      </REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`,
+      'utf8'
+    );
+    await TallyXmlService.importTallyXmlFromFile(xmlPath, conn);
+    await TallyXmlService.importTallyXmlFromFile(xmlPath, conn);
+    const cnt = conn.prepare('SELECT COUNT(*) AS c FROM kb_transactions WHERE txn_type = 2').get().c;
+    assert.equal(cnt, 1, 'Re-importing identical blank-number voucher must create 0 duplicates');
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('Print carryover default bill note is shortened cleanly & resolveFallbackUpiIdFromApis checks business_upi_ids then { success, accounts }', () => {
