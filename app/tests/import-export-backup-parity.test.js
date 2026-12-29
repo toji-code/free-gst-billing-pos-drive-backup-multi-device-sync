@@ -141,9 +141,14 @@ test('Vyapar .vyp import captures pt_bank_upi_id, default collect bank, split pa
       .get();
     assert.equal(bizUpi.setting_value, 'paytmqr2810050501011knvhzlnr0t1@paytm');
 
-    // Split payments preserved (2 rows for INV-201)
+    // Split payments preserved (2 rows for INV-201) AND loaded via SalesRepository.getSalesTransactionById()
     const splits = targetConn.prepare('SELECT COUNT(*) AS c FROM txn_payment_splits WHERE txn_id = 201').get();
     assert.equal(splits.c, 2);
+    const { SalesRepository } = require('../dist-electron/electron/db/repositories/sales.repo');
+    const saleDetail = new SalesRepository(targetConn).getSalesTransactionById(201);
+    assert.ok(Array.isArray(saleDetail?.payments) && saleDetail.payments.length === 2, 'getSalesTransactionById should attach payments[] from txn_payment_splits');
+    assert.equal(saleDetail.payments[0].amount, 500);
+    assert.equal(saleDetail.payments[1].amount, 985);
 
     // GST@40% preserved
     const tax40 = targetConn.prepare("SELECT tax_rate FROM kb_tax_code WHERE tax_code_name = 'GST@40%'").get();

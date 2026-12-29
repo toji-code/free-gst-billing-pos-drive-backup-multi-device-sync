@@ -385,7 +385,8 @@ export class TallyXmlService {
    */
   public static importTallyXml(
     xmlContent: string,
-    explicitConn?: SQLiteConnection
+    explicitConn?: SQLiteConnection,
+    opts?: { skipIndexRebuild?: boolean }
   ): TallyImportResult & { importedVouchers?: number; importedBankAccounts?: number } {
     const conn = explicitConn || getDatabaseConnection();
     const errors: string[] = [];
@@ -548,6 +549,8 @@ export class TallyXmlService {
               }
 
               const gstin = cleanTallyStr(ledger.PARTYGSTIN || ledger.GSTIN);
+              const gstRegType = cleanTallyStr(ledger.GSTREGISTRATIONTYPE);
+              const gstType = gstRegType || (gstin ? 'Registered' : 'Unregistered');
               const state = cleanTallyStr(ledger.LEDSTATENAME || ledger.STATENAME);
               const phone = cleanTallyStr(ledger.LEDGERPHONE || ledger.LEDGERMOBILE || ledger.PHONE);
               const email = cleanTallyStr(ledger.EMAIL);
@@ -563,16 +566,17 @@ export class TallyXmlService {
                 conn.prepare(`
                   UPDATE kb_names SET
                     amount = ?, name_gstin_number = COALESCE(NULLIF(?, ''), name_gstin_number),
+                    gst_type = COALESCE(NULLIF(?, ''), gst_type),
                     name_state = COALESCE(NULLIF(?, ''), name_state), phone_number = COALESCE(NULLIF(?, ''), phone_number),
                     email = COALESCE(NULLIF(?, ''), email), address = COALESCE(NULLIF(?, ''), address),
                     pincode = COALESCE(NULLIF(?, ''), pincode), name_type = ?
                   WHERE name_id = ?
-                `).run(openingBalance, gstin, state, phone, email, address, pincode, nameType, existing.name_id);
+                `).run(openingBalance, gstin, gstType, state, phone, email, address, pincode, nameType, existing.name_id);
               } else {
                 conn.prepare(`
-                  INSERT INTO kb_names (full_name, phone_number, email, amount, name_gstin_number, name_state, address, pincode, name_type, name_is_active, opening_balance)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-                `).run(name, phone || null, email || null, openingBalance, gstin || null, state || null, address || null, pincode || null, nameType, openingBalance);
+                  INSERT INTO kb_names (full_name, phone_number, email, amount, name_gstin_number, gst_type, name_state, address, pincode, name_type, name_is_active, opening_balance)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                `).run(name, phone || null, email || null, openingBalance, gstin || null, gstType, state || null, address || null, pincode || null, nameType, openingBalance);
               }
               importedLedgers++;
             } catch (err: any) {
@@ -815,10 +819,12 @@ export class TallyXmlService {
         }
       });
 
-      try {
-        ensureSearchIndexes(conn);
-      } catch {
-        // non-fatal
+      if (!opts?.skipIndexRebuild) {
+        try {
+          ensureSearchIndexes(conn);
+        } catch {
+          // non-fatal
+        }
       }
 
       return {
@@ -863,7 +869,7 @@ export class TallyXmlService {
       if (batch.length === 0) return;
       const chunkXml = `<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA>${batch.join('\n')}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
       batch.length = 0;
-      const res = this.importTallyXml(chunkXml, conn);
+      const res = this.importTallyXml(chunkXml, conn, { skipIndexRebuild: true });
       importedLedgers += res.importedLedgers || 0;
       importedItems += res.importedItems || 0;
       importedVouchers += res.importedVouchers || 0;
@@ -886,6 +892,12 @@ export class TallyXmlService {
       if (startIdx > 0) leftover = leftover.slice(startIdx);
     }
     flushBatch();
+
+    try {
+      ensureSearchIndexes(conn);
+    } catch {
+      // non-fatal
+    }
 
     return {
       success: errors.length === 0 || importedLedgers > 0 || importedItems > 0 || importedVouchers > 0 || importedBankAccounts > 0,

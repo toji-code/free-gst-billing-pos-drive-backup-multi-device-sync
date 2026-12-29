@@ -727,7 +727,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                   title="Print Settings Live Preview"
                   sandbox=""
                   srcDoc={previewHtml}
-                  className="w-full h-[640px] rounded-md bg-white border border-slate-300 shadow-lg"
+                  className="w-full min-h-[640px] h-[720px] max-h-[82vh] rounded-md bg-white border border-slate-300 shadow-lg"
                 />
               </div>
               {previewPayState === 'unpaid' && previewUpiResolution.reason === 'missing_default_qr' && (

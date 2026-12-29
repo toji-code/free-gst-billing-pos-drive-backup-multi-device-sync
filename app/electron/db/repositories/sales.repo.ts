@@ -971,6 +971,39 @@ export class SalesRepository {
       additionalCharges = [];
     }
 
+    // Load split payment rows from txn_payment_splits (for imported/split-paid bills) without duplicating txn_cash_amount
+    let payments: Array<{ mode: string; amount: number; reference?: string; bank_account_id?: number }> = [];
+    try {
+      const hasSplitsTable = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='txn_payment_splits'")
+        .get();
+      if (hasSplitsTable) {
+        const splitRows = conn
+          .prepare(`
+            SELECT s.bank_account_id, s.amount, s.payment_reference,
+                   COALESCE(NULLIF(TRIM(b.account_display_name), ''), 'Cash') AS mode_name
+            FROM txn_payment_splits s
+            LEFT JOIN kb_bank_accounts b ON s.bank_account_id = b.account_id
+            WHERE s.txn_id = ?
+            ORDER BY s.id ASC
+          `)
+          .all(txnId) as Array<{
+          bank_account_id: number;
+          amount: number;
+          payment_reference?: string;
+          mode_name: string;
+        }>;
+        payments = splitRows.map((sr) => ({
+          mode: sr.mode_name || 'Cash',
+          amount: Number(sr.amount) || 0,
+          reference: sr.payment_reference || '',
+          bank_account_id: Number(sr.bank_account_id) || 1,
+        }));
+      }
+    } catch {
+      payments = [];
+    }
+
     return {
       txn_id: row.txn_id,
       txn_date_created: row.txn_date_created,
@@ -1020,6 +1053,7 @@ export class SalesRepository {
       txn_exchange_rate: Number(row.txn_exchange_rate) > 0 ? Number(row.txn_exchange_rate) : 1,
       txn_foreign_total: Number(row.txn_foreign_total || 0),
       additional_charges: additionalCharges,
+      ...(payments.length > 0 ? { payments } : {}),
       line_items: lines.map((l) => ({
         lineitem_id: l.lineitem_id,
         lineitem_txn_id: l.lineitem_txn_id,
