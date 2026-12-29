@@ -1391,6 +1391,13 @@ export class SyncEngineService {
       } finally {
         if (db.isOpen()) {
           db.exec('PRAGMA foreign_keys = ON;');
+          try {
+            db.exec('DELETE FROM sync_outbox;');
+            db.exec('ANALYZE;');
+            db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+          } catch {
+            // non-fatal cleanup warning
+          }
         }
       }
       onProgress?.('Invoices & Ledgers', 100);

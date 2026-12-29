@@ -1113,7 +1113,6 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                       <label className="block font-semibold mb-1">6-Digit PIN *</label>
                       <input
                         type="text"
-                        required
                         maxLength={6}
                         disabled={!isOwner}
                         value={pairPin}
@@ -1121,11 +1120,6 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                         placeholder="123456"
                         className="w-full px-3 py-2 rounded-xl bg-background border border-border font-mono tracking-widest"
                       />
-                    </div>
-                    <div className="sm:col-span-4">
-                      <Button type="submit" disabled={!isOwner || busy} className="w-full font-bold h-9 text-[11px]">
-                        Pair &amp; Sync Full Company Data
-                      </Button>
                     </div>
                   </form>
 
@@ -1223,36 +1217,61 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                           <span>Allow in Windows Firewall</span>
                         </Button>
 
-                        {cfg.pairedHostIp && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={async () => {
-                              setBusy(true);
-                              try {
-                                const pre = await window.api.getPreSwapSyncSummary();
-                                if (pre.success && pre.summary) {
-                                  setPreSwapModal(pre.summary);
-                                } else {
-                                  setPreSwapModal({
-                                    pendingOutboxCount: 0,
-                                    latestLocalTxnRef: null,
-                                    latestLocalTxnDate: null,
-                                    companyDbSizeBytes: 0,
-                                  });
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busy || !isOwner}
+                          onClick={async () => {
+                            const targetIp = pairIp.trim() || cfg.pairedHostIp;
+                            const targetPort = Number(pairPort) || cfg.pairedHostPort || 47820;
+                            const needsPair =
+                              !cfg.pairedHostIp ||
+                              !cfg.pairedHostToken ||
+                              (pairIp.trim() && pairIp.trim() !== cfg.pairedHostIp) ||
+                              (pairPin.trim().length > 0 && targetPort !== (cfg.pairedHostPort || 47820));
+
+                            setBusy(true);
+                            try {
+                              if (needsPair) {
+                                if (!targetIp || pairPin.trim().length !== 6) {
+                                  onFeedback('error', 'Enter Host IP Address and 6-Digit Pairing PIN first.');
+                                  return;
                                 }
-                              } finally {
-                                setBusy(false);
+                                const pairRes = await window.api.pairLanHost({
+                                  hostIp: targetIp,
+                                  hostPort: targetPort,
+                                  pairingPin: pairPin.trim(),
+                                  bootstrap: false,
+                                });
+                                if (!pairRes.success) {
+                                  onFeedback('error', pairRes.error || 'LAN pairing failed.');
+                                  return;
+                                }
+                                if (pairRes.status) setStatus(pairRes.status);
+                                setPairPin('');
                               }
-                            }}
-                            className="text-xs gap-1.5"
-                          >
-                            <DownloadCloud className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Sync Full Company Data from Host</span>
-                          </Button>
-                        )}
+
+                              const pre = await window.api.getPreSwapSyncSummary();
+                              if (pre.success && pre.summary) {
+                                setPreSwapModal(pre.summary);
+                              } else {
+                                setPreSwapModal({
+                                  pendingOutboxCount: 0,
+                                  latestLocalTxnRef: null,
+                                  latestLocalTxnDate: null,
+                                  companyDbSizeBytes: 0,
+                                });
+                              }
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="text-xs gap-1.5"
+                        >
+                          <DownloadCloud className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Sync Full Company Data from Host</span>
+                        </Button>
 
                         {cfg.lanRole === 'CLIENT' && (
                           <Button

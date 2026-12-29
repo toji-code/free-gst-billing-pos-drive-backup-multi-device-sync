@@ -90,7 +90,7 @@ interface ConnectedClient {
 
 const WS_STALE_TIMEOUT_MS = 25_000;
 const LAN_HYSTERESIS_MS = 20_000;
-const STATUS_EMIT_DEBOUNCE_MS = 250;
+const STATUS_EMIT_DEBOUNCE_MS = 1000;
 const HOST_SWEEP_INTERVAL_MS = 10_000;
 const CLIENT_HTTP_FALLBACK_INTERVAL_MS = 5_000;
 const CLIENT_RECONNECT_BACKOFF_MS = [2_000, 3_500, 5_000];
@@ -1486,27 +1486,43 @@ export class LanSyncService {
           error: formatLanFetchError(err, cfg.pairedHostIp, cfg.pairedHostPort || 47820),
         };
       }
-      const json = (await res.json()) as any;
+      let json: any = await res.json();
       if (!res.ok || !json.success || !json.snapshot) {
-        return { success: false, upsertedRows: 0, error: json.error || 'Bootstrap download failed.' };
+        json = null;
+        return { success: false, upsertedRows: 0, error: 'Bootstrap download failed.' };
       }
+      let snapshot: any = json.snapshot;
+      const expectedSha256 = typeof json.sha256 === 'string' ? json.sha256 : undefined;
+      json = null;
 
       const onStage = (stage: string, percent: number) => {
         this.clientLastPongAt = Date.now();
         void this.notifyProgress(stage, percent);
       };
 
+      const releaseBootstrapHeap = async () => {
+        snapshot = null;
+        json = null;
+        await new Promise((r) => setImmediate(r));
+        if (typeof (global as any).gc === 'function') {
+          try {
+            (global as any).gc();
+          } catch {}
+        }
+      };
+
       // Mode: Import Host as a brand-new separate company (preserves currently running company untouched)
       if (mode === 'import_new' && companyManager?.getCompaniesDir) {
         const imported = await SyncEngineService.importFullCompanySnapshotAsNew(
-          json.snapshot,
+          snapshot,
           companyManager.getCompaniesDir(),
           {
-            hostCompanyName: json.snapshot?.tables?.kb_firms?.[0]?.firm_name,
+            hostCompanyName: snapshot?.tables?.kb_firms?.[0]?.firm_name,
             onProgress: onStage,
-            expectedSha256: typeof json.sha256 === 'string' ? json.sha256 : undefined,
+            expectedSha256,
           }
         );
+        await releaseBootstrapHeap();
 
         let registeredMeta: any = null;
         try {
@@ -1559,10 +1575,11 @@ export class LanSyncService {
 
       if (resolvedTargetPath) {
         const applied = await SyncEngineService.applyFullCompanySnapshotAtomic(
-          json.snapshot,
+          snapshot,
           resolvedTargetPath,
           onStage
         );
+        await releaseBootstrapHeap();
         if (hasActiveDatabaseConnection()) {
           this.clientDbOverride = getDatabaseConnection();
         }
@@ -1572,9 +1589,11 @@ export class LanSyncService {
 
       const db = this.resolveClientDb(dbOverride);
       if (!db) {
+        await releaseBootstrapHeap();
         return { success: false, upsertedRows: 0, error: 'Database not initialized yet — skipping bootstrap.' };
       }
-      const applied = SyncEngineService.applyFullCompanySnapshot(json.snapshot, db, onStage);
+      const applied = SyncEngineService.applyFullCompanySnapshot(snapshot, db, onStage);
+      await releaseBootstrapHeap();
       succeeded = true;
       return { success: true, upsertedRows: applied.upsertedRows };
     } finally {
@@ -1790,8 +1809,13 @@ export class LanSyncService {
         SyncEngineService.applyIncomingSecurityPolicyRow(msg.securityPolicy, db);
       }
       if (msg?.type === 'PONG' && typeof msg.ts === 'number') {
-        this.clientLatencyMs = Math.max(1, Date.now() - msg.ts);
-        syncEventBus.emit('status-changed');
+        const nextLatency = Math.max(1, Date.now() - msg.ts);
+        const prevLatency = this.clientLatencyMs ?? 0;
+        this.clientLatencyMs = nextLatency;
+        // Avoid pushing full SyncStatusSnapshot IPC on every routine 5s heartbeat tick
+        if (Math.abs(nextLatency - prevLatency) > 25) {
+          this.scheduleStatusChangedEmit();
+        }
       } else if (msg?.type === 'ACK_EVENTS' && Array.isArray(msg.eventUuids)) {
         syncEventBus.emit('transfer-progress', {
           direction: 'RECEIVE',
@@ -1889,8 +1913,8 @@ export class LanSyncService {
         return;
       }
       try {
+        // Send single lightweight binary WS ping frame (avoids duplicate JSON PING/PONG traffic every 5s)
         this.clientSocket.write(encodeWsControlFrame(0x09, Buffer.from(String(Date.now())), true));
-        this.clientSocket.write(encodeWsTextFrame(JSON.stringify({ type: 'PING', ts: Date.now() }), true));
       } catch {
         this.handleClientDisconnect();
       }
