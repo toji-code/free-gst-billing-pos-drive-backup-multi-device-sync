@@ -5,7 +5,65 @@ import {
 } from '../types/print';
 import { usePrintStore } from '../store/print.store';
 import { useCompanyStore } from '../store/company.store';
+import { useAppSettingsStore } from '../store/settings.store';
 import { buildPrintableHtmlDocument } from '../utils/print-calculations';
+
+export interface ActiveCompanyPrintMeta {
+  name: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  gstin?: string;
+  state?: string;
+  logoDataUrl?: string;
+  upiId?: string;
+}
+
+/**
+ * Resolves the real active company profile for both Live Settings Preview and Direct Print.
+ * Reads from the active company store and SQLite kb_settings map; never injects fake store placeholders.
+ */
+export function resolveActiveCompanyPrintMeta(
+  activeCompany?: Record<string, any> | null,
+  settings?: Record<string, string> | null
+): ActiveCompanyPrintMeta {
+  const s = settings || {};
+  const name = String(
+    activeCompany?.name || s.company_name || s.business_name || ''
+  ).trim();
+  const address = String(
+    activeCompany?.address || s.company_address || s.business_address || ''
+  ).trim();
+  const phone = String(
+    activeCompany?.phone || s.company_phone || s.business_phone || ''
+  ).trim();
+  const email = String(
+    activeCompany?.email || s.company_email || s.business_email || ''
+  ).trim();
+  const gstin = String(
+    activeCompany?.gstin || s.company_gstin || s.business_gstin || ''
+  ).trim();
+  const state = String(
+    activeCompany?.state || s.company_state || s.business_state || ''
+  ).trim();
+  const logoDataUrl = String(
+    s.company_logo_data_url || activeCompany?.logoDataUrl || ''
+  ).trim();
+  const upiId = String(
+    s.business_upi_id || activeCompany?.upiId || ''
+  ).trim();
+
+  return {
+    name,
+    address: address || undefined,
+    phone: phone || undefined,
+    email: email || undefined,
+    gstin: gstin || undefined,
+    state: state || undefined,
+    logoDataUrl: logoDataUrl || undefined,
+    upiId: upiId || undefined,
+  };
+}
 
 export type DispatchPrintKind = 'sale' | 'purchase' | 'voucher' | 'report' | 'html';
 
@@ -29,7 +87,10 @@ export interface ThermalDocumentPayload {
   companyName: string;
   companyAddress?: string;
   companyPhone?: string;
+  companyEmail?: string;
   companyGstin?: string;
+  companyState?: string;
+  companyLogoDataUrl?: string;
   title?: string;
   refNumber: string;
   date: string;
@@ -110,7 +171,7 @@ function buildUpiUri(config: PrintConfig, amount: number, companyName: string): 
 export function mapToThermalDoc(
   data: any,
   config: PrintConfig,
-  company?: { name?: string; address?: string; phone?: string; gstin?: string } | null
+  company?: Partial<ActiveCompanyPrintMeta> | null
 ): ThermalDocumentPayload {
   const txn = data?.transaction || data?.voucher?.payment || data?.voucher?.expense || data || {};
   const rawLines = Array.isArray(txn.line_items)
@@ -124,13 +185,18 @@ export function mapToThermalDoc(
   const balanceDue =
     Number(txn.txn_balance_amount ?? txn.balanceDue ?? Math.max(0, grandTotal - paidAmount)) || 0;
   const billDiscount = Number(txn.txn_discount_amount ?? txn.discountAmount ?? 0) || 0;
-  const companyName = String(company?.name || txn.firm_name || 'BUSINESS').trim();
+  const companyName = String(company?.name || txn.firm_name || 'Your Business').trim();
   const qrAmount = config.upiQrOnlyWhenBalanceDue && balanceDue > 0 ? balanceDue : grandTotal;
-  const cleanFooter = String(config.thermalFooterText || '').trim();
+  const rawFooter =
+    config.showFooterNote !== false ? String(config.thermalFooterText || '').trim() : '';
   const greetingText =
     config.thermalShowGreeting !== false
-      ? String(config.thermalGreetingText ?? 'Thank you! Visit Again').trim()
+      ? String(config.thermalGreetingText ?? '*** THANK YOU VISIT AGAIN ***').trim()
       : '';
+  const normGreet = greetingText.replace(/\*/g, '').trim().toLowerCase();
+  const footerHasDuplicateGreeting =
+    Boolean(normGreet) && rawFooter.replace(/\*/g, '').toLowerCase().includes(normGreet);
+  const cleanFooter = footerHasDuplicateGreeting ? '' : rawFooter;
 
   const mappedLines = rawLines.map((li: any) => {
     const qty = Number(li.lineitem_qty ?? li.qty ?? 1) || 1;
@@ -158,7 +224,10 @@ export function mapToThermalDoc(
     companyName,
     companyAddress: company?.address || undefined,
     companyPhone: company?.phone || undefined,
+    companyEmail: company?.email || undefined,
     companyGstin: company?.gstin || undefined,
+    companyState: company?.state || undefined,
+    companyLogoDataUrl: company?.logoDataUrl || undefined,
     title: String(data?.title || txn.title || 'TAX INVOICE'),
     refNumber: String(txn.txn_ref_number_char || txn.refNumber || 'DOC'),
     date: String(txn.txn_date || txn.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
@@ -183,7 +252,7 @@ export function buildDeterministicPrintHtml(
   kind: DispatchPrintKind,
   data: any,
   config: PrintConfig,
-  company: { name?: string; address?: string; phone?: string; gstin?: string } | null | undefined,
+  company: Partial<ActiveCompanyPrintMeta> | null | undefined,
   isThermal: boolean,
   title: string
 ): string {
@@ -249,11 +318,13 @@ export function buildDeterministicPrintHtml(
     config.thermalCustomWidthMm
   );
   const isBoldHeader = isThermal && thermalTpl === 'theme4';
+  const isMinimalThermal = isThermal && thermalTpl === 'theme1';
   const isCompact =
     (isThermal && thermalTpl === 'theme3') || (!isThermal && regularTpl === 'compact-half');
   const isExecRegular = !isThermal && regularTpl === 'modern';
+  const isMinimalRegular = !isThermal && regularTpl === 'minimal';
   const isGridRegular = !isThermal && (regularTpl === 'tally' || regularTpl === 'distributor-grid');
-  const cellPad = isCompact ? '2px 2px' : '4px 5px';
+  const cellPad = isCompact ? '2px 2px' : isMinimalRegular ? '6px 6px' : '4px 5px';
   const tableBorderStyle = isGridRegular ? 'border:1px solid #334155;' : '';
   const fmt = (n: number) => (config.thermalShowDecimal === false && isThermal ? String(Math.round(n)) : n.toFixed(2));
 
@@ -320,11 +391,12 @@ export function buildDeterministicPrintHtml(
 
   const bodyHtml = `
     <div data-template="${escapeHtml(isThermal ? thermalTpl : regularTpl)}" data-width-mm="${isThermal ? printableWidthMm : ''}" style="${wrapperStyle}">
-      <div style="text-align:center;${isExecRegular ? 'background:#0f172a;color:#fff;padding:10px;border-radius:6px;' : isBoldHeader ? 'border-bottom:2px solid #000;padding-bottom:4px;' : ''}">
+      <div style="text-align:${isMinimalRegular ? 'left' : 'center'};${isExecRegular ? 'background:#0f172a;color:#fff;padding:12px;border-radius:6px;' : isBoldHeader ? 'border-bottom:2px solid #000;padding-bottom:4px;' : isMinimalRegular ? 'border-left:3px solid #2563eb;padding-left:10px;' : ''}">
+        ${config.showLogo !== false && !isThermal && doc.companyLogoDataUrl ? `<img src="${escapeHtml(doc.companyLogoDataUrl)}" alt="" style="max-height:42px;max-width:120px;margin:${isMinimalRegular ? '0 0 4px 0' : '0 auto 4px auto'};display:block;object-fit:contain;" />` : ''}
         ${config.showCompanyName !== false ? `<div style="font-size:${isThermal ? (isBoldHeader ? '15px' : '13px') : isCompact ? '15px' : '18px'};font-weight:800;">${escapeHtml(doc.companyName)}</div>` : ''}
-        ${config.showCompanyAddress !== false && doc.companyAddress ? `<div style="font-size:10px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
-        ${config.showCompanyPhone !== false && doc.companyPhone ? `<div style="font-size:10px;">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
-        ${config.showCompanyGstin !== false && doc.companyGstin ? `<div style="font-size:10px;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
+        ${!isMinimalThermal && config.showCompanyAddress !== false && doc.companyAddress ? `<div style="font-size:10px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
+        ${!isMinimalThermal && config.showCompanyPhone !== false && doc.companyPhone ? `<div style="font-size:10px;">Ph: ${escapeHtml(doc.companyPhone)}${doc.companyEmail ? ` • ${escapeHtml(doc.companyEmail)}` : ''}</div>` : ''}
+        ${!isMinimalThermal && config.showCompanyGstin !== false && doc.companyGstin ? `<div style="font-size:10px;">GSTIN: ${escapeHtml(doc.companyGstin)}${doc.companyState ? ` • ${escapeHtml(doc.companyState)}` : ''}</div>` : ''}
       </div>
       <hr style="border:0;border-top:${isBoldHeader ? '2px dashed' : '1.5px solid'} #000;margin:4px 0;" />
       <div style="display:flex;justify-content:space-between;font-size:${isCompact ? '9.5px' : '10.5px'};">
@@ -354,7 +426,7 @@ export function buildDeterministicPrintHtml(
       </div>
       ${showYouSaved && doc.youSaved && doc.youSaved > 0.01 ? `<div data-testid="you-saved-banner" style="text-align:center;font-size:10.5px;font-weight:800;border:1.5px solid #000;padding:2px 4px;margin-top:4px;">*** YOU SAVED ₹${fmt(doc.youSaved)} ***</div>` : ''}
       ${showTaxBreakup && gstRowsHtml ? `<table data-testid="gst-breakup-table" style="width:100%;border-collapse:collapse;font-size:9px;margin-top:4px;border-top:1px dashed #000;border-bottom:1px dashed #000;"><thead><tr><th style="text-align:left;padding:1px 3px;">GST%</th><th style="text-align:right;padding:1px 3px;">Taxable</th><th style="text-align:right;padding:1px 3px;">CGST</th><th style="text-align:right;padding:1px 3px;">SGST</th></tr></thead><tbody>${gstRowsHtml}</tbody></table>` : ''}
-      ${doc.greetingText || doc.footerNote ? `<div style="text-align:center;font-size:9.5px;margin-top:5px;border-top:1px dashed #000;padding-top:3px;">${doc.greetingText ? `<div data-testid="greeting-line">${escapeHtml(doc.greetingText)}</div>` : ''}${doc.footerNote ? `<div data-testid="footer-note">${escapeHtml(doc.footerNote)}</div>` : ''}</div>` : ''}
+      ${doc.footerNote || doc.greetingText ? `<div style="text-align:center;font-size:9.5px;margin-top:6px;border-top:1px dashed #000;padding-top:4px;">${doc.footerNote ? `<div data-testid="footer-note" style="font-size:9px;margin-bottom:${doc.greetingText ? '4px' : '0'};">${escapeHtml(doc.footerNote)}</div>` : ''}${doc.greetingText ? `<div data-testid="greeting-line" style="font-weight:700;letter-spacing:0.3px;">${escapeHtml(doc.greetingText)}</div>` : ''}</div>` : ''}
     </div>`;
 
   return buildPrintableHtmlDocument({
@@ -378,14 +450,8 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
   const store = usePrintStore.getState();
   const config = store.config;
   const activeCompany = useCompanyStore.getState().activeCompany;
-  const companyMeta = activeCompany
-    ? {
-        name: activeCompany.name,
-        address: (activeCompany as any).address || '',
-        phone: (activeCompany as any).phone || '',
-        gstin: activeCompany.gstin || '',
-      }
-    : null;
+  const appSettings = useAppSettingsStore.getState().settings;
+  const companyMeta = resolveActiveCompanyPrintMeta(activeCompany as any, appSettings);
 
   const baseRoute = resolvePrintRouteForModule(config, req.module);
   const mode: 'thermal' | 'normal' = req.forceMode || baseRoute.mode;
@@ -496,14 +562,8 @@ export async function dispatchExportPdf(params: {
 }): Promise<{ success: boolean; filePath?: string; error?: string }> {
   const config = usePrintStore.getState().config;
   const activeCompany = useCompanyStore.getState().activeCompany;
-  const companyMeta = activeCompany
-    ? {
-        name: activeCompany.name,
-        address: (activeCompany as any).address || '',
-        phone: (activeCompany as any).phone || '',
-        gstin: activeCompany.gstin || '',
-      }
-    : null;
+  const appSettings = useAppSettingsStore.getState().settings;
+  const companyMeta = resolveActiveCompanyPrintMeta(activeCompany as any, appSettings);
   const html = buildDeterministicPrintHtml(params.kind, params.data, config, companyMeta, false, params.filename);
   if (!window.api?.exportPdf) {
     return { success: false, error: 'PDF export service unavailable.' };

@@ -254,14 +254,18 @@ export function buildThermalEscPosBuffer(
       push(ESC, 0x61, 0x00); // left
     }
 
-    // Optional greeting ("Thank you! Visit Again") + optional custom footer note (strictly blank by default)
-    const cleanGreeting = sanitizeEscPosAscii(doc.greetingText || '').trim();
+    // Bill Note / Terms (above) + single Closing Greeting (at the very bottom, deduplicated)
     const cleanFooter = sanitizeEscPosAscii(doc.footerNote || '').trim();
-    if (cleanGreeting || cleanFooter) {
+    const cleanGreeting = sanitizeEscPosAscii(doc.greetingText || '').trim();
+    const footerAlreadyHasGreeting =
+      Boolean(cleanGreeting) &&
+      cleanFooter.toLowerCase().includes(cleanGreeting.replace(/\*/g, '').trim().toLowerCase());
+    const finalFooter = footerAlreadyHasGreeting ? '' : cleanFooter;
+    if (finalFooter || cleanGreeting) {
       divider('-');
       push(ESC, 0x61, 0x01);
+      if (finalFooter) text(finalFooter);
       if (cleanGreeting) text(cleanGreeting);
-      if (cleanFooter) text(cleanFooter);
       push(ESC, 0x61, 0x00);
     }
 

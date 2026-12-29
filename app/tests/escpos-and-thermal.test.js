@@ -91,10 +91,15 @@ test('buildThermalHtml uses pure #000000 ink and omits blank footer note', () =>
   assert.match(htmlWithNote, /Visit again!/);
 });
 
-test('default print config enables directPrintByDefault and keeps footer/terms blank', () => {
+test('default print config enables directPrintByDefault and configures default retail note & greeting', () => {
   assert.equal(DEFAULT_PRINT_CONFIG.directPrintByDefault, true);
   assert.equal(DEFAULT_PRINT_CONFIG.defaultTerms, '');
-  assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, '');
+  assert.equal(DEFAULT_PRINT_CONFIG.showFooterNote, true);
+  assert.equal(
+    DEFAULT_PRINT_CONFIG.thermalFooterText,
+    'Note: Keep this bill safe. Goods once sold will not be taken back or exchanged.'
+  );
+  assert.equal(DEFAULT_PRINT_CONFIG.thermalGreetingText, '*** THANK YOU VISIT AGAIN ***');
   assert.equal(DEFAULT_MODULE_ROUTING.sale, 'thermal');
   assert.equal(resolvePrintRouteForModule(DEFAULT_PRINT_CONFIG, 'reports').mode, 'normal');
 });

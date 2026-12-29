@@ -45,4 +45,69 @@ test('print-dispatcher.ts renders GST breakup table, You Saved banner, and greet
   assert.match(src, /data-testid="you-saved-banner"/);
   assert.match(src, /data-testid="gst-breakup-table"/);
   assert.match(src, /data-testid="greeting-line"/);
+  assert.match(src, /resolveActiveCompanyPrintMeta/);
+});
+
+test('PrintSettingsDesigner uses real company profile instead of hardcoded YOUR STORE NAME', () => {
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintSettingsDesigner.tsx'),
+    'utf8'
+  );
+  assert.doesNotMatch(src, /YOUR STORE NAME/);
+  assert.doesNotMatch(src, /Main Market Road, City/);
+  assert.match(src, /resolveActiveCompanyPrintMeta/);
+  assert.match(src, /Change Template/);
+  assert.match(src, /Bill Note \/ Terms/);
+  assert.match(src, /Closing Greeting/);
+});
+
+test('ESC/POS prints Bill Note above Closing Greeting and deduplicates repeated greeting text', () => {
+  const buf = buildThermalEscPosBuffer(
+    {
+      companyName: 'Real Mart',
+      refNumber: 'INV-99',
+      date: '2026-12-29',
+      lines: [{ name: 'Rice', qty: 1, rate: 100, amount: 100 }],
+      grandTotal: 100,
+      footerNote: 'Note: Keep this bill safe.',
+      greetingText: '*** THANK YOU VISIT AGAIN ***',
+    },
+    { rollWidth: '3inch', autoCut: false, extraLines: 0 }
+  );
+  const text = buf.toString('latin1');
+  const noteIdx = text.indexOf('Note: Keep this bill safe.');
+  const greetIdx = text.indexOf('*** THANK YOU VISIT AGAIN ***');
+  assert.ok(noteIdx > -1 && greetIdx > -1 && noteIdx < greetIdx, 'Bill Note must render above Closing Greeting');
+
+  const dupBuf = buildThermalEscPosBuffer(
+    {
+      companyName: 'Real Mart',
+      refNumber: 'INV-100',
+      date: '2026-12-29',
+      lines: [{ name: 'Rice', qty: 1, rate: 100, amount: 100 }],
+      grandTotal: 100,
+      footerNote: '*** THANK YOU VISIT AGAIN ***',
+      greetingText: '*** THANK YOU VISIT AGAIN ***',
+    },
+    { rollWidth: '3inch', autoCut: false, extraLines: 0 }
+  );
+  const dupText = dupBuf.toString('latin1');
+  const matches = dupText.match(/THANK YOU VISIT AGAIN/g) || [];
+  assert.equal(matches.length, 1, 'Greeting must render only once');
+});
+
+test('Settings auto-collapse defaults to ON and SettingsView sidebar uses compact width', () => {
+  const uiSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'store', 'ui.store.ts'),
+    'utf8'
+  );
+  assert.match(uiSrc, /setting_settings_auto_collapse_sidebar/);
+  assert.match(uiSrc, /autoCollapsePref !== '0'/);
+
+  const settingsSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'features', 'settings', 'SettingsView.tsx'),
+    'utf8'
+  );
+  assert.match(settingsSrc, /lg:w-48 xl:w-52/);
+  assert.match(settingsSrc, /text-sm/);
 });

@@ -243,6 +243,7 @@ export interface PrintConfig {
   thermalExtraLines: number;
   thermalShowGreeting?: boolean;
   thermalGreetingText?: string;
+  showFooterNote?: boolean;
   thermalShowTotalQty?: boolean;
   thermalShowAmountInWords?: boolean;
   thermalShowPaymentMode?: boolean;
@@ -387,7 +388,8 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalOpenCashDrawer: false,
   thermalExtraLines: 0,
   thermalShowGreeting: true,
-  thermalGreetingText: 'Thank you! Visit Again',
+  thermalGreetingText: '*** THANK YOU VISIT AGAIN ***',
+  showFooterNote: true,
   thermalShowTotalQty: true,
   thermalShowAmountInWords: false,
   thermalShowPaymentMode: true,
@@ -414,7 +416,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalShowUpiQr: true,
   thermalShowTerms: true,
   thermalShowDescription: true,
-  thermalFooterText: '',
+  thermalFooterText: 'Note: Keep this bill safe. Goods once sold will not be taken back or exchanged.',
 };
 
 export interface PrintableReportColumn {

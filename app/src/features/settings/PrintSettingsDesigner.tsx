@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   Eye,
   EyeOff,
+  LayoutTemplate,
   Loader2,
   Printer,
   Receipt,
@@ -10,6 +12,8 @@ import {
   Settings2,
 } from 'lucide-react';
 import { usePrintStore } from '../../store/print.store';
+import { useCompanyStore } from '../../store/company.store';
+import { useAppSettingsStore } from '../../store/settings.store';
 import {
   DEFAULT_MODULE_ROUTING,
   PaperSizeRegular,
@@ -22,6 +26,7 @@ import {
 import {
   buildDeterministicPrintHtml,
   dispatchPrint,
+  resolveActiveCompanyPrintMeta,
   resolveThermalPrintableWidthMm,
 } from '../../services/print-dispatcher';
 import {
@@ -86,12 +91,20 @@ const ToggleRow: React.FC<{ label: string; checked: boolean; onChange: (v: boole
 
 export const PrintSettingsDesigner: React.FC = () => {
   const { config, printers, loadConfig, updateConfig, loadPrinters } = usePrintStore();
+  const activeCompany = useCompanyStore((s) => s.activeCompany);
+  const appSettings = useAppSettingsStore((s) => s.settings);
   const [activeTab, setActiveTab] = useState<SettingsTab>('thermal');
   const [refreshing, setRefreshing] = useState(false);
   const [testing, setTesting] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [galleryMode, setGalleryMode] = useState<'thermal' | 'regular' | null>(null);
   const [showPreviewMobile, setShowPreviewMobile] = useState(true);
+  const [previewZoom, setPreviewZoom] = useState<'fit' | '100' | '115'>('fit');
+
+  const companyMeta = useMemo(
+    () => resolveActiveCompanyPrintMeta(activeCompany as any, appSettings),
+    [activeCompany, appSettings]
+  );
 
   useEffect(() => {
     void loadConfig();
@@ -143,16 +156,16 @@ export const PrintSettingsDesigner: React.FC = () => {
       'sale',
       SAMPLE_PREVIEW_BILL,
       config,
-      {
-        name: 'YOUR STORE NAME',
-        address: 'Main Market Road, City',
-        phone: '9876543210',
-        gstin: '29ABCDE1234F1Z5',
-      },
+      companyMeta,
       isThermal,
       'Live Preview'
     );
-  }, [activeTab, config]);
+  }, [activeTab, config, companyMeta]);
+
+  const activeTemplateName = getTemplateDisplayName(
+    activeTab === 'thermal' ? 'thermal' : 'regular',
+    activeTab === 'thermal' ? config.thermalTheme : config.regularTheme
+  );
 
   const printableMm = resolveThermalPrintableWidthMm(
     config.thermalPageSize,
@@ -289,19 +302,26 @@ export const PrintSettingsDesigner: React.FC = () => {
           <div className="flex-1 min-w-0 w-full space-y-4">
             {/* Card A: Printer & Paper Setup */}
             <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <h3 className="text-sm font-bold text-foreground">
                   {activeTab === 'thermal' ? 'Printer & Paper Setup (Thermal)' : 'Printer & Paper Setup (Regular)'}
                 </h3>
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   onClick={() => setGalleryMode(activeTab === 'thermal' ? 'thermal' : 'regular')}
-                  className="text-xs h-8"
+                  className="inline-flex items-center justify-between sm:justify-start gap-2.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
                 >
-                  Browse Templates ({getTemplateDisplayName(activeTab === 'thermal' ? 'thermal' : 'regular', activeTab === 'thermal' ? config.thermalTheme : config.regularTheme)})
-                </Button>
+                  <span className="inline-flex items-center gap-1.5">
+                    <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
+                    <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10.5px] font-bold">
+                      {activeTemplateName}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <span>Change Template</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </button>
               </div>
 
               {activeTab === 'thermal' ? (
@@ -518,60 +538,105 @@ export const PrintSettingsDesigner: React.FC = () => {
               </div>
             </div>
 
-            {/* Card E: Footer, Greeting & Optional Custom Note */}
-            <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Footer, Greeting &amp; Note</h4>
-              <ToggleRow
-                label='Show "Thank you! Visit Again" Greeting'
-                checked={config.thermalShowGreeting !== false}
-                onChange={(v) => updateConfig({ thermalShowGreeting: v })}
-              />
-              {config.thermalShowGreeting !== false && (
-                <input
-                  type="text"
-                  value={config.thermalGreetingText ?? 'Thank you! Visit Again'}
-                  onChange={(e) => updateConfig({ thermalGreetingText: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground"
+            {/* Card E: Footer Note & Single Closing Greeting */}
+            <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Footer &amp; Note</h4>
+
+              {/* 1. Bill Note / Terms (Printed ABOVE the closing greeting) */}
+              <div className="space-y-1.5">
+                <ToggleRow
+                  label="Bill Note / Terms"
+                  checked={config.showFooterNote !== false}
+                  onChange={(v) => updateConfig({ showFooterNote: v })}
                 />
-              )}
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-medium text-foreground">Optional Footer Note / Terms</label>
-                <textarea
-                  rows={2}
-                  value={config.thermalFooterText || ''}
-                  onChange={(e) => updateConfig({ thermalFooterText: e.target.value })}
-                  placeholder="Leave blank to print no note"
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
+                {config.showFooterNote !== false && (
+                  <textarea
+                    rows={2}
+                    value={
+                      config.thermalFooterText ??
+                      'Note: Keep this bill safe. Goods once sold will not be taken back or exchanged.'
+                    }
+                    onChange={(e) => updateConfig({ thermalFooterText: e.target.value })}
+                    placeholder="Note: Keep this bill safe. Goods once sold will not be taken back or exchanged."
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
+                  />
+                )}
+              </div>
+
+              {/* 2. Closing Greeting (Single bottom line, printed ONCE) */}
+              <div className="space-y-1.5 pt-2 border-t border-border/50">
+                <ToggleRow
+                  label="Closing Greeting"
+                  checked={config.thermalShowGreeting !== false}
+                  onChange={(v) => updateConfig({ thermalShowGreeting: v })}
                 />
+                {config.thermalShowGreeting !== false && (
+                  <input
+                    type="text"
+                    value={config.thermalGreetingText ?? '*** THANK YOU VISIT AGAIN ***'}
+                    onChange={(e) => updateConfig({ thermalGreetingText: e.target.value })}
+                    placeholder="*** THANK YOU VISIT AGAIN ***"
+                    className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground font-medium"
+                  />
+                )}
               </div>
             </div>
           </div>
 
-          {/* Right Column: Live Settings-Only Preview */}
-          <div className="w-full xl:w-[400px] shrink-0 xl:sticky xl:top-4 rounded-2xl border border-border bg-card p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xs font-bold text-foreground">Live Settings Preview</div>
-                <div className="text-[10.5px] text-muted-foreground">
-                  {activeTab === 'thermal' ? `${printableMm}mm printable width` : config.paperSize || 'A4'} • Updates instantly
+          {/* Right Column: Modern Studio Live Settings Preview */}
+          <div className="w-full xl:w-[410px] shrink-0 xl:sticky xl:top-4 rounded-2xl border border-border bg-card p-3.5 space-y-2.5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-foreground">Live Settings Preview</span>
+                  <span className="inline-flex items-center rounded-md bg-primary/10 text-primary border border-primary/20 px-1.5 py-0.5 text-[10px] font-semibold truncate max-w-[140px]">
+                    {activeTemplateName}
+                  </span>
+                </div>
+                <div className="text-[10.5px] text-muted-foreground mt-0.5">
+                  {activeTab === 'thermal' ? `${printableMm}mm printable width` : config.paperSize || 'A4'} • {companyMeta.name || 'No company name'}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowPreviewMobile((v) => !v)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground xl:hidden"
-              >
-                {showPreviewMobile ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                <span>{showPreviewMobile ? 'Hide' : 'Show'}</span>
-              </button>
+              <div className="flex items-center gap-1">
+                <div className="hidden sm:inline-flex rounded-lg border border-border bg-secondary/40 p-0.5">
+                  {(['fit', '100', '115'] as const).map((z) => (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => setPreviewZoom(z)}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                        previewZoom === z ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {z === 'fit' ? 'Fit' : `${z}%`}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewMobile((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground xl:hidden"
+                >
+                  {showPreviewMobile ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <span>{showPreviewMobile ? 'Hide' : 'Show'}</span>
+                </button>
+              </div>
             </div>
-            <div className={`${showPreviewMobile ? 'block' : 'hidden xl:block'} rounded-xl border border-border bg-slate-100 dark:bg-slate-900/60 p-3 overflow-auto max-h-[650px]`}>
-              <iframe
-                title="Print Settings Live Preview"
-                sandbox=""
-                srcDoc={previewHtml}
-                className="w-full min-h-[420px] rounded-md bg-white border border-slate-200"
-              />
+            <div className={`${showPreviewMobile ? 'block' : 'hidden xl:block'} rounded-xl border border-border bg-slate-200/70 dark:bg-slate-950/70 p-3.5 overflow-y-auto overflow-x-auto max-h-[75vh]`}>
+              <div
+                className="mx-auto transition-transform origin-top"
+                style={{
+                  width: previewZoom === '100' ? '100%' : previewZoom === '115' ? '115%' : '100%',
+                  maxWidth: activeTab === 'thermal' ? `${Math.max(printableMm * 4.4, 300)}px` : '100%',
+                }}
+              >
+                <iframe
+                  title="Print Settings Live Preview"
+                  sandbox=""
+                  srcDoc={previewHtml}
+                  className="w-full h-[640px] rounded-md bg-white border border-slate-300 shadow-lg"
+                />
+              </div>
             </div>
           </div>
         </div>

@@ -346,8 +346,8 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="flex flex-col lg:flex-row gap-5 items-start min-h-[calc(100vh-8rem)] min-w-0 w-full">
-      {/* Left Settings Sidebar — collapses to clean horizontal tab strip on < lg screens */}
-      <aside className="w-full lg:w-60 xl:w-64 shrink-0 flex lg:flex-col gap-2 lg:gap-0 overflow-x-auto lg:overflow-x-visible lg:sticky lg:top-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 shadow-xs lg:space-y-4">
+      {/* Left Settings Sidebar — compact width preserving text-sm font size */}
+      <aside className="w-full lg:w-48 xl:w-52 shrink-0 flex lg:flex-col gap-1.5 lg:gap-0 overflow-x-auto lg:overflow-x-visible lg:sticky lg:top-0 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs lg:space-y-3">
         {SETTINGS_GROUPS.map((group) => {
           const cats = SETTINGS_CATEGORIES.filter((c) => c.group === group.id);
           if (cats.length === 0) return null;
@@ -367,7 +367,7 @@ export const SettingsView: React.FC = () => {
                       setActiveCategory(cat.id);
                       setSearchQuery('');
                     }}
-                    className={`w-full h-9 flex items-center justify-between gap-2 px-2.5 rounded-lg text-left text-[13px] font-medium transition-all ${
+                    className={`w-full h-9 flex items-center justify-between gap-1.5 px-2.5 rounded-lg text-left text-sm font-medium transition-all ${
                       isActive
                         ? 'bg-primary text-primary-foreground shadow-xs font-semibold'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
