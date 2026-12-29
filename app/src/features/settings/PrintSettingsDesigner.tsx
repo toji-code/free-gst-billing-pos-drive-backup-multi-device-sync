@@ -104,11 +104,39 @@ export const PrintSettingsDesigner: React.FC = () => {
   const [previewZoom, setPreviewZoom] = useState<'fit' | '100' | '115'>('fit');
   const [previewPayState, setPreviewPayState] = useState<'paid' | 'unpaid'>('paid');
   const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string>('');
+  const [fallbackBankUpiId, setFallbackBankUpiId] = useState<string>('');
 
   const companyMeta = useMemo(
     () => resolveActiveCompanyPrintMeta(activeCompany as any, appSettings),
     [activeCompany, appSettings]
   );
+
+  // Mirror dispatchPrint()'s Bank Account UPI fallback when print/company UPI ID is blank
+  useEffect(() => {
+    let active = true;
+    const apiAny = (typeof window !== 'undefined' ? window.api : null) as any;
+    if (!config.upiId?.trim() && !companyMeta.upiId && typeof apiAny?.listBankAccounts === 'function') {
+      void apiAny
+        .listBankAccounts()
+        .then((banks: Array<{ upi_id?: string; is_default?: number | boolean }>) => {
+          if (!active || !Array.isArray(banks)) return;
+          const def = banks.find((b) => Boolean(b.is_default) && b.upi_id?.includes('@'));
+          const anyUpi = def || banks.find((b) => b.upi_id?.includes('@'));
+          setFallbackBankUpiId(anyUpi?.upi_id?.trim() || '');
+        })
+        .catch(() => {
+          if (active) setFallbackBankUpiId('');
+        });
+    } else {
+      setFallbackBankUpiId('');
+    }
+    return () => {
+      active = false;
+    };
+  }, [config.upiId, companyMeta.upiId]);
+
+  const effectiveDefaultUpiId = (config.upiId || companyMeta.upiId || fallbackBankUpiId || '').trim();
+  const isBankFallbackUpi = Boolean(!config.upiId?.trim() && !companyMeta.upiId && fallbackBankUpiId);
 
   const previewBillData = useMemo(() => {
     if (previewPayState === 'unpaid') {
@@ -133,9 +161,9 @@ export const PrintSettingsDesigner: React.FC = () => {
         invoiceNumber: previewBillData.refNumber,
         companyName: config.upiPayeeName || companyMeta.name,
         printUpiId: config.upiId,
-        companyUpiId: companyMeta.upiId,
+        companyUpiId: companyMeta.upiId || fallbackBankUpiId,
       }),
-    [config.showUpiQr, config.thermalShowUpiQr, config.upiId, config.upiPayeeName, companyMeta.name, companyMeta.upiId, previewBillData]
+    [config.showUpiQr, config.thermalShowUpiQr, config.upiId, config.upiPayeeName, companyMeta.name, companyMeta.upiId, fallbackBankUpiId, previewBillData]
   );
 
   useEffect(() => {
@@ -582,10 +610,12 @@ export const PrintSettingsDesigner: React.FC = () => {
                 <ToggleRow label="Payment Mode" checked={config.thermalShowPaymentMode !== false} onChange={(v) => updateConfig({ thermalShowPaymentMode: v })} />
                 <ToggleRow label="UPI QR Code" checked={Boolean(config.showUpiQr)} onChange={(v) => updateConfig({ showUpiQr: v, thermalShowUpiQr: v })} />
                 <div className="sm:col-span-2 text-[10.5px] text-muted-foreground pt-0.5">
-                  {(config.upiId || companyMeta.upiId) ? (
-                    <span>Default UPI: <span className="font-mono font-semibold text-foreground">{config.upiId || companyMeta.upiId}</span> (Unpaid bills only)</span>
+                  {effectiveDefaultUpiId ? (
+                    <span>
+                      Default{isBankFallbackUpi ? ' (Bank)' : ''}: <span className="font-mono font-semibold text-foreground">{effectiveDefaultUpiId}</span> • Unpaid bills only
+                    </span>
                   ) : (
-                    <span>No default UPI ID set — unpaid bills will skip the QR section until one is configured in Company / Bank Settings.</span>
+                    <span>No default UPI/QR set — unpaid bills will skip the QR section until one is configured in Company / Bank Settings.</span>
                   )}
                 </div>
               </div>

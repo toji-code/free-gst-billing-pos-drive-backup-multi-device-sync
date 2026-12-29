@@ -282,3 +282,51 @@ test('searchGlobal ranks G & L at the top for "g l" even after 150 filler items 
     db.close();
   }
 });
+
+test('ItemRepository.listItems ranks G & L first for "g l" even after 150 filler rows', () => {
+  const { ItemRepository } = require('../dist-electron/electron/db/repositories/item.repo.js');
+  const db = new Database(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE kb_item_units (unit_id INTEGER PRIMARY KEY AUTOINCREMENT, unit_name TEXT, unit_short_name TEXT);
+      CREATE TABLE kb_item_categories (category_id INTEGER PRIMARY KEY AUTOINCREMENT, category_name TEXT);
+      CREATE TABLE kb_tax_code (tax_code_id INTEGER PRIMARY KEY AUTOINCREMENT, tax_code_name TEXT, tax_rate REAL DEFAULT 0);
+      CREATE TABLE kb_item_units_mapping (item_id INTEGER, base_unit_id INTEGER, secondary_unit_id INTEGER, conversion_rate REAL);
+      CREATE TABLE stores (store_id INTEGER PRIMARY KEY AUTOINCREMENT, store_name TEXT, store_code TEXT DEFAULT 'MAIN', is_active INTEGER DEFAULT 1, is_default INTEGER DEFAULT 1);
+      CREATE TABLE store_stock (store_id INTEGER, item_id INTEGER, quantity REAL DEFAULT 0, rack_bin_location TEXT, min_stock_level REAL DEFAULT 0);
+      CREATE TABLE kb_items (
+        item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_name TEXT NOT NULL,
+        item_type INTEGER DEFAULT 1,
+        item_code TEXT,
+        item_hsn_sac_code TEXT,
+        item_sale_unit_price REAL DEFAULT 0,
+        item_purchase_unit_price REAL DEFAULT 0,
+        item_mrp REAL DEFAULT 0,
+        item_stock_quantity REAL DEFAULT 0,
+        item_min_stock_quantity REAL DEFAULT 0,
+        base_unit_id INTEGER,
+        secondary_unit_id INTEGER,
+        category_id INTEGER,
+        item_tax_id INTEGER,
+        item_is_active INTEGER DEFAULT 1
+      );
+      INSERT INTO stores (store_name, is_active, is_default) VALUES ('Main Store', 1, 1);
+    `);
+
+    const ins = db.prepare(`INSERT INTO kb_items (item_name, item_code, item_hsn_sac_code, item_mrp) VALUES (?, ?, ?, ?)`);
+    for (let i = 1; i <= 150; i++) {
+      ins.run(`AAA Filler Item ${String(i).padStart(3, '0')}`, `FILL${i}`, '1001', 10);
+    }
+    ins.run('Planter Hanging Link 7', 'PL7', '3924', 80);
+    ins.run('G & L 15gm Rs 30', '8909106102415', '33049910', 30);
+
+    const repo = new ItemRepository();
+    repo.getConn = () => db;
+    const rows = repo.listItems({ search: 'g l' });
+    assert.ok(rows.length >= 1);
+    assert.equal(rows[0].item_name, 'G & L 15gm Rs 30');
+  } finally {
+    db.close();
+  }
+});
