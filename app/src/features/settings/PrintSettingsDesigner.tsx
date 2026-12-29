@@ -828,17 +828,36 @@ export const PrintSettingsDesigner: React.FC = () => {
             </div>
             <div className={`${showPreviewMobile ? 'block' : 'hidden lg:block'} rounded-xl border border-border bg-slate-200/70 dark:bg-slate-950/70 p-3.5 overflow-y-auto overflow-x-auto max-h-[75vh]`}>
               <div
-                className="mx-auto transition-transform origin-top"
+                className="mx-auto transition-all origin-top"
                 style={{
-                  width: previewZoom === '100' ? '100%' : previewZoom === '115' ? '115%' : '100%',
-                  maxWidth: activeTab === 'thermal' ? `${Math.max(printableMm * 4.4, 300)}px` : '100%',
+                  width: previewZoom === '115' ? '115%' : '100%',
+                  maxWidth:
+                    activeTab === 'thermal'
+                      ? `${Math.max(printableMm * 4.4, 300)}px`
+                      : config.paperSize === 'A5'
+                        ? config.orientation === 'landscape'
+                          ? '620px'
+                          : '440px'
+                        : config.orientation === 'landscape'
+                          ? '100%'
+                          : '620px',
                 }}
               >
                 <iframe
                   title="Print Settings Live Preview"
                   sandbox=""
                   srcDoc={previewHtml}
-                  className="w-full min-h-[640px] h-[720px] max-h-[82vh] rounded-md bg-white border border-slate-300 shadow-lg"
+                  style={{
+                    aspectRatio:
+                      activeTab === 'thermal'
+                        ? undefined
+                        : config.orientation === 'landscape'
+                          ? '297 / 210'
+                          : '210 / 297',
+                  }}
+                  className={`w-full rounded-md bg-white border border-slate-300 shadow-lg ${
+                    activeTab === 'thermal' ? 'min-h-[640px] h-[720px] max-h-[82vh]' : 'min-h-[420px] max-h-[82vh]'
+                  }`}
                 />
               </div>
               {previewPayState === 'unpaid' && previewUpiResolution.reason === 'missing_default_qr' && (

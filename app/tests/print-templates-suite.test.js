@@ -273,3 +273,173 @@ test('All 10 Regular templates render HSN/GST matrix & gallery includes Vyapar-s
   assert.ok(gallerySrc.includes('onAccentChange'));
   assert.ok(gallerySrc.includes('accent={activeAccent}'));
 });
+
+test('Runtime HTML toggle-matrix: all 10 Regular + 7 Thermal templates honor every flag, accentColor, @page & QR gates', () => {
+  const ts = require('typescript');
+  const os = require('node:os');
+  const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-tpl-rt-'));
+  try {
+    const baseDir = path.join(__dirname, '..', 'src', 'services', 'print-templates');
+    const files = ['types.ts', 'helpers.ts', 'regular/index.ts', 'thermal/index.ts', 'index.ts'];
+    for (const rel of files) {
+      const src = fs.readFileSync(path.join(baseDir, rel), 'utf8');
+      const transpiled = ts.transpileModule(src, {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2020,
+          esModuleInterop: true,
+        },
+        fileName: rel,
+      });
+      const outPath = path.join(tmpOut, rel.replace(/\.ts$/, '.js'));
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, transpiled.outputText, 'utf8');
+    }
+
+    const mod = require(path.join(tmpOut, 'index.js'));
+    const sampleData = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: 'INV-0042',
+      txn_date: '2026-12-29',
+      customer_name: 'Ramesh Traders',
+      lines: [
+        { name: 'Basmati Rice 5kg', hsn: '1006', qty: 2, unit: 'BAG', mrp: 650, rate: 580, discount: 40, taxPercent: 5, amount: 1120 },
+      ],
+      grandTotal: 1120,
+      paidAmount: 0,
+      balanceDue: 1120,
+      upiQrDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    };
+    const company = {
+      name: 'BAGI GENERAL STORES',
+      address: '1371 Bazar Road',
+      phone: '9448755660',
+      gstin: '29ABCDE1234F1Z5',
+      state: '29-Karnataka',
+      upiId: '8088224416-2@ibl',
+    };
+
+    const allOnConfig = {
+      showCompanyName: true,
+      showCompanyAddress: true,
+      showCompanyPhone: true,
+      showCompanyGstin: true,
+      thermalShowItemSNo: true,
+      colHsn: true,
+      thermalShowHsn: true,
+      colMrp: true,
+      thermalShowMrp: true,
+      colDiscount: true,
+      thermalShowDiscount: true,
+      thermalShowUnit: true,
+      thermalShowTotalQty: true,
+      thermalShowDecimal: true,
+      showTaxBreakup: true,
+      thermalShowTax: true,
+      showYouSaved: true,
+      thermalShowYouSaved: true,
+      thermalShowPaymentMode: true,
+      showUpiQr: true,
+      thermalShowUpiQr: true,
+      showFooterNote: true,
+      thermalFooterText: 'Note: Keep this bill safe.',
+      thermalShowGreeting: true,
+      thermalGreetingText: '*** THANK YOU VISIT AGAIN ***',
+      paperSize: 'A5',
+      orientation: 'landscape',
+      accentColor: '#0f766e',
+    };
+
+    const allOffConfig = {
+      showCompanyName: false,
+      showCompanyAddress: false,
+      showCompanyPhone: false,
+      showCompanyGstin: false,
+      thermalShowItemSNo: false,
+      colHsn: false,
+      thermalShowHsn: false,
+      colMrp: false,
+      thermalShowMrp: false,
+      colDiscount: false,
+      thermalShowDiscount: false,
+      thermalShowUnit: false,
+      thermalShowTotalQty: false,
+      thermalShowDecimal: false,
+      showTaxBreakup: false,
+      thermalShowTax: false,
+      showYouSaved: false,
+      thermalShowYouSaved: false,
+      thermalShowPaymentMode: false,
+      showUpiQr: false,
+      thermalShowUpiQr: false,
+      showFooterNote: false,
+      thermalShowGreeting: false,
+      paperSize: 'A4',
+      orientation: 'portrait',
+      accentColor: '#b91c1c',
+    };
+
+    // All 10 Regular HTML templates
+    for (const tpl of mod.REGULAR_TEMPLATES) {
+      const cfgOn = { ...allOnConfig, regularTheme: tpl.id };
+      const cfgOff = { ...allOffConfig, regularTheme: tpl.id };
+      const docOn = mod.buildNormalizedPrintDocument(sampleData, cfgOn, company, { mode: 'regular', paymentMode: 'Unpaid / Credit', upiQrDataUrl: sampleData.upiQrDataUrl, upiId: company.upiId });
+      const docOff = mod.buildNormalizedPrintDocument(sampleData, cfgOff, company, { mode: 'regular', paymentMode: 'Unpaid / Credit', upiQrDataUrl: sampleData.upiQrDataUrl, upiId: company.upiId });
+      const htmlOn = mod.renderTemplateHtml('regular', tpl.id, docOn, cfgOn.accentColor);
+      const htmlOff = mod.renderTemplateHtml('regular', tpl.id, docOff, cfgOff.accentColor);
+
+      assert.ok(htmlOn.includes(`data-template="${tpl.id}"`));
+      assert.ok(htmlOn.includes('@page { size: A5 landscape;'), `${tpl.id} must emit A5 landscape @page`);
+      assert.ok(htmlOff.includes('@page { size: A4 portrait;'), `${tpl.id} must emit A4 portrait @page`);
+      assert.ok(htmlOn.includes('#0f766e'), `${tpl.id} must apply accentColor #0f766e`);
+      assert.ok(htmlOff.includes('#b91c1c'), `${tpl.id} must apply accentColor #b91c1c`);
+      assert.ok(htmlOn.includes('HSN / SAC'), `${tpl.id} ON must render HSN matrix`);
+      assert.ok(!htmlOff.includes('HSN / SAC'), `${tpl.id} OFF must hide HSN matrix`);
+      assert.ok(htmlOn.includes('data-testid="upi-qr-block"'), `${tpl.id} ON unpaid must show QR`);
+      assert.ok(!htmlOff.includes('data-testid="upi-qr-block"'), `${tpl.id} OFF must hide QR`);
+      assert.ok(!htmlOff.includes('BAGI GENERAL STORES'), `${tpl.id} OFF must hide company name`);
+      assert.ok(!htmlOff.includes('1371 Bazar Road'), `${tpl.id} OFF must hide address`);
+      assert.ok(!htmlOff.includes('9448755660'), `${tpl.id} OFF must hide phone`);
+      assert.ok(!htmlOff.includes('29ABCDE1234F1Z5'), `${tpl.id} OFF must hide GSTIN`);
+      assert.ok(!htmlOff.includes('YOU SAVED'), `${tpl.id} OFF must hide You Saved`);
+      assert.ok(!htmlOff.includes('Keep this bill safe'), `${tpl.id} OFF must hide footer note`);
+      assert.ok(!htmlOff.includes('THANK YOU VISIT AGAIN'), `${tpl.id} OFF must hide greeting`);
+      assert.ok(!htmlOff.includes('1,120.00'), `${tpl.id} OFF showDecimal=false must omit .00`);
+
+      // Purchase doc (txn_type = 2) must NEVER render merchant collection QR
+      const purDoc = mod.buildNormalizedPrintDocument({ ...sampleData, kind: 'purchase', txn_type: 2 }, cfgOn, company, { mode: 'regular', paymentMode: 'Unpaid / Credit', upiQrDataUrl: sampleData.upiQrDataUrl, upiId: company.upiId });
+      const purHtml = mod.renderTemplateHtml('regular', tpl.id, purDoc, cfgOn.accentColor);
+      assert.ok(!purHtml.includes('data-testid="upi-qr-block"'), `${tpl.id} Purchase must never show merchant UPI QR`);
+    }
+
+    // All 7 Thermal HTML templates
+    for (const tpl of mod.THERMAL_TEMPLATES) {
+      const cfgOn = { ...allOnConfig, thermalTheme: tpl.id };
+      const cfgOff = { ...allOffConfig, thermalTheme: tpl.id };
+      const docOn = mod.buildNormalizedPrintDocument(sampleData, cfgOn, company, { mode: 'thermal', paymentMode: 'Unpaid / Credit', upiQrDataUrl: sampleData.upiQrDataUrl, upiId: company.upiId, paperWidthMm: 68 });
+      const docOff = mod.buildNormalizedPrintDocument(sampleData, cfgOff, company, { mode: 'thermal', paymentMode: 'Unpaid / Credit', upiQrDataUrl: sampleData.upiQrDataUrl, upiId: company.upiId, paperWidthMm: 68 });
+      const htmlOn = mod.renderTemplateHtml('thermal', tpl.id, docOn);
+      const htmlOff = mod.renderTemplateHtml('thermal', tpl.id, docOff);
+
+      assert.ok(htmlOn.includes(`data-template="${tpl.id}"`));
+      assert.ok(htmlOn.includes('CGST@2.5%'), `${tpl.id} ON must render GST breakup`);
+      assert.ok(!htmlOff.includes('CGST@2.5%'), `${tpl.id} OFF must hide GST breakup`);
+      assert.ok(!htmlOff.includes('BAGI GENERAL STORES'), `${tpl.id} OFF must hide company name`);
+      assert.ok(!htmlOff.includes('1371 Bazar Road'), `${tpl.id} OFF must hide address`);
+      assert.ok(!htmlOff.includes('9448755660'), `${tpl.id} OFF must hide phone`);
+      assert.ok(!htmlOff.includes('29ABCDE1234F1Z5'), `${tpl.id} OFF must hide GSTIN`);
+      assert.ok(!htmlOff.includes('HSN: 1006'), `${tpl.id} OFF must hide HSN`);
+      assert.ok(!htmlOff.includes('MRP:'), `${tpl.id} OFF must hide MRP`);
+      assert.ok(!htmlOff.includes('Disc:'), `${tpl.id} OFF must hide Discount`);
+      assert.ok(!htmlOff.includes('YOU SAVED'), `${tpl.id} OFF must hide You Saved`);
+      assert.ok(!htmlOff.includes('Keep this bill safe'), `${tpl.id} OFF must hide footer note`);
+      assert.ok(!htmlOff.includes('THANK YOU VISIT AGAIN'), `${tpl.id} OFF must hide greeting`);
+      assert.ok(htmlOn.includes('data-testid="upi-qr-block"'), `${tpl.id} ON unpaid must show QR`);
+      assert.ok(!htmlOff.includes('data-testid="upi-qr-block"'), `${tpl.id} OFF must hide QR`);
+      assert.ok(!htmlOff.includes('1,120.00'), `${tpl.id} OFF showDecimal=false must omit .00`);
+    }
+  } finally {
+    fs.rmSync(tmpOut, { recursive: true, force: true });
+  }
+});
