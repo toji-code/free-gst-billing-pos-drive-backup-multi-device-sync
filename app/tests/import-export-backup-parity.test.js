@@ -297,6 +297,20 @@ test('Tally XML exporter emits valid XML 1.0 (zero &#4;) with correct Credit Not
   }
 });
 
-test('Print carryover default bill note is shortened cleanly', () => {
+test('Print carryover default bill note is shortened cleanly & resolveFallbackUpiIdFromApis checks business_upi_ids then { success, accounts }', () => {
   assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');
+  const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
+  assert.ok(dispSrc.includes('export async function resolveFallbackUpiIdFromApis'));
+  assert.ok(dispSrc.includes('listBusinessUpiIds'));
+  assert.ok(dispSrc.includes('res?.upiIds'));
+  assert.ok(dispSrc.includes('res?.accounts'));
+  assert.ok(dispSrc.includes('is_default ?? b?.isDefault'));
+  assert.ok(dispSrc.includes('upi_id || b?.upiId'));
+
+  const designerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintSettingsDesigner.tsx'), 'utf8');
+  assert.ok(designerSrc.includes('resolveFallbackUpiIdFromApis'));
+
+  const storeSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'store', 'print.store.ts'), 'utf8');
+  assert.ok(storeSrc.includes('printDefaultsVersion: 3'));
+  assert.ok(storeSrc.includes('OLD_DEFAULT_NOTE_V2'));
 });

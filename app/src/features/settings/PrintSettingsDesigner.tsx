@@ -28,6 +28,7 @@ import {
   dispatchPrint,
   resolveActiveCompanyPrintMeta,
   resolveDefaultUpiQrPayload,
+  resolveFallbackUpiIdFromApis,
   resolveThermalPrintableWidthMm,
 } from '../../services/print-dispatcher';
 import { generateQrDataUrl } from '../../utils/upi-qr';
@@ -111,18 +112,14 @@ export const PrintSettingsDesigner: React.FC = () => {
     [activeCompany, appSettings]
   );
 
-  // Mirror dispatchPrint()'s Bank Account UPI fallback when print/company UPI ID is blank
+  // Mirror dispatchPrint()'s lookup chain: business_upi_ids -> default Bank Account UPI fallback
   useEffect(() => {
     let active = true;
     const apiAny = (typeof window !== 'undefined' ? window.api : null) as any;
-    if (!config.upiId?.trim() && !companyMeta.upiId && typeof apiAny?.listBankAccounts === 'function') {
-      void apiAny
-        .listBankAccounts()
-        .then((banks: Array<{ upi_id?: string; is_default?: number | boolean }>) => {
-          if (!active || !Array.isArray(banks)) return;
-          const def = banks.find((b) => Boolean(b.is_default) && b.upi_id?.includes('@'));
-          const anyUpi = def || banks.find((b) => b.upi_id?.includes('@'));
-          setFallbackBankUpiId(anyUpi?.upi_id?.trim() || '');
+    if (!config.upiId?.trim() && !companyMeta.upiId) {
+      void resolveFallbackUpiIdFromApis(apiAny)
+        .then((vpa) => {
+          if (active) setFallbackBankUpiId(vpa);
         })
         .catch(() => {
           if (active) setFallbackBankUpiId('');

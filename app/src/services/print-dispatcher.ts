@@ -9,6 +9,45 @@ import { useAppSettingsStore } from '../store/settings.store';
 import { buildPrintableHtmlDocument } from '../utils/print-calculations';
 import { generateQrDataUrl } from '../utils/upi-qr';
 
+/**
+ * Shared fallback UPI lookup order (after printConfig.upiId and companyMeta.upiId):
+ * 1. Primary active row in business_upi_ids (handles { success, upiIds } OR bare array)
+ * 2. Default / first valid UPI row from listBankAccounts (handles { success, accounts } OR bare array, snake_case or camelCase)
+ */
+export async function resolveFallbackUpiIdFromApis(apiAny: any): Promise<string> {
+  if (typeof apiAny?.listBusinessUpiIds === 'function') {
+    try {
+      const res = await apiAny.listBusinessUpiIds();
+      const rows: any[] = Array.isArray(res) ? res : Array.isArray(res?.upiIds) ? res.upiIds : [];
+      const activeRows = rows.filter((r) => {
+        const active = r?.is_active ?? r?.isActive;
+        return active === undefined || active === 1 || active === true;
+      });
+      const getVpa = (r: any) => String(r?.upi_id || r?.upiId || '').trim();
+      const primary = activeRows.find((r) => Boolean(r?.is_primary ?? r?.isPrimary) && getVpa(r).includes('@'));
+      const anyActive = primary || activeRows.find((r) => getVpa(r).includes('@'));
+      if (anyActive) return getVpa(anyActive);
+    } catch {
+      // non-fatal
+    }
+  }
+
+  if (typeof apiAny?.listBankAccounts === 'function') {
+    try {
+      const res = await apiAny.listBankAccounts();
+      const banks: any[] = Array.isArray(res) ? res : Array.isArray(res?.accounts) ? res.accounts : [];
+      const getVpa = (b: any) => String(b?.upi_id || b?.upiId || '').trim();
+      const def = banks.find((b) => Boolean(b?.is_default ?? b?.isDefault) && getVpa(b).includes('@'));
+      const anyUpi = def || banks.find((b) => getVpa(b).includes('@'));
+      if (anyUpi) return getVpa(anyUpi);
+    } catch {
+      // non-fatal
+    }
+  }
+
+  return '';
+}
+
 export interface ResolvedUpiQrPayload {
   shouldRender: boolean;
   reason?: 'disabled' | 'paid' | 'missing_default_qr';
@@ -608,27 +647,12 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
   const appSettings = useAppSettingsStore.getState().settings;
   let companyMeta = resolveActiveCompanyPrintMeta(activeCompany as any, appSettings);
 
-  // Pull default Bank Account UPI ID if neither PrintConfig nor Company Settings has one configured
+  // Pull fallback UPI ID from business_upi_ids -> default Bank Account if neither PrintConfig nor Company Settings has one configured
   const apiForBanks = (typeof window !== 'undefined' ? window.api : null) as any;
-  if (
-    !config.upiId?.trim() &&
-    !companyMeta.upiId &&
-    typeof apiForBanks?.listBankAccounts === 'function'
-  ) {
-    try {
-      const banks = (await apiForBanks.listBankAccounts()) as Array<{
-        upi_id?: string;
-        is_default?: number | boolean;
-      }>;
-      if (Array.isArray(banks)) {
-        const def = banks.find((b) => Boolean(b.is_default) && b.upi_id?.includes('@'));
-        const anyUpi = def || banks.find((b) => b.upi_id?.includes('@'));
-        if (anyUpi?.upi_id) {
-          companyMeta = { ...companyMeta, upiId: anyUpi.upi_id.trim() };
-        }
-      }
-    } catch {
-      // non-fatal
+  if (!config.upiId?.trim() && !companyMeta.upiId) {
+    const fallbackUpi = await resolveFallbackUpiIdFromApis(apiForBanks);
+    if (fallbackUpi) {
+      companyMeta = { ...companyMeta, upiId: fallbackUpi };
     }
   }
 
@@ -762,27 +786,12 @@ export async function dispatchExportPdf(params: {
   const appSettings = useAppSettingsStore.getState().settings;
   let companyMeta = resolveActiveCompanyPrintMeta(activeCompany as any, appSettings);
 
-  // Pull default Bank Account UPI ID if neither PrintConfig nor Company Settings has one configured
+  // Pull fallback UPI ID from business_upi_ids -> default Bank Account if neither PrintConfig nor Company Settings has one configured
   const apiForBanks = (typeof window !== 'undefined' ? window.api : null) as any;
-  if (
-    !config.upiId?.trim() &&
-    !companyMeta.upiId &&
-    typeof apiForBanks?.listBankAccounts === 'function'
-  ) {
-    try {
-      const banks = (await apiForBanks.listBankAccounts()) as Array<{
-        upi_id?: string;
-        is_default?: number | boolean;
-      }>;
-      if (Array.isArray(banks)) {
-        const def = banks.find((b) => Boolean(b.is_default) && b.upi_id?.includes('@'));
-        const anyUpi = def || banks.find((b) => b.upi_id?.includes('@'));
-        if (anyUpi?.upi_id) {
-          companyMeta = { ...companyMeta, upiId: anyUpi.upi_id.trim() };
-        }
-      }
-    } catch {
-      // non-fatal
+  if (!config.upiId?.trim() && !companyMeta.upiId) {
+    const fallbackUpi = await resolveFallbackUpiIdFromApis(apiForBanks);
+    if (fallbackUpi) {
+      companyMeta = { ...companyMeta, upiId: fallbackUpi };
     }
   }
   const html = buildDeterministicPrintHtml(params.kind, params.data, config, companyMeta, false, params.filename);
