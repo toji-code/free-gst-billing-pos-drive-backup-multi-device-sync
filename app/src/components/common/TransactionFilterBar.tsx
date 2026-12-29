@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, FileSpreadsheet, Printer, Search, X } from 'lucide-react';
+import { BarChart3, FileSpreadsheet, Printer } from 'lucide-react';
 import { DateRangePickers } from './CalendarDatePicker';
+import { SmartSearchInput } from '../search/SmartSearchInput';
 import { getDateRangeForPreset } from '../../utils/date';
 
 export type StandardDatePreset =
@@ -167,27 +168,14 @@ export const TransactionFilterBar: React.FC<TransactionFilterBarProps> = ({
       {/* Row 1: Expanded Search Left + Right-Aligned Calendars (+ Quick Date Presets when inline) */}
       <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-[200px]">
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              onKeyDown={onSearchKeyDown}
-              placeholder={searchPlaceholder}
-              className="w-full h-8 bg-secondary/35 border border-border rounded-lg pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/40 transition-all"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => onSearchChange('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded"
-                title="Clear search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+          <SmartSearchInput
+            value={searchQuery}
+            onChange={onSearchChange}
+            onKeyDown={onSearchKeyDown}
+            placeholder={searchPlaceholder}
+            className="flex-1 min-w-[180px]"
+            inputClassName="h-8 bg-secondary/35 border-border rounded-lg text-xs"
+          />
           {extraLeftControls}
         </div>
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Zap,
   Plus,
@@ -112,19 +112,36 @@ export const POSSalesListView: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const searchReqIdRef = useRef(0);
   const loadPosTransactions = useCallback(async () => {
+    const reqId = ++searchReqIdRef.current;
     setIsLoading(true);
     try {
-      const txns = await window.api.listSalesTransactions({
-        txn_type: TXN_TYPE_POS_SALE,
-        search: searchQuery.trim() || undefined,
-      });
-      setTransactions(txns || []);
+      const q = searchQuery.trim();
+      const [txns, ftsRes] = await Promise.all([
+        window.api.listSalesTransactions({
+          txn_type: TXN_TYPE_POS_SALE,
+          search: q || undefined,
+        }),
+        q
+          ? window.api.searchTransactions({ query: q, txnType: TXN_TYPE_POS_SALE, limit: 100 }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (reqId !== searchReqIdRef.current) return;
+      const base = txns || [];
+      if (q && ftsRes?.success && ftsRes.results && ftsRes.results.length > 0) {
+        const order = new Map(ftsRes.results.map((r, i) => [r.id, i]));
+        const sorted = [...base].sort((a, b) => (order.get(a.txn_id) ?? 9999) - (order.get(b.txn_id) ?? 9999));
+        setTransactions(sorted);
+      } else {
+        setTransactions(base);
+      }
     } catch (err) {
+      if (reqId !== searchReqIdRef.current) return;
       console.error('[POSSalesListView] Failed to load POS transactions:', err);
       setTransactions([]);
     } finally {
-      setIsLoading(false);
+      if (reqId === searchReqIdRef.current) setIsLoading(false);
     }
   }, [searchQuery]);
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { HighlightMatch } from '../../components/search/HighlightMatch';
 import {
   Plus,
   Trash2,
@@ -546,19 +547,45 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     return parties.find((p) => (p.name_id || (p as any).id) === activeDraft.selectedPartyId) || null;
   }, [parties, activeDraft.selectedPartyId]);
 
-  // Filtered parties list
+  // FTS5-backed party ranking (supports phone-tail, address, GSTIN & Top 20 recents on empty focus)
+  const [ftsPartyIds, setFtsPartyIds] = useState<number[] | null>(null);
+  const partySearchReqRef = useRef(0);
+  useEffect(() => {
+    if (!isPartyDropdownOpen && !partySearchQuery.trim()) return;
+    const reqId = ++partySearchReqRef.current;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await window.api.searchParties({ query: partySearchQuery.trim(), limit: 30 });
+        if (reqId !== partySearchReqRef.current) return;
+        if (res?.success) {
+          setFtsPartyIds((res.results || []).map((r) => r.id));
+        }
+      } catch {
+        // non-fatal fallback to local filter below
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [partySearchQuery, isPartyDropdownOpen]);
+
+  // Filtered parties list (FTS5 ranked when available, smart fallback otherwise)
   const filteredParties = useMemo(() => {
     const q = partySearchQuery.trim().toLowerCase();
-    if (!q) return parties.slice(0, 30);
+    if (ftsPartyIds && ftsPartyIds.length > 0 && q) {
+      const byId = new Map(parties.map((p) => [p.name_id || (p as any).id, p]));
+      const ranked = ftsPartyIds.map((id) => byId.get(id)).filter(Boolean) as typeof parties;
+      if (ranked.length > 0) return ranked;
+    }
+    if (!q) return parties.slice(0, 20);
     return parties
       .filter(
         (p) =>
           p.full_name.toLowerCase().includes(q) ||
           (p.phone_number && p.phone_number.includes(q)) ||
-          (p.name_gstin_number && p.name_gstin_number.toLowerCase().includes(q))
+          (p.name_gstin_number && p.name_gstin_number.toLowerCase().includes(q)) ||
+          (p.address && p.address.toLowerCase().includes(q))
       )
       .slice(0, 30);
-  }, [parties, partySearchQuery]);
+  }, [parties, partySearchQuery, ftsPartyIds]);
 
   // Add new draft tab
   const handleAddDraftTab = () => {
@@ -1510,11 +1537,11 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                           >
                             <div>
                               <div className="font-semibold text-slate-800 dark:text-white">
-                                {party.full_name}
+                                <HighlightMatch text={party.full_name} query={partySearchQuery} />
                               </div>
                               {party.phone_number && (
                                 <div className="text-xs text-slate-400 font-mono">
-                                  {party.phone_number}
+                                  <HighlightMatch text={party.phone_number} query={partySearchQuery} />
                                 </div>
                               )}
                             </div>

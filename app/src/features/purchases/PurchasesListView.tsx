@@ -335,9 +335,38 @@ export const PurchasesListView: React.FC = () => {
     alert('Purchase summary copied to clipboard!');
   };
 
+  // FTS5 transaction search ranking (supports numeric invoice suffix, party phone & exact amount)
+  const [ftsTxnIds, setFtsTxnIds] = useState<number[] | null>(null);
+  const ftsSearchReqRef = useRef(0);
+  useEffect(() => {
+    const q = (filter.search || '').trim();
+    if (!q) {
+      setFtsTxnIds(null);
+      return;
+    }
+    const reqId = ++ftsSearchReqRef.current;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await window.api.searchTransactions({ query: q, txnType: activeDocType, limit: 100 });
+        if (reqId !== ftsSearchReqRef.current) return;
+        if (res?.success) {
+          setFtsTxnIds((res.results || []).map((r) => r.id));
+        }
+      } catch {
+        // non-fatal fallback
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [filter.search, activeDocType]);
+
   // Date & status filtering (timezone-safe string comparison on YYYY-MM-DD)
   const filteredTxns = useMemo(() => {
     let list = [...transactions];
+
+    if (ftsTxnIds && ftsTxnIds.length > 0 && (filter.search || '').trim()) {
+      const order = new Map(ftsTxnIds.map((id, i) => [id, i]));
+      list.sort((a, b) => (order.get(a.txn_id) ?? 9999) - (order.get(b.txn_id) ?? 9999));
+    }
 
     if (statusFilter !== null) {
       list = list.filter((t) => t.txn_status === statusFilter);
@@ -351,7 +380,7 @@ export const PurchasesListView: React.FC = () => {
     }
 
     return list;
-  }, [transactions, statusFilter, customStartDate, customEndDate]);
+  }, [transactions, statusFilter, customStartDate, customEndDate, ftsTxnIds, filter.search]);
 
   // 3-State Clickable Column Sorting (Default: normal)
   const {
