@@ -104,8 +104,8 @@ export const BackupRecoveryHubView: React.FC = () => {
     () => (typeof initialSnapFilters?.localSearch === 'string' ? initialSnapFilters.localSearch : '')
   );
   const [backupsDir, setBackupsDir] = useState('');
-  const [localFormat, setLocalFormat] = useState<'bgsbak' | 'sqlite'>(() =>
-    initialSnapFilters?.localFormat === 'sqlite' ? 'sqlite' : 'bgsbak'
+  const [localFormat, setLocalFormat] = useState<'bgs' | 'bgsbak' | 'sqlite'>(() =>
+    initialSnapFilters?.localFormat === 'sqlite' ? 'sqlite' : 'bgs'
   );
   const [customBackupFolder, setCustomBackupFolder] = useState('');
   const [localBusy, setLocalBusy] = useState(false);
@@ -119,7 +119,7 @@ export const BackupRecoveryHubView: React.FC = () => {
       if (!f || snap.isOverlayRestore) return;
       if (typeof f.cloudSearch === 'string') setCloudSearch(f.cloudSearch);
       if (typeof f.localSearch === 'string') setLocalSearch(f.localSearch);
-      if (f.localFormat === 'bgsbak' || f.localFormat === 'sqlite') setLocalFormat(f.localFormat);
+      if (f.localFormat === 'bgs' || f.localFormat === 'bgsbak' || f.localFormat === 'sqlite') setLocalFormat(f.localFormat);
     },
   });
   useOverlayFocusRestore(isCredModalOpen, captureForOverlay, restoreAfterOverlay);
@@ -491,7 +491,7 @@ export const BackupRecoveryHubView: React.FC = () => {
   };
 
   const handleExportLocalBackup = async (bak: BackupVersionMeta) => {
-    const saveRes = await window.api.saveFileDialog(bak.fileName, bak.fileName.endsWith('.sqlite') ? 'sqlite' : 'bgsbak');
+    const saveRes = await window.api.saveFileDialog(bak.fileName, bak.fileName.endsWith('.sqlite') ? 'sqlite' : 'bgs');
     if (saveRes.canceled || !saveRes.filePath) return;
     const res = await window.api.exportBackupPackage(bak.id, saveRes.filePath);
     if (res.success) {
@@ -661,7 +661,7 @@ export const BackupRecoveryHubView: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-bold text-foreground">
               <HardDrive className="w-4 h-4 text-blue-600" />
-              <span>Local Encrypted Vault (.bgsbak / .sqlite)</span>
+              <span>Local Encrypted Vault (.bgs / .sqlite)</span>
             </div>
             <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30">
               {localBackups.length} Snapshots ({formatBytes(totalLocalBytes)})
@@ -1015,7 +1015,7 @@ export const BackupRecoveryHubView: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-foreground">Local Encrypted Vault &amp; Recovery</h3>
-                    <p className="text-[11px] text-muted-foreground">AES-256-GCM .bgsbak or raw .sqlite + SHA-256 verification</p>
+                    <p className="text-[11px] text-muted-foreground">Portable AES-256-GCM .bgs (restores on any PC with your passphrase) or raw .sqlite + SHA-256</p>
                   </div>
                 </div>
                 <Button variant="primary" size="sm" disabled={localBusy} onClick={() => void handleCreateLocalSnapshot()}>
@@ -1029,10 +1029,10 @@ export const BackupRecoveryHubView: React.FC = () => {
                   <label className="text-[11px] font-semibold block mb-1">Snapshot Format</label>
                   <ModernSelect
                     value={localFormat}
-                    onChange={(e) => setLocalFormat(e.target.value as 'bgsbak' | 'sqlite')}
+                    onChange={(e) => setLocalFormat(e.target.value as 'bgs' | 'sqlite')}
                     className="w-full px-3 py-1.5 rounded-xl bg-background border border-border text-xs"
                   >
-                    <option value="bgsbak">AES-256 Archive (.bgsbak)</option>
+                    <option value="bgs">AES-256 Archive (.bgs)</option>
                     <option value="sqlite">Raw SQLite Copy (.sqlite)</option>
                   </ModernSelect>
                 </div>

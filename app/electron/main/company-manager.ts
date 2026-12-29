@@ -698,6 +698,33 @@ export class CompanyManager {
     this.saveRegistry();
   }
 
+  public syncImportedCompanyProfile(
+    companyId: string,
+    profile: { name?: string; gstin?: string; state?: string }
+  ): void {
+    const target = this.registry.companies.find((c) => c.id === companyId);
+    if (!target) return;
+    let changed = false;
+    const isPlaceholderName =
+      !target.name?.trim() ||
+      target.name.trim().toLowerCase() === 'my business enterprise' ||
+      target.name.trim().toLowerCase() === 'imported company' ||
+      target.name.trim().toLowerCase() === 'migrated company';
+    if (profile.name?.trim() && isPlaceholderName) {
+      target.name = profile.name.trim();
+      changed = true;
+    }
+    if (profile.gstin?.trim() && !target.gstin?.trim()) {
+      target.gstin = profile.gstin.trim();
+      changed = true;
+    }
+    if (profile.state?.trim() && !target.state?.trim()) {
+      target.state = profile.state.trim();
+      changed = true;
+    }
+    if (changed) this.saveRegistry();
+  }
+
   public updateCompanySyncKind(
     companyId: string,
     syncKind: CompanySyncKindCanonical,

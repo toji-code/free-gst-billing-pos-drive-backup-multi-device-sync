@@ -722,7 +722,7 @@ export const LiveSyncControlCenter: React.FC<LiveSyncControlCenterProps> = ({
                     Connect Google Account First
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Delta packets are written cleanly to <code>/BGS_Live_Sync/</code> without overwriting your <code>.bgsbak</code> snapshots.
+                    Delta packets are written cleanly to <code>/BGS_Live_Sync/</code> without overwriting your <code>.bgs</code> snapshots.
                   </p>
                   <Button type="button" size="sm" onClick={onConnectGoogle} className="w-full text-xs font-bold">
                     Sign in with Google to Unlock Cloud Sync

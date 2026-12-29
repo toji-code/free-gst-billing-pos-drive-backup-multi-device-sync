@@ -933,7 +933,7 @@ export const DataPortabilityView: React.FC = () => {
                     className="flex items-center gap-2 text-xs h-9 font-semibold"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
-                    Restore External .bgsbak
+                    Restore External .bgs / .bgsbak
                   </Button>
                 </div>
 

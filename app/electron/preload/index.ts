@@ -262,7 +262,7 @@ contextBridge.exposeInMainWorld('api', {
   updateEInvoice: (payload: any) => ipcRenderer.invoke('gst:updateEInvoice', payload),
 
   // Data Portability, Migration & Backup APIs
-  openFileDialog: (filterType: 'vyp' | 'xml' | 'xlsx' | 'bgsbak' | 'backup_any') =>
+  openFileDialog: (filterType: 'vyp' | 'xml' | 'xlsx' | 'bgs' | 'bgsbak' | 'backup_any') =>
     ipcRenderer.invoke('migration:openFileDialog', filterType),
   openDirDialog: () => ipcRenderer.invoke('migration:openDirDialog'),
   saveFileDialog: (defaultName: string, ext: string) =>

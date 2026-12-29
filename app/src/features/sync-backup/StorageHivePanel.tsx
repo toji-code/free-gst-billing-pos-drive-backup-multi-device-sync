@@ -187,7 +187,7 @@ export const StorageHivePanel: React.FC<StorageHivePanelProps> = ({
   const handlePruneOldSnapshots = async () => {
     if (
       !confirm(
-        'Delete intermediate old `.bgsbak` snapshots across Hive Drive folders while preserving your 3 newest backups per company and all Year-End snapshots?'
+        'Delete intermediate old `.bgs` snapshots across Hive Drive folders while preserving your 3 newest backups per company and all Year-End snapshots?'
       )
     ) {
       return;
@@ -233,7 +233,7 @@ export const StorageHivePanel: React.FC<StorageHivePanelProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Heavy <code>.bgsbak</code> snapshots live safely in <code>/BGS_Backups/&lt;company_uuid&gt;/</code> with sequential rollover and zero impact on fast <code>/BGS_Live_Sync/</code> deltas.
+              Heavy <code>.bgs</code> snapshots live safely in <code>/BGS_Backups/&lt;company_uuid&gt;/</code> with sequential rollover and zero impact on fast <code>/BGS_Live_Sync/</code> deltas.
             </p>
           </div>
         </div>
@@ -361,7 +361,7 @@ export const StorageHivePanel: React.FC<StorageHivePanelProps> = ({
                 Full-Hive Safeguard: All Linked Gmail Accounts Are &ge; 95% Full
               </div>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                Your local encrypted <code>.bgsbak</code> backups continue automatically without interruption so zero accounting data is ever lost. Free Drive space below or link another free Gmail account.
+                Your local encrypted <code>.bgs</code> backups continue automatically without interruption so zero accounting data is ever lost. Free Drive space below or link another free Gmail account.
               </p>
             </div>
           </div>

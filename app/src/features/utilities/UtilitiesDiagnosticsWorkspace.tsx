@@ -466,7 +466,7 @@ export const CloseFinancialYearWorkspace: React.FC<{
       });
       if (bRes.success && bRes.backup?.filePath) {
         setBackupCreatedPath(bRes.backup.filePath);
-        onFeedback('success', `Pre-close encrypted .bgsbak backup saved to: ${bRes.backup.filePath}`);
+        onFeedback('success', `Pre-close encrypted .bgs backup saved to: ${bRes.backup.filePath}`);
       } else {
         onFeedback('error', bRes.error || 'Backup failed.');
       }
@@ -532,7 +532,7 @@ export const CloseFinancialYearWorkspace: React.FC<{
             <div>
               <h3 className="text-base font-bold flex items-center gap-2">
                 <Lock className="w-4 h-4 text-rose-500" />
-                Step 1 — Pre-Close Audit & Mandatory `.bgsbak` Snapshot
+                Step 1 — Pre-Close Audit & Mandatory `.bgs` Snapshot
               </h3>
               <p className="text-xs text-muted-foreground">
                 Verify Trial Balance equilibrium and lock a safe restore snapshot before rolling over to the new Financial Year.
@@ -571,12 +571,12 @@ export const CloseFinancialYearWorkspace: React.FC<{
               <div>
                 <div className="text-xs font-bold">Mandatory Pre-Close Backup</div>
                 <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                  {backupCreatedPath || 'Save an encrypted .bgsbak archive before proceeding.'}
+                  {backupCreatedPath || 'Save an encrypted .bgs archive before proceeding.'}
                 </div>
               </div>
               <Button size="sm" variant="outline" onClick={handleMandatoryBackup} disabled={busy}>
                 <Database className="w-3.5 h-3.5 mr-1.5" />
-                {backupCreatedPath ? 'Backup Created ✓' : 'Create Pre-Close Backup (.bgsbak)'}
+                {backupCreatedPath ? 'Backup Created ✓' : 'Create Pre-Close Backup (.bgs)'}
               </Button>
             </div>
           </div>

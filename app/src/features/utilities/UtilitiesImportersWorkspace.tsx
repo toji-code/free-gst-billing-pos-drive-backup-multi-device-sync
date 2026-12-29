@@ -1409,7 +1409,7 @@ export const ExportMastersAndDataWorkspace: React.FC<{
         <div>
           <h3 className="text-base font-bold">Export Complete Business Snapshot (JSON / SQLite Backup)</h3>
           <p className="text-xs text-muted-foreground">
-            Downloads your full SQLite company state (company profile, parties, items, warehouses, vouchers, journals, loans, fixed assets, salesmen) or creates a `.bgsbak` archive.
+            Downloads your full SQLite company state (company profile, parties, items, warehouses, vouchers, journals, loans, fixed assets, salesmen) or creates a `.bgs` archive.
           </p>
         </div>
       </div>

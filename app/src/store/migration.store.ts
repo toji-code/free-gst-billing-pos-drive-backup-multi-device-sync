@@ -341,7 +341,7 @@ export const useMigrationStore = create<MigrationState>((set, get) => ({
   restoreBackupFromFile: async (filePath?: string, pass?: string) => {
     let targetPath = filePath;
     if (!targetPath) {
-      const openRes = await window.api.openFileDialog('bgsbak');
+      const openRes = await window.api.openFileDialog('bgs');
       if (openRes.canceled || openRes.filePaths.length === 0) return;
       targetPath = openRes.filePaths[0];
     }
@@ -380,7 +380,7 @@ export const useMigrationStore = create<MigrationState>((set, get) => ({
     const backup = get().backups.find((b) => b.id === backupId);
     if (!backup) return;
 
-    const saveRes = await window.api.saveFileDialog(backup.fileName, 'bgsbak');
+    const saveRes = await window.api.saveFileDialog(backup.fileName, 'bgs');
     if (!saveRes.canceled && saveRes.filePath) {
       await window.api.exportBackupPackage(backupId, saveRes.filePath);
     }

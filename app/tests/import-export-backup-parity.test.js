@@ -1,0 +1,302 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const Database = require('better-sqlite3');
+
+const { VypMigrationService } = require('../dist-electron/electron/services/vyp-migration.service');
+const { TallyXmlService } = require('../dist-electron/electron/services/tally-xml.service');
+const { BackupVaultService } = require('../dist-electron/electron/services/backup-vault.service');
+const { SQLiteConnection } = require('../dist-electron/electron/db/connection');
+const { MigrationRunner } = require('../dist-electron/electron/db/migrations/runner');
+const { DEFAULT_PRINT_CONFIG } = require('../dist-electron/src/types/print');
+
+function makeTempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function createVypFixture(vypPath) {
+  const db = new Database(vypPath);
+  db.exec(`
+    CREATE TABLE kb_firms (
+      firm_id INTEGER PRIMARY KEY, firm_name TEXT, firm_gstin_number TEXT,
+      firm_state TEXT, firm_collect_payment_bank_id INTEGER, firm_invoice_printing_bank_id INTEGER
+    );
+    INSERT INTO kb_firms VALUES (1, 'BAGI GENERAL STORES', '29ABCDE1234F1Z5', '29-Karnataka', 5, 5);
+
+    CREATE TABLE kb_paymentTypes (
+      paymentType_id INTEGER PRIMARY KEY, paymentType_name TEXT, paymentType_type TEXT,
+      paymentType_bankName TEXT, paymentType_accountNumber TEXT, pt_bank_ifsc_code TEXT,
+      pt_bank_upi_id TEXT, paymentType_opening_balance REAL
+    );
+    INSERT INTO kb_paymentTypes VALUES (1, 'Cash', 'CASH', '', '', '', '', 1000);
+    INSERT INTO kb_paymentTypes VALUES (3, 'YES BANK C A', 'BANK', 'YES BANK', '12345', 'YESB0000859', 'MAB0450859A0000019@Yesbank', 5000);
+    INSERT INTO kb_paymentTypes VALUES (5, 'CANARA BANK', 'BANK', 'CANARA BANK', '67890', 'CNRB0000033', 'paytmqr2810050501011knvhzlnr0t1@paytm', 12000);
+
+    CREATE TABLE kb_item_units (unit_id INTEGER PRIMARY KEY, unit_name TEXT, unit_short_name TEXT);
+    INSERT INTO kb_item_units VALUES (1, 'Pieces', 'Pcs'), (8, 'Grams', 'Gm'), (9, 'Kilograms', 'Kg');
+
+    CREATE TABLE kb_item_units_mapping (unit_mapping_id INTEGER PRIMARY KEY, base_unit_id INTEGER, secondary_unit_id INTEGER, conversion_rate REAL);
+    INSERT INTO kb_item_units_mapping VALUES (1, 9, 8, 1000);
+
+    CREATE TABLE kb_item_categories (item_category_id INTEGER PRIMARY KEY, item_category_name TEXT);
+    INSERT INTO kb_item_categories VALUES (10, 'Groceries');
+
+    CREATE TABLE kb_item_categories_mapping (id INTEGER PRIMARY KEY, item_id INTEGER, category_id INTEGER);
+    INSERT INTO kb_item_categories_mapping VALUES (1, 101, 10);
+
+    CREATE TABLE kb_tax_code (tax_code_id INTEGER PRIMARY KEY, tax_code_name TEXT, tax_rate REAL, tax_code_type INTEGER);
+    INSERT INTO kb_tax_code VALUES (1, 'Exempt', 0, 1), (33, 'GST@40%', 40, 1);
+
+    CREATE TABLE kb_names (name_id INTEGER PRIMARY KEY, full_name TEXT, name_type INTEGER, amount REAL, name_is_active INTEGER, party_billing_name TEXT, name_verified_gstin INTEGER);
+    INSERT INTO kb_names VALUES (11, 'Ramesh Traders', 1, 500, 1, 'Ramesh T', 1);
+
+    CREATE TABLE kb_items (
+      item_id INTEGER PRIMARY KEY, item_name TEXT, item_type INTEGER, item_code TEXT,
+      item_sale_unit_price REAL, item_purchase_unit_price REAL, item_stock_quantity REAL,
+      item_stock_value REAL, base_unit_id INTEGER, item_tax_id INTEGER, item_tax_type INTEGER,
+      item_is_active INTEGER, item_min_wholesale_qty REAL
+    );
+    INSERT INTO kb_items VALUES (101, 'Basmati Rice 1kg', 1, 'RICE-1', 100, 80, 10, 800, 9, 33, 1, 1, 5);
+
+    CREATE TABLE kb_party_item_rate (party_item_rate_id INTEGER PRIMARY KEY, party_item_rate_item_id INTEGER, party_item_rate_party_id INTEGER, party_item_rate_sale_price REAL, party_item_rate_purchase_price REAL);
+    INSERT INTO kb_party_item_rate VALUES (1, 101, 11, 92, 0);
+
+    CREATE TABLE kb_extra_charges (extra_charges_id INTEGER PRIMARY KEY, extra_charges_name TEXT, sac_code TEXT, tax_enabled INTEGER, tax_id INTEGER, enabled INTEGER);
+    INSERT INTO kb_extra_charges VALUES (1, 'Shipping', '9965', 0, 1, 1);
+
+    CREATE TABLE kb_item_adjustments (item_adj_id INTEGER PRIMARY KEY, item_adj_item_id INTEGER, item_adj_type INTEGER, item_adj_quantity REAL, item_adj_date TEXT, item_adj_description TEXT, item_adj_atprice REAL, item_adj_unit_id INTEGER);
+    INSERT INTO kb_item_adjustments VALUES (1, 101, 10, 10, '2026-04-01', 'Opening Stock', 80, 9);
+
+    CREATE TABLE kb_address (address_id INTEGER PRIMARY KEY, name_id INTEGER, address_type INTEGER, address TEXT, city TEXT, pincode TEXT, state_name TEXT, country TEXT);
+    INSERT INTO kb_address VALUES (1, 11, 1, 'Main Road', 'Hukkeri', '591309', 'Karnataka', 'India');
+
+    CREATE TABLE terms_and_conditions (tnc_id INTEGER PRIMARY KEY, header TEXT, description TEXT, is_active INTEGER);
+    INSERT INTO terms_and_conditions VALUES (1, 'Sale Invoice', 'Keep this bill safe.', 1);
+
+    CREATE TABLE kb_transactions (
+      txn_id INTEGER PRIMARY KEY, txn_name_id INTEGER, txn_type INTEGER, txn_date TEXT,
+      txn_cash_amount REAL, txn_balance_amount REAL, txn_total_amount REAL,
+      txn_tax_amount REAL, txn_ref_number_char TEXT, txn_payment_status INTEGER
+    );
+    INSERT INTO kb_transactions VALUES (201, 11, 1, '2026-12-10', 1485, 0, 1485, 424.29, 'INV-201', 3);
+
+    CREATE TABLE txn_payment_mapping (id INTEGER PRIMARY KEY, txn_id INTEGER, payment_id INTEGER, amount REAL, payment_reference TEXT);
+    INSERT INTO txn_payment_mapping VALUES (1, 201, 1, 500, 'Cash'), (2, 201, 5, 985, 'UPI-REF');
+
+    CREATE TABLE kb_lineitems (
+      lineitem_id INTEGER PRIMARY KEY, lineitem_txn_id INTEGER, item_id INTEGER, item_name TEXT,
+      quantity REAL, priceperunit REAL, total_amount REAL, lineitem_tax_amount REAL,
+      lineitem_unit_id INTEGER, lineitem_tax_id INTEGER
+    );
+    INSERT INTO kb_lineitems VALUES (301, 201, 101, 'Basmati Rice 1kg', 10, 100, 1400, 400, 9, 33);
+
+    CREATE TABLE kb_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT);
+    INSERT INTO kb_settings VALUES ('AMOUNTDECIMALNUMBER', '2'), ('WHOLESALEPRICE', '1');
+  `);
+  db.close();
+}
+
+test('Vyapar .vyp import captures pt_bank_upi_id, default collect bank, split payments & secondary tables without double-counting stock', async () => {
+  const tmpDir = makeTempDir('bgs-vyp-parity-');
+  const vypPath = path.join(tmpDir, 'source.vyp');
+  const targetDbPath = path.join(tmpDir, 'target.sqlite');
+  let targetConn;
+  try {
+    createVypFixture(vypPath);
+    targetConn = await SQLiteConnection.open(targetDbPath);
+    new MigrationRunner(targetConn).runMigrations();
+
+    const res = await VypMigrationService.migrateVypDatabase(
+      {
+        vypFilePath: vypPath,
+        targetCompanyName: 'BAGI GENERAL STORES',
+        conflictMode: 'clean_company',
+        historicalMode: 'full_history',
+      },
+      undefined,
+      targetConn
+    );
+
+    assert.equal(res.success, true, res.error || 'VYP import should succeed');
+
+    // Real pt_bank_upi_id + firm_collect_payment_bank_id = 5 (CANARA BANK)
+    const canara = targetConn
+      .prepare("SELECT upi_id, is_default FROM kb_bank_accounts WHERE account_display_name = 'CANARA BANK'")
+      .get();
+    assert.equal(canara.upi_id, 'paytmqr2810050501011knvhzlnr0t1@paytm');
+    assert.equal(canara.is_default, 1);
+
+    const yesBank = targetConn
+      .prepare("SELECT upi_id FROM kb_bank_accounts WHERE account_display_name = 'YES BANK C A'")
+      .get();
+    assert.equal(yesBank.upi_id, 'MAB0450859A0000019@Yesbank');
+
+    const bizUpi = targetConn
+      .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'business_upi_id'")
+      .get();
+    assert.equal(bizUpi.setting_value, 'paytmqr2810050501011knvhzlnr0t1@paytm');
+
+    // Split payments preserved (2 rows for INV-201)
+    const splits = targetConn.prepare('SELECT COUNT(*) AS c FROM txn_payment_splits WHERE txn_id = 201').get();
+    assert.equal(splits.c, 2);
+
+    // GST@40% preserved
+    const tax40 = targetConn.prepare("SELECT tax_rate FROM kb_tax_code WHERE tax_code_name = 'GST@40%'").get();
+    assert.equal(tax40.tax_rate, 40);
+
+    // Stock NOT double-counted despite Opening Stock row in kb_item_adjustments
+    const item = targetConn.prepare('SELECT item_stock_quantity, category_id FROM kb_items WHERE item_id = 101').get();
+    assert.equal(item.item_stock_quantity, 10);
+    assert.ok(item.category_id > 0);
+
+    // Secondary tables imported
+    assert.ok(targetConn.prepare('SELECT COUNT(*) AS c FROM kb_item_units_mapping').get().c >= 1);
+    assert.ok(targetConn.prepare('SELECT COUNT(*) AS c FROM kb_party_rates').get().c >= 1);
+    assert.ok(targetConn.prepare('SELECT COUNT(*) AS c FROM kb_extra_charges').get().c >= 1);
+    assert.ok(targetConn.prepare('SELECT COUNT(*) AS c FROM kb_party_addresses').get().c >= 1);
+    assert.ok(targetConn.prepare('SELECT COUNT(*) AS c FROM terms_and_conditions').get().c >= 1);
+    assert.ok(targetConn.prepare('SELECT COUNT(*) AS c FROM kb_item_adjustments').get().c >= 1);
+  } finally {
+    if (targetConn) targetConn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Tally XML importer sanitizes &#4;, routes Bank/Cash, parses signed OPENINGBALANCE, imports vouchers incl. blank ref & IGST', async () => {
+  const tmpDir = makeTempDir('bgs-tally-imp-');
+  const dbPath = path.join(tmpDir, 'tally.sqlite');
+  let conn;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<ENVELOPE>
+  <BODY><IMPORTDATA><REQUESTDATA>
+    <TALLYMESSAGE>
+      <LEDGER NAME="HDFC Bank">
+        <NAME>HDFC Bank</NAME>
+        <PARENT>Bank Accounts</PARENT>
+        <OPENINGBALANCE>-25000</OPENINGBALANCE>
+      </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE>
+      <LEDGER NAME="Shree Customer">
+        <NAME>Shree Customer</NAME>
+        <PARENT>Sundry Debtors</PARENT>
+        <OPENINGBALANCE>-4500</OPENINGBALANCE>
+        <LEDSTATENAME>Karnataka</LEDSTATENAME>
+      </LEDGER>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE>
+      <STOCKITEM NAME="Premium Tea">
+        <NAME>Premium Tea</NAME>
+        <BASEUNITS>Pcs</BASEUNITS>
+        <GSTDETAILS.LIST>
+          <TAXABILITY>Taxable</TAXABILITY>
+          <STATEWISEDETAILS.LIST>
+            <STATENAME>&#4; Any</STATENAME>
+            <RATEDETAILS.LIST>
+              <GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD>
+              <GSTRATE>18</GSTRATE>
+            </RATEDETAILS.LIST>
+          </STATEWISEDETAILS.LIST>
+        </GSTDETAILS.LIST>
+        <OPENINGBALANCE>20 Pcs</OPENINGBALANCE>
+        <OPENINGVALUE>-2000</OPENINGVALUE>
+      </STOCKITEM>
+    </TALLYMESSAGE>
+    <TALLYMESSAGE>
+      <VOUCHER VCHTYPE="Purchase" ACTION="Create">
+        <DATE>20261203</DATE>
+        <VOUCHERTYPENAME>Purchase</VOUCHERTYPENAME>
+        <VOUCHERNUMBER></VOUCHERNUMBER>
+        <PARTYLEDGERNAME>M S MARKETING</PARTYLEDGERNAME>
+        <PLACEOFSUPPLY>Karnataka</PLACEOFSUPPLY>
+        <LEDGERENTRIES.LIST>
+          <LEDGERNAME>M S MARKETING</LEDGERNAME>
+          <ISPARTYLEDGER>Yes</ISPARTYLEDGER>
+          <AMOUNT>21105</AMOUNT>
+        </LEDGERENTRIES.LIST>
+        <LEDGERENTRIES.LIST>
+          <LEDGERNAME>IGST</LEDGERNAME>
+          <AMOUNT>-3219.41</AMOUNT>
+        </LEDGERENTRIES.LIST>
+      </VOUCHER>
+    </TALLYMESSAGE>
+  </REQUESTDATA></IMPORTDATA></BODY>
+</ENVELOPE>`;
+
+    const res = TallyXmlService.importTallyXml(xml, conn);
+    assert.equal(res.success, true, res.errors.join('; '));
+    assert.equal(res.importedBankAccounts, 1);
+    assert.equal(res.importedLedgers, 1);
+    assert.equal(res.importedItems, 1);
+    assert.equal(res.importedVouchers, 1);
+
+    // Negative opening balance in Tally XML = Debit (positive receivable in BGS)
+    const cust = conn.prepare("SELECT amount FROM kb_names WHERE full_name = 'Shree Customer'").get();
+    assert.equal(cust.amount, 4500);
+
+    // Blank VOUCHERNUMBER generated clean ref & IGST respected even with Karnataka POS
+    const vch = conn.prepare("SELECT txn_ref_number_char, txn_igst_amount, txn_total_amount FROM kb_transactions WHERE txn_type = 2 LIMIT 1").get();
+    assert.ok(vch.txn_ref_number_char.startsWith('TALLY-IMP-'));
+    assert.equal(vch.txn_igst_amount, 3219.41);
+    assert.equal(vch.txn_total_amount, 21105);
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Tally XML exporter emits valid XML 1.0 (zero &#4;) with correct Credit Note (6) vs Debit Note (5) & complete masters', async () => {
+  const tmpDir = makeTempDir('bgs-tally-exp-');
+  const dbPath = path.join(tmpDir, 'exp.sqlite');
+  const masterPath = path.join(tmpDir, 'master.xml');
+  const voucherPath = path.join(tmpDir, 'voucher.xml');
+  let conn;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+
+    conn.prepare("INSERT INTO kb_firms (firm_name, firm_state) VALUES ('Demo Firm', '29-Karnataka')").run();
+    const partyIns = conn.prepare("INSERT INTO kb_names (full_name, name_type, name_state) VALUES ('Demo Buyer', 1, 'Karnataka')").run();
+    const partyId = Number(partyIns.lastInsertRowid);
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_place_of_supply, txn_status) VALUES ('2026-12-10', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z', ?, 6, 500, 0, 500, 'CN-1', 'Maharashtra', 1)").run(partyId);
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_place_of_supply, txn_status) VALUES ('2026-12-11', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z', ?, 5, 300, 0, 300, 'DN-1', 'Goa', 1)").run(partyId);
+
+    await TallyXmlService.exportMastersXmlToFile(masterPath, conn);
+    await TallyXmlService.exportVouchersXmlToFile(voucherPath, {}, conn);
+
+    const masterXml = fs.readFileSync(masterPath, 'utf8');
+    const voucherXml = fs.readFileSync(voucherPath, 'utf8');
+
+    assert.equal(masterXml.includes('&#4;'), false, 'master.xml must not emit illegal &#4;');
+    assert.ok(masterXml.includes('<PARENT>Credit Note</PARENT>'));
+    assert.ok(masterXml.includes('<PARENT>Debit Note</PARENT>'));
+    assert.ok(masterXml.includes('<LEDGER NAME="Sales"'));
+    assert.ok(masterXml.includes('<LEDGER NAME="IGST"'));
+
+    // Credit Note = Sales Return -> Party Cr (+500), Place of Supply = Maharashtra
+    assert.ok(voucherXml.includes('<VOUCHERTYPENAME>Credit Note</VOUCHERTYPENAME>'));
+    assert.ok(voucherXml.includes('<PLACEOFSUPPLY>Maharashtra</PLACEOFSUPPLY>'));
+    assert.ok(voucherXml.includes('<AMOUNT>500</AMOUNT>'));
+
+    // Debit Note = Purchase Return -> Party Dr (-300), Place of Supply = Goa
+    assert.ok(voucherXml.includes('<VOUCHERTYPENAME>Debit Note</VOUCHERTYPENAME>'));
+    assert.ok(voucherXml.includes('<PLACEOFSUPPLY>Goa</PLACEOFSUPPLY>'));
+    assert.ok(voucherXml.includes('<AMOUNT>-300</AMOUNT>'));
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Print carryover default bill note is shortened cleanly', () => {
+  assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');
+});

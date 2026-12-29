@@ -497,7 +497,7 @@ export const CloseFinancialYearView: React.FC = () => {
               <div>
                 <h3 className="text-base font-bold text-foreground">Mandatory Safety Snapshot Before Closing</h3>
                 <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                  Create a full encrypted `.bgsbak` / SQLite backup of your company before posting year-end entries or rolling over balances.
+                  Create a full encrypted `.bgs` / SQLite backup of your company before posting year-end entries or rolling over balances.
                 </p>
               </div>
 
@@ -511,7 +511,7 @@ export const CloseFinancialYearView: React.FC = () => {
               ) : (
                 <Button variant="primary" className="w-full" disabled={backingUp} onClick={handleCreatePreCloseBackup}>
                   {backingUp ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Archive className="w-4 h-4 mr-1.5" />}
-                  Create Pre-Close Backup Now (.bgsbak)
+                  Create Pre-Close Backup Now (.bgs)
                 </Button>
               )}
             </div>

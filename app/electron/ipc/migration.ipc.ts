@@ -18,7 +18,7 @@ import {
 
 export function registerMigrationIPC(companyManager: CompanyManager): void {
   // 1. File Dialog Handlers
-  ipcMain.handle('migration:openFileDialog', async (_, filterType: 'vyp' | 'xml' | 'xlsx' | 'bgsbak' | 'backup_any') => {
+  ipcMain.handle('migration:openFileDialog', async (_, filterType: 'vyp' | 'xml' | 'xlsx' | 'bgs' | 'bgsbak' | 'backup_any') => {
     let filters: { name: string; extensions: string[] }[] = [];
     if (filterType === 'vyp') {
       filters = [{ name: 'Vyapar Backup (.vyb / .vyp / .zip)', extensions: ['vyb', 'vyp', 'zip', 'sqlite', 'db'] }];
@@ -26,10 +26,10 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
       filters = [{ name: 'Tally XML File', extensions: ['xml'] }];
     } else if (filterType === 'xlsx') {
       filters = [{ name: 'Excel Workbook', extensions: ['xlsx', 'xls'] }];
-    } else if (filterType === 'bgsbak') {
-      filters = [{ name: 'Encrypted Backup Package', extensions: ['bgsbak'] }];
+    } else if (filterType === 'bgs' || filterType === 'bgsbak') {
+      filters = [{ name: 'Encrypted Backup Package (.bgs / .bgsbak)', extensions: ['bgs', 'bgsbak'] }];
     } else if (filterType === 'backup_any') {
-      filters = [{ name: 'Backup / Vyapar / SQLite Files', extensions: ['bgsbak', 'vyb', 'vyp', 'zip', 'sqlite', 'db'] }];
+      filters = [{ name: 'Backup / Vyapar / SQLite Files', extensions: ['bgs', 'bgsbak', 'vyb', 'vyp', 'zip', 'sqlite', 'db'] }];
     }
 
     const result = await dialog.showOpenDialog({
@@ -91,12 +91,11 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
 
   ipcMain.handle('migration:importTallyXmlFile', async (_, filePath: string) => {
     try {
-      const xmlContent = fs.readFileSync(filePath, 'utf-8');
       return await withMaintenanceLock('Tally Import', async () =>
-        TallyXmlService.importTallyXml(xmlContent)
+        TallyXmlService.importTallyXmlFromFile(filePath)
       );
     } catch (err: any) {
-      return { success: false, importedLedgers: 0, importedItems: 0, errors: [err.message] };
+      return { success: false, importedLedgers: 0, importedItems: 0, importedVouchers: 0, importedBankAccounts: 0, errors: [err.message] };
     }
   });
 
@@ -161,7 +160,7 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
   );
 
   // 5. Encrypted Backup Vault Handlers
-  ipcMain.handle('migration:createBackup', async (_, options: CreateBackupOptions & { format?: 'bgsbak' | 'sqlite' }) => {
+  ipcMain.handle('migration:createBackup', async (_, options: CreateBackupOptions & { format?: 'bgs' | 'bgsbak' | 'sqlite' }) => {
     try {
       const backup = await BackupVaultService.createEncryptedBackup(options, companyManager);
       return { success: true, backup };

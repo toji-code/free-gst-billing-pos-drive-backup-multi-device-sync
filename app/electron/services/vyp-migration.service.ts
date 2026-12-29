@@ -6,6 +6,7 @@ import { VypReconciler } from '../db/migration-vyp/vyp-reconciler';
 import { withResolvedVyaparSqlite } from '../db/migration-vyp/vyb-archive';
 import { applyWarehouseStockDelta, getPrimaryStoreId, reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
 import { resyncVoucherSequencesFromTransactions } from '../db/repositories/voucher-number';
+import { ensureSearchIndexes } from './search.service';
 import { ActivityLoggerService } from './activity-logger.service';
 import { CompanyProfile } from '../../src/types/company';
 import {
@@ -527,6 +528,12 @@ export class VypMigrationService {
             const categoryIdMap = new Map<number, number>();
             const taxIdMap = new Map<number, number>();
             const bankIdMap = new Map<number, number>();
+            const partyGroupIdMap = new Map<number, number>();
+            const targetItemCols = getTableColumns(targetConn, 'kb_items');
+            const targetNameCols = getTableColumns(targetConn, 'kb_names');
+            const targetBankCols = getTableColumns(targetConn, 'kb_bank_accounts');
+            const srcCollectBankId = Number(sourceFirm.firm_collect_payment_bank_id) || 0;
+            const srcPrintBankId = Number(sourceFirm.firm_invoice_printing_bank_id) || 0;
 
             // Build item_id -> category_id fallback map from kb_item_categories_mapping (real Vyapar schema)
             const itemCategoryMapping = new Map<number, number>();
@@ -892,6 +899,12 @@ export class VypMigrationService {
                       );
                     const newId = isCleanCompany ? Number(p.name_id) : Number(ins.lastInsertRowid);
                     partyIdMap.set(Number(p.name_id), newId);
+                    if (targetNameCols.has('party_billing_name') && p.party_billing_name) {
+                      targetConn.prepare('UPDATE kb_names SET party_billing_name = ? WHERE name_id = ?').run(String(p.party_billing_name), newId);
+                    }
+                    if (targetNameCols.has('name_verified_gstin') && p.name_verified_gstin != null) {
+                      targetConn.prepare('UPDATE kb_names SET name_verified_gstin = ? WHERE name_id = ?').run(Number(p.name_verified_gstin) ? 1 : 0, newId);
+                    }
                     stats.parties++;
                   }
                 }
@@ -1031,6 +1044,26 @@ export class VypMigrationService {
                     targetItemId = isCleanCompany ? Number(item.item_id) : Number(ins.lastInsertRowid);
                     itemIdMap.set(Number(item.item_id), targetItemId);
 
+                    // Populate optional/extended item columns when present in target schema
+                    if (targetItemCols.has('item_min_wholesale_qty') && item.item_min_wholesale_qty != null) {
+                      targetConn.prepare('UPDATE kb_items SET item_min_wholesale_qty = ? WHERE item_id = ?').run(Number(item.item_min_wholesale_qty) || 0, targetItemId);
+                    }
+                    if (targetItemCols.has('item_dis_on_mrp_for_sp') && item.item_dis_on_mrp_for_sp != null) {
+                      targetConn.prepare('UPDATE kb_items SET item_dis_on_mrp_for_sp = ? WHERE item_id = ?').run(Number(item.item_dis_on_mrp_for_sp) || 0, targetItemId);
+                    }
+                    if (targetItemCols.has('item_dis_on_mrp_for_wp') && item.item_dis_on_mrp_for_wp != null) {
+                      targetConn.prepare('UPDATE kb_items SET item_dis_on_mrp_for_wp = ? WHERE item_id = ?').run(Number(item.item_dis_on_mrp_for_wp) || 0, targetItemId);
+                    }
+                    if (targetItemCols.has('item_tax_type_purchase') && item.item_tax_type_purchase != null) {
+                      targetConn.prepare('UPDATE kb_items SET item_tax_type_purchase = ? WHERE item_id = ?').run(Number(item.item_tax_type_purchase) || 1, targetItemId);
+                    }
+                    if (targetItemCols.has('secondary_unit_id') && item.secondary_unit_id != null && Number(item.secondary_unit_id) > 0) {
+                      const mappedSecUnit = unitIdMap.get(Number(item.secondary_unit_id)) ?? null;
+                      if (mappedSecUnit) {
+                        targetConn.prepare('UPDATE kb_items SET secondary_unit_id = ? WHERE item_id = ?').run(mappedSecUnit, targetItemId);
+                      }
+                    }
+
                     if (Number(item.item_type ?? 1) !== 2) {
                       const perStoreRows = srcStockByItem.get(Number(item.item_id));
                       if (perStoreRows && perStoreRows.length > 0) {
@@ -1130,6 +1163,10 @@ export class VypMigrationService {
                       return v;
                     };
                     let firstImportedUpi = '';
+                    let preferredDefaultUpi = '';
+                    let preferredDefaultBankId: number | null = null;
+                    let firstUpiBankId: number | null = null;
+                    const importedUpiRecords: Array<{ bankId: number; upiId: string; name: string; isPreferred: boolean }> = [];
                     for (const pt of payTypes) {
                       const ptId = Number(firstDefined(pt.paymentType_id, pt.payment_type_id, 0));
                       const ptName = String(firstDefined(pt.paymentType_name, pt.payment_type_name, '')).trim();
@@ -1139,6 +1176,7 @@ export class VypMigrationService {
                       const openingBal = Number(pt.paymentType_opening_balance) || 0;
                       const ptUpi = isValidVpa(
                         firstDefined(
+                          pt.pt_bank_upi_id,
                           pt.paymentType_upiId,
                           pt.paymentType_upi_id,
                           pt.pt_upi_id,
@@ -1147,14 +1185,18 @@ export class VypMigrationService {
                           ''
                         )
                       );
+                      const isPreferredCollect = srcCollectBankId > 0 && ptId === srcCollectBankId;
                       if (ptUpi && !firstImportedUpi) firstImportedUpi = ptUpi;
+                      if (ptUpi && isPreferredCollect) preferredDefaultUpi = ptUpi;
 
                       const exists = targetConn
                         .prepare('SELECT account_id FROM kb_bank_accounts WHERE LOWER(TRIM(account_display_name)) = LOWER(TRIM(?)) LIMIT 1')
                         .get(ptName) as { account_id: number } | undefined;
 
+                      let mappedTargetBankId: number;
                       if (exists) {
-                        if (ptId > 0) bankIdMap.set(ptId, Number(exists.account_id));
+                        mappedTargetBankId = Number(exists.account_id);
+                        if (ptId > 0) bankIdMap.set(ptId, mappedTargetBankId);
                         if (isCleanCompany || conflictMode === 'update') {
                           targetConn
                             .prepare(`
@@ -1178,7 +1220,7 @@ export class VypMigrationService {
                               openingBal,
                               openingBal,
                               accountType,
-                              exists.account_id
+                              mappedTargetBankId
                             );
                         }
                         stats.bankAccounts++;
@@ -1201,11 +1243,64 @@ export class VypMigrationService {
                             openingBal,
                             accountType
                           );
-                        if (ptId > 0) bankIdMap.set(ptId, Number(insBank.lastInsertRowid));
+                        mappedTargetBankId = Number(insBank.lastInsertRowid);
+                        if (ptId > 0) bankIdMap.set(ptId, mappedTargetBankId);
                         stats.bankAccounts++;
                       }
+
+                      if (isPreferredCollect || (srcPrintBankId > 0 && ptId === srcPrintBankId && preferredDefaultBankId === null)) {
+                        preferredDefaultBankId = mappedTargetBankId;
+                      }
+                      if (ptUpi) {
+                        if (firstUpiBankId === null) firstUpiBankId = mappedTargetBankId;
+                        importedUpiRecords.push({
+                          bankId: mappedTargetBankId,
+                          upiId: ptUpi,
+                          name: ptName,
+                          isPreferred: isPreferredCollect,
+                        });
+                      }
                     }
-                    if (firstImportedUpi) {
+
+                    // Mark default collect-payment bank (preferring firm_collect_payment_bank_id)
+                    const chosenDefaultBankId = preferredDefaultBankId ?? firstUpiBankId;
+                    if (chosenDefaultBankId && targetBankCols.has('is_default')) {
+                      try {
+                        targetConn.exec('UPDATE kb_bank_accounts SET is_default = 0;');
+                        targetConn.prepare('UPDATE kb_bank_accounts SET is_default = 1 WHERE account_id = ?').run(chosenDefaultBankId);
+                      } catch {
+                        // non-fatal
+                      }
+                    }
+
+                    // Upsert imported UPI IDs into business_upi_ids if table exists
+                    if (importedUpiRecords.length > 0 && tableExists(targetConn, 'business_upi_ids')) {
+                      const payee = String(targetCompanyName || sourceFirm.firm_name || 'Business').trim();
+                      for (let i = 0; i < importedUpiRecords.length; i++) {
+                        const rec = importedUpiRecords[i];
+                        const isPrimary = preferredDefaultUpi ? (rec.isPreferred ? 1 : 0) : (i === 0 ? 1 : 0);
+                        try {
+                          const existingUpi = targetConn
+                            .prepare('SELECT id FROM business_upi_ids WHERE LOWER(TRIM(upi_id)) = LOWER(TRIM(?)) LIMIT 1')
+                            .get(rec.upiId) as { id: number } | undefined;
+                          if (!existingUpi) {
+                            targetConn
+                              .prepare(`
+                                INSERT INTO business_upi_ids (upi_id, payee_name, label, bank_account_id, is_primary, is_active)
+                                VALUES (?, ?, ?, ?, ?, 1)
+                              `)
+                              .run(rec.upiId, payee, rec.name, rec.bankId, isPrimary);
+                          } else if (isPrimary) {
+                            targetConn.prepare('UPDATE business_upi_ids SET is_primary = 1, bank_account_id = ? WHERE id = ?').run(rec.bankId, existingUpi.id);
+                          }
+                        } catch {
+                          // non-fatal
+                        }
+                      }
+                    }
+
+                    const chosenDefaultUpi = preferredDefaultUpi || firstImportedUpi;
+                    if (chosenDefaultUpi) {
                       try {
                         const cur = targetConn
                           .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'business_upi_id'")
@@ -1216,7 +1311,7 @@ export class VypMigrationService {
                               `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('business_upi_id', ?)
                                ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
                             )
-                            .run(firstImportedUpi);
+                            .run(chosenDefaultUpi);
                         }
                       } catch {
                         // non-fatal
@@ -1288,25 +1383,48 @@ export class VypMigrationService {
                   const firmStateKey = normalizeStateKey(sourceFirm.firm_state);
                   const txns = getAll(sourceDb, 'SELECT * FROM kb_transactions');
 
-                  // Read Vyapar txn_payment_mapping (where real Vyapar stores exact bank/cash links per txn)
+                  // Read ALL Vyapar txn_payment_mapping rows per txn_id (preserves multi-mode splits)
                   const txnPayMap = new Map<number, { paymentId: number; amount: number; reference: string }>();
+                  const txnAllPaymentsMap = new Map<number, Array<{ paymentId: number; amount: number; reference: string }>>();
                   if (tableExists(sourceDb, 'txn_payment_mapping')) {
                     const tpmRows = getAll(sourceDb, 'SELECT txn_id, payment_id, amount, payment_reference FROM txn_payment_mapping');
                     for (const m of tpmRows) {
                       const tid = Number(m.txn_id);
                       const pid = Number(m.payment_id);
                       if (tid > 0 && pid > 0) {
-                        const prev = txnPayMap.get(tid);
                         const amt = Number(m.amount) || 0;
-                        // Prefer non-zero / larger payment mapping if multiple exist
+                        const entry = {
+                          paymentId: pid,
+                          amount: amt,
+                          reference: String(m.payment_reference || ''),
+                        };
+                        const list = txnAllPaymentsMap.get(tid) || [];
+                        list.push(entry);
+                        txnAllPaymentsMap.set(tid, list);
+                        const prev = txnPayMap.get(tid);
                         if (!prev || amt > prev.amount) {
-                          txnPayMap.set(tid, {
-                            paymentId: pid,
-                            amount: amt,
-                            reference: String(m.payment_reference || ''),
-                          });
+                          txnPayMap.set(tid, entry);
                         }
                       }
+                    }
+                  }
+
+                  // Persist split payment records in txn_payment_splits (non-destructive, zero double-counting)
+                  if (txnAllPaymentsMap.size > 0) {
+                    try {
+                      targetConn.exec(`
+                        CREATE TABLE IF NOT EXISTS txn_payment_splits (
+                          id INTEGER PRIMARY KEY AUTOINCREMENT,
+                          txn_id INTEGER NOT NULL,
+                          bank_account_id INTEGER NOT NULL,
+                          amount DOUBLE NOT NULL DEFAULT 0,
+                          payment_reference TEXT DEFAULT '',
+                          FOREIGN KEY (txn_id) REFERENCES kb_transactions(txn_id) ON DELETE CASCADE
+                        );
+                        CREATE INDEX IF NOT EXISTS idx_txn_payment_splits_txn_id ON txn_payment_splits(txn_id);
+                      `);
+                    } catch {
+                      // non-fatal
                     }
                   }
 
@@ -1465,6 +1583,22 @@ export class VypMigrationService {
                     const newTxnId = isCleanCompany ? Number(t.txn_id) : Number(insTxn.lastInsertRowid);
                     txnIdMap.set(Number(t.txn_id), newTxnId);
                     txnInterStateMap.set(newTxnId, isInterState);
+
+                    // Save all split payment mapping rows for this transaction (no double-counting with txn_cash_amount)
+                    const allPays = txnAllPaymentsMap.get(Number(t.txn_id));
+                    if (allPays && allPays.length > 0) {
+                      try {
+                        const insSplit = targetConn.prepare(
+                          'INSERT INTO txn_payment_splits (txn_id, bank_account_id, amount, payment_reference) VALUES (?, ?, ?, ?)'
+                        );
+                        for (const sp of allPays) {
+                          const mappedBid = bankIdMap.get(sp.paymentId) ?? 1;
+                          insSplit.run(newTxnId, mappedBid, round2(sp.amount), sp.reference || '');
+                        }
+                      } catch {
+                        // non-fatal
+                      }
+                    }
                     stats.transactions++;
                   }
 
@@ -1606,6 +1740,324 @@ export class VypMigrationService {
                   }
                 }
 
+                // 6B. Secondary Business Tables (idempotent, zero stock double-counting)
+                onProgress?.('secondary', 92, 'Importing unit mappings, party rates, charges & metadata...');
+
+                // 6B.1 Unit conversion mappings
+                if (tableExists(sourceDb, 'kb_item_units_mapping') && tableExists(targetConn, 'kb_item_units_mapping')) {
+                  try {
+                    const rows = getAll(sourceDb, 'SELECT * FROM kb_item_units_mapping');
+                    const ins = targetConn.prepare(
+                      `INSERT OR IGNORE INTO kb_item_units_mapping (unit_mapping_id, item_id, base_unit_id, secondary_unit_id, conversion_rate)
+                       VALUES (?, ?, ?, ?, ?)`
+                    );
+                    for (const r of rows) {
+                      const bu = unitIdMap.get(Number(r.base_unit_id)) ?? 1;
+                      const su = unitIdMap.get(Number(r.secondary_unit_id)) ?? 1;
+                      ins.run(isCleanCompany ? r.unit_mapping_id : null, 0, bu, su, Number(r.conversion_rate) || 1);
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // 6B.2 Party-specific item rates -> kb_party_rates
+                if (tableExists(sourceDb, 'kb_party_item_rate') && tableExists(targetConn, 'kb_party_rates')) {
+                  try {
+                    const rows = getAll(sourceDb, 'SELECT * FROM kb_party_item_rate');
+                    const ins = targetConn.prepare(
+                      `INSERT OR REPLACE INTO kb_party_rates (party_id, item_id, custom_rate) VALUES (?, ?, ?)`
+                    );
+                    for (const r of rows) {
+                      const pid = partyIdMap.get(Number(r.party_item_rate_party_id));
+                      const iid = itemIdMap.get(Number(r.party_item_rate_item_id));
+                      const rate = Number(r.party_item_rate_sale_price) || Number(r.party_item_rate_purchase_price) || 0;
+                      if (pid && iid && rate > 0) ins.run(pid, iid, round2(rate));
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // 6B.3 Extra charges (Shipping, Packaging, Adjustment)
+                if (tableExists(sourceDb, 'kb_extra_charges') && tableExists(targetConn, 'kb_extra_charges')) {
+                  try {
+                    const rows = getAll(sourceDb, 'SELECT * FROM kb_extra_charges');
+                    for (const r of rows) {
+                      const name = String(r.extra_charges_name || r.charge_name || '').trim();
+                      if (!name) continue;
+                      const ex = targetConn.prepare('SELECT charge_id FROM kb_extra_charges WHERE LOWER(TRIM(charge_name)) = LOWER(TRIM(?)) LIMIT 1').get(name);
+                      if (!ex) {
+                        const tid = r.tax_id != null ? (taxIdMap.get(Number(r.tax_id)) ?? 1) : 1;
+                        targetConn.prepare(
+                          `INSERT INTO kb_extra_charges (charge_name, sac_code, default_rate, tax_code_id) VALUES (?, ?, ?, ?)`
+                        ).run(name, r.sac_code || null, Number(r.default_rate) || 0, tid);
+                      }
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // 6B.4 Party groups
+                if (tableExists(sourceDb, 'kb_party_groups') && tableExists(targetConn, 'kb_party_groups')) {
+                  try {
+                    const rows = getAll(sourceDb, 'SELECT * FROM kb_party_groups');
+                    for (const r of rows) {
+                      const gName = String(r.party_group_name || r.group_name || '').trim();
+                      if (!gName) continue;
+                      const ex = targetConn.prepare('SELECT group_id FROM kb_party_groups WHERE LOWER(TRIM(group_name)) = LOWER(TRIM(?)) LIMIT 1').get(gName) as { group_id: number } | undefined;
+                      if (ex) {
+                        partyGroupIdMap.set(Number(r.party_group_id ?? r.group_id), Number(ex.group_id));
+                      } else {
+                        const res = targetConn.prepare('INSERT INTO kb_party_groups (group_name, group_description) VALUES (?, ?)').run(gName, r.group_description || '');
+                        partyGroupIdMap.set(Number(r.party_group_id ?? r.group_id), Number(res.lastInsertRowid));
+                      }
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // 6B.5 Tax group-to-component mappings
+                if (tableExists(sourceDb, 'kb_tax_mapping') && tableExists(targetConn, 'kb_tax_mapping')) {
+                  try {
+                    const rows = getAll(sourceDb, 'SELECT * FROM kb_tax_mapping');
+                    if (isCleanCompany && rows.length > 0) targetConn.exec('DELETE FROM kb_tax_mapping;');
+                    const ins = targetConn.prepare(
+                      `INSERT OR IGNORE INTO kb_tax_mapping (tax_mapping_group_id, tax_mapping_code_id) VALUES (?, ?)`
+                    );
+                    for (const r of rows) {
+                      const gid = taxIdMap.get(Number(r.tax_mapping_group_id));
+                      const cid = taxIdMap.get(Number(r.tax_mapping_code_id));
+                      if (gid && cid) ins.run(gid, cid);
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // 6B.6 Item adjustments (HISTORY ONLY — never double-apply onto kb_items.item_stock_quantity!)
+                if (tableExists(sourceDb, 'kb_item_adjustments') && tableExists(targetConn, 'kb_item_adjustments')) {
+                  try {
+                    const rows = getAll(sourceDb, 'SELECT * FROM kb_item_adjustments');
+                    const ins = targetConn.prepare(
+                      `INSERT INTO kb_item_adjustments (item_id, adjustment_type, quantity, unit_id, unit_price, total_value, adjustment_reason, adjustment_date)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+                    );
+                    for (const r of rows) {
+                      const iid = itemIdMap.get(Number(r.item_adj_item_id));
+                      if (!iid) continue;
+                      const qty = Number(r.item_adj_quantity) || 0;
+                      const price = Number(r.item_adj_atprice) || 0;
+                      const adjType = Number(r.item_adj_type) === 2 ? 'reduce' : 'add';
+                      const uid = r.item_adj_unit_id != null ? (unitIdMap.get(Number(r.item_adj_unit_id)) ?? 1) : 1;
+                      ins.run(iid, adjType, Math.abs(qty), uid, price, round2(Math.abs(qty) * price), String(r.item_adj_description || 'Imported adjustment'), normalizeDateStr(r.item_adj_date));
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // 6B.7 CoA other_accounts (avoid duplicating seeded system accounts)
+                if (tableExists(sourceDb, 'other_accounts') && tableExists(targetConn, 'chart_of_accounts')) {
+                  try {
+                    const rows = getAll(sourceDb, 'SELECT * FROM other_accounts');
+                    for (const r of rows) {
+                      const aName = String(r.name || '').trim();
+                      if (!aName) continue;
+                      const ex = targetConn.prepare('SELECT account_id FROM chart_of_accounts WHERE LOWER(TRIM(account_name)) = LOWER(TRIM(?)) LIMIT 1').get(aName);
+                      if (ex) continue;
+                      const rawType = Number(r.account_type) || 0;
+                      const acctType =
+                        rawType >= 100 && rawType < 200 ? 'ASSET' :
+                        rawType >= 200 && rawType < 300 ? 'LIABILITY' :
+                        rawType >= 300 && rawType < 400 ? 'EQUITY' :
+                        rawType >= 400 && rawType < 500 ? 'INCOME' : 'EXPENSE';
+                      const code = `VYP_${Number(r.id) || Math.floor(Math.random() * 100000)}`;
+                      targetConn.prepare(
+                        `INSERT OR IGNORE INTO chart_of_accounts (account_code, account_name, account_type, current_balance, is_system, is_active)
+                         VALUES (?, ?, ?, ?, 0, 1)`
+                      ).run(code, aName, acctType, round2(Number(r.opening_balance) || 0));
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // 6B.8 Lightweight lossless metadata tables (kb_address, payment terms, TDS, T&C, custom fields, UDF, images)
+                const copySimpleTable = (
+                  srcTable: string,
+                  dstTable: string,
+                  createSql: string,
+                  cols: string[],
+                  mapRow: (r: any) => any[] | null
+                ) => {
+                  if (!tableExists(sourceDb, srcTable)) return;
+                  try {
+                    targetConn.exec(createSql);
+                    const rows = getAll(sourceDb, `SELECT * FROM "${srcTable}"`);
+                    if (isCleanCompany && rows.length > 0) targetConn.exec(`DELETE FROM "${dstTable}";`);
+                    const placeholders = cols.map(() => '?').join(', ');
+                    const ins = targetConn.prepare(`INSERT OR IGNORE INTO "${dstTable}" (${cols.join(', ')}) VALUES (${placeholders})`);
+                    for (const r of rows) {
+                      const vals = mapRow(r);
+                      if (vals) ins.run(...vals);
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                };
+
+                copySimpleTable(
+                  'kb_address',
+                  'kb_party_addresses',
+                  `CREATE TABLE IF NOT EXISTS kb_party_addresses (
+                    address_id INTEGER PRIMARY KEY,
+                    name_id INTEGER NOT NULL,
+                    address_type INTEGER DEFAULT 1,
+                    address TEXT DEFAULT '',
+                    city TEXT DEFAULT '',
+                    pincode TEXT DEFAULT '',
+                    state_name TEXT DEFAULT '',
+                    country TEXT DEFAULT 'India'
+                  );`,
+                  ['address_id', 'name_id', 'address_type', 'address', 'city', 'pincode', 'state_name', 'country'],
+                  (r) => {
+                    const pid = partyIdMap.get(Number(r.name_id));
+                    if (!pid) return null;
+                    return [r.address_id, pid, Number(r.address_type) || 1, r.address || '', r.city || '', r.pincode || '', r.state_name || '', r.country || 'India'];
+                  }
+                );
+
+                copySimpleTable(
+                  'kb_payment_terms',
+                  'kb_payment_terms',
+                  `CREATE TABLE IF NOT EXISTS kb_payment_terms (
+                    payment_term_id INTEGER PRIMARY KEY,
+                    term_name TEXT NOT NULL,
+                    term_days INTEGER DEFAULT 0,
+                    is_default INTEGER DEFAULT 0
+                  );`,
+                  ['payment_term_id', 'term_name', 'term_days', 'is_default'],
+                  (r) => [r.payment_term_id, String(r.term_name || 'Due on Receipt'), Number(r.term_days) || 0, r.is_default ? 1 : 0]
+                );
+
+                copySimpleTable(
+                  'tds_tax_rates',
+                  'tds_tax_rates',
+                  `CREATE TABLE IF NOT EXISTS tds_tax_rates (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    percentage REAL DEFAULT 0,
+                    section_id INTEGER DEFAULT 0
+                  );`,
+                  ['id', 'name', 'percentage', 'section_id'],
+                  (r) => [r.id, String(r.name || ''), Number(r.percentage) || 0, Number(r.section_id) || 0]
+                );
+
+                copySimpleTable(
+                  'terms_and_conditions',
+                  'terms_and_conditions',
+                  `CREATE TABLE IF NOT EXISTS terms_and_conditions (
+                    tnc_id INTEGER PRIMARY KEY,
+                    header TEXT DEFAULT '',
+                    description TEXT DEFAULT '',
+                    is_active INTEGER DEFAULT 1
+                  );`,
+                  ['tnc_id', 'header', 'description', 'is_active'],
+                  (r) => [r.tnc_id, String(r.header || ''), String(r.description || ''), r.is_active ? 1 : 0]
+                );
+
+                copySimpleTable(
+                  'tnc_txn_type_mapping',
+                  'tnc_txn_type_mapping',
+                  `CREATE TABLE IF NOT EXISTS tnc_txn_type_mapping (
+                    id INTEGER PRIMARY KEY,
+                    tnc_id INTEGER NOT NULL,
+                    txn_type INTEGER NOT NULL,
+                    is_default INTEGER DEFAULT 0
+                  );`,
+                  ['id', 'tnc_id', 'txn_type', 'is_default'],
+                  (r) => [r.id, Number(r.tnc_id), Number(r.txn_type), r.is_default ? 1 : 0]
+                );
+
+                copySimpleTable(
+                  'kb_custom_fields',
+                  'kb_custom_fields',
+                  `CREATE TABLE IF NOT EXISTS kb_custom_fields (
+                    custom_field_id INTEGER PRIMARY KEY,
+                    display_name TEXT DEFAULT '',
+                    field_type INTEGER DEFAULT 1,
+                    visibility INTEGER DEFAULT 0
+                  );`,
+                  ['custom_field_id', 'display_name', 'field_type', 'visibility'],
+                  (r) => [r.custom_field_id, String(r.custom_field_display_name || ''), Number(r.custom_field_type) || 1, Number(r.custom_field_visibility) || 0]
+                );
+
+                copySimpleTable(
+                  'kb_udf_fields',
+                  'kb_udf_fields',
+                  `CREATE TABLE IF NOT EXISTS kb_udf_fields (
+                    udf_field_id INTEGER PRIMARY KEY,
+                    field_name TEXT DEFAULT '',
+                    field_type INTEGER DEFAULT 0,
+                    data_type INTEGER DEFAULT 0,
+                    print_on_invoice INTEGER DEFAULT 0,
+                    txn_type INTEGER DEFAULT 0,
+                    status INTEGER DEFAULT 0
+                  );`,
+                  ['udf_field_id', 'field_name', 'field_type', 'data_type', 'print_on_invoice', 'txn_type', 'status'],
+                  (r) => [r.udf_field_id, String(r.udf_field_name || ''), Number(r.udf_field_type) || 0, Number(r.udf_field_data_type) || 0, Number(r.udf_print_on_invoice) || 0, Number(r.udf_txn_type) || 0, Number(r.udf_field_status) || 0]
+                );
+
+                copySimpleTable(
+                  'kb_item_images',
+                  'kb_item_images',
+                  `CREATE TABLE IF NOT EXISTS kb_item_images (
+                    item_image_id INTEGER PRIMARY KEY,
+                    item_id INTEGER NOT NULL,
+                    image_blob BLOB
+                  );`,
+                  ['item_image_id', 'item_id', 'image_blob'],
+                  (r) => {
+                    const iid = itemIdMap.get(Number(r.item_id));
+                    if (!iid || !r.item_image_bitmap) return null;
+                    return [r.item_image_id, iid, r.item_image_bitmap];
+                  }
+                );
+
+                // 6B.9 Safe business-precision flags from kb_settings (never overwrite printer/sync/theme settings)
+                if (tableExists(sourceDb, 'kb_settings') && tableExists(targetConn, 'kb_settings')) {
+                  try {
+                    const SAFE_SETTING_KEYS = new Set([
+                      'AMOUNTDECIMALNUMBER',
+                      'QUANTITYDECIMALNUMBER',
+                      'NOOFDECIMALINPERCENTAGE',
+                      'ISROUNDOFFENABLED',
+                      'ROUNDOFFTYPE',
+                      'GSTR1_TURNOVER_RANGE',
+                      'WHOLESALEPRICE',
+                      'FREEQTYENABLED',
+                      'ITEMMRPENABLED',
+                      'ITEMCALCULATESALEFROMMRPANDDISCOUNT',
+                    ]);
+                    const srcSettings = getAll(sourceDb, 'SELECT setting_key, setting_value FROM kb_settings');
+                    const upsertSetting = targetConn.prepare(
+                      `INSERT INTO kb_settings (setting_key, setting_value) VALUES (?, ?)
+                       ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+                    );
+                    for (const s of srcSettings) {
+                      const k = String(s.setting_key || '').trim();
+                      if (SAFE_SETTING_KEYS.has(k) && s.setting_value != null) {
+                        upsertSetting.run(`vyp_${k.toLowerCase()}`, String(s.setting_value));
+                      }
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
                 // 7. Reconcile multi-warehouse stock parity, payment status, ANALYZE & audit log
                 if (selections.items) {
                   onProgress?.('reconciling', 95, 'Reconciling stock & balances...');
@@ -1671,6 +2123,26 @@ export class VypMigrationService {
               });
             } finally {
               targetConn.exec('PRAGMA foreign_keys = ON;');
+            }
+
+            try {
+              ensureSearchIndexes(targetConn);
+            } catch {
+              // non-fatal
+            }
+
+            // Keep companies.json registry name & GSTIN in sync when placeholder/default or clean import
+            if (companyManager && createdCompanyId && createdCompanyId !== 'explicit-target' && sourceFirm.firm_name) {
+              try {
+                companyManager.syncImportedCompanyProfile(createdCompanyId, {
+                  name: targetCompanyName || String(sourceFirm.firm_name).trim(),
+                  gstin: sourceFirm.firm_gstin_number ? String(sourceFirm.firm_gstin_number).trim() : undefined,
+                  state: sourceFirm.firm_state ? String(sourceFirm.firm_state).trim() : undefined,
+                });
+                createdCompanyName = targetCompanyName || String(sourceFirm.firm_name).trim();
+              } catch {
+                // non-fatal
+              }
             }
 
             const reconciliation = VypReconciler.runAudit(sourceDb, targetConn);

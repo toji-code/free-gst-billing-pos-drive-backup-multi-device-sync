@@ -450,7 +450,7 @@ export interface ElectronAPI {
   updateEInvoice: (payload: { txnId: number; details: any }) => Promise<{ success: boolean; error?: string }>;
 
   // Data Portability, Migration & Backup APIs
-  openFileDialog: (filterType: 'vyp' | 'xml' | 'xlsx' | 'bgsbak' | 'backup_any') => Promise<{ canceled: boolean; filePaths: string[] }>;
+  openFileDialog: (filterType: 'vyp' | 'xml' | 'xlsx' | 'bgs' | 'bgsbak' | 'backup_any') => Promise<{ canceled: boolean; filePaths: string[] }>;
   openDirDialog: () => Promise<{ canceled: boolean; filePaths: string[] }>;
   saveFileDialog: (defaultName: string, ext: string) => Promise<{ canceled: boolean; filePath?: string }>;
   inspectVyp: (filePath: string) => Promise<VypPreviewSummary>;
@@ -465,7 +465,7 @@ export interface ElectronAPI {
   downloadExcelTemplate: (entityType: 'items' | 'parties', savePath: string) => Promise<{ success: boolean; filePath?: string; error?: string }>;
   previewExcel: (filePath: string, entityType: 'items' | 'parties') => Promise<{ success: boolean; preview?: ExcelPreviewResult; error?: string }>;
   commitExcel: (validRows: ExcelRowValidation[], entityType: 'items' | 'parties') => Promise<ExcelImportResult>;
-  createEncryptedBackup: (options: CreateBackupOptions & { format?: 'bgsbak' | 'sqlite' }) => Promise<{ success: boolean; backup?: BackupVersionMeta; error?: string }>;
+  createEncryptedBackup: (options: CreateBackupOptions & { format?: 'bgs' | 'bgsbak' | 'sqlite' }) => Promise<{ success: boolean; backup?: BackupVersionMeta; error?: string }>;
   restoreEncryptedBackup: (options: RestoreBackupOptions) => Promise<RestoreBackupResult>;
   listBackupVersions: (companyId?: string) => Promise<{ success: boolean; backups: BackupVersionMeta[]; backupsDir?: string; error?: string }>;
   exportBackupPackage: (backupId: string, destPath: string) => Promise<{ success: boolean; destPath?: string; error?: string }>;

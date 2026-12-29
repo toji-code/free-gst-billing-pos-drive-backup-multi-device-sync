@@ -2,7 +2,37 @@ import fs from 'fs';
 import path from 'path';
 import { XMLParser } from 'fast-xml-parser';
 import { getDatabaseConnection, SQLiteConnection } from '../db/connection';
+import { ensureSearchIndexes } from './search.service';
 import { TallyExportOptions, TallyImportResult } from '../../src/types/migration';
+
+function sanitizeTallyXml(raw: string): string {
+  return String(raw || '')
+    .replace(/&#(?:0*[0-8]|1[12]|1[4-9]|2[0-9]|3[01]|x0*[0-8bcef]|x1[0-9a-f]);/gi, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+}
+
+function cleanTallyStr(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  // eslint-disable-next-line no-control-regex
+  return String(val).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').trim();
+}
+
+function parseTallySignedBalance(raw: unknown): number {
+  const s = cleanTallyStr(raw);
+  if (!s) return 0;
+  const lower = s.toLowerCase();
+  const num = parseFloat(s.replace(/[^0-9.-]/g, '')) || 0;
+  if (lower.includes('dr')) return Math.abs(num); // Receivable / Asset positive in BGS
+  if (lower.includes('cr')) return -Math.abs(num); // Payable / Liability negative in BGS
+  // TallyPrime XML convention without suffix: negative = Dr (receivable), positive = Cr (payable)
+  return num === 0 ? 0 : -num;
+}
+
+function toArray<T>(val: T | T[] | undefined | null): T[] {
+  if (val === undefined || val === null) return [];
+  return Array.isArray(val) ? val : [val];
+}
 
 function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100;
@@ -77,6 +107,27 @@ function voucherTypeNameForTally(txnType: number): string {
     default:
       return 'Sales';
   }
+}
+
+function txnTypeFromTallyVoucher(vchTypeRaw: string): number {
+  const v = cleanTallyStr(vchTypeRaw).toLowerCase();
+  if (v.includes('credit note') || v.includes('sale return') || v.includes('sales return')) return 6;
+  if (v.includes('debit note') || v.includes('purchase return')) return 5;
+  if (v.includes('receipt') || v.includes('payment in') || v.includes('payment-in')) return 3;
+  if (v.includes('expense')) return 7;
+  if (v.includes('payment')) return 4;
+  if (v.includes('purchase')) return 2;
+  if (v.includes('sale')) return 1;
+  return 0;
+}
+
+function parseTallyDateToYmd(raw: unknown): string {
+  const s = cleanTallyStr(raw);
+  const m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  const m2 = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (m2) return m2[1];
+  return new Date().toISOString().slice(0, 10);
 }
 
 function escapeXml(str: string | number | null | undefined): string {
@@ -228,14 +279,56 @@ export class TallyXmlService {
         for (const tx of txns) {
           const tallyDate = (tx.txn_date || '').replace(/-/g, '');
           const party = tx.party_name || 'Cash';
-          const totalAmount = (Number(tx.txn_cash_amount) || 0) + (Number(tx.txn_balance_amount) || 0);
+          const totalAmount = round2(Number(tx.txn_total_amount) || (Number(tx.txn_cash_amount) || 0) + (Number(tx.txn_balance_amount) || 0));
+          const txnTypeNum = Number(tx.txn_type);
 
           let vchType = 'Sales';
-          if (tx.txn_type === 1) vchType = 'Sales';
-          else if (tx.txn_type === 2) vchType = 'Purchase';
-          else if (tx.txn_type === 3) vchType = 'Receipt';
-          else if (tx.txn_type === 4) vchType = 'Payment';
-          else continue;
+          let counterLedger = 'Sales';
+          let partyDeemedPos = 'Yes';
+          let partyAmt = -Math.abs(totalAmount);
+          let counterAmt = Math.abs(totalAmount);
+
+          if (txnTypeNum === 1 || txnTypeNum === 10) {
+            vchType = 'Sales';
+            counterLedger = 'Sales';
+            partyDeemedPos = 'Yes';
+            partyAmt = -Math.abs(totalAmount);
+            counterAmt = Math.abs(totalAmount);
+          } else if (txnTypeNum === 2) {
+            vchType = 'Purchase';
+            counterLedger = 'Purchase';
+            partyDeemedPos = 'No';
+            partyAmt = Math.abs(totalAmount);
+            counterAmt = -Math.abs(totalAmount);
+          } else if (txnTypeNum === 3) {
+            vchType = 'Receipt';
+            counterLedger = 'Cash';
+            partyDeemedPos = 'No';
+            partyAmt = Math.abs(totalAmount);
+            counterAmt = -Math.abs(totalAmount);
+          } else if (txnTypeNum === 4 || txnTypeNum === 7) {
+            vchType = 'Payment';
+            counterLedger = 'Cash';
+            partyDeemedPos = 'Yes';
+            partyAmt = -Math.abs(totalAmount);
+            counterAmt = Math.abs(totalAmount);
+          } else if (txnTypeNum === 5) {
+            // Debit Note = Purchase Return (Party Dr, Purchase Return Cr)
+            vchType = 'Debit Note';
+            counterLedger = 'Debit Note';
+            partyDeemedPos = 'Yes';
+            partyAmt = -Math.abs(totalAmount);
+            counterAmt = Math.abs(totalAmount);
+          } else if (txnTypeNum === 6) {
+            // Credit Note = Sales Return (Credit Note Dr, Party Cr)
+            vchType = 'Credit Note';
+            counterLedger = 'Credit Note';
+            partyDeemedPos = 'No';
+            partyAmt = Math.abs(totalAmount);
+            counterAmt = -Math.abs(totalAmount);
+          } else {
+            continue;
+          }
 
           xmlMessages.push(`
             <TALLYMESSAGE xmlns:UDF="TallyUDF">
@@ -247,13 +340,13 @@ export class TallyXmlService {
                 <NARRATION>${escapeXml(tx.txn_description || '')}</NARRATION>
                 <ALLLEDGERENTRIES.LIST>
                   <LEDGERNAME>${escapeXml(party)}</LEDGERNAME>
-                  <ISDEEMEDPOSITIVE>${vchType === 'Sales' || vchType === 'Payment' ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE>
-                  <AMOUNT>${vchType === 'Sales' || vchType === 'Payment' ? `-${totalAmount.toFixed(2)}` : totalAmount.toFixed(2)}</AMOUNT>
+                  <ISDEEMEDPOSITIVE>${partyDeemedPos}</ISDEEMEDPOSITIVE>
+                  <AMOUNT>${partyAmt.toFixed(2)}</AMOUNT>
                 </ALLLEDGERENTRIES.LIST>
                 <ALLLEDGERENTRIES.LIST>
-                  <LEDGERNAME>${vchType === 'Sales' ? 'Sales Account' : vchType === 'Purchase' ? 'Purchase Account' : 'Cash'}</LEDGERNAME>
-                  <ISDEEMEDPOSITIVE>${vchType === 'Sales' || vchType === 'Payment' ? 'No' : 'Yes'}</ISDEEMEDPOSITIVE>
-                  <AMOUNT>${vchType === 'Sales' || vchType === 'Payment' ? totalAmount.toFixed(2) : `-${totalAmount.toFixed(2)}`}</AMOUNT>
+                  <LEDGERNAME>${counterLedger}</LEDGERNAME>
+                  <ISDEEMEDPOSITIVE>${partyDeemedPos === 'Yes' ? 'No' : 'Yes'}</ISDEEMEDPOSITIVE>
+                  <AMOUNT>${counterAmt.toFixed(2)}</AMOUNT>
                 </ALLLEDGERENTRIES.LIST>
               </VOUCHER>
             </TALLYMESSAGE>
@@ -286,13 +379,19 @@ export class TallyXmlService {
   }
 
   /**
-   * Ingests TallyPrime Masters (<LEDGER> and <STOCKITEM>) into the active company DB.
+   * Ingests TallyPrime Masters (<LEDGER>, <STOCKITEM>) and <VOUCHER> entries into the active/explicit DB.
+   * Sanitizes illegal XML 1.0 control chars (such as &#4;) before parsing.
    */
-  public static importTallyXml(xmlContent: string): TallyImportResult {
-    const conn = getDatabaseConnection();
+  public static importTallyXml(
+    xmlContent: string,
+    explicitConn?: SQLiteConnection
+  ): TallyImportResult & { importedVouchers?: number; importedBankAccounts?: number } {
+    const conn = explicitConn || getDatabaseConnection();
     const errors: string[] = [];
     let importedLedgers = 0;
     let importedItems = 0;
+    let importedVouchers = 0;
+    let importedBankAccounts = 0;
 
     try {
       const parser = new XMLParser({
@@ -301,7 +400,8 @@ export class TallyXmlService {
         trimValues: true,
       });
 
-      const parsed = parser.parse(xmlContent);
+      const cleanedXml = sanitizeTallyXml(xmlContent);
+      const parsed = parser.parse(cleanedXml);
       const envelope = parsed.ENVELOPE || parsed.envelope;
       if (!envelope) {
         throw new Error('Invalid Tally XML: Missing root <ENVELOPE> element');
@@ -315,47 +415,149 @@ export class TallyXmlService {
         throw new Error('Invalid Tally XML: Missing <REQUESTDATA> container');
       }
 
-      let messages = reqData.TALLYMESSAGE || reqData.tallymessage || [];
-      if (!Array.isArray(messages)) {
-        messages = [messages];
-      }
+      const messages = toArray(reqData.TALLYMESSAGE || reqData.tallymessage);
+
+      const ensureUnitId = (unitLabelRaw: string): number => {
+        const label = cleanTallyStr(unitLabelRaw);
+        if (!label) return 1;
+        const ex = conn
+          .prepare('SELECT unit_id FROM kb_item_units WHERE LOWER(TRIM(unit_short_name)) = LOWER(TRIM(?)) OR LOWER(TRIM(unit_name)) = LOWER(TRIM(?)) LIMIT 1')
+          .get(label, label) as { unit_id: number } | undefined;
+        if (ex) return Number(ex.unit_id);
+        const ins = conn
+          .prepare('INSERT INTO kb_item_units (unit_name, unit_short_name, unit_full_name_editable, unit_deletable) VALUES (?, ?, 0, 1)')
+          .run(label, label.slice(0, 16));
+        return Number(ins.lastInsertRowid) || 1;
+      };
+
+      const ensureTaxCodeId = (rate: number): number => {
+        const r = Math.max(0, round2(rate));
+        const ex = conn
+          .prepare('SELECT tax_code_id FROM kb_tax_code WHERE ABS(tax_rate - ?) < 0.05 ORDER BY tax_code_type DESC, tax_code_id ASC LIMIT 1')
+          .get(r) as { tax_code_id: number } | undefined;
+        if (ex) return Number(ex.tax_code_id);
+        const name = r > 0 ? `GST@${r}%` : 'Exempt';
+        const ins = conn
+          .prepare('INSERT INTO kb_tax_code (tax_code_name, tax_rate, tax_code_type, is_active) VALUES (?, ?, 1, 1)')
+          .run(name, r);
+        return Number(ins.lastInsertRowid) || 1;
+      };
+
+      const ensureCategoryId = (catNameRaw: string): number => {
+        const name = cleanTallyStr(catNameRaw);
+        if (!name || name.toLowerCase() === 'primary') return 1;
+        const ex = conn
+          .prepare('SELECT category_id FROM kb_item_categories WHERE LOWER(TRIM(category_name)) = LOWER(TRIM(?)) LIMIT 1')
+          .get(name) as { category_id: number } | undefined;
+        if (ex) return Number(ex.category_id);
+        const ins = conn.prepare('INSERT INTO kb_item_categories (category_name) VALUES (?)').run(name);
+        return Number(ins.lastInsertRowid) || 1;
+      };
+
+      const ensurePartyId = (partyNameRaw: string, gstin = '', state = '', nameType = 1): number | null => {
+        const name = cleanTallyStr(partyNameRaw);
+        if (!name) return null;
+        const ex = conn
+          .prepare('SELECT name_id FROM kb_names WHERE LOWER(TRIM(full_name)) = LOWER(TRIM(?)) LIMIT 1')
+          .get(name) as { name_id: number } | undefined;
+        if (ex) return Number(ex.name_id);
+        const ins = conn
+          .prepare('INSERT INTO kb_names (full_name, name_gstin_number, name_state, name_type, name_is_active, amount, opening_balance) VALUES (?, ?, ?, ?, 1, 0, 0)')
+          .run(name, gstin || null, state || null, nameType);
+        return Number(ins.lastInsertRowid) || null;
+      };
+
+      let autoVchSeq = 0;
 
       conn.transaction(() => {
         for (const msg of messages) {
-          // Check for Ledger
+          // 1. Check for Ledger
           const ledger = msg.LEDGER || msg.ledger;
           if (ledger) {
             try {
-              const name = ledger.NAME || ledger['@_NAME'] || ledger.LANGUAGENAME?.NAME;
+              const name = cleanTallyStr(ledger.NAME || ledger['@_NAME'] || ledger.LANGUAGENAME?.NAME);
               if (!name) continue;
 
-              const parent = String(ledger.PARENT || '').toLowerCase();
-              let nameType = 1; // Default customer
+              const parent = cleanTallyStr(ledger.PARENT).toLowerCase();
+              const openingBalance = parseTallySignedBalance(ledger.OPENINGBALANCE);
+
+              // Skip pure accounting/system groups from polluting party list
+              if (
+                parent.includes('duties & taxes') ||
+                parent.includes('sales account') ||
+                parent.includes('purchase account') ||
+                parent.includes('profit & loss')
+              ) {
+                continue;
+              }
+
+              // Bank Accounts / Bank OD / Cash-in-Hand -> kb_bank_accounts
+              if (
+                parent.includes('bank account') ||
+                parent.includes('bank od') ||
+                parent.includes('bank occ') ||
+                parent.includes('cash-in-hand')
+              ) {
+                const isCash = parent.includes('cash-in-hand');
+                const acctNum = cleanTallyStr(ledger.BANKDETAILS || ledger.ACCOUNTNUMBER || ledger.ACCOUNTCODE);
+                const ifsc = cleanTallyStr(ledger.IFSCODE || ledger.IFSCCODE);
+                const exBank = conn
+                  .prepare('SELECT account_id FROM kb_bank_accounts WHERE LOWER(TRIM(account_display_name)) = LOWER(TRIM(?)) LIMIT 1')
+                  .get(name) as { account_id: number } | undefined;
+                if (exBank) {
+                  conn
+                    .prepare(
+                      `UPDATE kb_bank_accounts SET
+                         account_number = COALESCE(NULLIF(?, ''), account_number),
+                         ifsc_code = COALESCE(NULLIF(?, ''), ifsc_code),
+                         opening_balance = ?,
+                         current_balance = ?
+                       WHERE account_id = ?`
+                    )
+                    .run(acctNum, ifsc, openingBalance, openingBalance, exBank.account_id);
+                } else {
+                  conn
+                    .prepare(
+                      `INSERT INTO kb_bank_accounts (
+                         account_name, account_display_name, bank_name, account_number, ifsc_code,
+                         opening_balance, current_balance, account_type, is_active
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+                    )
+                    .run(name, name, name, acctNum || null, ifsc || null, openingBalance, openingBalance, isCash ? 2 : 1);
+                }
+                importedBankAccounts++;
+                continue;
+              }
+
+              // Expense / Income categories -> skip polluting Customers
+              if (parent.includes('indirect expense') || parent.includes('direct expense')) {
+                try {
+                  conn
+                    .prepare('INSERT OR IGNORE INTO kb_expense_categories (category_name) VALUES (?)')
+                    .run(name);
+                } catch {
+                  // non-fatal
+                }
+                continue;
+              }
+
+              let nameType = 1; // Customer (Sundry Debtors)
               if (parent.includes('creditor') || parent.includes('supplier')) {
                 nameType = 2; // Supplier
               }
 
-              const gstin = ledger.PARTYGSTIN || ledger.GSTIN || '';
-              const state = ledger.LEDSTATENAME || ledger.STATENAME || '';
-              const phone = ledger.LEDGERPHONE || ledger.PHONE || '';
-              const email = ledger.EMAIL || '';
-              const pincode = ledger.PINCODE || '';
+              const gstin = cleanTallyStr(ledger.PARTYGSTIN || ledger.GSTIN);
+              const state = cleanTallyStr(ledger.LEDSTATENAME || ledger.STATENAME);
+              const phone = cleanTallyStr(ledger.LEDGERPHONE || ledger.LEDGERMOBILE || ledger.PHONE);
+              const email = cleanTallyStr(ledger.EMAIL);
+              const pincode = cleanTallyStr(ledger.PINCODE);
               let address = '';
               if (ledger['ADDRESS.LIST']?.ADDRESS) {
-                const addrs = ledger['ADDRESS.LIST'].ADDRESS;
-                address = Array.isArray(addrs) ? addrs.join(', ') : String(addrs);
+                const addrs = toArray(ledger['ADDRESS.LIST'].ADDRESS).map(cleanTallyStr).filter(Boolean);
+                address = addrs.join(', ');
               }
 
-              let openingBalance = 0;
-              if (ledger.OPENINGBALANCE) {
-                const rawBal = String(ledger.OPENINGBALANCE).trim();
-                const isCr = rawBal.toLowerCase().includes('cr');
-                const num = parseFloat(rawBal.replace(/[^0-9.-]/g, '')) || 0;
-                openingBalance = isCr ? -Math.abs(num) : Math.abs(num);
-              }
-
-              // Upsert party
-              const existing = conn.prepare('SELECT name_id FROM kb_names WHERE LOWER(full_name) = LOWER(?)').get(name) as any;
+              const existing = conn.prepare('SELECT name_id FROM kb_names WHERE LOWER(TRIM(full_name)) = LOWER(TRIM(?)) LIMIT 1').get(name) as any;
               if (existing) {
                 conn.prepare(`
                   UPDATE kb_names SET
@@ -377,64 +579,253 @@ export class TallyXmlService {
             }
           }
 
-          // Check for StockItem
+          // 2. Check for StockItem
           const stockItem = msg.STOCKITEM || msg.stockitem;
           if (stockItem) {
             try {
-              const name = stockItem.NAME || stockItem['@_NAME'];
+              const name = cleanTallyStr(stockItem.NAME || stockItem['@_NAME']);
               if (!name) continue;
 
-              const hsn = stockItem.HSNCODE || stockItem.HSN || '';
+              const unitId = ensureUnitId(cleanTallyStr(stockItem.BASEUNITS));
+              const categoryId = ensureCategoryId(cleanTallyStr(stockItem.PARENT));
+              const hsn = cleanTallyStr(stockItem.HSNCODE || stockItem.HSN || stockItem['GSTDETAILS.LIST']?.HSNCODE);
+              const itemCode = cleanTallyStr(stockItem.PARTNO || stockItem.ALIAS || '');
+
+              // Extract GST rate from GSTDETAILS.LIST
+              let gstRate = 0;
+              const gstDetailsList = toArray(stockItem['GSTDETAILS.LIST']);
+              for (const gd of gstDetailsList) {
+                const taxability = cleanTallyStr(gd?.TAXABILITY).toLowerCase();
+                if (taxability.includes('nil') || taxability.includes('exempt')) {
+                  gstRate = 0;
+                  break;
+                }
+                const swList = toArray(gd?.['STATEWISEDETAILS.LIST']);
+                for (const sw of swList) {
+                  const rates = toArray(sw?.['RATEDETAILS.LIST']);
+                  for (const rd of rates) {
+                    const head = cleanTallyStr(rd?.GSTRATEDUTYHEAD).toLowerCase();
+                    const rv = Number(rd?.GSTRATE) || 0;
+                    if (head.includes('integrated') && rv > gstRate) {
+                      gstRate = rv;
+                    } else if ((head.includes('central') || head.includes('state')) && rv * 2 > gstRate) {
+                      gstRate = rv * 2;
+                    }
+                  }
+                }
+              }
+              const taxId = ensureTaxCodeId(gstRate);
+
               let salePrice = 0;
               let purchasePrice = 0;
+              let mrp = 0;
 
               if (stockItem['STANDARDPRICELIST.LIST']?.RATE) {
-                const r = String(stockItem['STANDARDPRICELIST.LIST'].RATE);
+                const r = cleanTallyStr(stockItem['STANDARDPRICELIST.LIST'].RATE);
                 salePrice = parseFloat(r.replace(/[^0-9.-]/g, '')) || 0;
               }
               if (stockItem['STANDARDCOSTLIST.LIST']?.RATE) {
-                const r = String(stockItem['STANDARDCOSTLIST.LIST'].RATE);
+                const r = cleanTallyStr(stockItem['STANDARDCOSTLIST.LIST'].RATE);
                 purchasePrice = parseFloat(r.replace(/[^0-9.-]/g, '')) || 0;
+              }
+              if (stockItem['MRPDETAILS.LIST']?.['MRPRATEDETAILS.LIST']?.MRPRATE) {
+                const r = cleanTallyStr(stockItem['MRPDETAILS.LIST']['MRPRATEDETAILS.LIST'].MRPRATE);
+                mrp = parseFloat(r.replace(/[^0-9.-]/g, '')) || 0;
               }
 
               let stockQty = 0;
               if (stockItem.OPENINGBALANCE) {
-                const rawBal = String(stockItem.OPENINGBALANCE);
+                const rawBal = cleanTallyStr(stockItem.OPENINGBALANCE);
                 stockQty = parseFloat(rawBal.replace(/[^0-9.-]/g, '')) || 0;
               }
 
               let stockVal = 0;
               if (stockItem.OPENINGVALUE) {
-                const rawVal = String(stockItem.OPENINGVALUE);
+                const rawVal = cleanTallyStr(stockItem.OPENINGVALUE);
                 stockVal = Math.abs(parseFloat(rawVal.replace(/[^0-9.-]/g, '')) || 0);
               }
+              if (purchasePrice <= 0 && stockQty > 0 && stockVal > 0) {
+                purchasePrice = round5(stockVal / stockQty);
+              }
 
-              const existing = conn.prepare('SELECT item_id FROM kb_items WHERE LOWER(item_name) = LOWER(?)').get(name) as any;
+              const existing = conn.prepare('SELECT item_id FROM kb_items WHERE LOWER(TRIM(item_name)) = LOWER(TRIM(?)) LIMIT 1').get(name) as any;
               if (existing) {
                 conn.prepare(`
                   UPDATE kb_items SET
-                    item_sale_unit_price = ?, item_purchase_unit_price = ?,
-                    item_stock_quantity = ?, item_stock_value = ?, item_hsn_sac_code = COALESCE(NULLIF(?, ''), item_hsn_sac_code)
+                    item_sale_unit_price = CASE WHEN ? > 0 THEN ? ELSE item_sale_unit_price END,
+                    item_purchase_unit_price = CASE WHEN ? > 0 THEN ? ELSE item_purchase_unit_price END,
+                    item_mrp = CASE WHEN ? > 0 THEN ? ELSE item_mrp END,
+                    item_stock_quantity = ?, item_stock_value = ?,
+                    item_hsn_sac_code = COALESCE(NULLIF(?, ''), item_hsn_sac_code),
+                    item_code = COALESCE(NULLIF(?, ''), item_code),
+                    base_unit_id = ?, item_tax_id = ?, category_id = ?
                   WHERE item_id = ?
-                `).run(salePrice, purchasePrice, stockQty, stockVal, hsn, existing.item_id);
+                `).run(salePrice, salePrice, purchasePrice, purchasePrice, mrp, mrp, stockQty, stockVal, hsn, itemCode, unitId, taxId, categoryId, existing.item_id);
               } else {
                 conn.prepare(`
-                  INSERT INTO kb_items (item_name, item_type, item_hsn_sac_code, item_sale_unit_price, item_purchase_unit_price, item_stock_quantity, item_stock_value, base_unit_id, item_tax_id, item_tax_type, item_is_active)
-                  VALUES (?, 1, ?, ?, ?, ?, ?, 1, 1, 1, 1)
-                `).run(name, hsn || null, salePrice, purchasePrice, stockQty, stockVal);
+                  INSERT INTO kb_items (
+                    item_name, item_type, item_code, item_hsn_sac_code,
+                    item_sale_unit_price, item_purchase_unit_price, item_mrp,
+                    item_stock_quantity, item_stock_value, base_unit_id, item_tax_id,
+                    item_tax_type, category_id, item_is_active
+                  ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1)
+                `).run(name, itemCode || null, hsn || null, salePrice, purchasePrice, mrp, stockQty, stockVal, unitId, taxId, categoryId);
               }
               importedItems++;
             } catch (err: any) {
               errors.push(`Stock item import failed: ${err.message}`);
             }
           }
+
+          // 3. Check for Voucher
+          const voucher = msg.VOUCHER || msg.voucher;
+          if (voucher) {
+            try {
+              const vchTypeStr = cleanTallyStr(voucher.VOUCHERTYPENAME || voucher['@_VCHTYPE']);
+              const txnType = txnTypeFromTallyVoucher(vchTypeStr);
+              if (txnType === 0) continue;
+
+              autoVchSeq++;
+              const txnDate = parseTallyDateToYmd(voucher.DATE || voucher.EFFECTIVEDATE);
+              const rawRef = cleanTallyStr(voucher.VOUCHERNUMBER) || cleanTallyStr(voucher.REFERENCE);
+              const refNo = rawRef || `TALLY-IMP-${txnDate.replace(/-/g, '')}-${autoVchSeq}`;
+              const partyName = cleanTallyStr(voucher.PARTYLEDGERNAME || voucher.PARTYNAME || voucher.BASICBASEPARTYNAME);
+              const partyGstin = cleanTallyStr(voucher.PARTYGSTIN);
+              const pos = cleanTallyStr(voucher.PLACEOFSUPPLY || voucher.STATENAME);
+              const narration = cleanTallyStr(voucher.NARRATION);
+              const partyType = txnType === 2 || txnType === 4 || txnType === 5 ? 2 : 1;
+              const partyId = partyName ? ensurePartyId(partyName, partyGstin, pos, partyType) : null;
+
+              // Deduplicate safely on (txn_type, txn_ref_number_char, txn_date, txn_name_id)
+              const dup = conn
+                .prepare(
+                  `SELECT txn_id FROM kb_transactions
+                   WHERE txn_type = ? AND txn_ref_number_char = ? AND substr(txn_date, 1, 10) = ?
+                     AND COALESCE(txn_name_id, 0) = COALESCE(?, 0)
+                   LIMIT 1`
+                )
+                .get(txnType, refNo, txnDate, partyId);
+              if (dup) continue;
+
+              // Parse ledger entries — trust explicit IGST vs CGST/SGST OVER PLACEOFSUPPLY!
+              const ledgerEntries = [
+                ...toArray(voucher['LEDGERENTRIES.LIST']),
+                ...toArray(voucher['ALLLEDGERENTRIES.LIST']),
+              ];
+              let cgstAmt = 0;
+              let sgstAmt = 0;
+              let igstAmt = 0;
+              let roundOff = 0;
+              let partyTotal = 0;
+
+              for (const le of ledgerEntries) {
+                const lName = cleanTallyStr(le?.LEDGERNAME).toLowerCase();
+                const amt = Math.abs(parseFloat(cleanTallyStr(le?.AMOUNT).replace(/[^0-9.-]/g, '')) || 0);
+                if (!amt) continue;
+                if (lName === 'igst' || lName.includes('integrated tax')) {
+                  igstAmt += amt;
+                } else if (lName === 'cgst' || lName.includes('central tax')) {
+                  cgstAmt += amt;
+                } else if (lName === 'sgst' || lName.includes('state tax')) {
+                  sgstAmt += amt;
+                } else if (lName.includes('round off')) {
+                  const rawNum = parseFloat(cleanTallyStr(le?.AMOUNT).replace(/[^0-9.-]/g, '')) || 0;
+                  roundOff += rawNum;
+                } else if (le?.ISPARTYLEDGER === 'Yes' || (partyName && lName === partyName.toLowerCase())) {
+                  partyTotal = Math.max(partyTotal, amt);
+                }
+              }
+
+              const invEntries = toArray(voucher['ALLINVENTORYENTRIES.LIST']);
+              let invSum = 0;
+              for (const ie of invEntries) {
+                invSum += Math.abs(parseFloat(cleanTallyStr(ie?.AMOUNT).replace(/[^0-9.-]/g, '')) || 0);
+              }
+              const taxAmt = round2(cgstAmt + sgstAmt + igstAmt);
+              const totalAmt = round2(partyTotal || invSum + taxAmt + roundOff);
+              const isPaidVoucher = txnType === 3 || txnType === 4 || txnType === 7;
+              const cashAmt = isPaidVoucher ? totalAmt : 0;
+              const balAmt = isPaidVoucher ? 0 : totalAmt;
+
+              const defaultFirmRow = conn.prepare('SELECT firm_id FROM kb_firms ORDER BY firm_id ASC LIMIT 1').get() as { firm_id: number } | undefined;
+              const defaultFirmId = defaultFirmRow?.firm_id ?? null;
+
+              const insTxn = conn
+                .prepare(`
+                  INSERT INTO kb_transactions (
+                    txn_date_created, txn_date_modified, txn_name_id, txn_firm_id,
+                    txn_cash_amount, txn_balance_amount, txn_total_amount, txn_type, txn_sub_type,
+                    txn_date, txn_tax_amount, txn_cgst_amount, txn_sgst_amount, txn_igst_amount,
+                    txn_ref_number_char, txn_status, txn_place_of_supply, txn_round_off_amount,
+                    txn_payment_type_id, bank_account_id, store_id, txn_description
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, ?)
+                `)
+                .run(
+                  `${txnDate}T00:00:00.000Z`,
+                  `${txnDate}T00:00:00.000Z`,
+                  partyId,
+                  defaultFirmId,
+                  cashAmt,
+                  balAmt,
+                  totalAmt,
+                  txnType,
+                  txnDate,
+                  taxAmt,
+                  round2(cgstAmt),
+                  round2(sgstAmt),
+                  round2(igstAmt),
+                  refNo,
+                  isPaidVoucher ? 3 : 1,
+                  pos || null,
+                  round2(roundOff),
+                  narration || null
+                );
+
+              const newTxnId = Number(insTxn.lastInsertRowid);
+              for (const ie of invEntries) {
+                const iName = cleanTallyStr(ie?.STOCKITEMNAME) || 'Item';
+                const qtyRaw = cleanTallyStr(ie?.BILLEDQTY || ie?.ACTUALQTY);
+                const qty = Math.abs(parseFloat(qtyRaw.replace(/[^0-9.-]/g, '')) || 0);
+                const unitMatch = qtyRaw.match(/[A-Za-z.]+/);
+                const unitId = unitMatch ? ensureUnitId(unitMatch[0]) : 1;
+                const rateRaw = cleanTallyStr(ie?.RATE).split('/')[0];
+                const rate = Math.abs(parseFloat(rateRaw.replace(/[^0-9.-]/g, '')) || 0);
+                const liAmt = Math.abs(parseFloat(cleanTallyStr(ie?.AMOUNT).replace(/[^0-9.-]/g, '')) || 0);
+                const discPct = Math.abs(parseFloat(cleanTallyStr(ie?.DISCOUNT).replace(/[^0-9.-]/g, '')) || 0);
+                const existingItem = conn
+                  .prepare('SELECT item_id FROM kb_items WHERE LOWER(TRIM(item_name)) = LOWER(TRIM(?)) LIMIT 1')
+                  .get(iName) as { item_id: number } | undefined;
+
+                conn
+                  .prepare(`
+                    INSERT INTO kb_lineitems (
+                      lineitem_txn_id, item_id, item_name, quantity, priceperunit,
+                      total_amount, lineitem_tax_amount, lineitem_taxable_amount,
+                      lineitem_discount_percent, lineitem_unit_id, lineitem_tax_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1)
+                  `)
+                  .run(newTxnId, existingItem?.item_id ?? null, iName, qty, rate, liAmt, liAmt, discPct, unitId);
+              }
+              importedVouchers++;
+            } catch (err: any) {
+              errors.push(`Voucher import failed: ${err.message}`);
+            }
+          }
         }
       });
 
+      try {
+        ensureSearchIndexes(conn);
+      } catch {
+        // non-fatal
+      }
+
       return {
-        success: errors.length === 0 || importedLedgers > 0 || importedItems > 0,
+        success: errors.length === 0 || importedLedgers > 0 || importedItems > 0 || importedVouchers > 0 || importedBankAccounts > 0,
         importedLedgers,
         importedItems,
+        importedVouchers,
+        importedBankAccounts,
         errors,
       };
     } catch (err: any) {
@@ -442,9 +833,67 @@ export class TallyXmlService {
         success: false,
         importedLedgers: 0,
         importedItems: 0,
+        importedVouchers: 0,
+        importedBankAccounts: 0,
         errors: [err.message || 'Failed to parse Tally XML file'],
       };
     }
+  }
+
+  /**
+   * Streams a large TallyPrime XML file (e.g., 34 MB+ voucher.xml) chunk-by-chunk by scanning
+   * <TALLYMESSAGE>...</TALLYMESSAGE> boundaries to keep RAM flat.
+   */
+  public static async importTallyXmlFromFile(
+    filePath: string,
+    explicitConn?: SQLiteConnection
+  ): Promise<TallyImportResult & { importedVouchers: number; importedBankAccounts: number }> {
+    const conn = explicitConn || getDatabaseConnection();
+    let importedLedgers = 0;
+    let importedItems = 0;
+    let importedVouchers = 0;
+    let importedBankAccounts = 0;
+    const errors: string[] = [];
+
+    const stream = fs.createReadStream(filePath, { encoding: 'utf8', highWaterMark: 256 * 1024 });
+    let leftover = '';
+    const batch: string[] = [];
+    const flushBatch = () => {
+      if (batch.length === 0) return;
+      const chunkXml = `<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA>${batch.join('\n')}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
+      batch.length = 0;
+      const res = this.importTallyXml(chunkXml, conn);
+      importedLedgers += res.importedLedgers || 0;
+      importedItems += res.importedItems || 0;
+      importedVouchers += res.importedVouchers || 0;
+      importedBankAccounts += res.importedBankAccounts || 0;
+      if (res.errors?.length) errors.push(...res.errors);
+    };
+
+    for await (const chunk of stream) {
+      leftover += chunk;
+      let startIdx = leftover.indexOf('<TALLYMESSAGE');
+      while (startIdx !== -1) {
+        const endIdx = leftover.indexOf('</TALLYMESSAGE>', startIdx);
+        if (endIdx === -1) break;
+        const endPos = endIdx + '</TALLYMESSAGE>'.length;
+        batch.push(leftover.slice(startIdx, endPos));
+        leftover = leftover.slice(endPos);
+        if (batch.length >= 200) flushBatch();
+        startIdx = leftover.indexOf('<TALLYMESSAGE');
+      }
+      if (startIdx > 0) leftover = leftover.slice(startIdx);
+    }
+    flushBatch();
+
+    return {
+      success: errors.length === 0 || importedLedgers > 0 || importedItems > 0 || importedVouchers > 0 || importedBankAccounts > 0,
+      importedLedgers,
+      importedItems,
+      importedVouchers,
+      importedBankAccounts,
+      errors,
+    };
   }
 
   /**
@@ -498,13 +947,22 @@ export class TallyXmlService {
         unitCount++;
       }
 
+      // 2B. Required Godown & Voucher Types (valid XML 1.0, NO &#4;)
+      await writeChunk(
+        stream,
+        `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <GODOWN NAME="Main Location" RESERVEDNAME="">\n            <NAME>Main Location</NAME>\n            <PARENT>Primary</PARENT>\n          </GODOWN>\n        </TALLYMESSAGE>\n` +
+        `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <VOUCHERTYPE NAME="Credit Note" RESERVEDNAME="">\n            <NAME>Credit Note</NAME>\n            <PARENT>Credit Note</PARENT>\n            <MAILINGNAME>Credit Note</MAILINGNAME>\n          </VOUCHERTYPE>\n        </TALLYMESSAGE>\n` +
+        `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <VOUCHERTYPE NAME="Debit Note" RESERVEDNAME="">\n            <NAME>Debit Note</NAME>\n            <PARENT>Debit Note</PARENT>\n            <MAILINGNAME>Debit Note</MAILINGNAME>\n          </VOUCHERTYPE>\n        </TALLYMESSAGE>\n`
+      );
+
       // 3. Stock Items
       const items = conn
         .prepare(`
-          SELECT i.*, u.unit_short_name, tc.tax_rate
+          SELECT i.*, u.unit_short_name, tc.tax_rate, c.category_name
           FROM kb_items i
           LEFT JOIN kb_item_units u ON i.base_unit_id = u.unit_id
           LEFT JOIN kb_tax_code tc ON i.item_tax_id = tc.tax_code_id
+          LEFT JOIN kb_item_categories c ON i.category_id = c.category_id
           WHERE COALESCE(i.item_is_active, 1) = 1
           ORDER BY i.item_name ASC
         `)
@@ -519,12 +977,52 @@ export class TallyXmlService {
         const taxRate = Number(it.tax_rate) || 0;
         const taxability = taxRate > 0 ? 'Taxable' : 'Nil Rated';
         const halfRate = round2(taxRate / 2);
+        const mrp = round2(Number(it.item_mrp) || 0);
+        const saleRate = round5(Number(it.item_sale_unit_price) || 0);
+        const catParent = String(it.category_name || 'Primary').trim();
 
         await writeChunk(
           stream,
-          `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <STOCKITEM NAME="${escapeXml(name)}" RESERVEDNAME="">\n            <GSTAPPLICABLE>&#4; Applicable</GSTAPPLICABLE>\n            <GSTTYPEOFSUPPLY>Goods</GSTTYPEOFSUPPLY>\n            <BASEUNITS>${escapeXml(unit)}</BASEUNITS>\n            <COSTINGMETHOD>Avg. Cost</COSTINGMETHOD>\n            <VALUATIONMETHOD>Avg. Price</VALUATIONMETHOD>\n            <ISBATCHWISEON>No</ISBATCHWISEON>\n            <OPENINGBALANCE>${qty} ${escapeXml(unit)}</OPENINGBALANCE>\n            <OPENINGRATE>${rate}/${escapeXml(unit)}</OPENINGRATE>\n            <OPENINGVALUE>${-Math.abs(val)}</OPENINGVALUE>\n            <HSNCODE>${escapeXml(it.item_hsn_sac_code || '')}</HSNCODE>\n            <GSTDETAILS.LIST>\n              <TAXABILITY>${taxability}</TAXABILITY>\n              <HSNCODE>${escapeXml(it.item_hsn_sac_code || '')}</HSNCODE>\n              <STATEWISEDETAILS.LIST>\n                <STATENAME>&#4; Any</STATENAME>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>Central Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${halfRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>State Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${halfRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${taxRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n              </STATEWISEDETAILS.LIST>\n            </GSTDETAILS.LIST>\n            <BATCHALLOCATIONS.LIST>\n              <GODOWNNAME>Main Location</GODOWNNAME>\n              <BATCHNAME>Primary Batch</BATCHNAME>\n              <OPENINGBALANCE>${qty} ${escapeXml(unit)}</OPENINGBALANCE>\n              <OPENINGVALUE>${-Math.abs(val)}</OPENINGVALUE>\n              <OPENINGRATE>${rate}/${escapeXml(unit)}</OPENINGRATE>\n            </BATCHALLOCATIONS.LIST>\n          </STOCKITEM>\n        </TALLYMESSAGE>\n`
+          `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <STOCKITEM NAME="${escapeXml(name)}" RESERVEDNAME="">\n            <PARENT>${escapeXml(catParent)}</PARENT>\n            <PARTNO>${escapeXml(it.item_code || '')}</PARTNO>\n            <GSTAPPLICABLE>Applicable</GSTAPPLICABLE>\n            <GSTTYPEOFSUPPLY>Goods</GSTTYPEOFSUPPLY>\n            <BASEUNITS>${escapeXml(unit)}</BASEUNITS>\n            <COSTINGMETHOD>Avg. Cost</COSTINGMETHOD>\n            <VALUATIONMETHOD>Avg. Price</VALUATIONMETHOD>\n            <ISBATCHWISEON>No</ISBATCHWISEON>\n            <OPENINGBALANCE>${qty} ${escapeXml(unit)}</OPENINGBALANCE>\n            <OPENINGRATE>${rate}/${escapeXml(unit)}</OPENINGRATE>\n            <OPENINGVALUE>${-Math.abs(val)}</OPENINGVALUE>\n            <HSNCODE>${escapeXml(it.item_hsn_sac_code || '')}</HSNCODE>\n            <STANDARDCOSTLIST.LIST>\n              <RATE>${rate}/${escapeXml(unit)}</RATE>\n            </STANDARDCOSTLIST.LIST>\n            <STANDARDPRICELIST.LIST>\n              <RATE>${saleRate}/${escapeXml(unit)}</RATE>\n            </STANDARDPRICELIST.LIST>\n${mrp > 0 ? `            <MRPDETAILS.LIST>\n              <MRPRATEDETAILS.LIST>\n                <MRPRATE>${mrp}/${escapeXml(unit)}</MRPRATE>\n              </MRPRATEDETAILS.LIST>\n            </MRPDETAILS.LIST>\n` : ''}            <GSTDETAILS.LIST>\n              <TAXABILITY>${taxability}</TAXABILITY>\n              <HSNCODE>${escapeXml(it.item_hsn_sac_code || '')}</HSNCODE>\n              <STATEWISEDETAILS.LIST>\n                <STATENAME>Any</STATENAME>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>Central Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${halfRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>State Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${halfRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n                <RATEDETAILS.LIST>\n                  <GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD>\n                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>\n                  <GSTRATE>${taxRate}</GSTRATE>\n                </RATEDETAILS.LIST>\n              </STATEWISEDETAILS.LIST>\n            </GSTDETAILS.LIST>\n            <BATCHALLOCATIONS.LIST>\n              <GODOWNNAME>Main Location</GODOWNNAME>\n              <BATCHNAME>Primary Batch</BATCHNAME>\n              <OPENINGBALANCE>${qty} ${escapeXml(unit)}</OPENINGBALANCE>\n              <OPENINGVALUE>${-Math.abs(val)}</OPENINGVALUE>\n              <OPENINGRATE>${rate}/${escapeXml(unit)}</OPENINGRATE>\n            </BATCHALLOCATIONS.LIST>\n          </STOCKITEM>\n        </TALLYMESSAGE>\n`
         );
         stockCount++;
+      }
+
+      // 3B. System & Bank/Cash Ledgers (Sales, Credit Note, Purchase, Debit Note, GST, Round Off, Banks, Cash)
+      const systemLedgers: Array<{ name: string; parent: string }> = [
+        { name: 'Cash', parent: 'Cash-in-Hand' },
+        { name: 'Sales', parent: 'Sales Accounts' },
+        { name: 'Credit Note', parent: 'Sales Accounts' },
+        { name: 'Purchase', parent: 'Purchase Accounts' },
+        { name: 'Debit Note', parent: 'Purchase Accounts' },
+        { name: 'CGST', parent: 'Duties & Taxes' },
+        { name: 'SGST', parent: 'Duties & Taxes' },
+        { name: 'IGST', parent: 'Duties & Taxes' },
+        { name: 'Round Off', parent: 'Indirect Expenses' },
+      ];
+      for (const sl of systemLedgers) {
+        await writeChunk(
+          stream,
+          `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <LEDGER NAME="${escapeXml(sl.name)}" RESERVEDNAME="">\n            <NAME>${escapeXml(sl.name)}</NAME>\n            <PARENT>${escapeXml(sl.parent)}</PARENT>\n          </LEDGER>\n        </TALLYMESSAGE>\n`
+        );
+        ledgerCount++;
+      }
+
+      try {
+        const banks = conn.prepare('SELECT * FROM kb_bank_accounts WHERE COALESCE(is_active, 1) = 1').all() as any[];
+        for (const b of banks) {
+          const bName = String(b.account_display_name || b.bank_name || '').trim();
+          if (!bName || bName.toLowerCase() === 'cash') continue;
+          const parent = Number(b.account_type) === 2 ? 'Cash-in-Hand' : 'Bank Accounts';
+          const bal = round2(Number(b.current_balance) || Number(b.opening_balance) || 0);
+          await writeChunk(
+            stream,
+            `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <LEDGER NAME="${escapeXml(bName)}" RESERVEDNAME="">\n            <NAME>${escapeXml(bName)}</NAME>\n            <PARENT>${parent}</PARENT>\n            <OPENINGBALANCE>${-Math.abs(bal)}</OPENINGBALANCE>\n            <BANKNAME>${escapeXml(b.bank_name || '')}</BANKNAME>\n            <ACCOUNTNUMBER>${escapeXml(b.account_number || '')}</ACCOUNTNUMBER>\n            <IFSCODE>${escapeXml(b.ifsc_code || '')}</IFSCODE>\n          </LEDGER>\n        </TALLYMESSAGE>\n`
+          );
+          ledgerCount++;
+        }
+      } catch {
+        // non-fatal
       }
 
       // 4. Party Ledgers
@@ -544,7 +1042,7 @@ export class TallyXmlService {
 
         await writeChunk(
           stream,
-          `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <LEDGER NAME="${escapeXml(name)}" RESERVEDNAME="">\n            <MAILINGNAME.LIST TYPE="String">\n              <MAILINGNAME>${escapeXml(name)}</MAILINGNAME>\n            </MAILINGNAME.LIST>\n            <CURRENCYNAME>₹</CURRENCYNAME>\n            <PINCODE>${escapeXml(p.pincode || '')}</PINCODE>\n            <COUNTRYNAME>India</COUNTRYNAME>\n            <GSTREGISTRATIONTYPE>${regType}</GSTREGISTRATIONTYPE>\n            <VATDEALERTYPE>Regular</VATDEALERTYPE>\n            <PARENT>${parentGroup}</PARENT>\n            <PARTYGSTIN>${escapeXml(gstin)}</PARTYGSTIN>\n            <LEDSTATENAME>${escapeXml(state)}</LEDSTATENAME>\n            <ISBILLWISEON>Yes</ISBILLWISEON>\n            <OPENINGBALANCE>${tallyBal}</OPENINGBALANCE>\n            <ADDRESS.LIST TYPE="String">\n              <ADDRESS>${escapeXml(p.address || '')}</ADDRESS>\n            </ADDRESS.LIST>\n          </LEDGER>\n        </TALLYMESSAGE>\n`
+          `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <LEDGER NAME="${escapeXml(name)}" RESERVEDNAME="">\n            <MAILINGNAME.LIST TYPE="String">\n              <MAILINGNAME>${escapeXml(name)}</MAILINGNAME>\n            </MAILINGNAME.LIST>\n            <CURRENCYNAME>₹</CURRENCYNAME>\n            <LEDGERPHONE>${escapeXml(p.phone_number || '')}</LEDGERPHONE>\n            <LEDGERMOBILE>${escapeXml(p.phone_number || '')}</LEDGERMOBILE>\n            <EMAIL>${escapeXml(p.email || '')}</EMAIL>\n            <PINCODE>${escapeXml(p.pincode || '')}</PINCODE>\n            <COUNTRYNAME>India</COUNTRYNAME>\n            <GSTREGISTRATIONTYPE>${regType}</GSTREGISTRATIONTYPE>\n            <VATDEALERTYPE>Regular</VATDEALERTYPE>\n            <PARENT>${parentGroup}</PARENT>\n            <PARTYGSTIN>${escapeXml(gstin)}</PARTYGSTIN>\n            <LEDSTATENAME>${escapeXml(state)}</LEDSTATENAME>\n            <ISBILLWISEON>Yes</ISBILLWISEON>\n            <OPENINGBALANCE>${tallyBal}</OPENINGBALANCE>\n            <ADDRESS.LIST TYPE="String">\n              <ADDRESS>${escapeXml(p.address || '')}</ADDRESS>\n            </ADDRESS.LIST>\n          </LEDGER>\n        </TALLYMESSAGE>\n`
         );
         ledgerCount++;
       }
@@ -594,7 +1092,7 @@ export class TallyXmlService {
       where.push(`t.txn_type IN (${options.txnTypes.map(() => '?').join(',')})`);
       params.push(...options.txnTypes);
     } else {
-      where.push('t.txn_type IN (1, 2, 3, 4, 5, 6, 10)');
+      where.push('t.txn_type IN (1, 2, 3, 4, 5, 6, 7, 10)');
     }
 
     const stream = fs.createWriteStream(outputPath, { encoding: 'utf8', highWaterMark: 256 * 1024 });
@@ -648,18 +1146,30 @@ export class TallyXmlService {
         }
 
         for (const t of txns) {
-          const vchType = voucherTypeNameForTally(t.txn_type);
-          const isSaleSide = Number(t.txn_type) === 1 || Number(t.txn_type) === 10 || Number(t.txn_type) === 5;
+          const txnTypeNum = Number(t.txn_type);
+          const vchType = voucherTypeNameForTally(txnTypeNum);
+          // Correct Indian GST / Tally accounting convention:
+          // - Sales (1, 10): Party Dr (-), Sales Cr (+), Tax Cr (+)
+          // - Credit Note / Sales Return (6): Credit Note Dr (-), Tax Dr (-), Party Cr (+)
+          // - Purchase (2): Purchase Dr (-), Tax Dr (-), Party Cr (+)
+          // - Debit Note / Purchase Return (5): Party Dr (-), Debit Note Cr (+), Tax Cr (+)
+          // - Receipt (3): Cash Dr (-), Party Cr (+)
+          // - Payment (4) / Expense (7): Party/Expense Dr (-), Cash Cr (+)
+          const isPartyDebit = txnTypeNum === 1 || txnTypeNum === 10 || txnTypeNum === 5 || txnTypeNum === 4 || txnTypeNum === 7;
           const partyName = String(t.party_name || 'Cash').trim();
-          const state = String(t.party_state || t.txn_place_of_supply || firmState).trim();
+          const state = String(t.txn_place_of_supply || t.party_state || firmState).trim();
           const tallyDate = formatTallyDate(t.txn_date);
           const tallyDateTime = formatTallyDateTime(t.txn_date, t.txn_date_created);
           const refNo = String(t.txn_ref_number_char || t.txn_id);
           const totalAmt = round2(Number(t.txn_total_amount) || (Number(t.txn_cash_amount) || 0) + (Number(t.txn_balance_amount) || 0));
-          const partySignedAmt = isSaleSide ? -Math.abs(totalAmt) : Math.abs(totalAmt);
-          const partyDeemedPos = isSaleSide ? 'Yes' : 'No';
-          const itemDeemedPos = isSaleSide ? 'No' : 'Yes';
-          const acctLedger = isSaleSide ? 'Sales' : 'Purchase';
+          const partySignedAmt = isPartyDebit ? -Math.abs(totalAmt) : Math.abs(totalAmt);
+          const partyDeemedPos = isPartyDebit ? 'Yes' : 'No';
+          const itemDeemedPos = isPartyDebit ? 'No' : 'Yes';
+          const acctLedger =
+            txnTypeNum === 1 || txnTypeNum === 10 ? 'Sales' :
+            txnTypeNum === 6 ? 'Credit Note' :
+            txnTypeNum === 5 ? 'Debit Note' :
+            txnTypeNum === 3 || txnTypeNum === 4 || txnTypeNum === 7 ? 'Cash' : 'Purchase';
 
           const cgst = round2(Number(t.txn_cgst_amount) || 0);
           const sgst = round2(Number(t.txn_sgst_amount) || 0);
@@ -669,15 +1179,15 @@ export class TallyXmlService {
           let buf = `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n          <VOUCHER REMOTEID="" VCHKEY="" VCHTYPE="${vchType}" ACTION="Create" OBJVIEW="Invoice Voucher View">\n            <DATE>${tallyDate}</DATE>\n            <EFFECTIVEDATE>${tallyDate}</EFFECTIVEDATE>\n            <STATENAME>${escapeXml(state)}</STATENAME>\n            <COUNTRYOFRESIDENCE>India</COUNTRYOFRESIDENCE>\n            <PARTYNAME>${escapeXml(partyName)}</PARTYNAME>\n            <VOUCHERTYPENAME>${vchType}</VOUCHERTYPENAME>\n            <REFERENCE>${escapeXml(refNo)}</REFERENCE>\n            <VOUCHERNUMBER>${escapeXml(refNo)}</VOUCHERNUMBER>\n            <PARTYLEDGERNAME>${escapeXml(partyName)}</PARTYLEDGERNAME>\n            <BASICBASEPARTYNAME>${escapeXml(partyName)}</BASICBASEPARTYNAME>\n            <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>\n            <PLACEOFSUPPLY>${escapeXml(state)}</PLACEOFSUPPLY>\n            <BASICBUYERNAME>${escapeXml(partyName)}</BASICBUYERNAME>\n            <BASICDATETIMEOFINVOICE>${escapeXml(tallyDateTime)}</BASICDATETIMEOFINVOICE>\n            <BASICDATETIMEOFREMOVAL>${escapeXml(tallyDateTime)}</BASICDATETIMEOFREMOVAL>\n            <ISINVOICE>Yes</ISINVOICE>\n            <NARRATION>${escapeXml(t.txn_description || '')}</NARRATION>\n            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>${escapeXml(partyName)}</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${partyDeemedPos}</ISDEEMEDPOSITIVE>\n              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>\n              <AMOUNT>${partySignedAmt}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
 
           if (cgst > 0) {
-            const signed = isSaleSide ? Math.abs(cgst) : -Math.abs(cgst);
+            const signed = isPartyDebit ? Math.abs(cgst) : -Math.abs(cgst);
             buf += `            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>CGST</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n              <AMOUNT>${signed}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
           }
           if (sgst > 0) {
-            const signed = isSaleSide ? Math.abs(sgst) : -Math.abs(sgst);
+            const signed = isPartyDebit ? Math.abs(sgst) : -Math.abs(sgst);
             buf += `            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>SGST</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n              <AMOUNT>${signed}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
           }
           if (igst > 0) {
-            const signed = isSaleSide ? Math.abs(igst) : -Math.abs(igst);
+            const signed = isPartyDebit ? Math.abs(igst) : -Math.abs(igst);
             buf += `            <LEDGERENTRIES.LIST>\n              <LEDGERNAME>IGST</LEDGERNAME>\n              <ISDEEMEDPOSITIVE>${itemDeemedPos}</ISDEEMEDPOSITIVE>\n              <AMOUNT>${signed}</AMOUNT>\n            </LEDGERENTRIES.LIST>\n`;
           }
           if (Math.abs(roundOff) > 0.001) {
@@ -689,7 +1199,7 @@ export class TallyXmlService {
             const unit = String(li.unit_short_name || 'Pcs').trim();
             const qty = round5(Number(li.quantity) || 0);
             const liAmt = round2((Number(li.total_amount) || 0) - (Number(li.lineitem_tax_amount) || 0));
-            const signedLiAmt = isSaleSide ? Math.abs(liAmt) : -Math.abs(liAmt);
+            const signedLiAmt = isPartyDebit ? Math.abs(liAmt) : -Math.abs(liAmt);
             const rate = qty > 0 ? round5(Math.abs(liAmt) / qty) : round5(Number(li.priceperunit) || 0);
             const itemName = String(li.item_name || 'Item').trim();
 

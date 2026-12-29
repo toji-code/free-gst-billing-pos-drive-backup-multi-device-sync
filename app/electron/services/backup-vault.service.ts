@@ -169,10 +169,11 @@ export class BackupVaultService {
   }
 
   /**
-   * Creates an AES-256-GCM encrypted backup package (.bgsbak) or raw .sqlite snapshot of the active company.
+   * Creates an AES-256-GCM encrypted backup package (.bgs) or raw .sqlite snapshot of the active company.
+   * Backwards-compatible: restore accepts both .bgs and legacy .bgsbak archives (BGSBAK01/BGSBAK02).
    */
   public static async createEncryptedBackup(
-    options: CreateBackupOptions & { format?: 'bgsbak' | 'sqlite' },
+    options: CreateBackupOptions & { format?: 'bgs' | 'bgsbak' | 'sqlite' },
     companyManager: CompanyManager
   ): Promise<BackupVersionMeta> {
     const active = companyManager.getActiveCompany();
@@ -180,8 +181,8 @@ export class BackupVaultService {
       throw new Error('No active company selected for backup.');
     }
 
-    const format = options.format === 'sqlite' ? 'sqlite' : 'bgsbak';
-    if (format === 'bgsbak' && (!options.passphrase || options.passphrase.length < 4)) {
+    const format = options.format === 'sqlite' ? 'sqlite' : 'bgs';
+    if (format === 'bgs' && (!options.passphrase || options.passphrase.length < 4)) {
       throw new Error('Passphrase must be at least 4 characters long.');
     }
 
@@ -205,6 +206,19 @@ export class BackupVaultService {
       }
     }
 
+    // Read authoritative companyName & GSTIN from kb_firms inside active DB (fallback to companies.json registry)
+    let headerCompanyName = active.name;
+    let headerGstin = active.gstin || '';
+    try {
+      const firm = conn.prepare('SELECT firm_name, firm_gstin_number FROM kb_firms LIMIT 1').get() as
+        | { firm_name?: string; firm_gstin_number?: string }
+        | undefined;
+      if (firm?.firm_name?.trim()) headerCompanyName = firm.firm_name.trim();
+      if (firm?.firm_gstin_number?.trim()) headerGstin = firm.firm_gstin_number.trim();
+    } catch {
+      // non-fatal: fall back to registry metadata
+    }
+
     // Compute SHA-256 of plain database buffer
     const sha256 = crypto.createHash('sha256').update(dbBuffer).digest('hex');
     const createdAt = new Date().toISOString();
@@ -217,8 +231,8 @@ export class BackupVaultService {
       const headerObj: BgsBackupHeader = {
         formatVersion: 2,
         companyUuid,
-        companyName: active.name,
-        ...(active.gstin ? { gstin: active.gstin } : {}),
+        companyName: headerCompanyName,
+        ...(headerGstin ? { gstin: headerGstin } : {}),
         ...(active.fiscalYearLabel ? { financialYear: active.fiscalYearLabel } : {}),
         createdAt,
         sha256,
@@ -237,15 +251,15 @@ export class BackupVaultService {
     }
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const sanitizedName = active.name.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 24);
-    const ext = format === 'sqlite' ? 'sqlite' : 'bgsbak';
+    const sanitizedName = headerCompanyName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 24);
+    const ext = format === 'sqlite' ? 'sqlite' : 'bgs';
     const defaultFileName = `BACKUP_${sanitizedName}_${timestamp}.${ext}`;
 
     let filePath = '';
     let fileName = defaultFileName;
     if (options.customDestDir) {
       const lower = options.customDestDir.toLowerCase();
-      if (lower.endsWith('.bgsbak') || lower.endsWith('.sqlite') || lower.endsWith('.db')) {
+      if (lower.endsWith('.bgs') || lower.endsWith('.bgsbak') || lower.endsWith('.sqlite') || lower.endsWith('.db')) {
         filePath = options.customDestDir;
         fileName = path.basename(filePath);
         const parentDir = path.dirname(filePath);
@@ -274,12 +288,12 @@ export class BackupVaultService {
       version: nextVersion,
       companyId: active.id,
       companyUuid,
-      companyName: active.name,
+      companyName: headerCompanyName,
       fileName,
       filePath,
       sizeBytes: outputBuffer.length,
       checksumSha256: sha256,
-      encrypted: format === 'bgsbak',
+      encrypted: format === 'bgs',
       createdAt,
       notes: options.notes,
     };
