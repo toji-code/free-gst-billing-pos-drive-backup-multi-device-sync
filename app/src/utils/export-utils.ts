@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 export interface ExcelSheet {
   name: string;
   data: Record<string, any>[];
+  headers?: string[];
 }
 
 /**
@@ -12,7 +13,12 @@ export function exportReportToExcel(filename: string, sheets: ExcelSheet[]): voi
   const wb = XLSX.utils.book_new();
 
   for (const s of sheets) {
-    const ws = XLSX.utils.json_to_sheet(s.data.length > 0 ? s.data : [{ Message: 'No records found' }]);
+    const ws =
+      s.data.length > 0
+        ? XLSX.utils.json_to_sheet(s.data, s.headers ? { header: s.headers } : undefined)
+        : s.headers && s.headers.length > 0
+          ? XLSX.utils.aoa_to_sheet([s.headers])
+          : XLSX.utils.json_to_sheet([{ Message: 'No records found' }]);
     // Sanitise sheet name (max 31 chars, no invalid chars)
     const safeName = s.name.replace(/[/\\?*[\]]/g, '').substring(0, 31) || 'Sheet1';
     XLSX.utils.book_append_sheet(wb, ws, safeName);

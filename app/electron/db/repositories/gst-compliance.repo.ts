@@ -17,6 +17,91 @@ import {
   EInvoicePayload,
 } from '../../../src/types/reports';
 
+const GST_STANDARD_UQCS = new Set([
+  'BAG', 'BAL', 'BDL', 'BKL', 'BOU', 'BOX', 'BTL', 'BUN', 'CAN', 'CBM', 'CCM',
+  'CMS', 'CTN', 'DOZ', 'DRM', 'GGK', 'GMS', 'GRS', 'GYD', 'KGS', 'KLR', 'KME',
+  'LTR', 'MLT', 'MTR', 'MTS', 'NOS', 'OTH', 'PAC', 'PCS', 'PRS', 'QTL', 'ROL',
+  'SET', 'SQF', 'SQM', 'SQY', 'TBS', 'TGM', 'THD', 'TON', 'TUB', 'UGS', 'UNT', 'YDS',
+]);
+
+const GST_UQC_ALIASES: Record<string, string> = {
+  PC: 'PCS',
+  PIECE: 'PCS',
+  PIECES: 'PCS',
+  NO: 'NOS',
+  NUM: 'NOS',
+  NUMBER: 'NOS',
+  NUMBERS: 'NOS',
+  EA: 'PCS',
+  EACH: 'PCS',
+  BAGS: 'BAG',
+  KG: 'KGS',
+  KILO: 'KGS',
+  KILOGRAM: 'KGS',
+  KILOGRAMS: 'KGS',
+  GM: 'GMS',
+  GRAM: 'GMS',
+  GRAMS: 'GMS',
+  L: 'LTR',
+  LT: 'LTR',
+  LTRS: 'LTR',
+  LITER: 'LTR',
+  LITERS: 'LTR',
+  LITRE: 'LTR',
+  LITRES: 'LTR',
+  ML: 'MLT',
+  M: 'MTR',
+  MT: 'TON',
+  MTRS: 'MTR',
+  METER: 'MTR',
+  METERS: 'MTR',
+  METRE: 'MTR',
+  METRES: 'MTR',
+  SQMTR: 'SQM',
+  'SQ.M': 'SQM',
+  SQFT: 'SQF',
+  'SQ.FT': 'SQF',
+  BOXES: 'BOX',
+  BX: 'BOX',
+  BOTTLE: 'BTL',
+  BOTTLES: 'BTL',
+  BOTTEL: 'BTL',
+  CANS: 'CAN',
+  CARTON: 'CTN',
+  CTNS: 'CTN',
+  DOZEN: 'DOZ',
+  PACK: 'PAC',
+  PACKS: 'PAC',
+  PKT: 'PAC',
+  PKTS: 'PAC',
+  PACKET: 'PAC',
+  ROLL: 'ROL',
+  ROLLS: 'ROL',
+  SETS: 'SET',
+  TONS: 'TON',
+  UNIT: 'UNT',
+  UNITS: 'UNT',
+  QUINTAL: 'QTL',
+  PAIR: 'PRS',
+  PAIRS: 'PRS',
+  TUBE: 'TUB',
+  STRIP: 'PAC',
+  JAR: 'OTH',
+  HUR: 'OTH',
+  DAY: 'OTH',
+  KMT: 'OTH',
+  SER: 'OTH',
+  MTQ: 'OTH',
+};
+
+export function normalizeGstUqc(rawUqc: string | null | undefined): string {
+  const clean = String(rawUqc || '').trim().toUpperCase().replace(/[^A-Z.]/g, '');
+  if (!clean) return 'OTH';
+  if (GST_UQC_ALIASES[clean]) return GST_UQC_ALIASES[clean];
+  if (GST_STANDARD_UQCS.has(clean)) return clean;
+  return 'OTH';
+}
+
 export class GstComplianceRepository {
   private db?: SQLiteConnection;
 
@@ -143,7 +228,7 @@ export class GstComplianceRepository {
 
     for (const inv of salesInvoices) {
       totalInvoiceValue += Number(inv.invoice_value || 0);
-      const gstinClean = String(inv.gstin || '').trim().toUpperCase();
+      const gstinClean = String(inv.gstin || '').replace(/\s+/g, '').toUpperCase();
       const hasGstin = gstinClean.length === 15;
       const isRcm = Number(inv.reverse_charge || 0) === 1;
       const isInterState = this.isInterStateSupply(inv.place_of_supply, gstinClean, firm.state, firm.stateCode);
@@ -189,20 +274,31 @@ export class GstComplianceRepository {
       for (const line of lineRows) {
         const taxable = round2(line.taxable_amount);
         const taxAmt = round2(line.tax_amount);
-        const taxRate =
-          line.joined_tax_rate !== null && line.joined_tax_rate !== undefined
-            ? Number(line.joined_tax_rate)
-            : taxable > 0 && taxAmt > 0
-              ? Math.round((taxAmt / taxable) * 1000) / 10
-              : 0;
         const isInter = Number(line.lineitem_igst_amount || 0) > 0 || isInterState;
-        const { igst, cgst, sgst } = this.splitTaxBreakdown(
+        const split = this.splitTaxBreakdown(
           taxAmt,
           line.lineitem_igst_amount,
           line.lineitem_cgst_amount,
           line.lineitem_sgst_amount,
           isInter
         );
+        let { igst, cgst, sgst } = split;
+        const lineTaxSum = round2(igst + cgst + sgst);
+        let taxRate =
+          line.joined_tax_rate !== null && line.joined_tax_rate !== undefined
+            ? Number(line.joined_tax_rate)
+            : 0;
+        if (taxRate <= 0 && lineTaxSum > 0.01 && taxable > 0) {
+          const pct = (lineTaxSum / taxable) * 100;
+          const standardSlabs = [0.25, 3, 5, 12, 18, 28, 40];
+          const nearest = standardSlabs.find((s) => Math.abs(pct - s) <= 0.75);
+          taxRate = nearest !== undefined ? nearest : Math.round(pct * 10) / 10;
+        }
+        if (taxRate <= 0 && lineTaxSum <= 0.01) {
+          igst = 0;
+          cgst = 0;
+          sgst = 0;
+        }
         const cess = round2(line.cess_amount);
 
         invTaxable += taxable;
@@ -428,12 +524,13 @@ export class GstComplianceRepository {
         Number(h.sgst || 0),
         isInter
       );
-      const key = `${h.hsn_code}||${h.description}||${h.uqc}`;
+      const normalizedUqc = normalizeGstUqc(h.uqc);
+      const key = `${h.hsn_code}||${h.description}||${normalizedUqc}`;
       if (!hsnMap.has(key)) {
         hsnMap.set(key, {
           hsnCode: h.hsn_code,
           description: h.description,
-          uqc: h.uqc,
+          uqc: normalizedUqc,
           totalQty: 0,
           totalValue: 0,
           taxableValue: 0,

@@ -378,10 +378,10 @@ test('exportTallyXml uses LEDGERENTRIES.LIST for item vouchers & ALLLEDGERENTRIE
   assert.ok(exportFnSlice.includes("isItemVch ? 'LEDGERENTRIES.LIST' : 'ALLLEDGERENTRIES.LIST'"));
   assert.ok(exportFnSlice.includes('OBJVIEW="Invoice Voucher View"'));
   assert.ok(exportFnSlice.includes('OBJVIEW="Accounting Voucher View"'));
-  assert.ok(exportFnSlice.includes('<LEDGERNAME>CGST</LEDGERNAME>'));
-  assert.ok(exportFnSlice.includes('<LEDGERNAME>SGST</LEDGERNAME>'));
-  assert.ok(exportFnSlice.includes('<LEDGERNAME>IGST</LEDGERNAME>'));
-  assert.ok(exportFnSlice.includes('<LEDGERNAME>Round Off</LEDGERNAME>'));
+  assert.ok(exportFnSlice.includes("pushLedgerLine('CGST'"));
+  assert.ok(exportFnSlice.includes("pushLedgerLine('SGST'"));
+  assert.ok(exportFnSlice.includes("pushLedgerLine('IGST'"));
+  assert.ok(exportFnSlice.includes("adjLedger = Math.abs(residual) <= 2.0 ? 'Round Off' : 'Discount'"));
   assert.ok(exportFnSlice.includes('<ALLINVENTORYENTRIES.LIST>'));
   assert.equal(exportFnSlice.includes('&#4;'), false, 'exportTallyXml must not emit illegal &#4;');
 });
@@ -415,6 +415,150 @@ test('importTallyXmlFromFile deduplicates blank VOUCHERNUMBER vouchers on re-imp
     await TallyXmlService.importTallyXmlFromFile(xmlPath, conn);
     const cnt = conn.prepare('SELECT COUNT(*) AS c FROM kb_transactions WHERE txn_type = 2').get().c;
     assert.equal(cnt, 1, 'Re-importing identical blank-number voucher must create 0 duplicates');
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('exportTallyXml balances all vouchers (Round Off, Discount, line-level GST, Expense) & fixes masters', async () => {
+  const tmpDir = makeTempDir('bgs-tally-bal-');
+  const dbPath = path.join(tmpDir, 'bal.sqlite');
+  let conn;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    conn.prepare("INSERT INTO kb_firms (firm_name, firm_state) VALUES ('BAGI GENERAL STORES', '29-Karnataka')").run();
+    const custId = Number(conn.prepare("INSERT INTO kb_names (full_name, name_type, name_state, name_gstin_number, opening_balance, amount) VALUES ('CUSTOMER 1', 1, '29-Karnataka', '29ABCDE1234F1Z5', 1500, 1500)").run().lastInsertRowid);
+    const suppId = Number(conn.prepare("INSERT INTO kb_names (full_name, name_type, name_state, opening_balance, amount) VALUES ('SUPPLIER 2', 2, '01-Jammu & Kashmir', -525000, -525000)").run().lastInsertRowid);
+
+    // 1. Purchase with round-off (PB-0004 pattern: txn_cgst/sgst set, roundOff -0.20)
+    const pbId = Number(
+      conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_cgst_amount, txn_sgst_amount, txn_round_off_amount, txn_ref_number_char, txn_status) VALUES ('2026-11-29', '2026-11-29T00:00:00Z', '2026-11-29T00:00:00Z', ?, 2, 125525, 0, 125525, 742.40, 742.40, 0.20, 'PB-0004', 1)").run(suppId).lastInsertRowid
+    );
+    conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_taxable_amount, lineitem_tax_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'ITEM 1', 100, 1240.40, 124040, 124040, 0, 1, 1)").run(pbId);
+
+    // 2. Sales with bill-level discount gap of 6.00 (INV-00061 pattern)
+    const invId = Number(
+      conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_cgst_amount, txn_sgst_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-22', '2026-12-22T00:00:00Z', '2026-12-22T00:00:00Z', ?, 1, 3640, 0, 3640, 198, 198, 'INV-00061', 1)").run(custId).lastInsertRowid
+    );
+    conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_taxable_amount, lineitem_tax_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'ITEM 4', 65, 50, 3250, 3250, 0, 1, 1)").run(invId);
+
+    // 3. Vyapar-style Purchase where header CGST/SGST = 0 but lineitem_tax_amount = 98.06 (SST-000001 pattern)
+    const sstId = Number(
+      conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_cgst_amount, txn_sgst_amount, txn_igst_amount, txn_ref_number_char, txn_status) VALUES ('2026-04-01', '2026-04-01T00:00:00Z', '2026-04-01T00:00:00Z', ?, 2, 2059, 0, 2059, 0, 0, 0, 'SST-000001', 1)").run(suppId).lastInsertRowid
+    );
+    conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_taxable_amount, lineitem_tax_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'SENSODYNE PASTE 20', 120, 16.34283, 2059.20, 1961.14, 98.06, 1, 1)").run(sstId);
+
+    // 4. Expense voucher with no party (EXP-0001 pattern: must NOT be Cash -> Cash)
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_description, txn_status) VALUES ('2026-11-28', '2026-11-28T00:00:00Z', '2026-11-28T00:00:00Z', 7, 200, 200, 0, 'EXP-0001', 'Tea expense', 3)").run();
+
+    // 5. Receipt & Payment
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-23', '2026-12-23T00:00:00Z', '2026-12-23T00:00:00Z', ?, 3, 500, 500, 0, 'RCPT-1', 3)").run(custId);
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-24', '2026-12-24T00:00:00Z', '2026-12-24T00:00:00Z', ?, 4, 300, 300, 0, 'PAY-1', 3)").run(suppId);
+
+    // 6. Credit Note (21) & Debit Note (23)
+    const cnId = Number(conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_cgst_amount, txn_sgst_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-25', '2026-12-25T00:00:00Z', '2026-12-25T00:00:00Z', ?, 21, 118, 0, 118, 9, 9, 'CN-1', 1)").run(custId).lastInsertRowid);
+    conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_taxable_amount, lineitem_tax_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'ITEM 4', 1, 100, 118, 100, 18, 1, 1)").run(cnId);
+    const dnId = Number(conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_cgst_amount, txn_sgst_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-26', '2026-12-26T00:00:00Z', '2026-12-26T00:00:00Z', ?, 23, 236, 0, 236, 18, 18, 'DN-1', 1)").run(suppId).lastInsertRowid);
+    conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_taxable_amount, lineitem_tax_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'ITEM 1', 2, 100, 236, 200, 36, 1, 1)").run(dnId);
+
+    const xml = TallyXmlService.exportTallyXml({ exportMasters: true, exportVouchers: true }, conn);
+    assert.equal(xml.includes('&#4;'), false);
+    assert.equal(xml.includes('(Cr)'), false, 'OPENINGBALANCE must never emit (Cr) text suffix');
+    assert.ok(xml.includes('<OPENINGBALANCE>525000.00</OPENINGBALANCE>'), 'Payable Cr balance must be positive numeric');
+    assert.ok(xml.includes('<OPENINGBALANCE>-1500.00</OPENINGBALANCE>'), 'Receivable Dr balance must be negative numeric');
+    assert.ok(xml.includes('<LEDSTATENAME>Karnataka</LEDSTATENAME>'));
+    assert.ok(xml.includes('<LEDSTATENAME>Jammu &amp; Kashmir</LEDSTATENAME>'));
+
+    for (const sys of ['Cash', 'Sales', 'Purchase', 'Credit Note', 'Debit Note', 'CGST', 'SGST', 'IGST', 'Round Off', 'Discount', 'General Expenses']) {
+      assert.ok(xml.includes(`<LEDGER NAME="${sys}" ACTION="Create">`), `Missing required system ledger ${sys}`);
+    }
+
+    const { XMLParser } = require('fast-xml-parser');
+    const parsed = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' }).parse(xml);
+    const msgs = parsed.ENVELOPE.BODY.IMPORTDATA.REQUESTDATA.TALLYMESSAGE;
+    const vouchers = msgs.filter((m) => m.VOUCHER).map((m) => m.VOUCHER);
+    assert.equal(vouchers.length, 8, 'Expected all 8 non-OB vouchers exported');
+
+    const toArr = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
+    for (const v of vouchers) {
+      const ledgers = [...toArr(v['LEDGERENTRIES.LIST']), ...toArr(v['ALLLEDGERENTRIES.LIST'])];
+      const invs = toArr(v['ALLINVENTORYENTRIES.LIST']);
+      const sum = [...ledgers, ...invs].reduce((acc, e) => acc + Number(e.AMOUNT || 0), 0);
+      assert.ok(Math.abs(sum) <= 0.02, `Voucher ${v.VOUCHERNUMBER} (${v.VOUCHERTYPENAME}) unbalanced by ${sum.toFixed(2)}`);
+      if (v.VOUCHERNUMBER === 'EXP-0001') {
+        const names = ledgers.map((l) => l.LEDGERNAME);
+        assert.ok(
+          names.includes('General Expenses') && (names.includes('Cash') || names.includes('Cash-in-Hand')),
+          'EXP-0001 must debit General Expenses and credit Cash / Cash-in-Hand'
+        );
+      }
+      if (v.VOUCHERNUMBER === 'SST-000001') {
+        const names = ledgers.map((l) => l.LEDGERNAME);
+        assert.ok(names.includes('IGST') || (names.includes('CGST') && names.includes('SGST')), 'SST-000001 must emit GST ledger lines from lineitem_tax_amount');
+      }
+    }
+
+    const split = TallyXmlService.exportTallyXmlSplit({ exportMasters: true, exportVouchers: true }, conn);
+    assert.ok(split.mastersXml.includes('<REPORTNAME>All Masters</REPORTNAME>'));
+    assert.ok(split.vouchersXml.includes('<REPORTNAME>Vouchers</REPORTNAME>'));
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('GSTR-1 prevents non-zero tax on 0% B2CS slab, normalizes UQCs, and reconciles HSN Summary', async () => {
+  const tmpDir = makeTempDir('bgs-gstr1-parity-');
+  const dbPath = path.join(tmpDir, 'gstr1.sqlite');
+  let conn;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    const { GstComplianceRepository, normalizeGstUqc } = require('../dist-electron/electron/db/repositories/gst-compliance.repo');
+
+    assert.equal(normalizeGstUqc('Hur'), 'OTH');
+    assert.equal(normalizeGstUqc('Day'), 'OTH');
+    assert.equal(normalizeGstUqc('Kmt'), 'OTH');
+    assert.equal(normalizeGstUqc('BOTTEL'), 'BTL');
+    assert.equal(normalizeGstUqc('Pcs'), 'PCS');
+    assert.equal(normalizeGstUqc('Bag'), 'BAG');
+
+    conn.prepare("INSERT INTO kb_firms (firm_id, firm_name, firm_state, firm_gstin_number) VALUES (1, 'BAGI GENERAL STORES', '29-Karnataka', '29AKTPD1198F1ZT')").run();
+    const zeroTaxId = Number(conn.prepare("INSERT INTO kb_tax_code (tax_code_name, tax_rate) VALUES ('GST 0%', 0)").run().lastInsertRowid);
+    const hurUnitId = Number(conn.prepare("INSERT INTO kb_item_units (unit_name, unit_short_name) VALUES ('Hur', 'Hur')").run().lastInsertRowid);
+    const btlUnitId = Number(conn.prepare("INSERT INTO kb_item_units (unit_name, unit_short_name) VALUES ('Bottel', 'BOTTEL')").run().lastInsertRowid);
+
+    const b2bCustId = Number(conn.prepare("INSERT INTO kb_names (full_name, name_type, name_state, name_gstin_number) VALUES ('B2B BUYER', 1, '29-Karnataka', ' 29bibps5548f1zx ')").run().lastInsertRowid);
+    const b2cCustId = Number(conn.prepare("INSERT INTO kb_names (full_name, name_type, name_state) VALUES ('WALK IN', 1, '29-Karnataka')").run().lastInsertRowid);
+
+    const s1 = Number(conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_tax_amount, txn_cgst_amount, txn_sgst_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-05', '2026-12-05T00:00:00Z', '2026-12-05T00:00:00Z', ?, 1, 1180, 1180, 0, 180, 90, 90, 'INV-B2B-1', 3)").run(b2bCustId).lastInsertRowid);
+    conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_taxable_amount, lineitem_tax_amount, lineitem_cgst_amount, lineitem_sgst_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'SOAP', 10, 100, 1180, 1000, 180, 90, 90, ?, ?)").run(s1, btlUnitId, zeroTaxId);
+
+    const s2 = Number(conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_tax_amount, txn_cgst_amount, txn_sgst_amount, txn_ref_number_char, txn_status) VALUES ('2026-12-06', '2026-12-06T00:00:00Z', '2026-12-06T00:00:00Z', ?, 1, 1050, 1050, 0, 50, 25, 25, 'INV-B2CS-1', 3)").run(b2cCustId).lastInsertRowid);
+    conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_taxable_amount, lineitem_tax_amount, lineitem_cgst_amount, lineitem_sgst_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'OIL', 5, 200, 1050, 1000, 50, 25, 25, ?, ?)").run(s2, hurUnitId, zeroTaxId);
+
+    const rep = new GstComplianceRepository(conn).getGSTR1Report('2026-12-01', '2026-12-31');
+    assert.equal(rep.b2b.length, 1, 'Trimmed/uppercased 15-char GSTIN must appear in B2B');
+    assert.equal(rep.b2b[0].gstin, '29BIBPS5548F1ZX');
+    for (const row of rep.b2cs) {
+      if (row.taxRate === 0) {
+        assert.equal(row.cgst, 0, '0% B2CS row must never have non-zero CGST');
+        assert.equal(row.sgst, 0, '0% B2CS row must never have non-zero SGST');
+        assert.equal(row.igst, 0, '0% B2CS row must never have non-zero IGST');
+      }
+    }
+    assert.equal(rep.b2cs.length, 1);
+    assert.equal(rep.b2cs[0].taxRate, 5, 'Line with 5% tax attached to 0% tax_code must infer 5% slab');
+
+    const uqcs = rep.hsnSummary.map((h) => h.uqc);
+    assert.ok(uqcs.includes('BTL'), 'BOTTEL must normalize to BTL');
+    assert.ok(uqcs.includes('OTH'), 'Hur must normalize to OTH');
+
+    const hsnTaxable = rep.hsnSummary.reduce((a, b) => a + b.taxableValue, 0);
+    const b2Taxable = rep.b2b.reduce((a, b) => a + b.taxableValue, 0) + rep.b2cs.reduce((a, b) => a + b.taxableValue, 0);
+    assert.equal(Math.round(hsnTaxable * 100), Math.round(b2Taxable * 100), 'HSN taxable total must equal B2B + B2CS');
   } finally {
     if (conn) conn.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

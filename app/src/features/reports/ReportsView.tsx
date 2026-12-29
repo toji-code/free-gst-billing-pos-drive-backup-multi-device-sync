@@ -529,11 +529,31 @@ export const ReportsView: React.FC = () => {
       ]);
     } else if (report === 'gstr1' && gstr1) {
       exportReportToExcel(fileBase, [
-        { name: 'B2B', data: gstr1.b2b },
-        { name: 'B2CL', data: gstr1.b2cl },
-        { name: 'B2CS', data: gstr1.b2cs },
-        { name: 'CDNR', data: gstr1.cdnr },
-        { name: 'HSN Summary', data: gstr1.hsnSummary },
+        {
+          name: 'B2B',
+          headers: ['gstin', 'partyName', 'invoiceNumber', 'invoiceDate', 'invoiceValue', 'placeOfSupply', 'reverseCharge', 'taxRate', 'taxableValue', 'igst', 'cgst', 'sgst', 'cess'],
+          data: gstr1.b2b,
+        },
+        {
+          name: 'B2CL',
+          headers: ['invoiceNumber', 'invoiceDate', 'invoiceValue', 'placeOfSupply', 'taxRate', 'taxableValue', 'igst', 'cess'],
+          data: gstr1.b2cl,
+        },
+        {
+          name: 'B2CS',
+          headers: ['placeOfSupply', 'taxRate', 'taxableValue', 'igst', 'cgst', 'sgst', 'cess'],
+          data: gstr1.b2cs,
+        },
+        {
+          name: 'CDNR',
+          headers: ['gstin', 'partyName', 'noteType', 'noteNumber', 'noteDate', 'origInvoiceNumber', 'origInvoiceDate', 'noteValue', 'taxableValue', 'igst', 'cgst', 'sgst', 'cess'],
+          data: gstr1.cdnr,
+        },
+        {
+          name: 'HSN Summary',
+          headers: ['hsnCode', 'description', 'uqc', 'totalQty', 'totalValue', 'taxableValue', 'igst', 'cgst', 'sgst', 'cess'],
+          data: gstr1.hsnSummary,
+        },
       ]);
     } else if (report === 'gstr2' && gstr2) {
       exportReportToExcel(fileBase, [{ name: 'GSTR-2 Inward', data: gstr2.b2bPurchases }]);
