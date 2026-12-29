@@ -1573,6 +1573,12 @@ export class SyncEngineService {
         });
         onProgress?.(stage, pct);
       });
+      try {
+        const { ensureSearchIndexes } = require('./search.service');
+        ensureSearchIndexes(stagingConn);
+      } catch {
+        // non-fatal
+      }
 
       emitFullCompanySyncProgress({
         percent: 75,
@@ -1858,6 +1864,12 @@ export class SyncEngineService {
       stagingConn = await SQLiteConnection.open(tmpPath);
       new MigrationRunner(stagingConn).runMigrations();
       const res = this.applyFullCompanySnapshot(snapshot, stagingConn, options?.onProgress);
+      try {
+        const { ensureSearchIndexes } = require('./search.service');
+        ensureSearchIndexes(stagingConn);
+      } catch {
+        // non-fatal
+      }
 
       // Clear stale sync_outbox rows & increment sync_epoch so delta sync never collides with the fresh snapshot
       try {

@@ -779,6 +779,7 @@ export interface ElectronAPI {
       stockQty: number;
       unit: string;
       taxRate: number;
+      categoryName?: string;
       matchRank: number;
     }>;
     error?: string;
@@ -791,6 +792,7 @@ export interface ElectronAPI {
       phone: string;
       email: string;
       gstin: string;
+      address?: string;
       balance: number;
       type: number;
       matchRank: number;
@@ -824,6 +826,7 @@ export interface ElectronAPI {
       stockQty: number;
       unit: string;
       taxRate: number;
+      categoryName?: string;
       matchRank: number;
     }>;
     parties: Array<{
@@ -832,6 +835,7 @@ export interface ElectronAPI {
       phone: string;
       email: string;
       gstin: string;
+      address?: string;
       balance: number;
       type: number;
       matchRank: number;

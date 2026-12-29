@@ -28,6 +28,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
+import { SmartSearchInput } from '../../components/search/SmartSearchInput';
 import { useCompanyStore } from '../../store/company.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { buildGenericReportAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
@@ -417,17 +418,13 @@ export const PartiesView: React.FC = () => {
         <div className="w-full lg:w-[290px] xl:w-[320px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden shrink-0 lg:sticky lg:top-0 lg:h-[calc(100vh-14.5rem)]">
           {/* Search & Filter Bar */}
           <div className="p-3 border-b border-border space-y-2">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search name, phone, address, place, GSTIN..."
-                value={searchInput}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                onKeyDown={handlePartySearchKeyDown}
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </div>
+            <SmartSearchInput
+              placeholder="Search name, phone, address, place, GSTIN..."
+              value={searchInput}
+              onChange={(v) => handleSearchChange(v)}
+              onKeyDown={handlePartySearchKeyDown}
+              inputClassName="h-8 text-xs rounded-md bg-secondary border-border"
+            />
 
             {/* Type Filter Tabs */}
             <div className="grid grid-cols-3 gap-1 p-1 bg-secondary rounded-md text-[11px] font-medium text-center">

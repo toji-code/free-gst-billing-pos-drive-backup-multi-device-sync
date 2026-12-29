@@ -2,21 +2,38 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Package, Plus } from 'lucide-react';
 import { Item } from '../../types/item';
 import { cn } from '../ui/button';
+import { HighlightMatch } from '../search/HighlightMatch';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 export function filterItemsForDropdown(items: Item[], query: string): Item[] {
   const q = (query || '').trim().toLowerCase();
   const active = items.filter((it) => it.item_is_active !== 0);
   if (!q) return active.slice(0, 40);
-  return active
-    .filter(
-      (it) =>
-        it.item_name.toLowerCase().includes(q) ||
-        (it.item_code && it.item_code.toLowerCase().includes(q)) ||
-        (it.item_hsn_sac_code && it.item_hsn_sac_code.toLowerCase().includes(q)) ||
-        (it.godown_name && it.godown_name.toLowerCase().includes(q))
-    )
-    .slice(0, 40);
+  const tokens = q.split(/\s+/).filter(Boolean);
+
+  const scored: Array<{ item: Item; rank: number }> = [];
+  for (const it of active) {
+    const name = (it.item_name || '').toLowerCase();
+    const code = (it.item_code || '').toLowerCase();
+    const hsn = (it.item_hsn_sac_code || '').toLowerCase();
+    const godown = (it.godown_name || '').toLowerCase();
+    const hay = `${name} ${code} ${hsn} ${godown}`;
+
+    if (code && code === q) {
+      scored.push({ item: it, rank: 1 });
+    } else if (name.startsWith(q)) {
+      scored.push({ item: it, rank: 2 });
+    } else if (tokens.length > 1 && tokens.every((t) => hay.includes(t))) {
+      scored.push({ item: it, rank: 3 });
+    } else if (hay.includes(q)) {
+      scored.push({ item: it, rank: 4 });
+    }
+  }
+
+  return scored
+    .sort((a, b) => a.rank - b.rank || a.item.item_name.localeCompare(b.item.item_name))
+    .slice(0, 40)
+    .map((s) => s.item);
 }
 
 interface ItemSearchDropdownProps {
@@ -130,7 +147,9 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                     )}
                   />
                   <div className="min-w-0">
-                    <div className="font-semibold truncate leading-tight text-xs">{item.item_name}</div>
+                    <div className="font-semibold truncate leading-tight text-xs">
+                      <HighlightMatch text={item.item_name} query={query} />
+                    </div>
                     {(item.item_code || item.item_hsn_sac_code) && (
                       <div
                         className={cn(

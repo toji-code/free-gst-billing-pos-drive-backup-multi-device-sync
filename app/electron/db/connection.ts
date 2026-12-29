@@ -328,5 +328,11 @@ export async function openDatabase(dbFilePath: string): Promise<SQLiteConnection
     activeDbConnection = null;
   }
   activeDbConnection = await SQLiteConnection.open(dbFilePath);
+  try {
+    const { ensureSearchIndexes } = require('../services/search.service');
+    ensureSearchIndexes(activeDbConnection);
+  } catch {
+    // non-fatal during initial boot before migrations
+  }
   return activeDbConnection;
 }

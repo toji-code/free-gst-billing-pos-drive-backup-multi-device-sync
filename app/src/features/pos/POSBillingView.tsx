@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { HighlightMatch } from '../../components/search/HighlightMatch';
 import {
   ArrowLeft,
   Banknote,
@@ -799,15 +800,20 @@ export const POSBillingView: React.FC = () => {
               F1
             </kbd>
 
-            {/* Instant Search Dropdown */}
-            {showItemDropdown && searchQuery.trim().length > 0 && (
+            {/* Instant Search Dropdown (shows Top 20 on empty focus + HighlightMatch) */}
+            {showItemDropdown && (
               <div className="absolute left-0 right-0 top-10 z-50 bg-card border border-border rounded-xl shadow-2xl max-h-80 overflow-y-auto py-1">
+                {searchQuery.trim().length === 0 && filteredItems.length > 0 && (
+                  <div className="sticky top-0 z-10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-secondary/70 border-b border-border/50">
+                    Top / Recent Items
+                  </div>
+                )}
                 {filteredItems.length === 0 ? (
                   <div className="py-5 text-center text-xs text-muted-foreground">
                     No matching items for "{searchQuery}"
                   </div>
                 ) : (
-                  filteredItems.map((it, idx) => {
+                  filteredItems.slice(0, 20).map((it, idx) => {
                     const effStock = getEffectiveStock(it);
                     return (
                       <button
@@ -827,10 +833,20 @@ export const POSBillingView: React.FC = () => {
                         )}
                       >
                         <div className="min-w-0">
-                          <div className="font-bold truncate">{it.item_name}</div>
+                          <div className="font-bold truncate">
+                            <HighlightMatch text={it.item_name || ''} query={searchQuery} />
+                          </div>
                           <div className="text-[10px] opacity-80 flex items-center gap-2 font-mono">
-                            {it.item_code && <span>[{it.item_code}]</span>}
-                            {it.item_hsn_sac_code && <span>HSN {it.item_hsn_sac_code}</span>}
+                            {it.item_code && (
+                              <span>
+                                [<HighlightMatch text={it.item_code} query={searchQuery} />]
+                              </span>
+                            )}
+                            {it.item_hsn_sac_code && (
+                              <span>
+                                HSN <HighlightMatch text={it.item_hsn_sac_code} query={searchQuery} />
+                              </span>
+                            )}
                             <span>Stock: {effStock}</span>
                           </div>
                         </div>

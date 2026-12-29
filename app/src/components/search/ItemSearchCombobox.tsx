@@ -152,9 +152,16 @@ export const ItemSearchCombobox: React.FC<ItemSearchComboboxProps> = ({
 
       {open && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1.5 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          {results.length === 0 && !loading && query.trim().length === 0 && (
+          {query.trim().length === 0 && results.length > 0 && (
+            <div className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50/95 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+              Recent / Top Items
+            </div>
+          )}
+          {results.length === 0 && !loading && (
             <div className="px-4 py-6 text-center text-xs text-slate-400">
-              Start typing to search items or scan a barcode...
+              {query.trim().length === 0
+                ? 'No active items found yet.'
+                : `No items matching "${query.trim()}"`}
             </div>
           )}
 

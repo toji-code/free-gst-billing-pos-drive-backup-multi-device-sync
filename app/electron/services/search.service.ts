@@ -11,6 +11,7 @@ export interface SearchItemResult {
   stockQty: number;
   unit: string;
   taxRate: number;
+  categoryName?: string;
   matchRank: number;
 }
 
@@ -20,6 +21,7 @@ export interface SearchPartyResult {
   phone: string;
   email: string;
   gstin: string;
+  address?: string;
   balance: number;
   type: number;
   matchRank: number;
@@ -57,6 +59,17 @@ export function sanitizeFtsQuery(raw: string): string | null {
   return tokens.map((t) => `"${t}"*`).join(' ');
 }
 
+function tableExists(db: SQLiteConnection, table: string): boolean {
+  try {
+    const row = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?")
+      .get(table);
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
 function tableHasColumn(db: SQLiteConnection, table: string, column: string): boolean {
   try {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -66,6 +79,38 @@ function tableHasColumn(db: SQLiteConnection, table: string, column: string): bo
   }
 }
 
+/** Fast bounded Levenshtein distance for lightweight typo tolerance ("britania" -> "Britannia"). */
+function levenshtein(a: string, b: string): number {
+  const s = a.toLowerCase();
+  const t = b.toLowerCase();
+  if (s === t) return 0;
+  if (Math.abs(s.length - t.length) > 3) return 99;
+  const dp: number[] = Array.from({ length: t.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= s.length; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= t.length; j++) {
+      const tmp = dp[j];
+      const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = tmp;
+    }
+  }
+  return dp[t.length];
+}
+
+function isFuzzyWordMatch(query: string, targetName: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (q.length < 4 || q.includes(' ')) return false;
+  const maxDist = q.length >= 7 ? 2 : 1;
+  const words = targetName.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+  for (const w of words) {
+    if (levenshtein(q, w) <= maxDist) return true;
+    if (w.length > q.length && levenshtein(q, w.slice(0, q.length)) <= 1) return true;
+  }
+  return false;
+}
+
 /**
  * Idempotently ensures FTS5 virtual tables (fts_items, fts_names, fts_transactions)
  * and their AFTER INSERT / UPDATE / DELETE triggers exist and are populated.
@@ -73,100 +118,106 @@ function tableHasColumn(db: SQLiteConnection, table: string, column: string): bo
 export function ensureSearchIndexes(db: SQLiteConnection): void {
   try {
     // 1. fts_items
-    db.exec(`
-      CREATE VIRTUAL TABLE IF NOT EXISTS fts_items USING fts5(
-        item_name,
-        item_code,
-        item_hsn_sac_code,
-        content='kb_items',
-        content_rowid='item_id',
-        tokenize='unicode61 remove_diacritics 2',
-        prefix='2 3'
-      );
-      CREATE TRIGGER IF NOT EXISTS trg_fts_items_ai AFTER INSERT ON kb_items BEGIN
-        INSERT INTO fts_items(rowid, item_name, item_code, item_hsn_sac_code)
-        VALUES (new.item_id, COALESCE(new.item_name, ''), COALESCE(new.item_code, ''), COALESCE(new.item_hsn_sac_code, ''));
-      END;
-      CREATE TRIGGER IF NOT EXISTS trg_fts_items_ad AFTER DELETE ON kb_items BEGIN
-        INSERT INTO fts_items(fts_items, rowid, item_name, item_code, item_hsn_sac_code)
-        VALUES ('delete', old.item_id, COALESCE(old.item_name, ''), COALESCE(old.item_code, ''), COALESCE(old.item_hsn_sac_code, ''));
-      END;
-      CREATE TRIGGER IF NOT EXISTS trg_fts_items_au AFTER UPDATE ON kb_items BEGIN
-        INSERT INTO fts_items(fts_items, rowid, item_name, item_code, item_hsn_sac_code)
-        VALUES ('delete', old.item_id, COALESCE(old.item_name, ''), COALESCE(old.item_code, ''), COALESCE(old.item_hsn_sac_code, ''));
-        INSERT INTO fts_items(rowid, item_name, item_code, item_hsn_sac_code)
-        VALUES (new.item_id, COALESCE(new.item_name, ''), COALESCE(new.item_code, ''), COALESCE(new.item_hsn_sac_code, ''));
-      END;
-    `);
-    const itemCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_items').get() as any)?.c || 0;
-    const ftsItemCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_items').get() as any)?.c || 0;
-    if (itemCount > 0 && ftsItemCount === 0) {
-      db.exec(`INSERT INTO fts_items(fts_items) VALUES('rebuild');`);
+    if (tableExists(db, 'kb_items')) {
+      db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_items USING fts5(
+          item_name,
+          item_code,
+          item_hsn_sac_code,
+          content='kb_items',
+          content_rowid='item_id',
+          tokenize='unicode61 remove_diacritics 2',
+          prefix='2 3'
+        );
+        CREATE TRIGGER IF NOT EXISTS trg_fts_items_ai AFTER INSERT ON kb_items BEGIN
+          INSERT INTO fts_items(rowid, item_name, item_code, item_hsn_sac_code)
+          VALUES (new.item_id, COALESCE(new.item_name, ''), COALESCE(new.item_code, ''), COALESCE(new.item_hsn_sac_code, ''));
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_fts_items_ad AFTER DELETE ON kb_items BEGIN
+          INSERT INTO fts_items(fts_items, rowid, item_name, item_code, item_hsn_sac_code)
+          VALUES ('delete', old.item_id, COALESCE(old.item_name, ''), COALESCE(old.item_code, ''), COALESCE(old.item_hsn_sac_code, ''));
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_fts_items_au AFTER UPDATE ON kb_items BEGIN
+          INSERT INTO fts_items(fts_items, rowid, item_name, item_code, item_hsn_sac_code)
+          VALUES ('delete', old.item_id, COALESCE(old.item_name, ''), COALESCE(old.item_code, ''), COALESCE(old.item_hsn_sac_code, ''));
+          INSERT INTO fts_items(rowid, item_name, item_code, item_hsn_sac_code)
+          VALUES (new.item_id, COALESCE(new.item_name, ''), COALESCE(new.item_code, ''), COALESCE(new.item_hsn_sac_code, ''));
+        END;
+      `);
+      const itemCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_items').get() as any)?.c || 0;
+      const ftsItemCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_items').get() as any)?.c || 0;
+      if (itemCount > 0 && ftsItemCount === 0) {
+        db.exec(`INSERT INTO fts_items(fts_items) VALUES('rebuild');`);
+      }
     }
 
     // 2. fts_names (parties)
-    const gstCol = tableHasColumn(db, 'kb_names', 'name_gstin_number') ? 'name_gstin_number' : 'email';
-    db.exec(`
-      CREATE VIRTUAL TABLE IF NOT EXISTS fts_names USING fts5(
-        full_name,
-        phone_number,
-        email,
-        ${gstCol},
-        content='kb_names',
-        content_rowid='name_id',
-        tokenize='unicode61 remove_diacritics 2',
-        prefix='2 3'
-      );
-      CREATE TRIGGER IF NOT EXISTS trg_fts_names_ai AFTER INSERT ON kb_names BEGIN
-        INSERT INTO fts_names(rowid, full_name, phone_number, email, ${gstCol})
-        VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.${gstCol}, ''));
-      END;
-      CREATE TRIGGER IF NOT EXISTS trg_fts_names_ad AFTER DELETE ON kb_names BEGIN
-        INSERT INTO fts_names(fts_names, rowid, full_name, phone_number, email, ${gstCol})
-        VALUES ('delete', old.name_id, COALESCE(old.full_name, ''), COALESCE(old.phone_number, ''), COALESCE(old.email, ''), COALESCE(old.${gstCol}, ''));
-      END;
-      CREATE TRIGGER IF NOT EXISTS trg_fts_names_au AFTER UPDATE ON kb_names BEGIN
-        INSERT INTO fts_names(fts_names, rowid, full_name, phone_number, email, ${gstCol})
-        VALUES ('delete', old.name_id, COALESCE(old.full_name, ''), COALESCE(old.phone_number, ''), COALESCE(old.email, ''), COALESCE(old.${gstCol}, ''));
-        INSERT INTO fts_names(rowid, full_name, phone_number, email, ${gstCol})
-        VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.${gstCol}, ''));
-      END;
-    `);
-    const nameCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_names').get() as any)?.c || 0;
-    const ftsNameCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_names').get() as any)?.c || 0;
-    if (nameCount > 0 && ftsNameCount === 0) {
-      db.exec(`INSERT INTO fts_names(fts_names) VALUES('rebuild');`);
+    if (tableExists(db, 'kb_names')) {
+      const gstCol = tableHasColumn(db, 'kb_names', 'name_gstin_number') ? 'name_gstin_number' : 'email';
+      db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_names USING fts5(
+          full_name,
+          phone_number,
+          email,
+          ${gstCol},
+          content='kb_names',
+          content_rowid='name_id',
+          tokenize='unicode61 remove_diacritics 2',
+          prefix='2 3'
+        );
+        CREATE TRIGGER IF NOT EXISTS trg_fts_names_ai AFTER INSERT ON kb_names BEGIN
+          INSERT INTO fts_names(rowid, full_name, phone_number, email, ${gstCol})
+          VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.${gstCol}, ''));
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_fts_names_ad AFTER DELETE ON kb_names BEGIN
+          INSERT INTO fts_names(fts_names, rowid, full_name, phone_number, email, ${gstCol})
+          VALUES ('delete', old.name_id, COALESCE(old.full_name, ''), COALESCE(old.phone_number, ''), COALESCE(old.email, ''), COALESCE(old.${gstCol}, ''));
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_fts_names_au AFTER UPDATE ON kb_names BEGIN
+          INSERT INTO fts_names(fts_names, rowid, full_name, phone_number, email, ${gstCol})
+          VALUES ('delete', old.name_id, COALESCE(old.full_name, ''), COALESCE(old.phone_number, ''), COALESCE(old.email, ''), COALESCE(old.${gstCol}, ''));
+          INSERT INTO fts_names(rowid, full_name, phone_number, email, ${gstCol})
+          VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.${gstCol}, ''));
+        END;
+      `);
+      const nameCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_names').get() as any)?.c || 0;
+      const ftsNameCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_names').get() as any)?.c || 0;
+      if (nameCount > 0 && ftsNameCount === 0) {
+        db.exec(`INSERT INTO fts_names(fts_names) VALUES('rebuild');`);
+      }
     }
 
     // 3. fts_transactions
-    db.exec(`
-      CREATE VIRTUAL TABLE IF NOT EXISTS fts_transactions USING fts5(
-        txn_ref_number_char,
-        txn_description,
-        content='kb_transactions',
-        content_rowid='txn_id',
-        tokenize='unicode61 remove_diacritics 2',
-        prefix='2 3'
-      );
-      CREATE TRIGGER IF NOT EXISTS trg_fts_txns_ai AFTER INSERT ON kb_transactions BEGIN
-        INSERT INTO fts_transactions(rowid, txn_ref_number_char, txn_description)
-        VALUES (new.txn_id, COALESCE(new.txn_ref_number_char, ''), COALESCE(new.txn_description, ''));
-      END;
-      CREATE TRIGGER IF NOT EXISTS trg_fts_txns_ad AFTER DELETE ON kb_transactions BEGIN
-        INSERT INTO fts_transactions(fts_transactions, rowid, txn_ref_number_char, txn_description)
-        VALUES ('delete', old.txn_id, COALESCE(old.txn_ref_number_char, ''), COALESCE(old.txn_description, ''));
-      END;
-      CREATE TRIGGER IF NOT EXISTS trg_fts_txns_au AFTER UPDATE ON kb_transactions BEGIN
-        INSERT INTO fts_transactions(fts_transactions, rowid, txn_ref_number_char, txn_description)
-        VALUES ('delete', old.txn_id, COALESCE(old.txn_ref_number_char, ''), COALESCE(old.txn_description, ''));
-        INSERT INTO fts_transactions(rowid, txn_ref_number_char, txn_description)
-        VALUES (new.txn_id, COALESCE(new.txn_ref_number_char, ''), COALESCE(new.txn_description, ''));
-      END;
-    `);
-    const txnCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_transactions').get() as any)?.c || 0;
-    const ftsTxnCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_transactions').get() as any)?.c || 0;
-    if (txnCount > 0 && ftsTxnCount === 0) {
-      db.exec(`INSERT INTO fts_transactions(fts_transactions) VALUES('rebuild');`);
+    if (tableExists(db, 'kb_transactions')) {
+      db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_transactions USING fts5(
+          txn_ref_number_char,
+          txn_description,
+          content='kb_transactions',
+          content_rowid='txn_id',
+          tokenize='unicode61 remove_diacritics 2',
+          prefix='2 3'
+        );
+        CREATE TRIGGER IF NOT EXISTS trg_fts_txns_ai AFTER INSERT ON kb_transactions BEGIN
+          INSERT INTO fts_transactions(rowid, txn_ref_number_char, txn_description)
+          VALUES (new.txn_id, COALESCE(new.txn_ref_number_char, ''), COALESCE(new.txn_description, ''));
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_fts_txns_ad AFTER DELETE ON kb_transactions BEGIN
+          INSERT INTO fts_transactions(fts_transactions, rowid, txn_ref_number_char, txn_description)
+          VALUES ('delete', old.txn_id, COALESCE(old.txn_ref_number_char, ''), COALESCE(old.txn_description, ''));
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_fts_txns_au AFTER UPDATE ON kb_transactions BEGIN
+          INSERT INTO fts_transactions(fts_transactions, rowid, txn_ref_number_char, txn_description)
+          VALUES ('delete', old.txn_id, COALESCE(old.txn_ref_number_char, ''), COALESCE(old.txn_description, ''));
+          INSERT INTO fts_transactions(rowid, txn_ref_number_char, txn_description)
+          VALUES (new.txn_id, COALESCE(new.txn_ref_number_char, ''), COALESCE(new.txn_description, ''));
+        END;
+      `);
+      const txnCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_transactions').get() as any)?.c || 0;
+      const ftsTxnCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_transactions').get() as any)?.c || 0;
+      if (txnCount > 0 && ftsTxnCount === 0) {
+        db.exec(`INSERT INTO fts_transactions(fts_transactions) VALUES('rebuild');`);
+      }
     }
   } catch (err) {
     console.warn('[SearchService] ensureSearchIndexes warning:', err);
@@ -180,13 +231,46 @@ export class SearchService {
   ): SearchItemResult[] {
     const raw = String(params.query || '').trim();
     const limit = Math.max(1, Math.min(100, Number(params.limit || 25)));
-    if (!raw) return [];
 
     const hasMrp = tableHasColumn(db, 'kb_items', 'item_mrp');
+    const hasActive = tableHasColumn(db, 'kb_items', 'item_is_active');
+    const hasUnitId = tableHasColumn(db, 'kb_items', 'base_unit_id');
+    const hasTaxId = tableHasColumn(db, 'kb_items', 'item_tax_id');
+    const hasCatId = tableHasColumn(db, 'kb_items', 'item_category_id');
+    const hasUnits = hasUnitId && tableExists(db, 'kb_units');
+    const hasTax = hasTaxId && tableExists(db, 'kb_tax_list');
+    const hasCats = hasCatId && tableExists(db, 'kb_categories');
+    const taxRateCol = hasTax && tableHasColumn(db, 'kb_tax_list', 'tax_rate') ? 'tax_rate' : 'tax_percent';
+
     const mrpExpr = hasMrp ? 'COALESCE(i.item_mrp, 0)' : '0';
+    const unitExpr = hasUnits ? "COALESCE(u.unit_short_name, '')" : "''";
+    const taxExpr = hasTax ? `COALESCE(tl.${taxRateCol}, 0)` : '0';
+    const catExpr = hasCats ? "COALESCE(c.category_name, '')" : "''";
+
+    const joins = [
+      hasUnits ? 'LEFT JOIN kb_units u ON u.unit_id = i.base_unit_id' : '',
+      hasTax ? 'LEFT JOIN kb_tax_list tl ON tl.tax_id = i.item_tax_id' : '',
+      hasCats ? 'LEFT JOIN kb_categories c ON c.category_id = i.item_category_id' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const activeFilter = hasActive ? 'AND COALESCE(i.item_is_active, 1) != 0' : '';
     const stockFilter = params.inStockOnly ? 'AND COALESCE(i.item_stock_quantity, 0) > 0' : '';
-    const seen = new Set<number>();
-    const results: SearchItemResult[] = [];
+    const baseFilters = `${activeFilter} ${stockFilter}`;
+
+    const baseSelect = `
+      SELECT i.item_id, i.item_name, i.item_code, i.item_hsn_sac_code,
+             ${mrpExpr} AS mrp,
+             COALESCE(i.item_sale_unit_price, 0) AS item_sale_unit_price,
+             COALESCE(i.item_purchase_unit_price, 0) AS item_purchase_unit_price,
+             COALESCE(i.item_stock_quantity, 0) AS item_stock_quantity,
+             ${unitExpr} AS unit_short_name,
+             ${taxExpr} AS tax_rate,
+             ${catExpr} AS category_name
+      FROM kb_items i
+      ${joins}
+    `;
 
     const mapRow = (r: any, rank: number): SearchItemResult => ({
       id: Number(r.item_id),
@@ -199,24 +283,25 @@ export class SearchService {
       stockQty: Number(r.item_stock_quantity || 0),
       unit: String(r.unit_short_name || ''),
       taxRate: Number(r.tax_rate || 0),
+      categoryName: r.category_name ? String(r.category_name) : undefined,
       matchRank: rank,
     });
 
-    const baseSelect = `
-      SELECT i.item_id, i.item_name, i.item_code, i.item_hsn_sac_code,
-             ${mrpExpr} AS mrp,
-             COALESCE(i.item_sale_unit_price, 0) AS item_sale_unit_price,
-             COALESCE(i.item_purchase_unit_price, 0) AS item_purchase_unit_price,
-             COALESCE(i.item_stock_quantity, 0) AS item_stock_quantity,
-             '' AS unit_short_name,
-             0 AS tax_rate
-      FROM kb_items i
-    `;
+    // Empty-focus UX: return Top N active items immediately
+    if (!raw) {
+      const topRows = db
+        .prepare(`${baseSelect} WHERE 1=1 ${baseFilters} ORDER BY LOWER(i.item_name) ASC LIMIT ?`)
+        .all(Math.min(limit, 20)) as any[];
+      return topRows.map((r) => mapRow(r, 0));
+    }
+
+    const seen = new Set<number>();
+    const results: SearchItemResult[] = [];
 
     // 1. Exact barcode / item_code match (Rank 1)
     const exactRows = db
       .prepare(
-        `${baseSelect} WHERE LOWER(TRIM(COALESCE(i.item_code, ''))) = LOWER(?) ${stockFilter} LIMIT ?`
+        `${baseSelect} WHERE LOWER(TRIM(COALESCE(i.item_code, ''))) = LOWER(?) ${baseFilters} LIMIT ?`
       )
       .all(raw, limit) as any[];
     for (const r of exactRows) {
@@ -230,7 +315,7 @@ export class SearchService {
     if (results.length < limit) {
       const prefixRows = db
         .prepare(
-          `${baseSelect} WHERE LOWER(i.item_name) LIKE LOWER(?) ${stockFilter} ORDER BY LOWER(i.item_name) ASC LIMIT ?`
+          `${baseSelect} WHERE LOWER(i.item_name) LIKE LOWER(?) ${baseFilters} ORDER BY LOWER(i.item_name) ASC LIMIT ?`
         )
         .all(`${raw}%`, limit) as any[];
       for (const r of prefixRows) {
@@ -249,7 +334,7 @@ export class SearchService {
           .prepare(
             `${baseSelect}
              INNER JOIN fts_items f ON f.rowid = i.item_id
-             WHERE fts_items MATCH ? ${stockFilter}
+             WHERE fts_items MATCH ? ${baseFilters}
              ORDER BY bm25(fts_items) ASC
              LIMIT ?`
           )
@@ -265,21 +350,45 @@ export class SearchService {
       }
     }
 
-    // 4. Safe LIKE substring fallback (Rank 4)
+    // 4. Safe LIKE substring fallback + category (Rank 4)
     if (results.length < 5 && results.length < limit) {
       const likePat = `%${raw}%`;
+      const catClause = hasCats ? "OR LOWER(COALESCE(c.category_name, '')) LIKE LOWER(?)" : '';
+      const args: any[] = [likePat, likePat, likePat];
+      if (hasCats) args.push(likePat);
+      args.push(limit);
+
       const likeRows = db
         .prepare(
           `${baseSelect}
-           WHERE (LOWER(i.item_name) LIKE LOWER(?) OR LOWER(COALESCE(i.item_code, '')) LIKE LOWER(?) OR LOWER(COALESCE(i.item_hsn_sac_code, '')) LIKE LOWER(?))
-           ${stockFilter}
+           WHERE (LOWER(i.item_name) LIKE LOWER(?) OR LOWER(COALESCE(i.item_code, '')) LIKE LOWER(?) OR LOWER(COALESCE(i.item_hsn_sac_code, '')) LIKE LOWER(?) ${catClause})
+           ${baseFilters}
            LIMIT ?`
         )
-        .all(likePat, likePat, likePat, limit) as any[];
+        .all(...args) as any[];
       for (const r of likeRows) {
         if (!seen.has(r.item_id) && results.length < limit) {
           seen.add(r.item_id);
           results.push(mapRow(r, 4));
+        }
+      }
+    }
+
+    // 4b. Lightweight typo/subsequence fallback ("britania" -> "Britannia") when still < 5 matches
+    if (results.length < 5 && results.length < limit && raw.length >= 4 && !raw.includes(' ')) {
+      const firstChar = raw[0];
+      const candidates = db
+        .prepare(
+          `${baseSelect}
+           WHERE LOWER(i.item_name) LIKE LOWER(?) ${baseFilters}
+           LIMIT 300`
+        )
+        .all(`${firstChar}%`) as any[];
+      for (const r of candidates) {
+        if (results.length >= limit) break;
+        if (!seen.has(r.item_id) && isFuzzyWordMatch(raw, String(r.item_name || ''))) {
+          seen.add(r.item_id);
+          results.push(mapRow(r, 5));
         }
       }
     }
@@ -293,13 +402,29 @@ export class SearchService {
   ): SearchPartyResult[] {
     const raw = String(params.query || '').trim();
     const limit = Math.max(1, Math.min(100, Number(params.limit || 25)));
-    if (!raw) return [];
 
     const hasGst = tableHasColumn(db, 'kb_names', 'name_gstin_number');
+    const hasAddr = tableHasColumn(db, 'kb_names', 'address');
+    const hasState = tableHasColumn(db, 'kb_names', 'name_state');
+    const hasPin = tableHasColumn(db, 'kb_names', 'pincode');
+    const hasActive = tableHasColumn(db, 'kb_names', 'name_is_active');
+
     const gstExpr = hasGst ? "COALESCE(n.name_gstin_number, '')" : "''";
+    const addrExpr = hasAddr ? "COALESCE(n.address, '')" : "''";
+    const stateExpr = hasState ? "COALESCE(n.name_state, '')" : "''";
+    const pinExpr = hasPin ? "COALESCE(n.pincode, '')" : "''";
+
+    const activeFilter = hasActive ? 'AND COALESCE(n.name_is_active, 1) != 0' : '';
     const typeFilter = params.type ? `AND n.name_type = ${Number(params.type)}` : '';
-    const seen = new Set<number>();
-    const results: SearchPartyResult[] = [];
+    const baseFilters = `${activeFilter} ${typeFilter}`;
+
+    const baseSelect = `
+      SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') AS phone_number,
+             COALESCE(n.email, '') AS email, ${gstExpr} AS gstin,
+             ${addrExpr} AS address,
+             COALESCE(n.amount, 0) AS amount, COALESCE(n.name_type, 1) AS name_type
+      FROM kb_names n
+    `;
 
     const mapRow = (r: any, rank: number): SearchPartyResult => ({
       id: Number(r.name_id),
@@ -307,24 +432,29 @@ export class SearchService {
       phone: String(r.phone_number || ''),
       email: String(r.email || ''),
       gstin: String(r.gstin || ''),
+      address: r.address ? String(r.address) : undefined,
       balance: Number(r.amount || 0),
       type: Number(r.name_type || 1),
       matchRank: rank,
     });
 
-    const baseSelect = `
-      SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') AS phone_number,
-             COALESCE(n.email, '') AS email, ${gstExpr} AS gstin,
-             COALESCE(n.amount, 0) AS amount, COALESCE(n.name_type, 1) AS name_type
-      FROM kb_names n
-    `;
+    // Empty-focus UX: return Top N active parties immediately
+    if (!raw) {
+      const topRows = db
+        .prepare(`${baseSelect} WHERE 1=1 ${baseFilters} ORDER BY LOWER(n.full_name) ASC LIMIT ?`)
+        .all(Math.min(limit, 20)) as any[];
+      return topRows.map((r) => mapRow(r, 0));
+    }
+
+    const seen = new Set<number>();
+    const results: SearchPartyResult[] = [];
 
     // 1. Exact phone or GSTIN match
     const exactRows = db
       .prepare(
         `${baseSelect}
          WHERE (TRIM(COALESCE(n.phone_number, '')) = ? OR UPPER(TRIM(${gstExpr})) = UPPER(?))
-         ${typeFilter} LIMIT ?`
+         ${baseFilters} LIMIT ?`
       )
       .all(raw, raw, limit) as any[];
     for (const r of exactRows) {
@@ -334,13 +464,16 @@ export class SearchService {
       }
     }
 
-    // 2. Prefix name match
+    // 2. Prefix name OR phone-tail match (4+ digits like "3210")
+    const isPhoneTail = /^\d{4,}$/.test(raw);
     if (results.length < limit) {
       const prefixRows = db
         .prepare(
-          `${baseSelect} WHERE LOWER(n.full_name) LIKE LOWER(?) ${typeFilter} ORDER BY LOWER(n.full_name) ASC LIMIT ?`
+          `${baseSelect}
+           WHERE (LOWER(n.full_name) LIKE LOWER(?) ${isPhoneTail ? "OR COALESCE(n.phone_number, '') LIKE ?" : ''})
+           ${baseFilters} ORDER BY LOWER(n.full_name) ASC LIMIT ?`
         )
-        .all(`${raw}%`, limit) as any[];
+        .all(...(isPhoneTail ? [`${raw}%`, `%${raw}`, limit] : [`${raw}%`, limit])) as any[];
       for (const r of prefixRows) {
         if (!seen.has(r.name_id) && results.length < limit) {
           seen.add(r.name_id);
@@ -357,7 +490,7 @@ export class SearchService {
           .prepare(
             `${baseSelect}
              INNER JOIN fts_names f ON f.rowid = n.name_id
-             WHERE fts_names MATCH ? ${typeFilter}
+             WHERE fts_names MATCH ? ${baseFilters}
              ORDER BY bm25(fts_names) ASC
              LIMIT ?`
           )
@@ -373,16 +506,23 @@ export class SearchService {
       }
     }
 
-    // 4. LIKE fallback
+    // 4. LIKE fallback across name, phone, address, state, pincode, GSTIN
     if (results.length < 5 && results.length < limit) {
       const pat = `%${raw}%`;
       const likeRows = db
         .prepare(
           `${baseSelect}
-           WHERE (LOWER(n.full_name) LIKE LOWER(?) OR COALESCE(n.phone_number, '') LIKE ? OR LOWER(${gstExpr}) LIKE LOWER(?))
-           ${typeFilter} LIMIT ?`
+           WHERE (
+             LOWER(n.full_name) LIKE LOWER(?)
+             OR COALESCE(n.phone_number, '') LIKE ?
+             OR LOWER(${gstExpr}) LIKE LOWER(?)
+             OR LOWER(${addrExpr}) LIKE LOWER(?)
+             OR LOWER(${stateExpr}) LIKE LOWER(?)
+             OR LOWER(${pinExpr}) LIKE LOWER(?)
+           )
+           ${baseFilters} LIMIT ?`
         )
-        .all(pat, pat, pat, limit) as any[];
+        .all(pat, pat, pat, pat, pat, pat, limit) as any[];
       for (const r of likeRows) {
         if (!seen.has(r.name_id) && results.length < limit) {
           seen.add(r.name_id);
@@ -411,7 +551,7 @@ export class SearchService {
       refNumber: String(r.txn_ref_number_char || ''),
       date: String(r.txn_date || ''),
       txnType: Number(r.txn_type || 0),
-      totalAmount: Number(r.txn_total_amount ?? r.txn_cash_amount ?? 0),
+      totalAmount: Number(r.txn_total_amount ?? 0),
       partyName: String(r.party_name || ''),
       description: String(r.txn_description || ''),
       matchRank: rank,
@@ -419,19 +559,25 @@ export class SearchService {
 
     const baseSelect = `
       SELECT t.txn_id, t.txn_ref_number_char, t.txn_date, t.txn_type,
-             COALESCE(t.txn_cash_amount, 0) AS txn_cash_amount,
+             (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) AS txn_total_amount,
              COALESCE(t.txn_description, '') AS txn_description,
              COALESCE(n.full_name, '') AS party_name
       FROM kb_transactions t
       LEFT JOIN kb_names n ON n.name_id = t.txn_name_id
     `;
 
-    // 1. Exact invoice ref match
+    // 1. Exact invoice ref match OR numeric suffix ("42" -> "INV-2026-0042")
+    const isNumericSuffix = /^\d{1,8}$/.test(raw);
     const exactRows = db
       .prepare(
-        `${baseSelect} WHERE LOWER(TRIM(COALESCE(t.txn_ref_number_char, ''))) = LOWER(?) ${typeFilter} LIMIT ?`
+        `${baseSelect}
+         WHERE (LOWER(TRIM(COALESCE(t.txn_ref_number_char, ''))) = LOWER(?)
+                ${isNumericSuffix ? "OR COALESCE(t.txn_ref_number_char, '') LIKE ?" : ''})
+         ${typeFilter}
+         ORDER BY t.txn_date DESC
+         LIMIT ?`
       )
-      .all(raw, limit) as any[];
+      .all(...(isNumericSuffix ? [raw, `%${raw}`, limit] : [raw, limit])) as any[];
     for (const r of exactRows) {
       if (!seen.has(r.txn_id)) {
         seen.add(r.txn_id);
@@ -460,6 +606,32 @@ export class SearchService {
         }
       } catch {
         // fallback below
+      }
+    }
+
+    // 3. Fallback LIKE on party name, party phone, ref #, description, and exact/partial amount
+    if (results.length < 5 && results.length < limit) {
+      const pat = `%${raw}%`;
+      const likeRows = db
+        .prepare(
+          `${baseSelect}
+           WHERE (
+             LOWER(COALESCE(n.full_name, '')) LIKE LOWER(?)
+             OR COALESCE(n.phone_number, '') LIKE ?
+             OR LOWER(COALESCE(t.txn_ref_number_char, '')) LIKE LOWER(?)
+             OR LOWER(COALESCE(t.txn_description, '')) LIKE LOWER(?)
+             OR CAST(ROUND(COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0), 2) AS TEXT) LIKE ?
+           )
+           ${typeFilter}
+           ORDER BY t.txn_date DESC
+           LIMIT ?`
+        )
+        .all(pat, pat, pat, pat, pat, limit) as any[];
+      for (const r of likeRows) {
+        if (!seen.has(r.txn_id) && results.length < limit) {
+          seen.add(r.txn_id);
+          results.push(mapRow(r, 3));
+        }
       }
     }
 

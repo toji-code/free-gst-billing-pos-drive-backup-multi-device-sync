@@ -26,6 +26,7 @@ import {
 import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
+import { SmartSearchInput } from '../../components/search/SmartSearchInput';
 import { useItemStore } from '../../store/item.store';
 import { getInitialRouteSnapshot, useEscapeKeyDismiss, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { useInventoryStore } from '../../store/inventory.store';
@@ -584,17 +585,13 @@ export const ItemsView: React.FC = () => {
         {/* Left Master List: Item Catalog + Warehouse & Category Filters */}
         <div className="w-full lg:w-[290px] xl:w-[320px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden shrink-0 lg:sticky lg:top-0 lg:h-[calc(100vh-14.5rem)]">
           <div className="p-3 border-b border-border space-y-2">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-2.5 top-2 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search item, SKU, HSN, MRP..."
-                value={searchInput}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                onKeyDown={handleItemSearchKeyDown}
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </div>
+            <SmartSearchInput
+              placeholder="Search item, SKU, HSN, MRP..."
+              value={searchInput}
+              onChange={(v) => handleSearchChange(v)}
+              onKeyDown={handleItemSearchKeyDown}
+              inputClassName="h-8 text-xs rounded-md bg-secondary border-border"
+            />
 
             <div className="grid grid-cols-3 gap-1 p-1 bg-secondary rounded-md text-[11px] font-medium text-center">
               <button

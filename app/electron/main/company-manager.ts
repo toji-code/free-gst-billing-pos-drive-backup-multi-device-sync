@@ -1248,6 +1248,12 @@ export class CompanyManager {
     const conn = await openDatabase(meta.dbPath);
     const runner = new MigrationRunner(conn);
     runner.runMigrations();
+    try {
+      const { ensureSearchIndexes } = require('../services/search.service');
+      ensureSearchIndexes(conn);
+    } catch {
+      // non-fatal
+    }
 
     // Boot-time revocation trap: verify this device hasn't been revoked in company_security_policy
     try {

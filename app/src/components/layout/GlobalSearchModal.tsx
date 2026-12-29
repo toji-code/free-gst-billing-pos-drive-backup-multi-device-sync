@@ -1,62 +1,152 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Search,
-  X,
-  Users,
-  Package,
-  FileText,
-  Zap,
   ArrowRight,
   CornerDownLeft,
+  FileText,
+  Package,
+  Search,
+  Users,
+  X,
+  Zap,
 } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
-import { SearchResultItem } from '../../types/search';
+import { AppRoute } from '../../types/route';
+import { HighlightMatch } from '../search/HighlightMatch';
 import { cn } from '../ui/button';
+import { toTitleCase } from '../../utils/text-format';
+
+type PaletteItem = {
+  key: string;
+  group: 'actions' | 'items' | 'parties' | 'invoices';
+  title: string;
+  subtitle: string;
+  badge?: string;
+  route: AppRoute;
+  settingsTab?: string;
+  txnId?: number;
+  txnType?: number;
+};
+
+const QUICK_ACTIONS: Array<{
+  id: string;
+  title: string;
+  subtitle: string;
+  keywords: string;
+  route: AppRoute;
+  settingsTab?: string;
+  badge: string;
+}> = [
+  { id: 'pos', title: 'POS Billing', subtitle: 'High-speed counter billing & barcode scan', keywords: 'pos billing counter receipt scan', route: 'pos', badge: 'F1' },
+  { id: 'add-sale', title: 'Sale Invoices', subtitle: 'View or create GST sale invoices', keywords: 'add sale invoice bill gst', route: 'sales-invoices', badge: 'Alt+S' },
+  { id: 'add-purchase', title: 'Purchase Bills', subtitle: 'View or record supplier purchase bills', keywords: 'add purchase bill supplier', route: 'purchase-bills', badge: 'Alt+P' },
+  { id: 'parties', title: 'Parties & Contacts', subtitle: 'Customers, suppliers, statements & balances', keywords: 'parties customers suppliers phone gstin', route: 'parties', badge: 'Page' },
+  { id: 'items', title: 'Items & Inventory', subtitle: 'Products, stock qty, SKU, HSN & prices', keywords: 'items inventory products stock sku', route: 'items', badge: 'Page' },
+  { id: 'reports', title: 'Reports & GSTR-1 / 2 / 3B', subtitle: 'GST filings, P&L, balance sheet & exports', keywords: 'reports gstr-1 gstr-2 gstr-3b gst excel pdf', route: 'reports', badge: 'Reports' },
+  { id: 'print-settings', title: 'Print & Templates Settings', subtitle: 'Thermal, regular printers, templates & UPI QR', keywords: 'print settings thermal templates printer', route: 'settings', settingsTab: 'print', badge: 'Settings' },
+  { id: 'sync-settings', title: 'Sync & Backup', subtitle: 'LAN Host/Client sync & Google Drive backup', keywords: 'sync lan host drive backup', route: 'settings', settingsTab: 'general', badge: 'Sync' },
+];
 
 export const GlobalSearchModal: React.FC = () => {
-  const { isSearchOpen, setSearchOpen, setCurrentRoute } = useUIStore();
+  const { isSearchOpen, setSearchOpen, setCurrentRoute, setSettingsTargetTab, openEditableTransaction } = useUIStore();
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResultItem[]>([]);
+  const [items, setItems] = useState<PaletteItem[]>([]);
+  const [parties, setParties] = useState<PaletteItem[]>([]);
+  const [invoices, setInvoices] = useState<PaletteItem[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const reqIdRef = useRef(0);
 
-  // Load results on query change
-  const fetchResults = useCallback(async (q: string) => {
-    setIsLoading(true);
-    try {
-      const res = await window.api.searchQuery(q);
-      if (res.success && res.results) {
-        setResults(res.results);
-        setSelectedIndex(0);
-      }
-    } catch {
-      // ignore
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isSearchOpen) {
-      setQuery('');
-      fetchResults('');
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [isSearchOpen, fetchResults]);
+  const actions = useMemo<PaletteItem[]>(() => {
+    const q = query.trim().toLowerCase();
+    return QUICK_ACTIONS.filter(
+      (a) =>
+        !q ||
+        a.title.toLowerCase().includes(q) ||
+        a.subtitle.toLowerCase().includes(q) ||
+        a.keywords.includes(q)
+    ).map((a) => ({
+      key: `act:${a.id}`,
+      group: 'actions',
+      title: a.title,
+      subtitle: a.subtitle,
+      badge: a.badge,
+      route: a.route,
+      settingsTab: a.settingsTab,
+    }));
+  }, [query]);
 
   useEffect(() => {
-    const handler = setTimeout(() => {
-      if (isSearchOpen) {
-        fetchResults(query);
-      }
-    }, 150);
-    return () => clearTimeout(handler);
-  }, [query, isSearchOpen, fetchResults]);
+    if (!isSearchOpen) return;
+    setQuery('');
+    setSelectedIndex(0);
+    window.setTimeout(() => inputRef.current?.focus(), 40);
+  }, [isSearchOpen]);
 
-  // Escape closes modal cleanly (opening is handled globally in AppShell)
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    const reqId = ++reqIdRef.current;
+    const timer = window.setTimeout(async () => {
+      setIsLoading(true);
+      try {
+        const res = await window.api.searchGlobal({ query, limitPerGroup: 6 });
+        if (reqId !== reqIdRef.current) return;
+        if (res?.success) {
+          setItems(
+            (res.items || []).map((it) => ({
+              key: `item:${it.id}`,
+              group: 'items',
+              title: toTitleCase(it.name),
+              subtitle: [
+                it.code ? `Code: ${it.code}` : '',
+                it.hsn ? `HSN: ${it.hsn}` : '',
+                `Stock: ${it.stockQty} ${it.unit || 'PCS'}`,
+              ]
+                .filter(Boolean)
+                .join(' • '),
+              badge: `₹${Number(it.salePrice || 0).toLocaleString('en-IN')}`,
+              route: 'items',
+            }))
+          );
+          setParties(
+            (res.parties || []).map((p) => ({
+              key: `party:${p.id}`,
+              group: 'parties',
+              title: toTitleCase(p.name),
+              subtitle: [p.phone, p.gstin, p.address].filter(Boolean).join(' • ') || 'Party',
+              badge: `₹${Math.abs(Number(p.balance || 0)).toLocaleString('en-IN')}`,
+              route: 'parties',
+            }))
+          );
+          setInvoices(
+            (res.transactions || []).map((t) => ({
+              key: `txn:${t.id}`,
+              group: 'invoices',
+              title: `${t.refNumber || `TXN-${t.id}`}${t.partyName ? ` — ${toTitleCase(t.partyName)}` : ''}`,
+              subtitle: [t.date, t.description].filter(Boolean).join(' • ') || 'Transaction',
+              badge: `₹${Number(t.totalAmount || 0).toLocaleString('en-IN')}`,
+              route: t.txnType === 2 ? 'purchase-bills' : 'sales-invoices',
+              txnId: t.id,
+              txnType: t.txnType,
+            }))
+          );
+          setSelectedIndex(0);
+        }
+      } catch {
+        // non-fatal
+      } finally {
+        if (reqId === reqIdRef.current) setIsLoading(false);
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [query, isSearchOpen]);
+
+  const flatResults = useMemo(
+    () => [...items, ...parties, ...invoices, ...actions],
+    [items, parties, invoices, actions]
+  );
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isSearchOpen) {
@@ -64,41 +154,110 @@ export const GlobalSearchModal: React.FC = () => {
         setSearchOpen(false);
       }
     };
-
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isSearchOpen, setSearchOpen]);
 
   useEffect(() => {
-    if (isSearchOpen && selectedIndex >= 0) {
-      itemRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
+    const active = flatResults[selectedIndex];
+    if (active && isSearchOpen) {
+      itemRefs.current[active.key]?.scrollIntoView({ block: 'nearest' });
     }
-  }, [selectedIndex, isSearchOpen]);
+  }, [selectedIndex, flatResults, isSearchOpen]);
 
-  // Arrow key navigation inside modal
+  const handleSelect = (item: PaletteItem) => {
+    setSearchOpen(false);
+    if (item.txnId && item.txnType) {
+      openEditableTransaction(item.txnId, item.txnType);
+      return;
+    }
+    if (item.settingsTab) {
+      setSettingsTargetTab(item.settingsTab);
+    }
+    setCurrentRoute(item.route);
+  };
+
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev < results.length - 1 ? prev + 1 : 0));
+      setSelectedIndex((prev) => (flatResults.length > 0 ? (prev + 1) % flatResults.length : 0));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev > 0 ? prev - 1 : results.length - 1));
+      setSelectedIndex((prev) =>
+        flatResults.length > 0 ? (prev - 1 + flatResults.length) % flatResults.length : 0
+      );
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (results[selectedIndex]) {
-        handleSelectItem(results[selectedIndex]);
-      }
-    }
-  };
-
-  const handleSelectItem = (item: SearchResultItem) => {
-    setSearchOpen(false);
-    if (item.route) {
-      setCurrentRoute(item.route);
+      if (flatResults[selectedIndex]) handleSelect(flatResults[selectedIndex]);
     }
   };
 
   if (!isSearchOpen) return null;
+
+  const renderGroup = (
+    label: string,
+    groupItems: PaletteItem[],
+    Icon: React.ComponentType<{ className?: string }>,
+    iconClass: string
+  ) => {
+    if (groupItems.length === 0) return null;
+    return (
+      <div className="space-y-1 py-1.5">
+        <div className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+          {label}
+        </div>
+        {groupItems.map((item) => {
+          const idx = flatResults.findIndex((r) => r.key === item.key);
+          const isSelected = idx === selectedIndex;
+          return (
+            <div
+              key={item.key}
+              ref={(el) => {
+                itemRefs.current[item.key] = el;
+              }}
+              onClick={() => handleSelect(item)}
+              onMouseEnter={() => setSelectedIndex(idx)}
+              className={cn(
+                'flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer transition-all',
+                isSelected
+                  ? 'bg-primary/10 text-primary shadow-sm border border-primary/20'
+                  : 'hover:bg-secondary/60 text-foreground border border-transparent'
+              )}
+            >
+              <div className="flex items-center gap-3 overflow-hidden min-w-0">
+                <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', iconClass)}>
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="flex flex-col overflow-hidden min-w-0">
+                  <span className="text-sm font-semibold truncate tracking-tight">
+                    <HighlightMatch text={item.title} query={query} />
+                  </span>
+                  <span className="text-xs text-muted-foreground truncate">
+                    <HighlightMatch text={item.subtitle} query={query} />
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 ml-3">
+                {item.badge && (
+                  <span
+                    className={cn(
+                      'text-[10px] font-mono px-2 py-0.5 rounded-full font-semibold tabular-nums',
+                      isSelected
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-secondary text-muted-foreground border border-border/80'
+                    )}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+                {isSelected && <CornerDownLeft className="w-3.5 h-3.5 opacity-70" />}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -109,7 +268,6 @@ export const GlobalSearchModal: React.FC = () => {
         className="w-full max-w-2xl bg-card border border-border shadow-2xl rounded-2xl overflow-hidden flex flex-col max-h-[75vh] animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Search Input Bar */}
         <div className="flex items-center px-4 border-b border-border bg-background/50">
           <Search className="w-5 h-5 text-muted-foreground mr-3 shrink-0" />
           <input
@@ -118,11 +276,12 @@ export const GlobalSearchModal: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
-            placeholder="Search parties, items, SKU, invoices, or quick actions..."
-            className="w-full py-4 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+            placeholder="Search items, barcode, parties, phone, invoice #, or jump to page..."
+            className="w-full py-3.5 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
           {query ? (
             <button
+              type="button"
               onClick={() => setQuery('')}
               className="p-1 hover:bg-secondary rounded-md text-muted-foreground hover:text-foreground transition-colors"
             >
@@ -135,97 +294,28 @@ export const GlobalSearchModal: React.FC = () => {
           )}
         </div>
 
-        {/* Results List */}
-        <div ref={listRef} className="overflow-y-auto p-2 divide-y divide-border/30 max-h-[55vh]">
-          {results.length === 0 ? (
+        <div className="overflow-y-auto p-2 max-h-[58vh] divide-y divide-border/40">
+          {flatResults.length === 0 ? (
             <div className="py-12 text-center text-xs text-muted-foreground">
-              {isLoading ? 'Searching indexed database...' : `No matching records found for "${query}"`}
+              {isLoading ? 'Searching FTS5 index...' : `No matching records found for "${query}"`}
             </div>
           ) : (
-            <div className="space-y-1">
-              {results.map((item, idx) => {
-                const isSelected = idx === selectedIndex;
-                let Icon = Zap;
-                let iconColor = 'text-amber-500 bg-amber-500/10';
-
-                if (item.category === 'party') {
-                  Icon = Users;
-                  iconColor = 'text-sky-500 bg-sky-500/10';
-                } else if (item.category === 'item') {
-                  Icon = Package;
-                  iconColor = 'text-emerald-500 bg-emerald-500/10';
-                } else if (item.category === 'voucher') {
-                  Icon = FileText;
-                  iconColor = 'text-indigo-500 bg-indigo-500/10';
-                }
-
-                return (
-                  <div
-                    key={item.id}
-                    ref={(el) => {
-                      itemRefs.current[idx] = el;
-                    }}
-                    onClick={() => handleSelectItem(item)}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                    className={cn(
-                      'flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all',
-                      isSelected
-                        ? 'bg-primary/10 text-primary shadow-sm border border-primary/20'
-                        : 'hover:bg-secondary/60 text-foreground'
-                    )}
-                  >
-                    <div className="flex items-center gap-3 overflow-hidden">
-                      <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center shrink-0', iconColor)}>
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <div className="flex flex-col overflow-hidden">
-                        <span className="text-sm font-semibold truncate tracking-tight">
-                          {item.title}
-                        </span>
-                        <span className="text-xs text-muted-foreground truncate">
-                          {item.subtitle}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 shrink-0 ml-3">
-                      {item.badge && (
-                        <span
-                          className={cn(
-                            'text-[10px] font-mono px-2 py-0.5 rounded-full font-semibold',
-                            isSelected
-                              ? 'bg-primary text-primary-foreground'
-                              : 'bg-secondary text-muted-foreground border border-border/80'
-                          )}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                      {isSelected && (
-                        <CornerDownLeft className="w-3.5 h-3.5 text-primary opacity-80" />
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <>
+              {renderGroup('Items', items, Package, 'text-emerald-600 bg-emerald-500/10')}
+              {renderGroup('Parties', parties, Users, 'text-sky-600 bg-sky-500/10')}
+              {renderGroup('Invoices', invoices, FileText, 'text-indigo-600 bg-indigo-500/10')}
+              {renderGroup('App Pages & Quick Actions', actions, Zap, 'text-amber-600 bg-amber-500/10')}
+            </>
           )}
         </div>
 
-        {/* Modal Footer Keymap Helper */}
-        <div className="px-4 py-2.5 border-t border-border bg-secondary/30 flex items-center justify-between text-[11px] text-muted-foreground select-none">
+        <div className="flex items-center justify-between px-4 py-2 border-t border-border bg-muted/30 text-[10.5px] text-muted-foreground">
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 bg-background rounded border border-border font-mono text-[10px]">↑</kbd>
-              <kbd className="px-1.5 py-0.5 bg-background rounded border border-border font-mono text-[10px]">↓</kbd>
-              Navigate
-            </span>
-            <span className="flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 bg-background rounded border border-border font-mono text-[10px]">↵</kbd>
-              Select
-            </span>
+            <span className="inline-flex items-center gap-1">↑↓ Navigate</span>
+            <span className="inline-flex items-center gap-1"><ArrowRight className="w-3 h-3" /> Enter Open</span>
+            <span>ESC Close</span>
           </div>
-          <span>Universal Search Parity</span>
+          <span>FTS5 Ranked Search</span>
         </div>
       </div>
     </div>
