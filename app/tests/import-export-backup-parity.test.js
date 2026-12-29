@@ -315,6 +315,21 @@ test('Tally XML exporter emits valid XML 1.0 (zero &#4;), excludes Vyapar openin
   }
 });
 
+test('exportTallyXml uses LEDGERENTRIES.LIST (not ALLLEDGERENTRIES.LIST) with GST breakup and ALLINVENTORYENTRIES.LIST', () => {
+  const tallySrc = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services', 'tally-xml.service.ts'), 'utf8');
+  const exportStart = tallySrc.indexOf('public static exportTallyXml');
+  const exportEnd = tallySrc.indexOf('Ingests TallyPrime Masters');
+  const exportFnSlice = tallySrc.slice(exportStart, exportEnd);
+  assert.equal(exportFnSlice.includes('<ALLLEDGERENTRIES.LIST>'), false, 'exportTallyXml must use LEDGERENTRIES.LIST in Invoice Voucher View');
+  assert.ok(exportFnSlice.includes('<LEDGERENTRIES.LIST>'));
+  assert.ok(exportFnSlice.includes('<LEDGERNAME>CGST</LEDGERNAME>'));
+  assert.ok(exportFnSlice.includes('<LEDGERNAME>SGST</LEDGERNAME>'));
+  assert.ok(exportFnSlice.includes('<LEDGERNAME>IGST</LEDGERNAME>'));
+  assert.ok(exportFnSlice.includes('<LEDGERNAME>Round Off</LEDGERNAME>'));
+  assert.ok(exportFnSlice.includes('<ALLINVENTORYENTRIES.LIST>'));
+  assert.equal(exportFnSlice.includes('&#4;'), false, 'exportTallyXml must not emit illegal &#4;');
+});
+
 test('Print carryover default bill note is shortened cleanly & resolveFallbackUpiIdFromApis checks business_upi_ids then { success, accounts }', () => {
   assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');
   const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
