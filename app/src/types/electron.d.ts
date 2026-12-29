@@ -766,6 +766,88 @@ export interface ElectronAPI {
 
   // Universal Global Search APIs
   searchQuery: (query: string) => Promise<{ success: boolean; results: SearchResultItem[]; error?: string }>;
+  searchItems: (params: { query: string; limit?: number; inStockOnly?: boolean }) => Promise<{
+    success: boolean;
+    results: Array<{
+      id: number;
+      name: string;
+      code: string;
+      hsn: string;
+      mrp: number;
+      salePrice: number;
+      purchasePrice: number;
+      stockQty: number;
+      unit: string;
+      taxRate: number;
+      matchRank: number;
+    }>;
+    error?: string;
+  }>;
+  searchParties: (params: { query: string; limit?: number; type?: number }) => Promise<{
+    success: boolean;
+    results: Array<{
+      id: number;
+      name: string;
+      phone: string;
+      email: string;
+      gstin: string;
+      balance: number;
+      type: number;
+      matchRank: number;
+    }>;
+    error?: string;
+  }>;
+  searchTransactions: (params: { query: string; limit?: number; txnType?: number }) => Promise<{
+    success: boolean;
+    results: Array<{
+      id: number;
+      refNumber: string;
+      date: string;
+      txnType: number;
+      totalAmount: number;
+      partyName: string;
+      description: string;
+      matchRank: number;
+    }>;
+    error?: string;
+  }>;
+  searchGlobal: (params: { query: string; limitPerGroup?: number }) => Promise<{
+    success: boolean;
+    items: Array<{
+      id: number;
+      name: string;
+      code: string;
+      hsn: string;
+      mrp: number;
+      salePrice: number;
+      purchasePrice: number;
+      stockQty: number;
+      unit: string;
+      taxRate: number;
+      matchRank: number;
+    }>;
+    parties: Array<{
+      id: number;
+      name: string;
+      phone: string;
+      email: string;
+      gstin: string;
+      balance: number;
+      type: number;
+      matchRank: number;
+    }>;
+    transactions: Array<{
+      id: number;
+      refNumber: string;
+      date: string;
+      txnType: number;
+      totalAmount: number;
+      partyName: string;
+      description: string;
+      matchRank: number;
+    }>;
+    error?: string;
+  }>;
 
   // Native Print Bridge APIs
   listPrinters: () => Promise<{ success: boolean; printers: any[]; error?: string }>;

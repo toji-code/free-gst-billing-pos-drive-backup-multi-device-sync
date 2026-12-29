@@ -419,6 +419,16 @@ contextBridge.exposeInMainWorld('api', {
   // Native Print Bridge APIs (print:getPrinters is canonical; listPrinters aliases it for compat)
   listPrinters: () => ipcRenderer.invoke('print:getPrinters'),
   getPrinters: () => ipcRenderer.invoke('print:getPrinters'),
+
+  // Fast SQLite FTS5 Search Engine APIs
+  searchItems: (params: { query: string; limit?: number; inStockOnly?: boolean }) =>
+    ipcRenderer.invoke('search:items', params),
+  searchParties: (params: { query: string; limit?: number; type?: number }) =>
+    ipcRenderer.invoke('search:parties', params),
+  searchTransactions: (params: { query: string; limit?: number; txnType?: number }) =>
+    ipcRenderer.invoke('search:transactions', params),
+  searchGlobal: (params: { query: string; limitPerGroup?: number }) =>
+    ipcRenderer.invoke('search:global', params),
   printDirectHtml: (params: {
     html: string;
     mode: 'thermal' | 'normal';
