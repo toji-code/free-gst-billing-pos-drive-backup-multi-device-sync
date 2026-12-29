@@ -4,20 +4,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 test('PrintTemplateGalleryModal provides original brand-free Thermal & Regular templates', () => {
-  const src = fs.readFileSync(
+  const modalSrc = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintTemplateGalleryModal.tsx'),
     'utf8'
   );
-  assert.match(src, /Compact Retail POS/);
-  assert.match(src, /Detailed GST Slip/);
-  assert.match(src, /Bold Storefront/);
-  assert.match(src, /Minimal Express/);
-  assert.match(src, /Classic GST Tax Invoice/);
-  assert.match(src, /Modern Minimal/);
-  assert.match(src, /Structured Ledger Grid/);
-  assert.match(src, /Compact Half-Page \(A5\)/);
-  assert.match(src, /Executive Summary/);
-  assert.doesNotMatch(src, /vyapar/i);
+  const registrySrc = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'services', 'print-templates', 'types.ts'),
+    'utf8'
+  );
+  assert.match(modalSrc, /ORIGINAL_REGULAR_TEMPLATES/);
+  assert.match(modalSrc, /ORIGINAL_THERMAL_TEMPLATES/);
+  assert.match(registrySrc, /Detailed GST Slip/);
+  assert.match(registrySrc, /Express POS Slip/);
+  assert.match(registrySrc, /Bold Storefront/);
+  assert.match(registrySrc, /Sleek Minimal/);
+  assert.match(registrySrc, /Dot-Matrix Classic/);
+  assert.match(registrySrc, /Supermarket Card Pro/);
+  assert.match(registrySrc, /GST Tax Invoice Pro/);
+  assert.match(registrySrc, /Classic GST Grid/);
+  assert.match(registrySrc, /Executive Compact A5/);
+  assert.match(registrySrc, /Sky Tint Executive/);
+  assert.doesNotMatch(modalSrc, /vyapar/i);
 });
 
 test('print-dispatcher renders data-template attribute for selected thermal/regular templates', () => {

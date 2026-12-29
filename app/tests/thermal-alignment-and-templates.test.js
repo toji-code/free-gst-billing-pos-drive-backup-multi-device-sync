@@ -108,6 +108,6 @@ test('Settings auto-collapse defaults to ON and SettingsView sidebar uses compac
     path.join(__dirname, '..', 'src', 'features', 'settings', 'SettingsView.tsx'),
     'utf8'
   );
-  assert.match(settingsSrc, /lg:w-48 xl:w-52/);
+  assert.match(settingsSrc, /lg:w-64 xl:w-\[268px\]/);
   assert.match(settingsSrc, /text-sm/);
 });

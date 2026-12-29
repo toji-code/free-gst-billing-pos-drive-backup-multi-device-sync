@@ -9,69 +9,30 @@ export interface PrintTemplateOption {
   tags: string[];
 }
 
-export const ORIGINAL_THERMAL_TEMPLATES: PrintTemplateOption[] = [
-  {
-    id: 'theme3',
-    name: 'Compact Retail POS',
-    subtitle: 'Tight spacing, item + qty + amt — fast paper-saving slip.',
-    tags: ['58mm / 80mm', 'Paper Saver', 'Fast'],
-  },
-  {
-    id: 'theme2',
-    name: 'Detailed GST Slip',
-    subtitle: 'Shows HSN, MRP, rate, CGST/SGST tax breakup & savings line.',
-    tags: ['GST Ready', 'HSN', 'Tax Breakup'],
-  },
-  {
-    id: 'theme4',
-    name: 'Bold Storefront',
-    subtitle: 'Extra-bold centered header, boxed Grand Total & dashed rules.',
-    tags: ['High Contrast', 'Bold Header'],
-  },
-  {
-    id: 'theme1',
-    name: 'Minimal Express',
-    subtitle: 'Ultra-clean, zero clutter for high-speed counter billing.',
-    tags: ['Minimal', 'Express POS'],
-  },
-];
+import {
+  REGULAR_TEMPLATES,
+  THERMAL_TEMPLATES,
+  normalizeTemplateId,
+} from '../../services/print-templates/types';
 
-export const ORIGINAL_REGULAR_TEMPLATES: PrintTemplateOption[] = [
-  {
-    id: 'tally',
-    name: 'Classic GST Tax Invoice',
-    subtitle: 'Traditional bordered item grid, HSN summary & bank/UPI block.',
-    tags: ['A4', 'GST Grid', 'HSN'],
-  },
-  {
-    id: 'minimal',
-    name: 'Modern Minimal',
-    subtitle: 'Clean whitespace, subtle accent rule & crisp typography.',
-    tags: ['A4', 'Minimal', 'Airy'],
-  },
-  {
-    id: 'distributor-grid',
-    name: 'Structured Ledger Grid',
-    subtitle: 'Full-width accounting bordered table for wholesale / B2B bills.',
-    tags: ['A4', 'B2B', 'Dense'],
-  },
-  {
-    id: 'compact-half',
-    name: 'Compact Half-Page (A5)',
-    subtitle: 'Space-efficient layout tuned specifically for A5 / half-A4 sheets.',
-    tags: ['A5', 'Half-Page'],
-  },
-  {
-    id: 'modern',
-    name: 'Executive Summary',
-    subtitle: 'Bold header block, prominent balance & clean signature area.',
-    tags: ['A4', 'Executive'],
-  },
-];
+export const ORIGINAL_THERMAL_TEMPLATES: PrintTemplateOption[] = THERMAL_TEMPLATES.map((t) => ({
+  id: t.id,
+  name: t.name,
+  subtitle: t.description,
+  tags: t.tags,
+}));
+
+export const ORIGINAL_REGULAR_TEMPLATES: PrintTemplateOption[] = REGULAR_TEMPLATES.map((t) => ({
+  id: t.id,
+  name: t.name,
+  subtitle: t.description,
+  tags: t.tags,
+}));
 
 export function getTemplateDisplayName(mode: 'thermal' | 'regular', id?: string): string {
   const list = mode === 'thermal' ? ORIGINAL_THERMAL_TEMPLATES : ORIGINAL_REGULAR_TEMPLATES;
-  const found = list.find((t) => t.id === id);
+  const canonical = normalizeTemplateId(id, mode);
+  const found = list.find((t) => t.id === canonical || t.id === id);
   return found ? found.name : list[0].name;
 }
 

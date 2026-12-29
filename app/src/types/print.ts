@@ -3,6 +3,16 @@ import { PurchaseTransaction } from './purchase';
 import { PaymentTransaction, ExpenseTransaction } from './payment';
 
 export type RegularThemeId =
+  | 'regular_classic_gst'
+  | 'regular_crimson_retail'
+  | 'regular_corporate_teal'
+  | 'regular_tally_einvoice'
+  | 'regular_wave_premium'
+  | 'regular_sky_executive'
+  | 'regular_blueprint_grid'
+  | 'regular_modern_garments'
+  | 'regular_mono_laser'
+  | 'regular_compact_a5'
   | 'tally'
   | 'modern'
   | 'minimal'
@@ -19,7 +29,18 @@ export type RegularThemeId =
   | 'service-consultancy'
   | 'einvoice-logistics';
 
-export type ThermalThemeId = 'theme1' | 'theme2' | 'theme3' | 'theme4';
+export type ThermalThemeId =
+  | 'thermal_gst_detailed'
+  | 'thermal_compact'
+  | 'thermal_bold_header'
+  | 'thermal_minimal'
+  | 'thermal_ascii_matrix'
+  | 'thermal_supermarket_card'
+  | 'thermal_gst_pro_boxed'
+  | 'theme1'
+  | 'theme2'
+  | 'theme3'
+  | 'theme4';
 
 export type PaperSizeRegular = 'A4' | 'A5' | 'Letter';
 export type PaperSizeThermal = '2inch' | '3inch' | '4inch' | 'custom';

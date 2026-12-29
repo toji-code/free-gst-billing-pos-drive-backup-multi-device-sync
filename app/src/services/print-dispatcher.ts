@@ -8,6 +8,11 @@ import { useCompanyStore } from '../store/company.store';
 import { useAppSettingsStore } from '../store/settings.store';
 import { buildPrintableHtmlDocument } from '../utils/print-calculations';
 import { generateQrDataUrl } from '../utils/upi-qr';
+import {
+  buildNormalizedPrintDocument,
+  normalizeTemplateId,
+  renderTemplateHtml,
+} from './print-templates';
 
 /**
  * Shared fallback UPI lookup order (after printConfig.upiId and companyMeta.upiId):
@@ -514,6 +519,32 @@ export function buildDeterministicPrintHtml(
     config.thermalPageSize,
     config.thermalCustomWidthMm
   );
+
+  // Route canonical new 10 Regular + 7 Thermal templates through the modular print-templates engine
+  const isCanonicalNewRegular = !isThermal && String(regularTpl).startsWith('regular_');
+  const isCanonicalNewThermal = isThermal && String(thermalTpl).startsWith('thermal_');
+  if (isCanonicalNewRegular || isCanonicalNewThermal) {
+    const mode = isThermal ? 'thermal' : 'regular';
+    const normDoc = buildNormalizedPrintDocument(
+      { ...data, kind },
+      config,
+      company,
+      {
+        mode,
+        paymentMode: doc.paymentMode || '',
+        upiQrDataUrl: doc.upiQrDataUrl,
+        upiId: doc.upiId,
+        paperWidthMm: printableWidthMm,
+        charWidth: Number(config.thermalCustomChars) || (printableWidthMm <= 52 ? 32 : printableWidthMm >= 80 ? 64 : 48),
+      }
+    );
+    return renderTemplateHtml(
+      mode,
+      normalizeTemplateId(isThermal ? thermalTpl : regularTpl, mode),
+      normDoc,
+      config.accentColor
+    );
+  }
   const isBoldHeader = isThermal && thermalTpl === 'theme4';
   const isMinimalThermal = isThermal && thermalTpl === 'theme1';
   const isCompact =

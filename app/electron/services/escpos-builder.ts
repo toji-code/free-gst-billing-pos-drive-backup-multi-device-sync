@@ -138,11 +138,14 @@ export function buildThermalEscPosBuffer(
           : 48;
   const copyCount = Math.max(1, Math.min(10, Math.floor(Number(opts.copies || 1))));
   const extraFeed = Math.max(0, Math.min(5, Math.floor(Number(opts.extraLines ?? 0))));
-  const theme = String(opts.thermalTheme || 'theme2');
+  const theme = String(opts.thermalTheme || 'thermal_gst_detailed');
   const isCompact = theme === 'theme3' || theme === 'thermal_compact';
   const isDetailedGst = theme === 'theme2' || theme === 'thermal_gst_detailed';
   const isBoldHeader = theme === 'theme4' || theme === 'thermal_bold_header';
   const isMinimal = theme === 'theme1' || theme === 'thermal_minimal';
+  const isAsciiMatrix = theme === 'thermal_ascii_matrix';
+  const isSupermarketCard = theme === 'thermal_supermarket_card';
+  const isGstProBoxed = theme === 'thermal_gst_pro_boxed';
   const chunks: Buffer[] = [];
   const push = (...bytes: number[]) => chunks.push(Buffer.from(bytes));
   const text = (s: string) => chunks.push(Buffer.from(`${sanitizeEscPosAscii(s)}\n`, 'ascii'));
@@ -152,19 +155,47 @@ export function buildThermalEscPosBuffer(
     // Initialize printer
     push(ESC, 0x40); // ESC @
 
+    // Micro-header for GST Tax Invoice Pro
+    if (isGstProBoxed) {
+      push(ESC, 0x61, 0x00);
+      text(linePair('ORIGINAL FOR RECIPIENT', 'TAX INVOICE', cols));
+    }
+
     // Store header (template-aware)
     push(ESC, 0x61, 0x01); // center
     push(ESC, 0x45, 0x01); // bold ON
-    if (isBoldHeader || !isMinimal) {
-      push(GS, 0x21, isBoldHeader ? 0x11 : 0x01); // double width+height for bold storefront
+    if (isBoldHeader) {
+      // Inverted white-on-black header banner (GS B 1) + immediate GS B 0 reset!
+      push(GS, 0x42, 0x01);
+      push(GS, 0x21, 0x11);
+      text(` ${sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, Math.max(8, Math.floor(cols / 2) - 2))} `);
+      push(GS, 0x21, 0x00);
+      push(GS, 0x42, 0x00); // ALWAYS reset reverse print mode immediately
+    } else if (isSupermarketCard) {
+      text(`[ ${(doc.companyName || 'BG').trim().slice(0, 2).toUpperCase()} ]`);
+      push(GS, 0x21, 0x01);
+      text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, cols));
+      push(GS, 0x21, 0x00);
+    } else {
+      if (!isMinimal && !isAsciiMatrix) {
+        push(GS, 0x21, 0x01);
+      }
+      text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, cols));
+      push(GS, 0x21, 0x00); // normal size
     }
-    text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, isBoldHeader ? Math.floor(cols / 2) : cols));
-    push(GS, 0x21, 0x00); // normal size
     if (!isMinimal && doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
     if (!isMinimal && doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
-    if (isDetailedGst && doc.companyGstin) text(`GSTIN: ${sanitizeEscPosAscii(doc.companyGstin)}`.slice(0, cols));
+    if ((isDetailedGst || isAsciiMatrix || isGstProBoxed || isSupermarketCard) && doc.companyGstin) {
+      text(`GSTIN: ${sanitizeEscPosAscii(doc.companyGstin)}`.slice(0, cols));
+    }
     push(ESC, 0x45, 0x00); // bold OFF
-    if (!isCompact) divider(isBoldHeader ? '=' : '-');
+    if (isAsciiMatrix) {
+      divider('=');
+      push(ESC, 0x61, 0x01);
+      text('=== BILLED TO ===');
+    } else if (!isCompact) {
+      divider(isBoldHeader ? '=' : isMinimal ? '.' : '-');
+    }
 
     // Invoice meta
     push(ESC, 0x61, 0x00); // left align
