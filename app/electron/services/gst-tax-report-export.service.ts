@@ -39,8 +39,9 @@ export class GstTaxReportExportService {
     const end = String(toDate || '2999-12-31').slice(0, 10);
 
     // Indexed SQL aggregation using kb_lineitems tax amounts (falls back to txn_tax_amount when no line items)
-    // Sale types: 1 = Sale, 10 = POS Sale, 6 = Sale Return (subtract)
-    // Purchase/Expense types: 2 = Purchase, 7 = Expense, 5 = Purchase Return (subtract)
+    // Sale types: 1 = Sale, 10 / 101 = POS Sale, 21 = Sale Return / Credit Note (subtract)
+    // Purchase/Expense types: 2 = Purchase, 7 = Expense, 23 = Purchase Return / Debit Note (subtract)
+    // Opening balance rows (5 = Receivable Opening Bal, 6 = Payable Opening Bal) are EXCLUDED.
     const sql = `
       WITH txn_tax AS (
         SELECT
@@ -56,7 +57,7 @@ export class GstTaxReportExportService {
         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
         WHERE COALESCE(t.is_deleted, 0) = 0
           AND COALESCE(t.txn_status, 0) != 4
-          AND t.txn_type IN (1, 2, 5, 6, 7, 10)
+          AND t.txn_type IN (1, 2, 7, 10, 21, 23, 101)
           AND substr(t.txn_date, 1, 10) >= ?
           AND substr(t.txn_date, 1, 10) <= ?
       )
@@ -64,15 +65,15 @@ export class GstTaxReportExportService {
         party_name,
         SUM(
           CASE
-            WHEN txn_type IN (1, 10) THEN tax_amt
-            WHEN txn_type = 6 THEN -tax_amt
+            WHEN txn_type IN (1, 10, 101) THEN tax_amt
+            WHEN txn_type = 21 THEN -tax_amt
             ELSE 0
           END
         ) AS sale_tax,
         SUM(
           CASE
             WHEN txn_type IN (2, 7) THEN tax_amt
-            WHEN txn_type = 5 THEN -tax_amt
+            WHEN txn_type = 23 THEN -tax_amt
             ELSE 0
           END
         ) AS purchase_tax

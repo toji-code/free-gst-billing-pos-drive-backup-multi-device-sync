@@ -254,7 +254,7 @@ test('Tally XML importer sanitizes &#4;, routes Bank/Cash, parses signed OPENING
   }
 });
 
-test('Tally XML exporter emits valid XML 1.0 (zero &#4;) with correct Credit Note (6) vs Debit Note (5) & complete masters', async () => {
+test('Tally XML exporter emits valid XML 1.0 (zero &#4;), excludes Vyapar opening balances (5/6), and exports canonical Credit Note (21) vs Debit Note (23)', async () => {
   const tmpDir = makeTempDir('bgs-tally-exp-');
   const dbPath = path.join(tmpDir, 'exp.sqlite');
   const masterPath = path.join(tmpDir, 'master.xml');
@@ -267,8 +267,17 @@ test('Tally XML exporter emits valid XML 1.0 (zero &#4;) with correct Credit Not
     conn.prepare("INSERT INTO kb_firms (firm_name, firm_state) VALUES ('Demo Firm', '29-Karnataka')").run();
     const partyIns = conn.prepare("INSERT INTO kb_names (full_name, name_type, name_state) VALUES ('Demo Buyer', 1, 'Karnataka')").run();
     const partyId = Number(partyIns.lastInsertRowid);
-    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_place_of_supply, txn_status) VALUES ('2026-12-10', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z', ?, 6, 500, 0, 500, 'CN-1', 'Maharashtra', 1)").run(partyId);
-    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_ref_number_char, txn_place_of_supply, txn_status) VALUES ('2026-12-11', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z', ?, 5, 300, 0, 300, 'DN-1', 'Goa', 1)").run(partyId);
+    // Vyapar Opening Balance rows (txn_type = 5 Receivable, 6 Payable) — MUST NOT export as Debit/Credit Notes or affect GST Tax Report!
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_tax_amount, txn_ref_number_char, txn_description, txn_status) VALUES ('2026-12-01', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', ?, 5, 1000, 0, 1000, 180, 'OB-5', 'Receiveable opening balance', 1)").run(partyId);
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_tax_amount, txn_ref_number_char, txn_description, txn_status) VALUES ('2026-12-01', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', ?, 6, 2000, 0, 2000, 360, 'OB-6', 'Payable opening balance', 1)").run(partyId);
+    // Canonical BGS Credit Note (21 = Sales Return) & Debit Note (23 = Purchase Return)
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_tax_amount, txn_ref_number_char, txn_place_of_supply, txn_status) VALUES ('2026-12-10', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z', ?, 21, 500, 0, 500, 90, 'CN-1', 'Maharashtra', 1)").run(partyId);
+    conn.prepare("INSERT INTO kb_transactions (txn_date, txn_date_created, txn_date_modified, txn_name_id, txn_type, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_tax_amount, txn_ref_number_char, txn_place_of_supply, txn_status) VALUES ('2026-12-11', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z', ?, 23, 300, 0, 300, 54, 'DN-1', 'Goa', 1)").run(partyId);
+
+    const { GstTaxReportExportService } = require('../dist-electron/electron/services/gst-tax-report-export.service');
+    const gstReport = GstTaxReportExportService.getReportData('2026-12-01', '2026-12-31', conn);
+    assert.equal(gstReport.totalSaleTax, -90, 'Only txn_type=21 subtracts from Sale Tax (not txn_type=6)');
+    assert.equal(gstReport.totalPurchaseExpenseTax, -54, 'Only txn_type=23 subtracts from Purchase Tax (not txn_type=5)');
 
     await TallyXmlService.exportMastersXmlToFile(masterPath, conn);
     await TallyXmlService.exportVouchersXmlToFile(voucherPath, {}, conn);
@@ -282,12 +291,16 @@ test('Tally XML exporter emits valid XML 1.0 (zero &#4;) with correct Credit Not
     assert.ok(masterXml.includes('<LEDGER NAME="Sales"'));
     assert.ok(masterXml.includes('<LEDGER NAME="IGST"'));
 
-    // Credit Note = Sales Return -> Party Cr (+500), Place of Supply = Maharashtra
+    // Opening balance rows 5/6 MUST NOT appear in exported vouchers
+    assert.equal(voucherXml.includes('OB-5'), false);
+    assert.equal(voucherXml.includes('OB-6'), false);
+
+    // Credit Note (21) = Sales Return -> Party Cr (+500), Place of Supply = Maharashtra
     assert.ok(voucherXml.includes('<VOUCHERTYPENAME>Credit Note</VOUCHERTYPENAME>'));
     assert.ok(voucherXml.includes('<PLACEOFSUPPLY>Maharashtra</PLACEOFSUPPLY>'));
     assert.ok(voucherXml.includes('<AMOUNT>500</AMOUNT>'));
 
-    // Debit Note = Purchase Return -> Party Dr (-300), Place of Supply = Goa
+    // Debit Note (23) = Purchase Return -> Party Dr (-300), Place of Supply = Goa
     assert.ok(voucherXml.includes('<VOUCHERTYPENAME>Debit Note</VOUCHERTYPENAME>'));
     assert.ok(voucherXml.includes('<PLACEOFSUPPLY>Goa</PLACEOFSUPPLY>'));
     assert.ok(voucherXml.includes('<AMOUNT>-300</AMOUNT>'));

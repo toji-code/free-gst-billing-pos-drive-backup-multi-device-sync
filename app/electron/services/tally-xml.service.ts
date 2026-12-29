@@ -91,28 +91,28 @@ function voucherTypeNameForTally(txnType: number): string {
   switch (Number(txnType)) {
     case 1:
     case 10:
+    case 101:
       return 'Sales';
     case 2:
       return 'Purchase';
     case 3:
       return 'Receipt';
     case 4:
-      return 'Payment';
-    case 5:
-      return 'Debit Note';
-    case 6:
-      return 'Credit Note';
     case 7:
       return 'Payment';
+    case 23:
+      return 'Debit Note';
+    case 21:
+      return 'Credit Note';
     default:
-      return 'Sales';
+      return '';
   }
 }
 
 function txnTypeFromTallyVoucher(vchTypeRaw: string): number {
   const v = cleanTallyStr(vchTypeRaw).toLowerCase();
-  if (v.includes('credit note') || v.includes('sale return') || v.includes('sales return')) return 6;
-  if (v.includes('debit note') || v.includes('purchase return')) return 5;
+  if (v.includes('credit note') || v.includes('sale return') || v.includes('sales return')) return 21;
+  if (v.includes('debit note') || v.includes('purchase return')) return 23;
   if (v.includes('receipt') || v.includes('payment in') || v.includes('payment-in')) return 3;
   if (v.includes('expense')) return 7;
   if (v.includes('payment')) return 4;
@@ -288,7 +288,7 @@ export class TallyXmlService {
           let partyAmt = -Math.abs(totalAmount);
           let counterAmt = Math.abs(totalAmount);
 
-          if (txnTypeNum === 1 || txnTypeNum === 10) {
+          if (txnTypeNum === 1 || txnTypeNum === 10 || txnTypeNum === 101) {
             vchType = 'Sales';
             counterLedger = 'Sales';
             partyDeemedPos = 'Yes';
@@ -312,14 +312,14 @@ export class TallyXmlService {
             partyDeemedPos = 'Yes';
             partyAmt = -Math.abs(totalAmount);
             counterAmt = Math.abs(totalAmount);
-          } else if (txnTypeNum === 5) {
-            // Debit Note = Purchase Return (Party Dr, Purchase Return Cr)
+          } else if (txnTypeNum === 23) {
+            // Debit Note = Purchase Return (Party Dr, Debit Note Cr)
             vchType = 'Debit Note';
             counterLedger = 'Debit Note';
             partyDeemedPos = 'Yes';
             partyAmt = -Math.abs(totalAmount);
             counterAmt = Math.abs(totalAmount);
-          } else if (txnTypeNum === 6) {
+          } else if (txnTypeNum === 21) {
             // Credit Note = Sales Return (Credit Note Dr, Party Cr)
             vchType = 'Credit Note';
             counterLedger = 'Credit Note';
@@ -327,6 +327,7 @@ export class TallyXmlService {
             partyAmt = Math.abs(totalAmount);
             counterAmt = -Math.abs(totalAmount);
           } else {
+            // Skip non-voucher types including Vyapar Opening Balance rows (txn_type = 5 / 6)
             continue;
           }
 
@@ -693,7 +694,7 @@ export class TallyXmlService {
               const partyGstin = cleanTallyStr(voucher.PARTYGSTIN);
               const pos = cleanTallyStr(voucher.PLACEOFSUPPLY || voucher.STATENAME);
               const narration = cleanTallyStr(voucher.NARRATION);
-              const partyType = txnType === 2 || txnType === 4 || txnType === 5 ? 2 : 1;
+              const partyType = txnType === 2 || txnType === 4 || txnType === 23 ? 2 : 1;
               const partyId = partyName ? ensurePartyId(partyName, partyGstin, pos, partyType) : null;
 
               // Deduplicate safely on (txn_type, txn_ref_number_char, txn_date, txn_name_id)
@@ -1092,7 +1093,8 @@ export class TallyXmlService {
       where.push(`t.txn_type IN (${options.txnTypes.map(() => '?').join(',')})`);
       params.push(...options.txnTypes);
     } else {
-      where.push('t.txn_type IN (1, 2, 3, 4, 5, 6, 7, 10)');
+      // Canonical BGS voucher types (excludes Vyapar Opening Balance rows txn_type = 5 / 6)
+      where.push('t.txn_type IN (1, 2, 3, 4, 7, 10, 21, 23, 101)');
     }
 
     const stream = fs.createWriteStream(outputPath, { encoding: 'utf8', highWaterMark: 256 * 1024 });
@@ -1148,14 +1150,15 @@ export class TallyXmlService {
         for (const t of txns) {
           const txnTypeNum = Number(t.txn_type);
           const vchType = voucherTypeNameForTally(txnTypeNum);
-          // Correct Indian GST / Tally accounting convention:
-          // - Sales (1, 10): Party Dr (-), Sales Cr (+), Tax Cr (+)
-          // - Credit Note / Sales Return (6): Credit Note Dr (-), Tax Dr (-), Party Cr (+)
+          if (!vchType) continue;
+          // Canonical Indian GST / Tally accounting convention:
+          // - Sales (1, 10, 101): Party Dr (-), Sales Cr (+), Tax Cr (+)
+          // - Credit Note / Sales Return (21): Credit Note Dr (-), Tax Dr (-), Party Cr (+)
           // - Purchase (2): Purchase Dr (-), Tax Dr (-), Party Cr (+)
-          // - Debit Note / Purchase Return (5): Party Dr (-), Debit Note Cr (+), Tax Cr (+)
+          // - Debit Note / Purchase Return (23): Party Dr (-), Debit Note Cr (+), Tax Cr (+)
           // - Receipt (3): Cash Dr (-), Party Cr (+)
           // - Payment (4) / Expense (7): Party/Expense Dr (-), Cash Cr (+)
-          const isPartyDebit = txnTypeNum === 1 || txnTypeNum === 10 || txnTypeNum === 5 || txnTypeNum === 4 || txnTypeNum === 7;
+          const isPartyDebit = txnTypeNum === 1 || txnTypeNum === 10 || txnTypeNum === 101 || txnTypeNum === 23 || txnTypeNum === 4 || txnTypeNum === 7;
           const partyName = String(t.party_name || 'Cash').trim();
           const state = String(t.txn_place_of_supply || t.party_state || firmState).trim();
           const tallyDate = formatTallyDate(t.txn_date);
@@ -1166,9 +1169,9 @@ export class TallyXmlService {
           const partyDeemedPos = isPartyDebit ? 'Yes' : 'No';
           const itemDeemedPos = isPartyDebit ? 'No' : 'Yes';
           const acctLedger =
-            txnTypeNum === 1 || txnTypeNum === 10 ? 'Sales' :
-            txnTypeNum === 6 ? 'Credit Note' :
-            txnTypeNum === 5 ? 'Debit Note' :
+            txnTypeNum === 1 || txnTypeNum === 10 || txnTypeNum === 101 ? 'Sales' :
+            txnTypeNum === 21 ? 'Credit Note' :
+            txnTypeNum === 23 ? 'Debit Note' :
             txnTypeNum === 3 || txnTypeNum === 4 || txnTypeNum === 7 ? 'Cash' : 'Purchase';
 
           const cgst = round2(Number(t.txn_cgst_amount) || 0);

@@ -17,7 +17,7 @@ export interface LineItemInput {
   pricePerUnit: number;
   discountPercent?: number; // 0 to 100
   discountAmount?: number;  // Fixed discount in ₹
-  taxRatePercent: number;   // e.g., 0, 0.25, 3, 5, 12, 18, 28
+  taxRatePercent: number;   // e.g., 0, 0.25, 3, 5, 12, 18, 28, 40
   taxType: 1 | 2;           // 1 = Exclusive, 2 = Inclusive
   cessPercent?: number;     // e.g., 12%
   cessPerUnit?: number;     // e.g., ₹1.5 per unit

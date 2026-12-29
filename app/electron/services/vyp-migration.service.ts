@@ -2027,6 +2027,61 @@ export class VypMigrationService {
                   }
                 );
 
+                // History/tracking tables ONLY — strictly non-additive to kb_items.item_stock_quantity
+                copySimpleTable(
+                  'kb_item_stock_tracking',
+                  'kb_item_stock_tracking',
+                  `CREATE TABLE IF NOT EXISTS kb_item_stock_tracking (
+                    ist_id INTEGER PRIMARY KEY,
+                    item_id INTEGER NOT NULL,
+                    batch_number TEXT DEFAULT '',
+                    serial_number TEXT DEFAULT '',
+                    mrp REAL DEFAULT 0,
+                    expiry_date TEXT,
+                    manufacturing_date TEXT,
+                    size TEXT DEFAULT '',
+                    current_quantity REAL DEFAULT 0,
+                    opening_quantity REAL DEFAULT 0,
+                    ist_type INTEGER DEFAULT 0
+                  );`,
+                  ['ist_id', 'item_id', 'batch_number', 'serial_number', 'mrp', 'expiry_date', 'manufacturing_date', 'size', 'current_quantity', 'opening_quantity', 'ist_type'],
+                  (r) => {
+                    const iid = itemIdMap.get(Number(r.ist_item_id));
+                    if (!iid) return null;
+                    return [
+                      r.ist_id,
+                      iid,
+                      r.ist_batch_number || '',
+                      r.ist_serial_number || '',
+                      Number(r.ist_mrp) || 0,
+                      r.ist_expiry_date || null,
+                      r.ist_manufacturing_date || null,
+                      r.ist_size || '',
+                      Number(r.ist_current_quantity) || 0,
+                      Number(r.ist_opening_quantity) || 0,
+                      Number(r.ist_type) || 0,
+                    ];
+                  }
+                );
+
+                copySimpleTable(
+                  'kb_adjustment_ist_mapping',
+                  'kb_adjustment_ist_mapping',
+                  `CREATE TABLE IF NOT EXISTS kb_adjustment_ist_mapping (
+                    id INTEGER PRIMARY KEY,
+                    ist_id INTEGER NOT NULL,
+                    adjustment_id INTEGER NOT NULL,
+                    qty REAL DEFAULT 0
+                  );`,
+                  ['id', 'ist_id', 'adjustment_id', 'qty'],
+                  (r) => [
+                    r.adjustment_ist_mapping_id,
+                    Number(r.adjustment_ist_mapping_ist_id) || 0,
+                    Number(r.adjustment_ist_mapping_adjustment_id) || 0,
+                    Number(r.adjustment_ist_mapping_qty) || 0,
+                  ]
+                );
+
                 // 6B.9 Safe business-precision flags from kb_settings (never overwrite printer/sync/theme settings)
                 if (tableExists(sourceDb, 'kb_settings') && tableExists(targetConn, 'kb_settings')) {
                   try {
