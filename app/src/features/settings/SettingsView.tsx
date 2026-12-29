@@ -363,7 +363,7 @@ export const SettingsView: React.FC = () => {
       {/* Left Settings Sidebar — independent vertical scroll rail preserving text-sm font size */}
       <aside
         className={`w-full shrink-0 flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 shadow-xs transition-all duration-200 lg:h-full lg:min-h-0 overflow-hidden ${
-          isSettingsNavCollapsed ? 'lg:w-14' : 'lg:w-64 xl:w-[268px]'
+          isSettingsNavCollapsed ? 'lg:w-14' : 'lg:w-72 xl:w-[296px]'
         }`}
       >
         {/* Fixed Collapse / Expand header button */}

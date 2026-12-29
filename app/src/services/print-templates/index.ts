@@ -1,6 +1,7 @@
 import {
   NormalizedPrintDocument,
   NormalizedTemplateLineItem,
+  PrintToggleFlags,
   buildHsnTaxMatrix,
   buildSlabSummary,
   derivePanFromGstin,
@@ -59,10 +60,19 @@ export function buildNormalizedPrintDocument(
     const discountAmt = round2(Number(li.lineitem_discount_amount ?? li.discount ?? 0) || 0);
     const discountPct = round2(Number(li.lineitem_discount_percent ?? li.discountPercent ?? 0) || 0);
     const total = round2(Number(li.total_amount ?? li.lineitem_total_amount ?? li.amount ?? qty * rate - discountAmt) || 0);
-    const taxAmt = round2(Number(li.lineitem_tax_amount ?? li.taxAmount ?? 0) || 0);
-    const taxable = round2(Number(li.lineitem_taxable_amount ?? (total - taxAmt)) || 0);
+    const rawTaxAmt = round2(Number(li.lineitem_tax_amount ?? li.taxAmount ?? 0) || 0);
+    const explicitTaxRate = Number(li.tax_rate ?? li.lineitem_tax_percent ?? li.taxPercent ?? 0) || 0;
+    const taxAmt =
+      rawTaxAmt > 0.001
+        ? rawTaxAmt
+        : explicitTaxRate > 0 && total > 0
+          ? round2(total - total / (1 + explicitTaxRate / 100))
+          : 0;
+    const taxable = round2(
+      li.lineitem_taxable_amount != null ? Number(li.lineitem_taxable_amount) : total - taxAmt
+    );
     const derivedRate = taxable > 0 && taxAmt > 0 ? round2((taxAmt / taxable) * 100) : 0;
-    const taxRate = round2(Number(li.tax_rate ?? li.lineitem_tax_percent ?? li.taxPercent ?? derivedRate) || 0);
+    const taxRate = round2(explicitTaxRate || derivedRate);
     return {
       index: idx + 1,
       name: String(li.item_name || li.name || 'Item').trim(),
@@ -116,7 +126,28 @@ export function buildNormalizedPrintDocument(
     opts.mode
   );
 
+  const flags: PrintToggleFlags = {
+    showCompanyName: config?.showCompanyName !== false,
+    showCompanyAddress: config?.showCompanyAddress !== false,
+    showCompanyPhone: config?.showCompanyPhone !== false,
+    showCompanyGstin: config?.showCompanyGstin !== false,
+    showItemSNo: opts.mode === 'thermal' ? config?.thermalShowItemSNo !== false : true,
+    showHsn: Boolean(config?.colHsn),
+    showMrp: Boolean(config?.colMrp),
+    showDiscount: config?.colDiscount !== false,
+    showUnit: opts.mode === 'thermal' ? config?.thermalShowUnit !== false : config?.colUnit !== false,
+    showTotalQty: config?.thermalShowTotalQty !== false,
+    showDecimal: config?.thermalShowDecimal !== false,
+    showTaxBreakup: Boolean(config?.showTaxBreakup),
+    showYouSaved: config?.showYouSaved !== false,
+    showPaymentMode: (opts.mode === 'thermal' ? config?.thermalShowPaymentMode : config?.showPaymentMode) !== false && config?.showPaymentMode !== false,
+    showUpiQr: Boolean(config?.showUpiQr !== false && (opts.mode !== 'thermal' || (config?.thermalShowUpiQr ?? true))),
+    showFooterNote: config?.showFooterNote !== false,
+    showGreeting: config?.thermalShowGreeting !== false,
+  };
+
   return {
+    flags,
     docTitle: resolveDynamicDocTitle(txnType, totalTax),
     copyLabel: 'ORIGINAL FOR RECIPIENT',
     invoiceNo: String(txn.txn_ref_number_char || txn.refNumber || txn.txn_id || '').trim(),

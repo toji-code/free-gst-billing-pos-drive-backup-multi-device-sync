@@ -45,7 +45,28 @@ export interface NormalizedTemplateLineItem {
   total: number;
 }
 
+export interface PrintToggleFlags {
+  showCompanyName: boolean;
+  showCompanyAddress: boolean;
+  showCompanyPhone: boolean;
+  showCompanyGstin: boolean;
+  showItemSNo: boolean;
+  showHsn: boolean;
+  showMrp: boolean;
+  showDiscount: boolean;
+  showUnit: boolean;
+  showTotalQty: boolean;
+  showDecimal: boolean;
+  showTaxBreakup: boolean;
+  showYouSaved: boolean;
+  showPaymentMode: boolean;
+  showUpiQr: boolean;
+  showFooterNote: boolean;
+  showGreeting: boolean;
+}
+
 export interface NormalizedPrintDocument {
+  flags: PrintToggleFlags;
   docTitle: string;
   copyLabel: string;
   invoiceNo: string;
@@ -219,13 +240,14 @@ export function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
 
-export function fmtMoney(n: number, symbol = '₹'): string {
-  const val = round2(n);
-  return `${symbol}${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export function fmtMoney(n: number, symbol = '₹', decimals = 2): string {
+  const val = decimals === 0 ? Math.round(Number(n) || 0) : round2(n);
+  return `${symbol}${val.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 }
 
-export function fmtNum(n: number): string {
-  return round2(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function fmtNum(n: number, decimals = 2): string {
+  const val = decimals === 0 ? Math.round(Number(n) || 0) : round2(n);
+  return val.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 export function buildHsnTaxMatrix(
@@ -322,14 +344,14 @@ export function renderResponsiveQrBlock(
   doc: NormalizedPrintDocument,
   opts?: { sizePx?: number; label?: string; boxed?: boolean }
 ): string {
-  // Block merchant collection QR on Purchase / Purchase-Return docs and paid bills
-  if (doc.isPurchaseDoc || doc.balanceAmount <= 0.01 || !doc.upiQrDataUrl) return '';
+  // Block merchant collection QR on Purchase / Purchase-Return docs, paid bills, or when toggled off
+  if (!doc.flags?.showUpiQr || doc.isPurchaseDoc || doc.balanceAmount <= 0.01 || !doc.upiQrDataUrl) return '';
   const size = opts?.sizePx || 88;
   const label = escapeHtml(opts?.label || 'Pay using UPI');
   const boxStyle = opts?.boxed
     ? 'border:1px solid #cbd5e1;border-radius:6px;padding:6px;background:#fff;'
     : 'padding:2px;';
-  return `<div class="no-break" style="display:inline-flex;flex-direction:column;align-items:center;text-align:center;max-width:100%;${boxStyle}">
+  return `<div data-testid="upi-qr-block" class="no-break" style="display:inline-flex;flex-direction:column;align-items:center;text-align:center;max-width:100%;${boxStyle}">
     <img src="${escapeHtml(doc.upiQrDataUrl)}" alt="UPI QR" style="width:clamp(56px,${size}px,100%);height:auto;aspect-ratio:1/1;image-rendering:pixelated;display:block;" />
     <div style="font-size:9px;font-weight:700;margin-top:3px;color:#0f172a;">${label}</div>
     ${doc.upiId ? `<div style="font-size:8px;color:#475569;max-width:140px;overflow-wrap:anywhere;">${escapeHtml(doc.upiId)}</div>` : ''}
@@ -365,7 +387,7 @@ export function basePrintCss(paper: 'A4' | 'A5' = 'A4'): string {
 }
 
 export function renderHsnMatrixHtml(doc: NormalizedPrintDocument, accent = '#0f172a', headerBg = '#f8fafc'): string {
-  if (!doc.hsnMatrix.rows.length) return '';
+  if (!doc.flags?.showTaxBreakup || !doc.hsnMatrix.rows.length) return '';
   const isInter = doc.isInterState;
   const rowsHtml = doc.hsnMatrix.rows
     .map(

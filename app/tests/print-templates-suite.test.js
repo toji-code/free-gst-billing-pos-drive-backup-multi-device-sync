@@ -8,10 +8,52 @@ const path = require('node:path');
 const { buildThermalEscPosBuffer } = require('../dist-electron/electron/services/escpos-builder');
 const { DEFAULT_PRINT_CONFIG } = require('../dist-electron/src/types/print');
 
-test('SettingsView restores expanded inner sidebar width to lg:w-64 xl:w-[268px] while keeping lg:w-14 rail', () => {
+test('SettingsView widens expanded inner sidebar to lg:w-72 xl:w-[296px] while keeping lg:w-14 rail', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'SettingsView.tsx'), 'utf8');
-  assert.ok(src.includes("isSettingsNavCollapsed ? 'lg:w-14' : 'lg:w-64 xl:w-[268px]'"));
+  assert.ok(src.includes("isSettingsNavCollapsed ? 'lg:w-14' : 'lg:w-72 xl:w-[296px]'"));
   assert.ok(src.includes('overscroll-contain'));
+});
+
+test('PrintTemplateGalleryModal renders distinct data-preview-template cards for all 10 Regular & 7 Thermal templates', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintTemplateGalleryModal.tsx'), 'utf8');
+  const allIds = [
+    'regular_classic_gst',
+    'regular_crimson_retail',
+    'regular_corporate_teal',
+    'regular_tally_einvoice',
+    'regular_wave_premium',
+    'regular_sky_executive',
+    'regular_blueprint_grid',
+    'regular_modern_garments',
+    'regular_mono_laser',
+    'regular_compact_a5',
+    'thermal_gst_detailed',
+    'thermal_compact',
+    'thermal_bold_header',
+    'thermal_minimal',
+    'thermal_ascii_matrix',
+    'thermal_supermarket_card',
+    'thermal_gst_pro_boxed',
+  ];
+  for (const id of allIds) {
+    assert.ok(src.includes(`data-preview-template="${id}"`), `Missing distinct gallery preview for ${id}`);
+  }
+  assert.equal(src.includes('Product A'), false, 'Must not use identical dummy Product A card');
+});
+
+test('print-templates engine wires all customization flags, real tax derivation, and unpaid-only QR testid', () => {
+  const helpers = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-templates', 'helpers.ts'), 'utf8');
+  const index = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-templates', 'index.ts'), 'utf8');
+  const thermal = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-templates', 'thermal', 'index.ts'), 'utf8');
+  assert.ok(helpers.includes('export interface PrintToggleFlags'));
+  assert.ok(helpers.includes('data-testid="upi-qr-block"'));
+  assert.ok(helpers.includes('!doc.flags?.showTaxBreakup || !doc.hsnMatrix.rows.length'));
+  assert.ok(helpers.includes('!doc.flags?.showUpiQr || doc.isPurchaseDoc || doc.balanceAmount <= 0.01'));
+  assert.ok(index.includes('const flags: PrintToggleFlags'));
+  assert.ok(index.includes('total - total / (1 + explicitTaxRate / 100)'));
+  for (const flag of ['showCompanyName', 'showCompanyAddress', 'showCompanyPhone', 'showCompanyGstin', 'showItemSNo', 'showHsn', 'showMrp', 'showDiscount', 'showUnit', 'showTotalQty', 'showTaxBreakup', 'showYouSaved', 'showPaymentMode', 'showFooterNote', 'showGreeting']) {
+    assert.ok(thermal.includes(`doc.flags.${flag}`), `Thermal renderer missing toggle gate for ${flag}`);
+  }
 });
 
 test('print-templates registry defines exactly 10 Regular and 7 Thermal unique templates', () => {
