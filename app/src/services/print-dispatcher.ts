@@ -34,13 +34,26 @@ export interface ThermalDocumentPayload {
   refNumber: string;
   date: string;
   partyName?: string;
-  lines: Array<{ name: string; qty: number; rate: number; amount: number; hsn?: string }>;
+  paymentMode?: string;
+  lines: Array<{
+    name: string;
+    qty: number;
+    unit?: string;
+    mrp?: number;
+    rate: number;
+    discount?: number;
+    taxPercent?: number;
+    amount: number;
+    hsn?: string;
+  }>;
   subtotal?: number;
   discountAmount?: number;
   taxAmount?: number;
   grandTotal: number;
   paidAmount?: number;
   balanceDue?: number;
+  youSaved?: number;
+  greetingText?: string;
   footerNote?: string;
   upiQrData?: string;
 }
@@ -55,6 +68,35 @@ function escapeHtml(text: unknown): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+/** Exact printable width in mm so 80mm rolls print centered inside 68mm with zero edge clipping. */
+export function resolveThermalPrintableWidthMm(
+  paperSize?: string,
+  customWidthMm?: number
+): number {
+  if (paperSize === '2inch') return 48;
+  if (paperSize === '4inch') return 88;
+  if (paperSize === 'custom' && customWidthMm && customWidthMm > 30) {
+    return Math.min(120, Math.max(32, Math.round(customWidthMm)));
+  }
+  return 68;
+}
+
+/** Computes total customer savings from (MRP - rate) * qty + item discounts + bill discount. */
+export function computeInvoiceSavings(
+  lines: Array<{ qty: number; mrp?: number; rate: number; discount?: number }>,
+  billDiscount = 0,
+  explicitSaved?: number
+): number {
+  if (typeof explicitSaved === 'number' && explicitSaved > 0) {
+    return Number(explicitSaved.toFixed(2));
+  }
+  const lineSavings = lines.reduce((sum, li) => {
+    const mrpGain = li.mrp && li.mrp > li.rate ? (li.mrp - li.rate) * li.qty : 0;
+    return sum + mrpGain + (li.discount || 0);
+  }, 0);
+  return Number((lineSavings + Math.max(0, billDiscount)).toFixed(2));
 }
 
 function buildUpiUri(config: PrintConfig, amount: number, companyName: string): string | undefined {
@@ -79,10 +121,38 @@ export function mapToThermalDoc(
 
   const grandTotal = Number(txn.txn_total_amount ?? txn.txn_cash_amount ?? txn.grandTotal ?? 0) || 0;
   const paidAmount = Number(txn.txn_cash_amount ?? txn.paidAmount ?? 0) || 0;
-  const balanceDue = Number(txn.txn_balance_amount ?? txn.balanceDue ?? Math.max(0, grandTotal - paidAmount)) || 0;
+  const balanceDue =
+    Number(txn.txn_balance_amount ?? txn.balanceDue ?? Math.max(0, grandTotal - paidAmount)) || 0;
+  const billDiscount = Number(txn.txn_discount_amount ?? txn.discountAmount ?? 0) || 0;
   const companyName = String(company?.name || txn.firm_name || 'BUSINESS').trim();
   const qrAmount = config.upiQrOnlyWhenBalanceDue && balanceDue > 0 ? balanceDue : grandTotal;
   const cleanFooter = String(config.thermalFooterText || '').trim();
+  const greetingText =
+    config.thermalShowGreeting !== false
+      ? String(config.thermalGreetingText ?? 'Thank you! Visit Again').trim()
+      : '';
+
+  const mappedLines = rawLines.map((li: any) => {
+    const qty = Number(li.lineitem_qty ?? li.qty ?? 1) || 1;
+    const rate = Number(li.lineitem_price_per_unit ?? li.rate ?? 0) || 0;
+    const mrp = Number(li.lineitem_mrp ?? li.mrp ?? 0) || 0;
+    const discount = Number(li.lineitem_discount_amount ?? li.discount ?? 0) || 0;
+    const taxPercent = Number(li.lineitem_tax_percent ?? li.taxPercent ?? 0) || 0;
+    const amount = Number(li.lineitem_total_amount ?? li.amount ?? qty * rate - discount) || 0;
+    return {
+      name: String(li.item_name ?? li.lineitem_description ?? li.name ?? 'Item'),
+      qty,
+      unit: li.unit_short_name || li.unit || undefined,
+      mrp: mrp > 0 ? mrp : undefined,
+      rate,
+      discount: discount > 0 ? discount : undefined,
+      taxPercent: taxPercent > 0 ? taxPercent : undefined,
+      amount,
+      hsn: li.lineitem_hsn_sac_code || li.hsn || undefined,
+    };
+  });
+
+  const explicitSaved = Number(txn.you_saved ?? data?.youSaved ?? 0) || undefined;
 
   return {
     companyName,
@@ -93,30 +163,22 @@ export function mapToThermalDoc(
     refNumber: String(txn.txn_ref_number_char || txn.refNumber || 'DOC'),
     date: String(txn.txn_date || txn.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
     partyName: txn.party_name || txn.full_name || data?.partyName || undefined,
-    lines: rawLines.map((li: any) => {
-      const qty = Number(li.lineitem_qty ?? li.qty ?? 1) || 1;
-      const rate = Number(li.lineitem_price_per_unit ?? li.rate ?? 0) || 0;
-      const amount = Number(li.lineitem_total_amount ?? li.amount ?? qty * rate) || 0;
-      return {
-        name: String(li.item_name ?? li.lineitem_description ?? li.name ?? 'Item'),
-        qty,
-        rate,
-        amount,
-        hsn: li.lineitem_hsn_sac_code || li.hsn || undefined,
-      };
-    }),
+    paymentMode: txn.payment_type_name || data?.paymentMode || undefined,
+    lines: mappedLines,
     subtotal: Number(txn.txn_sub_total ?? txn.subtotal ?? grandTotal) || grandTotal,
-    discountAmount: Number(txn.txn_discount_amount ?? txn.discountAmount ?? 0) || 0,
+    discountAmount: billDiscount,
     taxAmount: Number(txn.txn_tax_amount ?? txn.taxAmount ?? 0) || 0,
     grandTotal,
     paidAmount,
     balanceDue,
+    youSaved: computeInvoiceSavings(mappedLines, billDiscount, explicitSaved),
+    greetingText: greetingText || undefined,
     footerNote: cleanFooter || undefined,
     upiQrData: buildUpiUri(config, qrAmount, companyName),
   };
 }
 
-/** Pure deterministic HTML builder for invoices/vouchers/reports (zero React DOM scraping). */
+/** Pure deterministic HTML builder for Thermal Driver, Regular A4/A5, PDF Export, and Settings Live Preview. */
 export function buildDeterministicPrintHtml(
   kind: DispatchPrintKind,
   data: any,
@@ -141,7 +203,10 @@ export function buildDeterministicPrintHtml(
 
   if (kind === 'report' && data?.columns && data?.rows) {
     const headerCells = (data.columns as any[])
-      .map((c) => `<th style="text-align:${c.align || 'left'};padding:6px 8px;border-bottom:1.5px solid #0f172a;">${escapeHtml(c.label)}</th>`)
+      .map(
+        (c) =>
+          `<th style="text-align:${c.align || 'left'};padding:6px 8px;border-bottom:1.5px solid #0f172a;">${escapeHtml(c.label)}</th>`
+      )
       .join('');
     const bodyRows = (data.rows as Record<string, any>[])
       .map(
@@ -179,12 +244,18 @@ export function buildDeterministicPrintHtml(
   const doc = mapToThermalDoc(data, config, company);
   const thermalTpl = config.thermalTheme || 'theme2';
   const regularTpl = config.regularTheme || 'tally';
+  const printableWidthMm = resolveThermalPrintableWidthMm(
+    config.thermalPageSize,
+    config.thermalCustomWidthMm
+  );
   const isBoldHeader = isThermal && thermalTpl === 'theme4';
-  const isCompact = (isThermal && thermalTpl === 'theme3') || (!isThermal && regularTpl === 'compact-half');
+  const isCompact =
+    (isThermal && thermalTpl === 'theme3') || (!isThermal && regularTpl === 'compact-half');
   const isExecRegular = !isThermal && regularTpl === 'modern';
   const isGridRegular = !isThermal && (regularTpl === 'tally' || regularTpl === 'distributor-grid');
-  const cellPad = isCompact ? '2px 3px' : '4px 6px';
+  const cellPad = isCompact ? '2px 2px' : '4px 5px';
   const tableBorderStyle = isGridRegular ? 'border:1px solid #334155;' : '';
+  const fmt = (n: number) => (config.thermalShowDecimal === false && isThermal ? String(Math.round(n)) : n.toFixed(2));
 
   const weight = isThermal
     ? config.thermalDarkness === 'extra-dark' || isBoldHeader
@@ -193,50 +264,97 @@ export function buildDeterministicPrintHtml(
         ? 600
         : 700
     : 500;
-  const rowsHtml = doc.lines
+
+  const showMrp = isThermal ? Boolean(config.thermalShowMrp) : Boolean(config.colMrp);
+  const showHsn = isThermal ? Boolean(config.thermalShowHsn) : Boolean(config.colHsn);
+  const showDiscount = isThermal ? Boolean(config.thermalShowDiscount) : Boolean(config.colDiscount);
+  const showYouSaved = isThermal ? Boolean(config.thermalShowYouSaved) : Boolean(config.showYouSaved);
+  const showTaxBreakup = isThermal ? Boolean(config.thermalShowTax) : Boolean(config.showTaxBreakup);
+  const totalQty = doc.lines.reduce((s, li) => s + li.qty, 0);
+
+  // Full GST slab breakup grouping
+  const gstSlabs = new Map<number, { taxable: number; tax: number }>();
+  for (const li of doc.lines) {
+    const pct = li.taxPercent || 0;
+    if (pct <= 0) continue;
+    const taxable = li.amount / (1 + pct / 100);
+    const tax = li.amount - taxable;
+    const cur = gstSlabs.get(pct) || { taxable: 0, tax: 0 };
+    gstSlabs.set(pct, { taxable: cur.taxable + taxable, tax: cur.tax + tax });
+  }
+  const gstRowsHtml = Array.from(gstSlabs.entries())
+    .sort((a, b) => a[0] - b[0])
     .map(
-      (li) => `
+      ([pct, v]) => `
       <tr>
-        <td style="text-align:left;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};${tableBorderStyle}">${escapeHtml(li.name)}</td>
-        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};${tableBorderStyle}">${li.qty}</td>
-        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};${tableBorderStyle}">${li.rate.toFixed(2)}</td>
-        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};${tableBorderStyle}">${li.amount.toFixed(2)}</td>
+        <td style="padding:1px 3px;">${pct}%</td>
+        <td style="text-align:right;padding:1px 3px;">${fmt(v.taxable)}</td>
+        <td style="text-align:right;padding:1px 3px;">${fmt(v.tax / 2)}</td>
+        <td style="text-align:right;padding:1px 3px;">${fmt(v.tax / 2)}</td>
       </tr>`
     )
     .join('');
 
+  const rowsHtml = doc.lines
+    .map((li, idx) => {
+      const subParts: string[] = [];
+      if (showHsn && li.hsn) subParts.push(`HSN:${escapeHtml(li.hsn)}`);
+      if (showMrp && li.mrp) subParts.push(`MRP:${fmt(li.mrp)}`);
+      if (showDiscount && li.discount) subParts.push(`Disc:-${fmt(li.discount)}`);
+      return `
+      <tr>
+        <td style="text-align:left;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};word-wrap:break-word;${tableBorderStyle}">
+          ${config.thermalShowItemSNo ? `${idx + 1}. ` : ''}${escapeHtml(li.name)}
+          ${subParts.length ? `<div style="font-size:0.82em;font-weight:600;">${subParts.join(' • ')}</div>` : ''}
+        </td>
+        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};white-space:nowrap;${tableBorderStyle}">${li.qty}${config.thermalShowUnit && li.unit ? ` ${escapeHtml(li.unit)}` : ''}</td>
+        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};white-space:nowrap;${tableBorderStyle}">${fmt(li.rate)}</td>
+        <td style="text-align:right;padding:${cellPad};border-bottom:1px solid ${isThermal ? '#000' : '#e2e8f0'};white-space:nowrap;${tableBorderStyle}">${fmt(li.amount)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const wrapperStyle = isThermal
+    ? `width:${printableWidthMm}mm;max-width:100%;margin:0 auto;padding:1mm 1.5mm;box-sizing:border-box;font-family:"Courier New",Consolas,monospace;color:#000;-webkit-font-smoothing:none;font-weight:${weight};`
+    : `font-family:Inter,Arial,sans-serif;color:#000;font-weight:${weight};padding:${isCompact ? '6px' : '10px'};`;
+
   const bodyHtml = `
-    <div data-template="${escapeHtml(isThermal ? thermalTpl : regularTpl)}" style="font-family:${isThermal ? '"Courier New",Consolas,monospace' : 'Inter,Arial,sans-serif'};color:#000;font-weight:${weight};padding:${isThermal ? '2mm' : isCompact ? '6px' : '10px'};">
+    <div data-template="${escapeHtml(isThermal ? thermalTpl : regularTpl)}" data-width-mm="${isThermal ? printableWidthMm : ''}" style="${wrapperStyle}">
       <div style="text-align:center;${isExecRegular ? 'background:#0f172a;color:#fff;padding:10px;border-radius:6px;' : isBoldHeader ? 'border-bottom:2px solid #000;padding-bottom:4px;' : ''}">
-        <div style="font-size:${isThermal ? (isBoldHeader ? '16px' : '14px') : isCompact ? '15px' : '18px'};font-weight:800;">${escapeHtml(doc.companyName)}</div>
-        ${doc.companyAddress ? `<div style="font-size:11px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
-        ${doc.companyPhone ? `<div style="font-size:11px;">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
-        ${doc.companyGstin ? `<div style="font-size:11px;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
+        ${config.showCompanyName !== false ? `<div style="font-size:${isThermal ? (isBoldHeader ? '15px' : '13px') : isCompact ? '15px' : '18px'};font-weight:800;">${escapeHtml(doc.companyName)}</div>` : ''}
+        ${config.showCompanyAddress !== false && doc.companyAddress ? `<div style="font-size:10px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
+        ${config.showCompanyPhone !== false && doc.companyPhone ? `<div style="font-size:10px;">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
+        ${config.showCompanyGstin !== false && doc.companyGstin ? `<div style="font-size:10px;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
       </div>
-      <hr style="border:0;border-top:${isBoldHeader ? '2px dashed' : '1.5px solid'} #000;margin:6px 0;" />
-      <div style="display:flex;justify-content:space-between;font-size:${isCompact ? '10px' : '11px'};">
+      <hr style="border:0;border-top:${isBoldHeader ? '2px dashed' : '1.5px solid'} #000;margin:4px 0;" />
+      <div style="display:flex;justify-content:space-between;font-size:${isCompact ? '9.5px' : '10.5px'};">
         <span><strong>Bill:</strong> ${escapeHtml(doc.refNumber)}</span>
         <span>${escapeHtml(doc.date)}</span>
       </div>
-      ${doc.partyName ? `<div style="font-size:11px;margin-top:2px;"><strong>Party:</strong> ${escapeHtml(doc.partyName)}</div>` : ''}
-      <table style="width:100%;border-collapse:collapse;font-size:${isCompact ? '10px' : '11px'};margin-top:6px;${tableBorderStyle}">
+      ${doc.partyName ? `<div style="font-size:10px;margin-top:1px;"><strong>Party:</strong> ${escapeHtml(doc.partyName)}</div>` : ''}
+      <table style="table-layout:fixed;width:100%;border-collapse:collapse;font-size:${isCompact ? '9.5px' : '10.5px'};margin-top:4px;word-wrap:break-word;${tableBorderStyle}">
         <thead>
           <tr style="border-bottom:1.5px solid #000;${isGridRegular ? 'background:#f1f5f9;' : ''}">
-            <th style="text-align:left;padding:${cellPad};${tableBorderStyle}">ITEM</th>
-            <th style="text-align:right;padding:${cellPad};${tableBorderStyle}">QTY</th>
-            <th style="text-align:right;padding:${cellPad};${tableBorderStyle}">RATE</th>
-            <th style="text-align:right;padding:${cellPad};${tableBorderStyle}">AMT</th>
+            <th style="width:44%;text-align:left;padding:${cellPad};${tableBorderStyle}">ITEM</th>
+            <th style="width:16%;text-align:right;padding:${cellPad};${tableBorderStyle}">QTY</th>
+            <th style="width:18%;text-align:right;padding:${cellPad};${tableBorderStyle}">RATE</th>
+            <th style="width:22%;text-align:right;padding:${cellPad};${tableBorderStyle}">AMT</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      <div style="margin-top:8px;font-size:12px;">
-        ${doc.taxAmount && doc.taxAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>GST Tax</span><span>Rs. ${doc.taxAmount.toFixed(2)}</span></div>` : ''}
-        <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;margin-top:2px;${isBoldHeader ? 'border:1.5px solid #000;padding:3px 6px;' : ''}"><span>TOTAL</span><span>Rs. ${doc.grandTotal.toFixed(2)}</span></div>
-        ${doc.paidAmount && doc.paidAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Received</span><span>Rs. ${doc.paidAmount.toFixed(2)}</span></div>` : ''}
-        ${doc.balanceDue && doc.balanceDue > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Balance Due</span><span>Rs. ${doc.balanceDue.toFixed(2)}</span></div>` : ''}
+      ${config.thermalShowTotalQty !== false ? `<div style="display:flex;justify-content:space-between;font-size:10px;margin-top:3px;"><span>Items: ${doc.lines.length}</span><span>Total Qty: ${totalQty}</span></div>` : ''}
+      <div style="margin-top:4px;font-size:11px;border-top:1px dashed #000;padding-top:3px;">
+        ${doc.discountAmount && doc.discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-Rs. ${fmt(doc.discountAmount)}</span></div>` : ''}
+        ${doc.taxAmount && doc.taxAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>GST Tax</span><span>Rs. ${fmt(doc.taxAmount)}</span></div>` : ''}
+        <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800;margin-top:2px;${isBoldHeader ? 'border:1.5px solid #000;padding:2px 5px;' : ''}"><span>TOTAL</span><span>Rs. ${fmt(doc.grandTotal)}</span></div>
+        ${doc.paidAmount && doc.paidAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:10px;"><span>Received</span><span>Rs. ${fmt(doc.paidAmount)}</span></div>` : ''}
+        ${doc.balanceDue && doc.balanceDue > 0 ? `<div style="display:flex;justify-content:space-between;font-size:10px;"><span>Balance Due</span><span>Rs. ${fmt(doc.balanceDue)}</span></div>` : ''}
+        ${config.thermalShowPaymentMode !== false && doc.paymentMode ? `<div style="font-size:9.5px;margin-top:2px;">Mode: ${escapeHtml(doc.paymentMode)}</div>` : ''}
       </div>
-      ${doc.footerNote ? `<hr style="border:0;border-top:1px dashed #000;margin:6px 0;" /><div style="text-align:center;font-size:10.5px;">${escapeHtml(doc.footerNote)}</div>` : ''}
+      ${showYouSaved && doc.youSaved && doc.youSaved > 0.01 ? `<div data-testid="you-saved-banner" style="text-align:center;font-size:10.5px;font-weight:800;border:1.5px solid #000;padding:2px 4px;margin-top:4px;">*** YOU SAVED ₹${fmt(doc.youSaved)} ***</div>` : ''}
+      ${showTaxBreakup && gstRowsHtml ? `<table data-testid="gst-breakup-table" style="width:100%;border-collapse:collapse;font-size:9px;margin-top:4px;border-top:1px dashed #000;border-bottom:1px dashed #000;"><thead><tr><th style="text-align:left;padding:1px 3px;">GST%</th><th style="text-align:right;padding:1px 3px;">Taxable</th><th style="text-align:right;padding:1px 3px;">CGST</th><th style="text-align:right;padding:1px 3px;">SGST</th></tr></thead><tbody>${gstRowsHtml}</tbody></table>` : ''}
+      ${doc.greetingText || doc.footerNote ? `<div style="text-align:center;font-size:9.5px;margin-top:5px;border-top:1px dashed #000;padding-top:3px;">${doc.greetingText ? `<div data-testid="greeting-line">${escapeHtml(doc.greetingText)}</div>` : ''}${doc.footerNote ? `<div data-testid="footer-note">${escapeHtml(doc.footerNote)}</div>` : ''}</div>` : ''}
     </div>`;
 
   return buildPrintableHtmlDocument({
@@ -281,7 +399,6 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
   );
   const docTitle = req.title || req.data?.transaction?.txn_ref_number_char || req.data?.title || 'Document';
 
-  // Double-click cooldown guard
   const dedupeKey = `${req.module}:${req.kind}:${docTitle}:${mode}:${deviceName}`;
   const now = Date.now();
   if (lastPrintKey === dedupeKey && now - lastPrintAt < DOUBLE_CLICK_COOLDOWN_MS) {
@@ -298,15 +415,25 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
 
     if (isThermal && config.thermalEngine === 'escpos' && typeof apiAny?.printEscPos === 'function') {
       const thermalDoc = mapToThermalDoc(req.data, config, companyMeta);
-      const rollWidth: '58mm' | '80mm' = config.thermalPageSize === '2inch' ? '58mm' : '80mm';
+      const rollWidth =
+        config.thermalPageSize === '2inch'
+          ? '2inch'
+          : config.thermalPageSize === '4inch'
+            ? '4inch'
+            : config.thermalPageSize === 'custom'
+              ? 'custom'
+              : '3inch';
       const res = await apiAny.printEscPos(thermalDoc, {
         deviceName: deviceName || undefined,
         rollWidth,
+        customChars: config.thermalCustomChars || 48,
         darkness: config.thermalDarkness || 'dark',
         thermalTheme: config.thermalTheme || 'theme2',
         autoCut: Boolean(config.thermalAutoCut),
+        extraLines: Math.max(0, Math.min(5, Number(config.thermalExtraLines ?? 0))),
         openDrawer: Boolean(config.thermalOpenCashDrawer),
         showUpiQr: Boolean(config.showUpiQr && thermalDoc.upiQrData),
+        showYouSaved: Boolean(config.thermalShowYouSaved),
         copies,
       });
       if (!res?.success) {
@@ -319,7 +446,7 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
 
     const html = buildDeterministicPrintHtml(req.kind, req.data, config, companyMeta, isThermal, docTitle);
     const paperSize = isThermal
-      ? (config.thermalPageSize as '2inch' | '3inch' | '4inch') || '3inch'
+      ? (config.thermalPageSize as '2inch' | '3inch' | '4inch' | 'custom') || '3inch'
       : (config.paperSize as 'A4' | 'A5') || 'A4';
 
     if (typeof apiAny?.printDirectHtml === 'function') {
@@ -328,8 +455,10 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
         mode,
         deviceName: deviceName || undefined,
         paperSize,
+        customWidthMm: isThermal ? config.thermalCustomWidthMm : undefined,
         copies,
         autoCut: isThermal ? Boolean(config.thermalAutoCut) : false,
+        forceDriverRawCut: isThermal ? Boolean(config.forceDriverRawCut) : false,
         darkness: config.thermalDarkness || 'dark',
       });
       if (!res?.success) {

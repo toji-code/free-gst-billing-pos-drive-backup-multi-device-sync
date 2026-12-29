@@ -71,10 +71,13 @@ export interface ExportPdfOptions {
   marginRightMm?: number;
 }
 
-function resolveThermalWidthMm(paperSize?: string): number {
-  if (paperSize === '2inch') return 58;
-  if (paperSize === '4inch') return 104;
-  return 80; // default 3inch (80mm roll)
+function resolveThermalWidthMm(paperSize?: string, customWidthMm?: number): number {
+  if (paperSize === '2inch') return 48;
+  if (paperSize === '4inch') return 88;
+  if (paperSize === 'custom' && customWidthMm && customWidthMm > 30) {
+    return Math.min(120, Math.max(32, Math.round(customWidthMm)));
+  }
+  return 68; // default 3inch (fits standard 80mm rolls with zero edge clipping)
 }
 
 /**
@@ -303,9 +306,11 @@ export class PrintService {
       html: string;
       mode: 'thermal' | 'normal';
       deviceName?: string;
-      paperSize?: 'A4' | 'A5' | '58mm' | '80mm' | '2inch' | '3inch' | '4inch';
+      paperSize?: 'A4' | 'A5' | '58mm' | '80mm' | '2inch' | '3inch' | '4inch' | 'custom';
+      customWidthMm?: number;
       copies?: number;
       autoCut?: boolean;
+      forceDriverRawCut?: boolean;
       darkness?: 'normal' | 'dark' | 'extra-dark';
     }
   ): Promise<{ success: boolean; printerUsed: string; error?: string }> {
@@ -376,7 +381,8 @@ export class PrintService {
       copies: params.copies ?? 1,
     });
 
-    if (res.success && params.mode === 'thermal' && params.autoCut) {
+    // Only fire an extra raw cut in Driver Mode when explicitly enabled (prevents double-cut paper waste)
+    if (res.success && params.mode === 'thermal' && params.autoCut && params.forceDriverRawCut) {
       await sendRawCutCommand(resolvedDevice).catch(() => undefined);
     }
 
@@ -428,8 +434,8 @@ export class PrintService {
           if (typeof measuredPx === 'number' && measuredPx > 20) {
             const widthMm = resolveThermalWidthMm(options.paperSize);
             const heightMicrons = Math.max(
-              40_000,
-              Math.min(2_000_000, Math.round(measuredPx * 264.583 + 6_000))
+              35_000,
+              Math.min(2_000_000, Math.round(measuredPx * 264.583 + 2_000))
             );
             pageSize = { width: Math.round(widthMm * 1000), height: heightMicrons };
           }

@@ -230,6 +230,7 @@ export interface PrintConfig {
   thermalTheme: ThermalThemeId;
   thermalMakeDefault: boolean;
   thermalPageSize: PaperSizeThermal;
+  thermalCustomWidthMm?: number;
   thermalCustomChars: number;
   thermalPrinterName: string;
   thermalEngine?: 'driver' | 'escpos';
@@ -237,8 +238,22 @@ export interface PrintConfig {
   thermalTextSize: PrintTextSize;
   thermalBoldHeaders: boolean;
   thermalAutoCut: boolean;
+  forceDriverRawCut?: boolean;
   thermalOpenCashDrawer: boolean;
   thermalExtraLines: number;
+  thermalShowGreeting?: boolean;
+  thermalGreetingText?: string;
+  thermalShowTotalQty?: boolean;
+  thermalShowAmountInWords?: boolean;
+  thermalShowPaymentMode?: boolean;
+  thermalShowDecimal?: boolean;
+  thermalShowItemSNo?: boolean;
+  thermalShowUnit?: boolean;
+  thermalShowExpDate?: boolean;
+  thermalShowMfgDate?: boolean;
+  thermalShowSize?: boolean;
+  thermalShowModelNo?: boolean;
+  thermalShowSerialNo?: boolean;
   thermalCopies: number;
   thermalShowLogo: boolean;
   thermalShowAddress: boolean;
@@ -360,15 +375,30 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalTheme: 'theme2',
   thermalMakeDefault: false,
   thermalPageSize: '3inch',
-  thermalCustomChars: 42,
+  thermalCustomWidthMm: 68,
+  thermalCustomChars: 48,
   thermalPrinterName: '',
   thermalEngine: 'driver',
   thermalDarkness: 'dark',
   thermalTextSize: 'medium',
   thermalBoldHeaders: true,
   thermalAutoCut: true,
+  forceDriverRawCut: false,
   thermalOpenCashDrawer: false,
-  thermalExtraLines: 2,
+  thermalExtraLines: 0,
+  thermalShowGreeting: true,
+  thermalGreetingText: 'Thank you! Visit Again',
+  thermalShowTotalQty: true,
+  thermalShowAmountInWords: false,
+  thermalShowPaymentMode: true,
+  thermalShowDecimal: true,
+  thermalShowItemSNo: false,
+  thermalShowUnit: true,
+  thermalShowExpDate: false,
+  thermalShowMfgDate: false,
+  thermalShowSize: false,
+  thermalShowModelNo: false,
+  thermalShowSerialNo: false,
   thermalCopies: 1,
   thermalShowLogo: false,
   thermalShowAddress: true,

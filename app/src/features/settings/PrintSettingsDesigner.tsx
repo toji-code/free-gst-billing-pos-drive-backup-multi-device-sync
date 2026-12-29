@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  Eye,
+  EyeOff,
   Loader2,
   Printer,
-  RefreshCw,
   Receipt,
+  RefreshCw,
   Settings2,
-  AlertCircle,
 } from 'lucide-react';
 import { usePrintStore } from '../../store/print.store';
 import {
@@ -18,12 +20,18 @@ import {
   ThermalThemeId,
 } from '../../types/print';
 import {
+  buildDeterministicPrintHtml,
+  dispatchPrint,
+  resolveThermalPrintableWidthMm,
+} from '../../services/print-dispatcher';
+import {
   getTemplateDisplayName,
   PrintTemplateGalleryModal,
 } from './PrintTemplateGalleryModal';
-import { dispatchPrint } from '../../services/print-dispatcher';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
+
+type SettingsTab = 'thermal' | 'regular' | 'routing';
 
 const MODULE_ROWS: Array<{ key: PrintModuleKey; label: string; hint: string }> = [
   { key: 'sale', label: 'Sale Invoices', hint: 'Standard sales bills' },
@@ -34,32 +42,63 @@ const MODULE_ROWS: Array<{ key: PrintModuleKey; label: string; hint: string }> =
   { key: 'analytics', label: 'Analytics & Bank Statements', hint: 'Executive reports & bank ledgers' },
 ];
 
-const SAMPLE_TEST_BILL = {
-  title: 'TEST RECEIPT',
-  refNumber: 'TEST-001',
+const THERMAL_SIZES: Array<{ id: PaperSizeThermal; label: string; meta: string }> = [
+  { id: '2inch', label: '2" (58mm)', meta: '48mm • 32ch' },
+  { id: '3inch', label: '3" (68mm)', meta: '68mm • 48ch' },
+  { id: '4inch', label: '4" (88mm)', meta: '88mm • 64ch' },
+  { id: 'custom', label: 'Custom', meta: 'mm & chars' },
+];
+
+const SAMPLE_PREVIEW_BILL = {
+  title: 'TAX INVOICE',
+  refNumber: 'INV-0042',
   date: new Date().toISOString().slice(0, 10),
-  partyName: 'Sample Customer',
-  lines: [{ name: 'Sample Item', qty: 1, rate: 100, amount: 100 }],
-  taxAmount: 0,
-  grandTotal: 100,
-  paidAmount: 100,
+  partyName: 'Walk-in Customer',
+  paymentMode: 'UPI / Cash',
+  lines: [
+    { name: 'Basmati Rice 5kg', hsn: '1006', qty: 2, unit: 'BAG', mrp: 650, rate: 580, discount: 40, taxPercent: 5, amount: 1120 },
+    { name: 'Sunflower Oil 1L', hsn: '1512', qty: 1, unit: 'BTL', mrp: 185, rate: 165, discount: 0, taxPercent: 5, amount: 165 },
+    { name: 'Detergent Pack', hsn: '3402', qty: 1, unit: 'PKT', mrp: 240, rate: 210, discount: 10, taxPercent: 18, amount: 200 },
+  ],
+  subtotal: 1535,
+  discountAmount: 50,
+  taxAmount: 91.25,
+  grandTotal: 1485,
+  paidAmount: 1485,
   balanceDue: 0,
 };
 
+const ToggleRow: React.FC<{ label: string; checked: boolean; onChange: (v: boolean) => void }> = ({
+  label,
+  checked,
+  onChange,
+}) => (
+  <label className="flex items-center justify-between gap-2 text-xs text-foreground cursor-pointer py-1">
+    <span>{label}</span>
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      className="h-4 w-4 rounded border-border accent-primary shrink-0"
+    />
+  </label>
+);
+
 export const PrintSettingsDesigner: React.FC = () => {
   const { config, printers, loadConfig, updateConfig, loadPrinters } = usePrintStore();
+  const [activeTab, setActiveTab] = useState<SettingsTab>('thermal');
   const [refreshing, setRefreshing] = useState(false);
-  const [testingThermal, setTestingThermal] = useState(false);
-  const [testingRegular, setTestingRegular] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [galleryMode, setGalleryMode] = useState<'thermal' | 'regular' | null>(null);
+  const [showPreviewMobile, setShowPreviewMobile] = useState(true);
 
   useEffect(() => {
     void loadConfig();
     void loadPrinters();
   }, [loadConfig, loadPrinters]);
 
-  const handleRefreshPrinters = async () => {
+  const handleRefresh = async () => {
     setRefreshing(true);
     setErrorBanner(null);
     try {
@@ -69,41 +108,22 @@ export const PrintSettingsDesigner: React.FC = () => {
     }
   };
 
-  const handleTestThermal = async () => {
-    setTestingThermal(true);
+  const handleTest = async (mode: 'thermal' | 'normal') => {
+    setTesting(true);
     setErrorBanner(null);
     try {
       const res = await dispatchPrint({
-        module: 'pos',
+        module: mode === 'thermal' ? 'pos' : 'reports',
         kind: 'sale',
-        title: 'Thermal Test Print',
-        forceMode: 'thermal',
-        data: SAMPLE_TEST_BILL,
+        title: mode === 'thermal' ? 'Thermal Test Print' : 'Regular Test Print',
+        forceMode: mode,
+        data: SAMPLE_PREVIEW_BILL,
       });
       if (!res.success) {
-        setErrorBanner(res.error || 'Thermal test print failed.');
+        setErrorBanner(res.error || 'Test print failed.');
       }
     } finally {
-      setTestingThermal(false);
-    }
-  };
-
-  const handleTestRegular = async () => {
-    setTestingRegular(true);
-    setErrorBanner(null);
-    try {
-      const res = await dispatchPrint({
-        module: 'reports',
-        kind: 'sale',
-        title: 'Regular Test Print',
-        forceMode: 'normal',
-        data: SAMPLE_TEST_BILL,
-      });
-      if (!res.success) {
-        setErrorBanner(res.error || 'Regular test print failed.');
-      }
-    } finally {
-      setTestingRegular(false);
+      setTesting(false);
     }
   };
 
@@ -116,6 +136,28 @@ export const PrintSettingsDesigner: React.FC = () => {
       },
     });
   };
+
+  const previewHtml = useMemo(() => {
+    const isThermal = activeTab !== 'regular';
+    return buildDeterministicPrintHtml(
+      'sale',
+      SAMPLE_PREVIEW_BILL,
+      config,
+      {
+        name: 'YOUR STORE NAME',
+        address: 'Main Market Road, City',
+        phone: '9876543210',
+        gstin: '29ABCDE1234F1Z5',
+      },
+      isThermal,
+      'Live Preview'
+    );
+  }, [activeTab, config]);
+
+  const printableMm = resolveThermalPrintableWidthMm(
+    config.thermalPageSize,
+    config.thermalCustomWidthMm
+  );
 
   const renderPrinterOptions = () => (
     <>
@@ -130,26 +172,56 @@ export const PrintSettingsDesigner: React.FC = () => {
   );
 
   return (
-    <div className="w-full max-w-4xl min-w-0 space-y-5 pb-8">
-      {/* Header */}
+    <div className="w-full min-w-0 space-y-4 pb-8">
+      {/* Top Header & Segmented Tab Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
-        <div>
-          <h2 className="text-lg font-bold text-foreground">Print Settings</h2>
-          <p className="text-xs text-muted-foreground">
-            Direct silent printing — zero preview popups. {printers.length} OS printer{printers.length === 1 ? '' : 's'} detected.
-          </p>
+        <div className="inline-flex rounded-xl border border-border bg-secondary/40 p-1 gap-1">
+          {[
+            { id: 'thermal' as SettingsTab, label: 'Thermal Printer', icon: Receipt },
+            { id: 'regular' as SettingsTab, label: 'Regular Printer', icon: Printer },
+            { id: 'routing' as SettingsTab, label: 'Routing & Automation', icon: Settings2 },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleRefreshPrinters}
-          disabled={refreshing}
-          className="gap-1.5"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          <span>Refresh Printers</span>
-        </Button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            {printers.length} printer{printers.length === 1 ? '' : 's'}
+          </span>
+          <Button type="button" variant="outline" size="sm" onClick={handleRefresh} disabled={refreshing} className="gap-1.5 h-8 text-xs">
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </Button>
+          {activeTab !== 'routing' && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => handleTest(activeTab === 'thermal' ? 'thermal' : 'normal')}
+              disabled={testing}
+              className="gap-1.5 h-8 text-xs"
+            >
+              {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+              <span>{activeTab === 'thermal' ? 'Test Thermal' : 'Test Regular'}</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {errorBanner && (
@@ -159,318 +231,351 @@ export const PrintSettingsDesigner: React.FC = () => {
         </div>
       )}
 
-      {/* Card 1: Thermal Printer (Bills & POS) */}
-      <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <Receipt className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-foreground">Thermal Printer (Bills &amp; POS)</h3>
-              <p className="text-[11px] text-muted-foreground">Fast 58mm / 80mm receipts with optional hardware auto-cut</p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleTestThermal}
-            disabled={testingThermal}
-            className="gap-1.5"
-          >
-            {testingThermal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-            <span>Test Thermal</span>
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <div className="sm:col-span-2 flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Select Thermal Printer</label>
-            <ModernSelect
-              value={config.thermalPrinterName || ''}
-              onChange={(e) => updateConfig({ thermalPrinterName: e.target.value })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              {renderPrinterOptions()}
-            </ModernSelect>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Roll Width</label>
-            <ModernSelect
-              value={config.thermalPageSize === '2inch' ? '2inch' : '3inch'}
-              onChange={(e) => updateConfig({ thermalPageSize: e.target.value as PaperSizeThermal })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              <option value="2inch">58mm (2 inch)</option>
-              <option value="3inch">80mm (3 inch)</option>
-            </ModernSelect>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Thermal Engine</label>
-            <ModernSelect
-              value={config.thermalEngine || 'driver'}
-              onChange={(e) => updateConfig({ thermalEngine: e.target.value as 'driver' | 'escpos' })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              <option value="escpos">Native ESC/POS (Fast + Auto-Cut)</option>
-              <option value="driver">Windows Driver (Dark)</option>
-            </ModernSelect>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Print Darkness</label>
-            <ModernSelect
-              value={config.thermalDarkness || 'dark'}
-              onChange={(e) =>
-                updateConfig({ thermalDarkness: e.target.value as 'normal' | 'dark' | 'extra-dark' })
-              }
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              <option value="normal">Normal</option>
-              <option value="dark">Dark (Recommended)</option>
-              <option value="extra-dark">Extra Dark</option>
-            </ModernSelect>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Copies</label>
-            <ModernSelect
-              value={String(config.thermalCopies || 1)}
-              onChange={(e) => updateConfig({ thermalCopies: Number(e.target.value) })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n} {n === 1 ? 'Copy' : 'Copies'}
-                </option>
-              ))}
-            </ModernSelect>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-border/60">
-          <div className="flex flex-wrap gap-5">
-            <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-              <input
-                type="checkbox"
-                checked={Boolean(config.thermalAutoCut)}
-                onChange={(e) => updateConfig({ thermalAutoCut: e.target.checked })}
-                className="rounded border-border"
-              />
-              Auto-Cut Paper
-            </label>
-            <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-              <input
-                type="checkbox"
-                checked={Boolean(config.thermalOpenCashDrawer)}
-                onChange={(e) => updateConfig({ thermalOpenCashDrawer: e.target.checked })}
-                className="rounded border-border"
-              />
-              Open Cash Drawer
-            </label>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-muted-foreground">
-              Template: <strong className="text-foreground">{getTemplateDisplayName('thermal', config.thermalTheme)}</strong>
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setGalleryMode('thermal')}
-              className="text-xs h-8"
-            >
-              Select Thermal Template
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Card 2: Regular Printer (A4 / A5 Reports & Invoices) */}
-      <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <Printer className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-foreground">Regular Printer (A4 / A5 Reports &amp; Invoices)</h3>
-              <p className="text-[11px] text-muted-foreground">Standard laser/inkjet office printer</p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleTestRegular}
-            disabled={testingRegular}
-            className="gap-1.5"
-          >
-            {testingRegular ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-            <span>Test Regular</span>
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          <div className="sm:col-span-3 flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Select Regular Printer</label>
-            <ModernSelect
-              value={config.defaultRegularPrinter || ''}
-              onChange={(e) => updateConfig({ defaultRegularPrinter: e.target.value })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              {renderPrinterOptions()}
-            </ModernSelect>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Paper Size</label>
-            <ModernSelect
-              value={config.paperSize === 'A5' ? 'A5' : 'A4'}
-              onChange={(e) => updateConfig({ paperSize: e.target.value as PaperSizeRegular })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              <option value="A4">A4</option>
-              <option value="A5">A5</option>
-            </ModernSelect>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Orientation</label>
-            <ModernSelect
-              value={config.orientation || 'portrait'}
-              onChange={(e) => updateConfig({ orientation: e.target.value as 'portrait' | 'landscape' })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              <option value="portrait">Portrait</option>
-              <option value="landscape">Landscape</option>
-            </ModernSelect>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-foreground">Copies</label>
-            <ModernSelect
-              value={String(config.copies || 1)}
-              onChange={(e) => updateConfig({ copies: Number(e.target.value) })}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-            >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n} {n === 1 ? 'Copy' : 'Copies'}
-                </option>
-              ))}
-            </ModernSelect>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border/60">
-          <span className="text-[11px] text-muted-foreground">
-            Template: <strong className="text-foreground">{getTemplateDisplayName('regular', config.regularTheme)}</strong>
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setGalleryMode('regular')}
-            className="text-xs h-8"
-          >
-            Select Regular Template
-          </Button>
-        </div>
-      </div>
-
-      {/* Card 3: Routing, Behavior & Optional Note */}
-      <div className="rounded-2xl border border-border bg-card p-5 space-y-5">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-            <Settings2 className="w-4 h-4" />
-          </div>
+      {activeTab === 'routing' ? (
+        <div className="max-w-3xl rounded-2xl border border-border bg-card p-5 space-y-5">
           <div>
-            <h3 className="text-sm font-bold text-foreground">Routing, Behavior &amp; Optional Note</h3>
-            <p className="text-[11px] text-muted-foreground">Choose which printer handles each module automatically</p>
+            <h3 className="text-sm font-bold text-foreground">Module-Wise Printer Routing</h3>
+            <p className="text-[11px] text-muted-foreground">Every Print button routes silently using the rule below.</p>
+          </div>
+          <div className="divide-y divide-border/60 border border-border rounded-xl overflow-hidden">
+            {MODULE_ROWS.map((row) => {
+              const active = config.moduleRouting?.[row.key] || DEFAULT_MODULE_ROUTING[row.key];
+              return (
+                <div key={row.key} className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-background/40">
+                  <div>
+                    <div className="text-xs font-semibold text-foreground">{row.label}</div>
+                    <div className="text-[10.5px] text-muted-foreground">{row.hint}</div>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5 shrink-0">
+                    {(['thermal', 'normal'] as PrintModuleRoute[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setModuleRoute(row.key, m)}
+                        className={`px-3 py-1 text-[11px] font-semibold rounded-md transition-colors ${
+                          active === m ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {m === 'thermal' ? 'Thermal' : 'Normal'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-border/60">
+            <ToggleRow
+              label="Auto-Print after Saving Sale / POS Bill"
+              checked={Boolean(config.autoPrintOnSave)}
+              onChange={(v) => updateConfig({ autoPrintOnSave: v })}
+            />
+            <div className="pt-1">
+              <ToggleRow
+                label="Force Extra Raw Cut in Driver Mode (fallback)"
+                checked={Boolean(config.forceDriverRawCut)}
+                onChange={(v) => updateConfig({ forceDriverRawCut: v })}
+              />
+              <p className="text-[10.5px] text-muted-foreground">
+                Leave OFF to prevent double-cut paper waste. Only enable if your Windows thermal driver does not auto-cut on its own.
+              </p>
+            </div>
           </div>
         </div>
+      ) : (
+        <div className="flex flex-col xl:flex-row gap-5 items-start min-w-0">
+          {/* Left Controls Column */}
+          <div className="flex-1 min-w-0 w-full space-y-4">
+            {/* Card A: Printer & Paper Setup */}
+            <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-foreground">
+                  {activeTab === 'thermal' ? 'Printer & Paper Setup (Thermal)' : 'Printer & Paper Setup (Regular)'}
+                </h3>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setGalleryMode(activeTab === 'thermal' ? 'thermal' : 'regular')}
+                  className="text-xs h-8"
+                >
+                  Browse Templates ({getTemplateDisplayName(activeTab === 'thermal' ? 'thermal' : 'regular', activeTab === 'thermal' ? config.thermalTheme : config.regularTheme)})
+                </Button>
+              </div>
 
-        {/* 6-row Module Routing */}
-        <div className="divide-y divide-border/60 border border-border rounded-xl overflow-hidden">
-          {MODULE_ROWS.map((row) => {
-            const active = config.moduleRouting?.[row.key] || DEFAULT_MODULE_ROUTING[row.key];
-            return (
-              <div key={row.key} className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-background/40">
-                <div>
-                  <div className="text-xs font-semibold text-foreground">{row.label}</div>
-                  <div className="text-[10.5px] text-muted-foreground">{row.hint}</div>
-                </div>
-                <div className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5 shrink-0">
-                  {(['thermal', 'normal'] as PrintModuleRoute[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setModuleRoute(row.key, m)}
-                      className={`px-3 py-1 text-[11px] font-semibold rounded-md transition-colors ${
-                        active === m
-                          ? 'bg-primary text-primary-foreground shadow-xs'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
+              {activeTab === 'thermal' ? (
+                <>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-medium text-foreground">Select Thermal Printer</label>
+                    <ModernSelect
+                      value={config.thermalPrinterName || ''}
+                      onChange={(e) => updateConfig({ thermalPrinterName: e.target.value })}
+                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
                     >
-                      {m === 'thermal' ? 'Thermal' : 'Normal'}
-                    </button>
-                  ))}
+                      {renderPrinterOptions()}
+                    </ModernSelect>
+                  </div>
+
+                  {/* Exact Thermal Page Size Presets */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground">
+                      Page Size <span className="text-muted-foreground font-mono">({printableMm}mm printable width)</span>
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {THERMAL_SIZES.map((sz) => {
+                        const active = (config.thermalPageSize || '3inch') === sz.id;
+                        return (
+                          <button
+                            key={sz.id}
+                            type="button"
+                            onClick={() =>
+                              updateConfig({
+                                thermalPageSize: sz.id,
+                                ...(sz.id === '2inch'
+                                  ? { thermalCustomChars: 32 }
+                                  : sz.id === '3inch'
+                                    ? { thermalCustomChars: 48 }
+                                    : sz.id === '4inch'
+                                      ? { thermalCustomChars: 64 }
+                                      : {}),
+                              })
+                            }
+                            className={`rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                              active ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-background hover:border-primary/40 text-muted-foreground'
+                            }`}
+                          >
+                            <div className="text-xs font-bold">{sz.label}</div>
+                            <div className="text-[10px] font-mono opacity-80">{sz.meta}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {config.thermalPageSize === 'custom' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[11px] font-medium">Printable Width (mm)</label>
+                        <input
+                          type="number"
+                          min={32}
+                          max={120}
+                          value={config.thermalCustomWidthMm ?? 68}
+                          onChange={(e) => updateConfig({ thermalCustomWidthMm: Number(e.target.value) })}
+                          className="h-9 rounded-md border border-input bg-background px-3 text-xs font-mono"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[11px] font-medium">Chars / Line (ESC/POS)</label>
+                        <input
+                          type="number"
+                          min={24}
+                          max={80}
+                          value={config.thermalCustomChars ?? 48}
+                          onChange={(e) => updateConfig({ thermalCustomChars: Number(e.target.value) })}
+                          className="h-9 rounded-md border border-input bg-background px-3 text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11px] font-medium">Engine</label>
+                      <ModernSelect
+                        value={config.thermalEngine || 'driver'}
+                        onChange={(e) => updateConfig({ thermalEngine: e.target.value as 'driver' | 'escpos' })}
+                        className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                      >
+                        <option value="escpos">Native ESC/POS</option>
+                        <option value="driver">Driver (Dark)</option>
+                      </ModernSelect>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11px] font-medium">Darkness</label>
+                      <ModernSelect
+                        value={config.thermalDarkness || 'dark'}
+                        onChange={(e) => updateConfig({ thermalDarkness: e.target.value as 'normal' | 'dark' | 'extra-dark' })}
+                        className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                      >
+                        <option value="normal">Normal</option>
+                        <option value="dark">Dark</option>
+                        <option value="extra-dark">Extra Dark</option>
+                      </ModernSelect>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11px] font-medium">Extra Lines</label>
+                      <ModernSelect
+                        value={String(config.thermalExtraLines ?? 0)}
+                        onChange={(e) => updateConfig({ thermalExtraLines: Number(e.target.value) })}
+                        className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                      >
+                        {[0, 1, 2, 3, 4, 5].map((n) => (
+                          <option key={n} value={n}>{n}</option>
+                        ))}
+                      </ModernSelect>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11px] font-medium">Copies</label>
+                      <ModernSelect
+                        value={String(config.thermalCopies || 1)}
+                        onChange={(e) => updateConfig({ thermalCopies: Number(e.target.value) })}
+                        className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                      >
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <option key={n} value={n}>{n}</option>
+                        ))}
+                      </ModernSelect>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-6 pt-1 border-t border-border/50">
+                    <ToggleRow label="Auto-Cut Paper" checked={Boolean(config.thermalAutoCut)} onChange={(v) => updateConfig({ thermalAutoCut: v })} />
+                    <ToggleRow label="Open Cash Drawer" checked={Boolean(config.thermalOpenCashDrawer)} onChange={(v) => updateConfig({ thermalOpenCashDrawer: v })} />
+                  </div>
+                </>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-3 flex flex-col gap-1">
+                    <label className="text-xs font-medium text-foreground">Select Regular Printer</label>
+                    <ModernSelect
+                      value={config.defaultRegularPrinter || ''}
+                      onChange={(e) => updateConfig({ defaultRegularPrinter: e.target.value })}
+                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                    >
+                      {renderPrinterOptions()}
+                    </ModernSelect>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11px] font-medium">Paper Size</label>
+                    <ModernSelect
+                      value={config.paperSize === 'A5' ? 'A5' : 'A4'}
+                      onChange={(e) => updateConfig({ paperSize: e.target.value as PaperSizeRegular })}
+                      className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                    >
+                      <option value="A4">A4</option>
+                      <option value="A5">A5</option>
+                    </ModernSelect>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11px] font-medium">Orientation</label>
+                    <ModernSelect
+                      value={config.orientation || 'portrait'}
+                      onChange={(e) => updateConfig({ orientation: e.target.value as 'portrait' | 'landscape' })}
+                      className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                    >
+                      <option value="portrait">Portrait</option>
+                      <option value="landscape">Landscape</option>
+                    </ModernSelect>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[11px] font-medium">Copies</label>
+                    <ModernSelect
+                      value={String(config.copies || 1)}
+                      onChange={(e) => updateConfig({ copies: Number(e.target.value) })}
+                      className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                    >
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </ModernSelect>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Card B & C: Header + Item Table Toggles */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1">Company Info / Header</h4>
+                <ToggleRow label="Company Name" checked={config.showCompanyName !== false} onChange={(v) => updateConfig({ showCompanyName: v })} />
+                <ToggleRow label="Address" checked={config.showCompanyAddress !== false} onChange={(v) => updateConfig({ showCompanyAddress: v })} />
+                <ToggleRow label="Phone Number" checked={config.showCompanyPhone !== false} onChange={(v) => updateConfig({ showCompanyPhone: v })} />
+                <ToggleRow label="GSTIN" checked={config.showCompanyGstin !== false} onChange={(v) => updateConfig({ showCompanyGstin: v })} />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1">Item Table &amp; Details</h4>
+                <ToggleRow label="S.No" checked={Boolean(config.thermalShowItemSNo)} onChange={(v) => updateConfig({ thermalShowItemSNo: v })} />
+                <ToggleRow label="HSN / SAC" checked={activeTab === 'thermal' ? Boolean(config.thermalShowHsn) : Boolean(config.colHsn)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowHsn: v } : { colHsn: v })} />
+                <ToggleRow label="MRP" checked={activeTab === 'thermal' ? Boolean(config.thermalShowMrp) : Boolean(config.colMrp)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowMrp: v } : { colMrp: v })} />
+                <ToggleRow label="Discount" checked={activeTab === 'thermal' ? Boolean(config.thermalShowDiscount) : Boolean(config.colDiscount)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowDiscount: v } : { colDiscount: v })} />
+                <ToggleRow label="Units" checked={config.thermalShowUnit !== false} onChange={(v) => updateConfig({ thermalShowUnit: v })} />
+              </div>
+            </div>
+
+            {/* Card D: Totals, Taxes & Savings */}
+            <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1">Totals, Taxes &amp; Savings</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+                <ToggleRow label="Total Item Quantity" checked={config.thermalShowTotalQty !== false} onChange={(v) => updateConfig({ thermalShowTotalQty: v })} />
+                <ToggleRow label="Amount with Decimal" checked={config.thermalShowDecimal !== false} onChange={(v) => updateConfig({ thermalShowDecimal: v })} />
+                <ToggleRow label="Full GST Tax Breakup" checked={activeTab === 'thermal' ? Boolean(config.thermalShowTax) : Boolean(config.showTaxBreakup)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowTax: v } : { showTaxBreakup: v })} />
+                <ToggleRow label="You Saved Banner" checked={activeTab === 'thermal' ? Boolean(config.thermalShowYouSaved) : Boolean(config.showYouSaved)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowYouSaved: v } : { showYouSaved: v })} />
+                <ToggleRow label="Payment Mode" checked={config.thermalShowPaymentMode !== false} onChange={(v) => updateConfig({ thermalShowPaymentMode: v })} />
+                <ToggleRow label="UPI QR Code" checked={Boolean(config.showUpiQr)} onChange={(v) => updateConfig({ showUpiQr: v, thermalShowUpiQr: v })} />
+              </div>
+            </div>
+
+            {/* Card E: Footer, Greeting & Optional Custom Note */}
+            <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Footer, Greeting &amp; Note</h4>
+              <ToggleRow
+                label='Show "Thank you! Visit Again" Greeting'
+                checked={config.thermalShowGreeting !== false}
+                onChange={(v) => updateConfig({ thermalShowGreeting: v })}
+              />
+              {config.thermalShowGreeting !== false && (
+                <input
+                  type="text"
+                  value={config.thermalGreetingText ?? 'Thank you! Visit Again'}
+                  onChange={(e) => updateConfig({ thermalGreetingText: e.target.value })}
+                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground"
+                />
+              )}
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-foreground">Optional Footer Note / Terms</label>
+                <textarea
+                  rows={2}
+                  value={config.thermalFooterText || ''}
+                  onChange={(e) => updateConfig({ thermalFooterText: e.target.value })}
+                  placeholder="Leave blank to print no note"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Live Settings-Only Preview */}
+          <div className="w-full xl:w-[400px] shrink-0 xl:sticky xl:top-4 rounded-2xl border border-border bg-card p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs font-bold text-foreground">Live Settings Preview</div>
+                <div className="text-[10.5px] text-muted-foreground">
+                  {activeTab === 'thermal' ? `${printableMm}mm printable width` : config.paperSize || 'A4'} • Updates instantly
                 </div>
               </div>
-            );
-          })}
-        </div>
-
-        {/* Auto-Print on Save + Content Toggles */}
-        <div className="space-y-3 pt-1">
-          <label className="flex items-center gap-2.5 text-xs font-semibold text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(config.autoPrintOnSave)}
-              onChange={(e) => updateConfig({ autoPrintOnSave: e.target.checked })}
-              className="rounded border-border"
-            />
-            Auto-Print after Saving Sale / POS Bill
-          </label>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-            {[
-              { key: 'showHsnSummary', label: 'Show HSN Summary' },
-              { key: 'showUpiQr', label: 'Show UPI QR' },
-              { key: 'showYouSaved', label: 'Show "You Saved"' },
-              { key: 'showPreviousBalance', label: 'Show Previous Balance' },
-            ].map((item) => (
-              <label
-                key={item.key}
-                className="flex items-center gap-2 text-xs text-foreground cursor-pointer"
+              <button
+                type="button"
+                onClick={() => setShowPreviewMobile((v) => !v)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground xl:hidden"
               >
-                <input
-                  type="checkbox"
-                  checked={Boolean((config as any)[item.key])}
-                  onChange={(e) => updateConfig({ [item.key]: e.target.checked } as any)}
-                  className="rounded border-border"
-                />
-                <span>{item.label}</span>
-              </label>
-            ))}
+                {showPreviewMobile ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{showPreviewMobile ? 'Hide' : 'Show'}</span>
+              </button>
+            </div>
+            <div className={`${showPreviewMobile ? 'block' : 'hidden xl:block'} rounded-xl border border-border bg-slate-100 dark:bg-slate-900/60 p-3 overflow-auto max-h-[650px]`}>
+              <iframe
+                title="Print Settings Live Preview"
+                sandbox=""
+                srcDoc={previewHtml}
+                className="w-full min-h-[420px] rounded-md bg-white border border-slate-200"
+              />
+            </div>
           </div>
         </div>
-
-        {/* Optional Footer Note (blank by default) */}
-        <div className="flex flex-col gap-1.5 pt-2 border-t border-border/60">
-          <label className="text-xs font-medium text-foreground">Optional Footer Note</label>
-          <textarea
-            rows={2}
-            value={config.thermalFooterText || ''}
-            onChange={(e) => updateConfig({ thermalFooterText: e.target.value })}
-            placeholder="Leave blank to print no note"
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          />
-        </div>
-      </div>
+      )}
 
       <PrintTemplateGalleryModal
         isOpen={galleryMode !== null}

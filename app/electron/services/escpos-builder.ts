@@ -1,7 +1,11 @@
 export interface ThermalDocumentLine {
   name: string;
   qty: number;
+  unit?: string;
+  mrp?: number;
   rate: number;
+  discount?: number;
+  taxPercent?: number;
   amount: number;
   hsn?: string;
 }
@@ -15,24 +19,31 @@ export interface ThermalDocumentData {
   refNumber: string;
   date: string;
   partyName?: string;
+  paymentMode?: string;
   lines: ThermalDocumentLine[];
   subtotal?: number;
   discountAmount?: number;
   taxAmount?: number;
+  roundOff?: number;
   grandTotal: number;
   paidAmount?: number;
   balanceDue?: number;
+  youSaved?: number;
+  greetingText?: string;
   footerNote?: string;
   upiQrData?: string;
 }
 
 export interface ThermalBuildOptions {
-  rollWidth?: '58mm' | '80mm';
+  rollWidth?: '58mm' | '80mm' | '2inch' | '3inch' | '4inch' | 'custom';
+  customChars?: number;
   darkness?: 'normal' | 'dark' | 'extra-dark';
   thermalTheme?: string;
   autoCut?: boolean;
+  extraLines?: number;
   openDrawer?: boolean;
   showUpiQr?: boolean;
+  showYouSaved?: boolean;
   copies?: number;
 }
 
@@ -115,8 +126,16 @@ export function buildThermalEscPosBuffer(
   doc: ThermalDocumentData,
   opts: ThermalBuildOptions = {}
 ): Buffer {
-  const cols = opts.rollWidth === '58mm' ? 32 : 48;
+  const cols =
+    opts.rollWidth === '58mm' || opts.rollWidth === '2inch'
+      ? 32
+      : opts.rollWidth === '4inch'
+        ? 64
+        : opts.rollWidth === 'custom' && opts.customChars
+          ? Math.max(24, Math.min(80, Math.floor(opts.customChars)))
+          : 48;
   const copyCount = Math.max(1, Math.min(10, Math.floor(Number(opts.copies || 1))));
+  const extraFeed = Math.max(0, Math.min(5, Math.floor(Number(opts.extraLines ?? 0))));
   const theme = String(opts.thermalTheme || 'theme2');
   const isCompact = theme === 'theme3' || theme === 'thermal_compact';
   const isDetailedGst = theme === 'theme2' || theme === 'thermal_gst_detailed';
@@ -201,6 +220,22 @@ export function buildThermalEscPosBuffer(
     push(ESC, 0x45, 0x00);
     if (isBoldHeader) divider('=');
 
+    // Working You Saved banner (MRP - rate + discounts)
+    const computedSavings =
+      doc.youSaved != null
+        ? doc.youSaved
+        : doc.lines.reduce((sum, li) => {
+            const mrpGain = li.mrp && li.mrp > li.rate ? (li.mrp - li.rate) * li.qty : 0;
+            return sum + mrpGain + (li.discount || 0);
+          }, 0) + (doc.discountAmount || 0);
+    if (opts.showYouSaved !== false && computedSavings > 0.01) {
+      push(ESC, 0x61, 0x01);
+      push(ESC, 0x45, 0x01);
+      text(`*** YOU SAVED Rs. ${computedSavings.toFixed(2)} ***`);
+      push(ESC, 0x45, 0x00);
+      push(ESC, 0x61, 0x00);
+    }
+
     if (doc.paidAmount != null && doc.paidAmount > 0) {
       text(linePair('Received', doc.paidAmount.toFixed(2), cols));
     }
@@ -219,17 +254,21 @@ export function buildThermalEscPosBuffer(
       push(ESC, 0x61, 0x00); // left
     }
 
-    // Optional footer note — strictly omitted when blank
+    // Optional greeting ("Thank you! Visit Again") + optional custom footer note (strictly blank by default)
+    const cleanGreeting = sanitizeEscPosAscii(doc.greetingText || '').trim();
     const cleanFooter = sanitizeEscPosAscii(doc.footerNote || '').trim();
-    if (cleanFooter) {
+    if (cleanGreeting || cleanFooter) {
       divider('-');
       push(ESC, 0x61, 0x01);
-      text(cleanFooter);
+      if (cleanGreeting) text(cleanGreeting);
+      if (cleanFooter) text(cleanFooter);
       push(ESC, 0x61, 0x00);
     }
 
-    // Feed lines before cut
-    push(ESC, 0x64, 0x03); // ESC d 3
+    // Feed lines before cut (0-5 configurable, default 0 for zero paper waste)
+    if (extraFeed > 0) {
+      push(ESC, 0x64, extraFeed);
+    }
 
     // Optional cash drawer kick only on the first copy (ESC p 0 25 250)
     if (opts.openDrawer && copyIdx === 0) {
