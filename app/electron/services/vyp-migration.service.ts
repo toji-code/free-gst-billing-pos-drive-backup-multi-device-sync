@@ -1121,6 +1121,15 @@ export class VypMigrationService {
                   } else if (tableExists(sourceDb, 'kb_paymentTypes')) {
                     // Real Vyapar stores Cash / Bank / UPI accounts inside kb_paymentTypes
                     const payTypes = getAll(sourceDb, 'SELECT * FROM kb_paymentTypes');
+                    const EMAIL_DOMAINS = new Set(['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'rediffmail.com']);
+                    const isValidVpa = (raw: unknown): string => {
+                      const v = String(raw || '').trim();
+                      if (!/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(v)) return '';
+                      const domain = v.split('@')[1]?.toLowerCase() || '';
+                      if (EMAIL_DOMAINS.has(domain)) return '';
+                      return v;
+                    };
+                    let firstImportedUpi = '';
                     for (const pt of payTypes) {
                       const ptId = Number(firstDefined(pt.paymentType_id, pt.payment_type_id, 0));
                       const ptName = String(firstDefined(pt.paymentType_name, pt.payment_type_name, '')).trim();
@@ -1128,6 +1137,17 @@ export class VypMigrationService {
                       if (!ptName) continue;
                       const accountType = ptTypeRaw === 'CASH' ? 2 : 1;
                       const openingBal = Number(pt.paymentType_opening_balance) || 0;
+                      const ptUpi = isValidVpa(
+                        firstDefined(
+                          pt.paymentType_upiId,
+                          pt.paymentType_upi_id,
+                          pt.pt_upi_id,
+                          pt.upi_id,
+                          pt.vpa,
+                          ''
+                        )
+                      );
+                      if (ptUpi && !firstImportedUpi) firstImportedUpi = ptUpi;
 
                       const exists = targetConn
                         .prepare('SELECT account_id FROM kb_bank_accounts WHERE LOWER(TRIM(account_display_name)) = LOWER(TRIM(?)) LIMIT 1')
@@ -1143,6 +1163,7 @@ export class VypMigrationService {
                                 bank_name = COALESCE(NULLIF(?, ''), bank_name),
                                 account_number = COALESCE(NULLIF(?, ''), account_number),
                                 ifsc_code = COALESCE(NULLIF(?, ''), ifsc_code),
+                                upi_id = COALESCE(NULLIF(?, ''), upi_id),
                                 opening_balance = ?,
                                 current_balance = ?,
                                 account_type = ?
@@ -1153,6 +1174,7 @@ export class VypMigrationService {
                               pt.paymentType_bankName || '',
                               pt.paymentType_accountNumber || '',
                               pt.pt_bank_ifsc_code || '',
+                              ptUpi || '',
                               openingBal,
                               openingBal,
                               accountType,
@@ -1165,8 +1187,8 @@ export class VypMigrationService {
                           .prepare(`
                             INSERT INTO kb_bank_accounts (
                               account_name, account_display_name, bank_name, account_number,
-                              ifsc_code, opening_balance, current_balance, account_type, is_active
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+                              ifsc_code, upi_id, opening_balance, current_balance, account_type, is_active
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                           `)
                           .run(
                             ptName,
@@ -1174,12 +1196,30 @@ export class VypMigrationService {
                             pt.paymentType_bankName || ptName,
                             pt.paymentType_accountNumber || null,
                             pt.pt_bank_ifsc_code || null,
+                            ptUpi || '',
                             openingBal,
                             openingBal,
                             accountType
                           );
                         if (ptId > 0) bankIdMap.set(ptId, Number(insBank.lastInsertRowid));
                         stats.bankAccounts++;
+                      }
+                    }
+                    if (firstImportedUpi) {
+                      try {
+                        const cur = targetConn
+                          .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'business_upi_id'")
+                          .get() as { setting_value?: string } | undefined;
+                        if (!cur?.setting_value?.trim()) {
+                          targetConn
+                            .prepare(
+                              `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('business_upi_id', ?)
+                               ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+                            )
+                            .run(firstImportedUpi);
+                        }
+                      } catch {
+                        // non-fatal
                       }
                     }
                   }

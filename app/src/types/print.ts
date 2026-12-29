@@ -375,7 +375,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   showComputerGeneratedNote: false,
 
   thermalTheme: 'theme2',
-  printDefaultsVersion: 2,
+  printDefaultsVersion: 3,
   thermalMakeDefault: false,
   thermalPageSize: '3inch',
   thermalCustomWidthMm: 68,
@@ -418,7 +418,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalShowUpiQr: true,
   thermalShowTerms: true,
   thermalShowDescription: true,
-  thermalFooterText: 'Note: Keep this bill safe. Goods once sold will not be taken back or exchanged.',
+  thermalFooterText: 'Note: Keep this bill safe.',
 };
 
 export interface PrintableReportColumn {

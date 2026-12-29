@@ -635,12 +635,9 @@ export const PrintSettingsDesigner: React.FC = () => {
                 {config.showFooterNote !== false && (
                   <textarea
                     rows={2}
-                    value={
-                      config.thermalFooterText ??
-                      'Note: Keep this bill safe. Goods once sold will not be taken back or exchanged.'
-                    }
+                    value={config.thermalFooterText ?? 'Note: Keep this bill safe.'}
                     onChange={(e) => updateConfig({ thermalFooterText: e.target.value })}
-                    placeholder="Note: Keep this bill safe. Goods once sold will not be taken back or exchanged."
+                    placeholder="Note: Keep this bill safe."
                     className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
                   />
                 )}

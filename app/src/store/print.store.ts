@@ -70,18 +70,32 @@ export function purgeOversizedLegacyLocalStorageBlobs(): number {
   return removed;
 }
 
+const OLD_DEFAULT_NOTE_V2 =
+  'Note: Keep this bill safe. Goods once sold will not be taken back or exchanged.';
+const NEW_DEFAULT_NOTE_V3 = 'Note: Keep this bill safe.';
+
 /**
- * One-time versioned migration to canonical v2 thermal print defaults.
- * Preserves user-selected OS printer names, module routing, UPI ID, logo & signature.
- * Never overwrites preferences once printDefaultsVersion >= 2.
+ * One-time versioned migration to canonical v3 thermal print defaults.
+ * - From < 2: applies v2 layout defaults (preserving printers, routing, UPI, logo, signature) + v3 note.
+ * - From 2 -> 3: shortens footer note ONLY if empty or equal to the old verbatim v2 default (preserves custom notes).
+ * Never overwrites preferences once printDefaultsVersion >= 3.
  */
 export function migratePrintConfigToV2(
   raw: Partial<PrintConfig> | null | undefined
 ): PrintConfig {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_PRINT_CONFIG };
   const currentVer = Number(raw.printDefaultsVersion || 0);
-  if (currentVer >= 2) {
+  if (currentVer >= 3) {
     return mergeWithDefaults(raw);
+  }
+  if (currentVer === 2) {
+    const existingNote = String(raw.thermalFooterText ?? '').trim();
+    const shouldReplaceNote = !existingNote || existingNote === OLD_DEFAULT_NOTE_V2;
+    return mergeWithDefaults({
+      ...raw,
+      thermalFooterText: shouldReplaceNote ? NEW_DEFAULT_NOTE_V3 : raw.thermalFooterText,
+      printDefaultsVersion: 3,
+    });
   }
   return {
     ...DEFAULT_PRINT_CONFIG,
@@ -93,7 +107,7 @@ export function migratePrintConfigToV2(
     upiPayeeName: raw.upiPayeeName || '',
     logoDataUrl: raw.logoDataUrl || '',
     signatureDataUrl: raw.signatureDataUrl || '',
-    printDefaultsVersion: 2,
+    printDefaultsVersion: 3,
   };
 }
 
@@ -220,7 +234,7 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
               parsed.signatureDataUrl = sigRaw;
             }
             merged = migratePrintConfigToV2(parsed);
-            if (Number(parsed.printDefaultsVersion || 0) < 2) {
+            if (Number(parsed.printDefaultsVersion || 0) < 3) {
               void persistConfig(merged);
             }
           } catch {

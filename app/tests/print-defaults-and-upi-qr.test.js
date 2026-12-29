@@ -22,9 +22,9 @@ const designerSrc = fs.readFileSync(
   'utf8'
 );
 
-test('DEFAULT_PRINT_CONFIG matches exact canonical v2 thermal print defaults', () => {
+test('DEFAULT_PRINT_CONFIG matches exact canonical v3 thermal print defaults', () => {
   assert.match(printTypesSrc, /thermalTheme:\s*'theme2'/);
-  assert.match(printTypesSrc, /printDefaultsVersion:\s*2/);
+  assert.match(printTypesSrc, /printDefaultsVersion:\s*3/);
   assert.match(printTypesSrc, /thermalPageSize:\s*'3inch'/);
   assert.match(printTypesSrc, /thermalCustomWidthMm:\s*68/);
   assert.match(printTypesSrc, /thermalCustomChars:\s*48/);
@@ -50,16 +50,37 @@ test('DEFAULT_PRINT_CONFIG matches exact canonical v2 thermal print defaults', (
   assert.match(printTypesSrc, /showFooterNote:\s*true/);
   assert.match(printTypesSrc, /thermalShowGreeting:\s*true/);
   assert.match(printTypesSrc, /thermalGreetingText:\s*'\*\*\* THANK YOU VISIT AGAIN \*\*\*'/);
-  assert.match(printTypesSrc, /Note: Keep this bill safe\. Goods once sold will not be taken back or exchanged\./);
+  assert.match(printTypesSrc, /thermalFooterText:\s*'Note: Keep this bill safe\.'/);
 });
 
-test('print.store.ts implements one-time printDefaultsVersion: 2 migration preserving printer names', () => {
+test('print.store.ts implements one-time v2 -> v3 migration preserving custom notes & printer names', () => {
   assert.match(printStoreSrc, /export function migratePrintConfigToV2/);
   assert.match(printStoreSrc, /thermalPrinterName:\s*raw\.thermalPrinterName \|\| ''/);
   assert.match(printStoreSrc, /defaultRegularPrinter:\s*raw\.defaultRegularPrinter \|\| ''/);
-  assert.match(printStoreSrc, /if \(currentVer >= 2\)/);
-  assert.match(printStoreSrc, /printDefaultsVersion:\s*2/);
-  assert.match(printStoreSrc, /if \(Number\(parsed\.printDefaultsVersion \|\| 0\) < 2\)/);
+  assert.match(printStoreSrc, /if \(currentVer >= 3\)/);
+  assert.match(printStoreSrc, /if \(currentVer === 2\)/);
+  assert.match(printStoreSrc, /printDefaultsVersion:\s*3/);
+  assert.match(printStoreSrc, /if \(Number\(parsed\.printDefaultsVersion \|\| 0\) < 3\)/);
+  assert.match(printStoreSrc, /OLD_DEFAULT_NOTE_V2/);
+  assert.match(printStoreSrc, /NEW_DEFAULT_NOTE_V3/);
+});
+
+test('print-dispatcher.ts renders responsive UPI QR CSS with crisp edges and anywhere-wrap VPA', () => {
+  assert.match(dispatcherSrc, /clamp\(72px,52%,104px\)/);
+  assert.match(dispatcherSrc, /clamp\(88px,48%,132px\)/);
+  assert.match(dispatcherSrc, /image-rendering:pixelated/);
+  assert.match(dispatcherSrc, /overflow-wrap:anywhere/);
+  assert.match(dispatcherSrc, /max-width:100%/);
+});
+
+test('vyp-migration.service.ts maps paymentType UPI ID into kb_bank_accounts and business_upi_id while rejecting email domains', () => {
+  const vypSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'electron', 'services', 'vyp-migration.service.ts'),
+    'utf8'
+  );
+  assert.match(vypSrc, /paymentType_upiId/);
+  assert.match(vypSrc, /gmail\.com/);
+  assert.match(vypSrc, /business_upi_id/);
 });
 
 test('print-dispatcher.ts removes hardcoded UPI / Cash and adds resolvePaymentModeLabel + unpaid-only resolveDefaultUpiQrPayload', () => {
