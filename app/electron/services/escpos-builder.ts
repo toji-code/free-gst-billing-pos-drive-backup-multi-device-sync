@@ -32,6 +32,7 @@ export interface ThermalDocumentData {
   greetingText?: string;
   footerNote?: string;
   upiQrData?: string;
+  upiId?: string;
 }
 
 export interface ThermalBuildOptions {
@@ -43,6 +44,7 @@ export interface ThermalBuildOptions {
   extraLines?: number;
   openDrawer?: boolean;
   showUpiQr?: boolean;
+  showPaymentMode?: boolean;
   showYouSaved?: boolean;
   copies?: number;
 }
@@ -242,15 +244,28 @@ export function buildThermalEscPosBuffer(
     if (doc.balanceDue != null && doc.balanceDue > 0) {
       text(linePair('Balance Due', doc.balanceDue.toFixed(2), cols));
     }
+    if (opts.showPaymentMode !== false && doc.paymentMode) {
+      const cleanMode = sanitizeEscPosAscii(doc.paymentMode).trim();
+      if (cleanMode) text(`Mode: ${cleanMode}`.slice(0, cols));
+    }
 
-    // Optional native ESC/POS UPI QR code (GS ( k)
+    // Smart Unpaid-Only Native ESC/POS UPI QR code (GS ( k) — enforces all 3 gates
+    const computedDue = Math.max(
+      0,
+      doc.balanceDue !== undefined && doc.balanceDue !== null
+        ? Number(doc.balanceDue) || 0
+        : Number(doc.grandTotal || 0) - Number(doc.paidAmount ?? doc.grandTotal ?? 0)
+    );
     const cleanQr = String(doc.upiQrData || '').trim();
-    if (opts.showUpiQr && cleanQr) {
+    const cleanUpiId = String(doc.upiId || '').trim();
+    const hasValidUpi = cleanQr.startsWith('upi://') && (!cleanUpiId || cleanUpiId.includes('@'));
+    if (opts.showUpiQr === true && computedDue > 0.01 && hasValidUpi) {
       divider('-');
       push(ESC, 0x61, 0x01); // center
-      text('Scan to Pay (UPI)');
+      text(`Scan to Pay Rs.${computedDue.toFixed(2)}`);
       chunks.push(buildEscPosQrCodeBuffer(cleanQr, opts.rollWidth === '58mm' ? 5 : 6));
       push(0x0a); // newline after QR
+      if (cleanUpiId) text(sanitizeEscPosAscii(cleanUpiId).slice(0, cols));
       push(ESC, 0x61, 0x00); // left
     }
 

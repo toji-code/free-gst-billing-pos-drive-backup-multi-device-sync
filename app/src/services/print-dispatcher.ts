@@ -606,7 +606,31 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
   const config = store.config;
   const activeCompany = useCompanyStore.getState().activeCompany;
   const appSettings = useAppSettingsStore.getState().settings;
-  const companyMeta = resolveActiveCompanyPrintMeta(activeCompany as any, appSettings);
+  let companyMeta = resolveActiveCompanyPrintMeta(activeCompany as any, appSettings);
+
+  // Pull default Bank Account UPI ID if neither PrintConfig nor Company Settings has one configured
+  const apiForBanks = (typeof window !== 'undefined' ? window.api : null) as any;
+  if (
+    !config.upiId?.trim() &&
+    !companyMeta.upiId &&
+    typeof apiForBanks?.listBankAccounts === 'function'
+  ) {
+    try {
+      const banks = (await apiForBanks.listBankAccounts()) as Array<{
+        upi_id?: string;
+        is_default?: number | boolean;
+      }>;
+      if (Array.isArray(banks)) {
+        const def = banks.find((b) => Boolean(b.is_default) && b.upi_id?.includes('@'));
+        const anyUpi = def || banks.find((b) => b.upi_id?.includes('@'));
+        if (anyUpi?.upi_id) {
+          companyMeta = { ...companyMeta, upiId: anyUpi.upi_id.trim() };
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }
 
   const baseRoute = resolvePrintRouteForModule(config, req.module);
   const mode: 'thermal' | 'normal' = req.forceMode || baseRoute.mode;
@@ -653,7 +677,13 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
         autoCut: Boolean(config.thermalAutoCut),
         extraLines: Math.max(0, Math.min(5, Number(config.thermalExtraLines ?? 0))),
         openDrawer: Boolean(config.thermalOpenCashDrawer),
-        showUpiQr: Boolean(config.showUpiQr && thermalDoc.upiQrData),
+        showUpiQr: Boolean(
+          config.showUpiQr &&
+            (config.thermalShowUpiQr ?? true) &&
+            thermalDoc.upiQrData &&
+            (thermalDoc.balanceDue ?? 0) > 0.01
+        ),
+        showPaymentMode: config.thermalShowPaymentMode !== false,
         showYouSaved: Boolean(config.thermalShowYouSaved),
         copies,
       });
@@ -730,7 +760,31 @@ export async function dispatchExportPdf(params: {
   const config = usePrintStore.getState().config;
   const activeCompany = useCompanyStore.getState().activeCompany;
   const appSettings = useAppSettingsStore.getState().settings;
-  const companyMeta = resolveActiveCompanyPrintMeta(activeCompany as any, appSettings);
+  let companyMeta = resolveActiveCompanyPrintMeta(activeCompany as any, appSettings);
+
+  // Pull default Bank Account UPI ID if neither PrintConfig nor Company Settings has one configured
+  const apiForBanks = (typeof window !== 'undefined' ? window.api : null) as any;
+  if (
+    !config.upiId?.trim() &&
+    !companyMeta.upiId &&
+    typeof apiForBanks?.listBankAccounts === 'function'
+  ) {
+    try {
+      const banks = (await apiForBanks.listBankAccounts()) as Array<{
+        upi_id?: string;
+        is_default?: number | boolean;
+      }>;
+      if (Array.isArray(banks)) {
+        const def = banks.find((b) => Boolean(b.is_default) && b.upi_id?.includes('@'));
+        const anyUpi = def || banks.find((b) => b.upi_id?.includes('@'));
+        if (anyUpi?.upi_id) {
+          companyMeta = { ...companyMeta, upiId: anyUpi.upi_id.trim() };
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }
   const html = buildDeterministicPrintHtml(params.kind, params.data, config, companyMeta, false, params.filename);
   if (!window.api?.exportPdf) {
     return { success: false, error: 'PDF export service unavailable.' };

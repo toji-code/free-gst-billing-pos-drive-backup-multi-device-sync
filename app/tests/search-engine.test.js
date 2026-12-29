@@ -259,3 +259,26 @@ test('Unified tokenizer is wired into item.repo, party.repo, POSBillingView, Ite
   assert.match(dd, /scoreSearchMatch/);
   assert.match(hl, /normalizeTokens/);
 });
+
+test('searchGlobal ranks G & L at the top for "g l" even after 150 filler items (rank-before-limit)', () => {
+  const db = createTestDb();
+  try {
+    const ins = db.prepare(`
+      INSERT INTO kb_items (item_name, item_code, item_hsn_sac_code, item_sale_unit_price)
+      VALUES (?, ?, ?, ?)
+    `);
+    for (let i = 1; i <= 150; i++) {
+      ins.run(`AAA Filler Product ${String(i).padStart(3, '0')}`, `F${i}`, '1001', 10);
+    }
+    ins.run('Planter Hanging Link 7', 'PL7', '3924', 65);
+    ins.run('G & L 15gm Rs 30', '8909106102415', '33049910', 27.27);
+    ins.run('G & L 50g', '8909106049680', '3304', 137.75);
+
+    const res = SearchService.searchGlobal(db, { query: 'g l', limitPerGroup: 5 });
+    assert.ok(res.items.length >= 2);
+    assert.ok(res.items[0].name.startsWith('G & L'));
+    assert.ok(res.items[1].name.startsWith('G & L'));
+  } finally {
+    db.close();
+  }
+});

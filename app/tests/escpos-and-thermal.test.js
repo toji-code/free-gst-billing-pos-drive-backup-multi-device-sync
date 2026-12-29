@@ -61,14 +61,14 @@ test('buildThermalEscPosBuffer emits native GS ( k UPI QR bytes only when enable
   const upiUri = 'upi://pay?pa=store@upi&pn=Bagi%20Stores&am=94.50&cu=INR';
 
   const withQr = buildThermalEscPosBuffer(
-    { ...SAMPLE_DOC, upiQrData: upiUri },
+    { ...SAMPLE_DOC, paidAmount: 0, balanceDue: 94.5, upiQrData: upiUri },
     { rollWidth: '80mm', showUpiQr: true, autoCut: true }
   );
   assert.equal(withQr.includes(qrPrefix), true);
   assert.equal(withQr.includes(Buffer.from(upiUri, 'ascii')), true);
 
   const withoutQr = buildThermalEscPosBuffer(
-    { ...SAMPLE_DOC, upiQrData: upiUri },
+    { ...SAMPLE_DOC, paidAmount: 0, balanceDue: 94.5, upiQrData: upiUri },
     { rollWidth: '80mm', showUpiQr: false, autoCut: true }
   );
   assert.equal(withoutQr.includes(qrPrefix), false);

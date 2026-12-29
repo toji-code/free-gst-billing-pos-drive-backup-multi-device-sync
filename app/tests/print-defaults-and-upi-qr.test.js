@@ -82,3 +82,84 @@ test('PrintSettingsDesigner removes hardcoded UPI / Cash and provides Paid | Unp
   assert.match(designerSrc, /missing_default_qr/);
   assert.match(designerSrc, /No default UPI ID or QR configured/);
 });
+
+test('ESC/POS enforces dynamic paymentMode toggle and all 3 unpaid-only GS ( k UPI QR gates', () => {
+  const { buildThermalEscPosBuffer } = require('../dist-electron/electron/services/escpos-builder.js');
+  const qrCmd = Buffer.from([0x1d, 0x28, 0x6b]); // GS ( k
+
+  // 1. Paid bill: NO QR, shows dynamic paymentMode
+  const paidBuf = buildThermalEscPosBuffer(
+    {
+      companyName: 'Test Store',
+      refNumber: 'INV-1',
+      date: '2026-12-29',
+      paymentMode: 'Card',
+      lines: [{ name: 'Rice', qty: 1, rate: 100, amount: 100 }],
+      grandTotal: 100,
+      paidAmount: 100,
+      balanceDue: 0,
+      upiQrData: 'upi://pay?pa=shop@upi&pn=Test&am=100.00&cu=INR',
+      upiId: 'shop@upi',
+    },
+    { rollWidth: '3inch', autoCut: false, extraLines: 0, showUpiQr: true, showPaymentMode: true }
+  );
+  assert.match(paidBuf.toString('latin1'), /Mode: Card/);
+  assert.equal(paidBuf.includes(qrCmd), false, 'Paid bill must NEVER emit GS ( k QR');
+
+  // 2. showPaymentMode: false hides Mode line
+  const noModeBuf = buildThermalEscPosBuffer(
+    {
+      companyName: 'Test Store',
+      refNumber: 'INV-2',
+      date: '2026-12-29',
+      paymentMode: 'UPI',
+      lines: [{ name: 'Rice', qty: 1, rate: 100, amount: 100 }],
+      grandTotal: 100,
+      paidAmount: 100,
+      balanceDue: 0,
+    },
+    { rollWidth: '3inch', autoCut: false, extraLines: 0, showUpiQr: false, showPaymentMode: false }
+  );
+  assert.doesNotMatch(noModeBuf.toString('latin1'), /Mode:/);
+
+  // 3. Unpaid bill with valid UPI ID & toggle ON: MUST emit GS ( k QR + amount + upiId
+  const unpaidBuf = buildThermalEscPosBuffer(
+    {
+      companyName: 'Test Store',
+      refNumber: 'INV-3',
+      date: '2026-12-29',
+      paymentMode: 'Unpaid / Credit',
+      lines: [{ name: 'Rice', qty: 1, rate: 100, amount: 100 }],
+      grandTotal: 100,
+      paidAmount: 0,
+      balanceDue: 100,
+      upiQrData: 'upi://pay?pa=shop@upi&pn=Test&am=100.00&cu=INR',
+      upiId: 'shop@upi',
+    },
+    { rollWidth: '3inch', autoCut: false, extraLines: 0, showUpiQr: true, showPaymentMode: true }
+  );
+  assert.equal(unpaidBuf.includes(qrCmd), true, 'Unpaid bill with valid UPI must emit GS ( k QR');
+  assert.match(unpaidBuf.toString('latin1'), /Scan to Pay Rs\.100\.00/);
+  assert.match(unpaidBuf.toString('latin1'), /shop@upi/);
+
+  // 4. Unpaid bill with NO default UPI ID: MUST emit NO QR
+  const noUpiBuf = buildThermalEscPosBuffer(
+    {
+      companyName: 'Test Store',
+      refNumber: 'INV-4',
+      date: '2026-12-29',
+      paymentMode: 'Unpaid / Credit',
+      lines: [{ name: 'Rice', qty: 1, rate: 100, amount: 100 }],
+      grandTotal: 100,
+      paidAmount: 0,
+      balanceDue: 100,
+    },
+    { rollWidth: '3inch', autoCut: false, extraLines: 0, showUpiQr: true, showPaymentMode: true }
+  );
+  assert.equal(noUpiBuf.includes(qrCmd), false, 'Unpaid bill without UPI must emit NO QR');
+});
+
+test('dispatchPrint falls back to default Bank Account UPI ID when printConfig.upiId is blank', () => {
+  assert.match(dispatcherSrc, /listBankAccounts/);
+  assert.match(dispatcherSrc, /is_default/);
+});

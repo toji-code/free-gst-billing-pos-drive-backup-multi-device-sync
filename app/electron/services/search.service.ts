@@ -371,10 +371,10 @@ export class SearchService {
       }
     }
 
-    // Re-rank candidates using the shared 6-tier retail tokenizer scorer
-    // Ensures "g l", "g&l", "g &", "gl", "gl 80", "15 g" always rank G & L first
+    // Re-rank candidates using the shared 6-tier retail tokenizer scorer (rank BEFORE limit)
+    // Ensures "g l", "g&l", "g &", "gl", "gl 80", "15 g" always rank G & L first even in 5k+ item catalogs
     const allPoolRows = db
-      .prepare(`${baseSelect} WHERE 1=1 ${baseFilters} LIMIT 3000`)
+      .prepare(`${baseSelect} WHERE 1=1 ${baseFilters}`)
       .all() as any[];
     for (const r of allPoolRows) {
       if (seen.has(r.item_id)) continue;
