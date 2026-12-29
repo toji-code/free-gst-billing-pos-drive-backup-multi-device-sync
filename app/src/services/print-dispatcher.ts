@@ -361,8 +361,12 @@ export function mapToThermalDoc(
     Number(txn.txn_balance_amount ?? txn.balanceDue ?? Math.max(0, grandTotal - paidAmount)) || 0;
   const billDiscount = Number(txn.txn_discount_amount ?? txn.discountAmount ?? 0) || 0;
   const companyName = String(company?.name || txn.firm_name || 'Your Business').trim();
+  const isPurchaseDoc =
+    String(data?.kind || '').toLowerCase() === 'purchase' ||
+    Number(txn.txn_type) === 2 ||
+    Number(txn.txn_type) === 23;
   const qrPayload = resolveDefaultUpiQrPayload({
-    showUpiQr: Boolean(config.showUpiQr && (config.thermalShowUpiQr ?? true)),
+    showUpiQr: !isPurchaseDoc && Boolean(config.showUpiQr && (config.thermalShowUpiQr ?? true)),
     totalAmount: grandTotal,
     receivedAmount: paidAmount,
     balanceAmount: balanceDue,

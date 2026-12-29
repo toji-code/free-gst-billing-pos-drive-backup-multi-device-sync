@@ -421,6 +421,14 @@ test('importTallyXmlFromFile deduplicates blank VOUCHERNUMBER vouchers on re-imp
   }
 });
 
+test('print-dispatcher blocks merchant UPI QR on Purchase / Purchase-Return bills (txn_type 2 / 23)', () => {
+  const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
+  assert.ok(dispSrc.includes("String(data?.kind || '').toLowerCase() === 'purchase'"));
+  assert.ok(dispSrc.includes('Number(txn.txn_type) === 2'));
+  assert.ok(dispSrc.includes('Number(txn.txn_type) === 23'));
+  assert.ok(dispSrc.includes('showUpiQr: !isPurchaseDoc && Boolean(config.showUpiQr'));
+});
+
 test('Print carryover default bill note is shortened cleanly & resolveFallbackUpiIdFromApis checks business_upi_ids then { success, accounts }', () => {
   assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');
   const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
