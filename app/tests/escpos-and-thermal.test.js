@@ -6,10 +6,12 @@ const {
   buildThermalEscPosBuffer,
   buildThermalHtml,
   sanitizeEscPosAscii,
+} = require('../dist-electron/electron/services/escpos-builder');
+const {
+  DEFAULT_PRINT_CONFIG,
   DEFAULT_MODULE_ROUTING,
   resolvePrintRouteForModule,
-} = require('../dist-electron/electron/services/print.service');
-const { DEFAULT_PRINT_CONFIG } = require('../dist-electron/src/types/print');
+} = require('../dist-electron/src/types/print');
 const { isValidEscPosBuffer } = require('../dist-electron/electron/services/raw-spooler');
 
 const SAMPLE_DOC = {

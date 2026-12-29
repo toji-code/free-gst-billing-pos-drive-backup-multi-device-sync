@@ -20,7 +20,9 @@ function num(doc: NormalizedPrintDocument, n: number): string {
   return fmtNum(n, dec(doc));
 }
 
-function thermalCss(widthMm: number, font = 'Arial, sans-serif'): string {
+function thermalCss(widthMm: number, font = '"Segoe UI", "Inter", Arial, sans-serif'): string {
+  const scale = widthMm <= 52 ? 0.85 : widthMm >= 80 ? 1.1 : 1;
+  const basePx = (10 * scale).toFixed(1);
   return `
     html, body, * {
       box-sizing: border-box;
@@ -33,16 +35,20 @@ function thermalCss(widthMm: number, font = 'Arial, sans-serif'): string {
       margin: 0 auto;
       padding: 2mm 2mm 4mm;
       font-family: ${font};
-      font-size: ${widthMm <= 52 ? '9px' : '10.5px'};
+      font-size: ${basePx}px;
       line-height: 1.3;
-      color: #000;
-      background: #fff;
+      color: #000000;
+      background: #ffffff;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: none;
     }
     table { width: 100%; border-collapse: collapse; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    th { font-size: ${(9 * scale).toFixed(1)}px; font-weight: 800; padding: 2px 0; }
+    td { padding: 2px 0; vertical-align: top; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .ctr { text-align: center; }
-    .dash { border-top: 1px dashed #000; margin: 4px 0; }
-    .dot { border-top: 1px dotted #64748b; margin: 4px 0; }
+    .dash { border-top: 1px dashed #000000; margin: 4px 0; }
+    .dot { border-top: 1px dotted #000000; margin: 4px 0; }
   `;
 }
 
@@ -237,7 +243,7 @@ function renderMinimal(doc: NormalizedPrintDocument): string {
 }
 
 function renderAsciiMatrix(doc: NormalizedPrintDocument): string {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${thermalCss(doc.paperWidthMm, '"Courier New", Courier, monospace')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${thermalCss(doc.paperWidthMm, '"Consolas", "Courier New", monospace')}</style></head>
   <body data-template="thermal_ascii_matrix">
     <div class="ctr">
       ${doc.flags.showCompanyName ? `<div><b>${escapeHtml(doc.companyName)}</b></div>` : ''}

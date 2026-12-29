@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { buildThermalEscPosBuffer } = require('../dist-electron/electron/services/print.service');
+const { buildThermalEscPosBuffer } = require('../dist-electron/electron/services/escpos-builder');
 
 test('print.service.ts uses exact printable widths (48/68/88mm) and disables double-cut by default', () => {
   const src = fs.readFileSync(

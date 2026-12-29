@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { buildThermalEscPosBuffer } = require('../dist-electron/electron/services/print.service');
+const { buildThermalEscPosBuffer } = require('../dist-electron/electron/services/escpos-builder');
 
 const SAMPLE_DOC = {
   companyName: 'Sunrise Mart',

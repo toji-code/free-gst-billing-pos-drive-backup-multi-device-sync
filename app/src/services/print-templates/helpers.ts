@@ -369,6 +369,7 @@ export function basePrintCss(
   const safeOrientation = orientation === 'landscape' ? 'landscape' : 'portrait';
   const pageSize = `${safePaper} ${safeOrientation}`;
   const margin = safePaper === 'A5' ? '5mm' : '8mm';
+  const isA5 = safePaper === 'A5';
   return `
     html, body, * {
       -webkit-print-color-adjust: exact !important;
@@ -379,18 +380,22 @@ export function basePrintCss(
     body {
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
       color: #0f172a;
       background: #ffffff;
-      font-size: ${safePaper === 'A5' ? '10px' : '11px'};
-      line-height: 1.35;
+      font-size: ${isA5 ? '8.5px' : '10px'};
+      line-height: 1.4;
+      font-variant-numeric: tabular-nums;
     }
     table { border-collapse: collapse; width: 100%; }
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
+    th { font-size: ${isA5 ? '8px' : '9px'}; font-weight: 700; letter-spacing: 0.02em; }
     tr, .no-break { break-inside: avoid; page-break-inside: avoid; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .ctr { text-align: center; }
+    .lbl { font-size: ${isA5 ? '7.5px' : '8.5px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
   `;
 }
 

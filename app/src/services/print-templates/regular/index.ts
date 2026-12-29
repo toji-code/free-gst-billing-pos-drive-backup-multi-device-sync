@@ -101,10 +101,10 @@ function renderDynamicItemsTable(
   const headBg = opts?.headBg || '#f1f5f9';
   const headColor = opts?.headColor || accent;
   const footBg = opts?.footBg || '#f8fafc';
-  const pad = opts?.compact ? '2px 4px' : '4px 5px';
+  const pad = opts?.compact ? '3.5px 5px' : '5.5px 8px';
   const f = doc.flags;
 
-  const thStyle = `border:1px solid ${border};padding:${pad};`;
+  const thStyle = `border:1px solid ${border};padding:${opts?.compact ? '4px 5px' : '6px 8px'};`;
   const tdStyle = `border:1px solid ${border};padding:${pad};`;
 
   const headers: string[] = [];
@@ -163,7 +163,7 @@ function renderTotalsCard(doc: NormalizedPrintDocument, accent: string, solidTot
     ${doc.flags.showDiscount && doc.discountTotal > 0 ? `<div style="display:flex;justify-content:space-between;padding:3px 7px;border-bottom:1px solid #e2e8f0;"><span>Discount</span><span>-${money(doc, doc.discountTotal)}</span></div>` : ''}
     ${doc.flags.showTaxBreakup ? doc.slabSummary.map((s) => `<div style="display:flex;justify-content:space-between;padding:2px 7px;border-bottom:1px solid #e2e8f0;font-size:9px;"><span>${escapeHtml(s.label)}</span><span>${money(doc, s.amount)}</span></div>`).join('') : ''}
     ${doc.roundOff ? `<div style="display:flex;justify-content:space-between;padding:2px 7px;border-bottom:1px solid #e2e8f0;"><span>Round Off</span><span>${money(doc, doc.roundOff)}</span></div>` : ''}
-    <div style="display:flex;justify-content:space-between;padding:5px 7px;font-weight:900;font-size:12px;${solidTotal ? `background:${escapeHtml(accent)};color:#fff;` : `color:${escapeHtml(accent)};`}"><span>Grand Total</span><span>${money(doc, doc.grandTotal)}</span></div>
+    <div style="display:flex;justify-content:space-between;padding:6px 8px;font-weight:800;font-size:13.5px;font-variant-numeric:tabular-nums;${solidTotal ? `background:${escapeHtml(accent)};color:#fff;` : `color:${escapeHtml(accent)};`}"><span>Grand Total</span><span>${money(doc, doc.grandTotal)}</span></div>
     ${doc.flags.showPaymentMode && doc.paymentMode ? `<div style="display:flex;justify-content:space-between;padding:3px 7px;border-top:1px solid #e2e8f0;font-size:9px;"><span>Mode</span><b>${escapeHtml(doc.paymentMode)}</b></div>` : ''}
   </div>`;
 }
