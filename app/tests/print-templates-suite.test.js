@@ -54,6 +54,23 @@ test('print-templates engine wires all customization flags, real tax derivation,
   for (const flag of ['showCompanyName', 'showCompanyAddress', 'showCompanyPhone', 'showCompanyGstin', 'showItemSNo', 'showHsn', 'showMrp', 'showDiscount', 'showUnit', 'showTotalQty', 'showTaxBreakup', 'showYouSaved', 'showPaymentMode', 'showFooterNote', 'showGreeting']) {
     assert.ok(thermal.includes(`doc.flags.${flag}`), `Thermal renderer missing toggle gate for ${flag}`);
   }
+  // Verify exact mode-specific PrintConfig keys (fixes image_4803b9.png HSN/MRP/Disc/Tax bug)
+  assert.ok(index.includes('config?.thermalShowHsn'));
+  assert.ok(index.includes('config?.thermalShowMrp'));
+  assert.ok(index.includes('config?.thermalShowDiscount'));
+  assert.ok(index.includes('config?.thermalShowTax'));
+  assert.ok(index.includes('config?.thermalShowYouSaved'));
+  assert.ok(index.includes('config?.colHsn'));
+  assert.ok(index.includes('config?.colMrp'));
+  assert.ok(index.includes('config?.colDiscount'));
+  assert.ok(index.includes('config?.showTaxBreakup'));
+  assert.ok(index.includes('config?.showYouSaved'));
+
+  const designer = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintSettingsDesigner.tsx'), 'utf8');
+  assert.ok(designer.includes('Template Color / Accent'), 'Regular tab must expose Template Color / Accent picker');
+  assert.ok(designer.includes('ACCENT_PRESETS'), 'Regular tab must render accent color presets');
+  assert.ok(designer.includes('type="color"'), 'Regular tab must support custom color picker');
+  assert.ok(designer.includes('listBankAccounts'), 'Preview must hydrate default Bank Details');
 });
 
 test('print-templates registry defines exactly 10 Regular and 7 Thermal unique templates', () => {

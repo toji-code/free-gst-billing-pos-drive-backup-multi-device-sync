@@ -36,6 +36,7 @@ import {
   getTemplateDisplayName,
   PrintTemplateGalleryModal,
 } from './PrintTemplateGalleryModal';
+import { ACCENT_PRESETS } from '../../services/print-templates/types';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 
@@ -106,17 +107,64 @@ export const PrintSettingsDesigner: React.FC = () => {
   const [previewPayState, setPreviewPayState] = useState<'paid' | 'unpaid'>('paid');
   const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string>('');
   const [fallbackBankUpiId, setFallbackBankUpiId] = useState<string>('');
+  const [defaultBankDetails, setDefaultBankDetails] = useState<{
+    bankName?: string;
+    bankBranch?: string;
+    bankAccountNo?: string;
+    bankIfsc?: string;
+    bankHolder?: string;
+    upiId?: string;
+  }>({});
+  const [savedFlash, setSavedFlash] = useState(false);
 
-  const companyMeta = useMemo(
+  const persistConfig = (patch: Partial<typeof config>) => {
+    void updateConfig(patch);
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1200);
+  };
+
+  const baseCompanyMeta = useMemo(
     () => resolveActiveCompanyPrintMeta(activeCompany as any, appSettings),
     [activeCompany, appSettings]
   );
+
+  // Load default Bank Account details so Regular previews display real Bank Details + UPI ID
+  useEffect(() => {
+    let active = true;
+    const apiAny = (typeof window !== 'undefined' ? window.api : null) as any;
+    if (typeof apiAny?.listBankAccounts === 'function') {
+      void apiAny
+        .listBankAccounts()
+        .then((res: any) => {
+          if (!active) return;
+          const list = Array.isArray(res) ? res : Array.isArray(res?.accounts) ? res.accounts : [];
+          const nonCash = list.filter((a: any) => Number(a?.account_type) !== 2 && a?.is_active !== 0);
+          const pick = nonCash.find((a: any) => Number(a?.is_default) === 1) || nonCash[0];
+          if (pick) {
+            setDefaultBankDetails({
+              bankName: String(pick.bank_name || pick.account_display_name || '').trim(),
+              bankBranch: String(pick.branch_name || pick.branch || '').trim(),
+              bankAccountNo: String(pick.account_number || '').trim(),
+              bankIfsc: String(pick.ifsc_code || '').trim(),
+              bankHolder: String(pick.account_holder_name || pick.account_name || '').trim(),
+              upiId: String(pick.upi_id || '').trim(),
+            });
+          }
+        })
+        .catch(() => {
+          // ignore
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [activeCompany?.id]);
 
   // Mirror dispatchPrint()'s lookup chain: business_upi_ids -> default Bank Account UPI fallback
   useEffect(() => {
     let active = true;
     const apiAny = (typeof window !== 'undefined' ? window.api : null) as any;
-    if (!config.upiId?.trim() && !companyMeta.upiId) {
+    if (!config.upiId?.trim() && !baseCompanyMeta.upiId) {
       void resolveFallbackUpiIdFromApis(apiAny)
         .then((vpa) => {
           if (active) setFallbackBankUpiId(vpa);
@@ -130,10 +178,20 @@ export const PrintSettingsDesigner: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [config.upiId, companyMeta.upiId]);
+  }, [config.upiId, baseCompanyMeta.upiId]);
 
-  const effectiveDefaultUpiId = (config.upiId || companyMeta.upiId || fallbackBankUpiId || '').trim();
-  const isBankFallbackUpi = Boolean(!config.upiId?.trim() && !companyMeta.upiId && fallbackBankUpiId);
+  const companyMeta = useMemo(
+    () => ({
+      ...baseCompanyMeta,
+      bankName: defaultBankDetails.bankName || '',
+      bankBranch: defaultBankDetails.bankBranch || '',
+      bankAccountNo: defaultBankDetails.bankAccountNo || '',
+      bankIfsc: defaultBankDetails.bankIfsc || '',
+      bankHolder: defaultBankDetails.bankHolder || '',
+      upiId: baseCompanyMeta.upiId || fallbackBankUpiId || defaultBankDetails.upiId || '',
+    }),
+    [baseCompanyMeta, defaultBankDetails, fallbackBankUpiId]
+  );
 
   const previewBillData = useMemo(() => {
     if (previewPayState === 'unpaid') {
@@ -147,6 +205,9 @@ export const PrintSettingsDesigner: React.FC = () => {
     }
     return SAMPLE_PREVIEW_BILL;
   }, [previewPayState, previewQrDataUrl]);
+
+  const effectiveDefaultUpiId = (config.upiId || companyMeta.upiId || fallbackBankUpiId || '').trim();
+  const isBankFallbackUpi = Boolean(!config.upiId?.trim() && !baseCompanyMeta.upiId && (fallbackBankUpiId || defaultBankDetails.upiId));
 
   const previewUpiResolution = useMemo(
     () =>
@@ -564,13 +625,60 @@ export const PrintSettingsDesigner: React.FC = () => {
                     <label className="text-[11px] font-medium">Copies</label>
                     <ModernSelect
                       value={String(config.copies || 1)}
-                      onChange={(e) => updateConfig({ copies: Number(e.target.value) })}
+                      onChange={(e) => persistConfig({ copies: Number(e.target.value) })}
                       className="h-9 rounded-md border border-input bg-background px-2 text-xs"
                     >
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>{n}</option>
                       ))}
                     </ModernSelect>
+                  </div>
+                  <div className="sm:col-span-3 pt-2 border-t border-border/50 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Template Color / Accent
+                      </label>
+                      {savedFlash && (
+                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          Saved
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ACCENT_PRESETS.map((preset) => {
+                        const isSelected = preset.hex
+                          ? (config.accentColor || '').toLowerCase() === preset.hex.toLowerCase()
+                          : !config.accentColor;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            title={preset.label}
+                            onClick={() => persistConfig({ accentColor: preset.hex || '' })}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all ${
+                              isSelected
+                                ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/30'
+                                : 'border-border bg-background text-foreground hover:border-primary/40'
+                            }`}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                              style={{ background: preset.hex || 'linear-gradient(135deg,#1e3a5f,#dc2626,#0f766e)' }}
+                            />
+                            <span>{preset.label}</span>
+                          </button>
+                        );
+                      })}
+                      <label className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium cursor-pointer hover:border-primary/40">
+                        <input
+                          type="color"
+                          value={config.accentColor || '#1e3a5f'}
+                          onChange={(e) => persistConfig({ accentColor: e.target.value })}
+                          className="w-4 h-4 rounded cursor-pointer border-0 p-0 bg-transparent"
+                        />
+                        <span>Custom</span>
+                      </label>
+                    </div>
                   </div>
                 </div>
               )}
