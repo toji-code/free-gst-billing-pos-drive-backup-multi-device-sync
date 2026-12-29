@@ -331,6 +331,73 @@ export class TallyXmlService {
             continue;
           }
 
+          const cgst = round2(Number(tx.txn_cgst_amount) || 0);
+          const sgst = round2(Number(tx.txn_sgst_amount) || 0);
+          const igst = round2(Number(tx.txn_igst_amount) || 0);
+          const roundOff = round2(Number(tx.txn_round_off_amount) || 0);
+          const isPartyDebit = partyDeemedPos === 'Yes';
+          const counterDeemedPos = isPartyDebit ? 'No' : 'Yes';
+          const liRows = conn
+            .prepare(`
+              SELECT li.*, u.unit_short_name
+              FROM kb_lineitems li
+              LEFT JOIN kb_item_units u ON li.lineitem_unit_id = u.unit_id
+              WHERE li.lineitem_txn_id = ?
+              ORDER BY li.lineitem_id ASC
+            `)
+            .all(tx.txn_id) as any[];
+
+          const taxBlocks: string[] = [];
+          if (cgst > 0) {
+            taxBlocks.push(`
+                <ALLLEDGERENTRIES.LIST>
+                  <LEDGERNAME>CGST</LEDGERNAME>
+                  <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
+                  <AMOUNT>${(isPartyDebit ? Math.abs(cgst) : -Math.abs(cgst)).toFixed(2)}</AMOUNT>
+                </ALLLEDGERENTRIES.LIST>`);
+          }
+          if (sgst > 0) {
+            taxBlocks.push(`
+                <ALLLEDGERENTRIES.LIST>
+                  <LEDGERNAME>SGST</LEDGERNAME>
+                  <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
+                  <AMOUNT>${(isPartyDebit ? Math.abs(sgst) : -Math.abs(sgst)).toFixed(2)}</AMOUNT>
+                </ALLLEDGERENTRIES.LIST>`);
+          }
+          if (igst > 0) {
+            taxBlocks.push(`
+                <ALLLEDGERENTRIES.LIST>
+                  <LEDGERNAME>IGST</LEDGERNAME>
+                  <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
+                  <AMOUNT>${(isPartyDebit ? Math.abs(igst) : -Math.abs(igst)).toFixed(2)}</AMOUNT>
+                </ALLLEDGERENTRIES.LIST>`);
+          }
+          if (Math.abs(roundOff) > 0.001) {
+            taxBlocks.push(`
+                <ALLLEDGERENTRIES.LIST>
+                  <LEDGERNAME>Round Off</LEDGERNAME>
+                  <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
+                  <AMOUNT>${roundOff.toFixed(2)}</AMOUNT>
+                </ALLLEDGERENTRIES.LIST>`);
+          }
+
+          const invBlocks = liRows.map((li) => {
+            const unit = String(li.unit_short_name || 'Pcs').trim();
+            const qty = round5(Number(li.quantity) || 0);
+            const liAmt = round2((Number(li.total_amount) || 0) - (Number(li.lineitem_tax_amount) || 0));
+            const signedLiAmt = isPartyDebit ? Math.abs(liAmt) : -Math.abs(liAmt);
+            const rate = qty > 0 ? round5(Math.abs(liAmt) / qty) : round5(Number(li.priceperunit) || 0);
+            return `
+                <ALLINVENTORYENTRIES.LIST>
+                  <STOCKITEMNAME>${escapeXml(String(li.item_name || 'Item').trim())}</STOCKITEMNAME>
+                  <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
+                  <RATE>${rate}/${escapeXml(unit)}</RATE>
+                  <AMOUNT>${signedLiAmt.toFixed(2)}</AMOUNT>
+                  <ACTUALQTY> ${qty} ${escapeXml(unit)}</ACTUALQTY>
+                  <BILLEDQTY> ${qty} ${escapeXml(unit)}</BILLEDQTY>
+                </ALLINVENTORYENTRIES.LIST>`;
+          });
+
           xmlMessages.push(`
             <TALLYMESSAGE xmlns:UDF="TallyUDF">
               <VOUCHER VCHTYPE="${vchType}" ACTION="Create">
@@ -343,12 +410,16 @@ export class TallyXmlService {
                   <LEDGERNAME>${escapeXml(party)}</LEDGERNAME>
                   <ISDEEMEDPOSITIVE>${partyDeemedPos}</ISDEEMEDPOSITIVE>
                   <AMOUNT>${partyAmt.toFixed(2)}</AMOUNT>
-                </ALLLEDGERENTRIES.LIST>
+                </ALLLEDGERENTRIES.LIST>${
+                  liRows.length === 0
+                    ? `
                 <ALLLEDGERENTRIES.LIST>
                   <LEDGERNAME>${counterLedger}</LEDGERNAME>
-                  <ISDEEMEDPOSITIVE>${partyDeemedPos === 'Yes' ? 'No' : 'Yes'}</ISDEEMEDPOSITIVE>
-                  <AMOUNT>${counterAmt.toFixed(2)}</AMOUNT>
-                </ALLLEDGERENTRIES.LIST>
+                  <ISDEEMEDPOSITIVE>${counterDeemedPos}</ISDEEMEDPOSITIVE>
+                  <AMOUNT>${(isPartyDebit ? Math.max(0, Math.abs(totalAmount) - cgst - sgst - igst) : -Math.max(0, Math.abs(totalAmount) - cgst - sgst - igst)).toFixed(2)}</AMOUNT>
+                </ALLLEDGERENTRIES.LIST>`
+                    : ''
+                }${taxBlocks.join('')}${invBlocks.join('')}
               </VOUCHER>
             </TALLYMESSAGE>
           `);
