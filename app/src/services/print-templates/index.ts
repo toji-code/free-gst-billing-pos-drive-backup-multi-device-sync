@@ -232,6 +232,8 @@ export function buildNormalizedPrintDocument(
     greetingText,
     signatureLabel: String(config?.signatureText || 'Authorised Signatory').trim(),
     accentColor: getTemplateAccent(templateId, opts.mode, config?.accentColor),
+    paperSize: config?.paperSize === 'A5' ? 'A5' : 'A4',
+    orientation: config?.orientation === 'landscape' ? 'landscape' : 'portrait',
     paperWidthMm: opts.paperWidthMm || 68,
     charWidth: opts.charWidth || 48,
   };

@@ -151,6 +151,8 @@ export interface NormalizedPrintDocument {
   greetingText: string;
   signatureLabel: string;
   accentColor: string;
+  paperSize?: 'A4' | 'A5';
+  orientation?: 'portrait' | 'landscape';
   paperWidthMm: number;
   charWidth: number;
 }
@@ -358,9 +360,14 @@ export function renderResponsiveQrBlock(
   </div>`;
 }
 
-export function basePrintCss(paper: 'A4' | 'A5' = 'A4'): string {
-  const pageSize = paper === 'A5' ? 'A5 portrait' : 'A4 portrait';
-  const margin = paper === 'A5' ? '5mm' : '8mm';
+export function basePrintCss(
+  paper: 'A4' | 'A5' = 'A4',
+  orientation: 'portrait' | 'landscape' = 'portrait'
+): string {
+  const safePaper = paper === 'A5' ? 'A5' : 'A4';
+  const safeOrientation = orientation === 'landscape' ? 'landscape' : 'portrait';
+  const pageSize = `${safePaper} ${safeOrientation}`;
+  const margin = safePaper === 'A5' ? '5mm' : '8mm';
   return `
     html, body, * {
       -webkit-print-color-adjust: exact !important;
@@ -374,7 +381,7 @@ export function basePrintCss(paper: 'A4' | 'A5' = 'A4'): string {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
       color: #0f172a;
       background: #ffffff;
-      font-size: ${paper === 'A5' ? '10px' : '11px'};
+      font-size: ${safePaper === 'A5' ? '10px' : '11px'};
       line-height: 1.35;
     }
     table { border-collapse: collapse; width: 100%; }

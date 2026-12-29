@@ -149,6 +149,105 @@ test('All 7 Thermal templates produce distinct ESC/POS buffers and thermal_bold_
   assert.ok(boldHex.includes('1d4200'), 'thermal_bold_header must reset GS B 0');
 });
 
+test('ESC/POS runtime toggle matrix honors every boolean flag across all 7 Thermal templates', () => {
+  const payload = {
+    companyName: 'BAGI GENERAL STORES',
+    companyAddress: '1371 Bazar Road, Hukkeri',
+    companyPhone: '9448755660',
+    companyGstin: '29ABCDE1234F1Z5',
+    refNumber: 'INV-101',
+    date: '2026-12-29',
+    partyName: 'Ramesh Traders',
+    lines: [
+      { name: 'Basmati Rice', hsn: '1006', qty: 2, unit: 'BAG', rate: 580, mrp: 650, discount: 40, amount: 1120 },
+    ],
+    subtotal: 1160,
+    discountAmount: 40,
+    taxAmount: 53.33,
+    grandTotal: 1120,
+    paidAmount: 0,
+    balanceDue: 1120,
+    paymentMode: 'Unpaid / Credit',
+    footerNote: 'Note: Keep this bill safe.',
+    greetingText: '*** THANK YOU VISIT AGAIN ***',
+    upiId: '8088224416-2@ibl',
+    upiQrData: 'upi://pay?pa=8088224416-2@ibl&pn=BAGI&am=1120',
+  };
+
+  const themes = [
+    'thermal_gst_detailed',
+    'thermal_compact',
+    'thermal_bold_header',
+    'thermal_minimal',
+    'thermal_ascii_matrix',
+    'thermal_supermarket_card',
+    'thermal_gst_pro_boxed',
+  ];
+
+  for (const theme of themes) {
+    const allOn = buildThermalEscPosBuffer(payload, {
+      rollWidth: '3inch',
+      thermalTheme: theme,
+      showCompanyName: true,
+      showCompanyAddress: true,
+      showCompanyPhone: true,
+      showCompanyGstin: true,
+      showItemSNo: true,
+      showHsn: true,
+      showMrp: true,
+      showDiscount: true,
+      showUnit: true,
+      showTotalQty: true,
+      showDecimal: true,
+      showTaxBreakup: true,
+      showYouSaved: true,
+      showPaymentMode: true,
+      showUpiQr: true,
+      showFooterNote: true,
+      showGreeting: true,
+    }).toString('latin1');
+
+    const allOff = buildThermalEscPosBuffer(payload, {
+      rollWidth: '3inch',
+      thermalTheme: theme,
+      showCompanyName: false,
+      showCompanyAddress: false,
+      showCompanyPhone: false,
+      showCompanyGstin: false,
+      showItemSNo: false,
+      showHsn: false,
+      showMrp: false,
+      showDiscount: false,
+      showUnit: false,
+      showTotalQty: false,
+      showDecimal: false,
+      showTaxBreakup: false,
+      showYouSaved: false,
+      showPaymentMode: false,
+      showUpiQr: false,
+      showFooterNote: false,
+      showGreeting: false,
+    }).toString('latin1');
+
+    assert.ok(allOn.includes('BAGI'), `${theme} ON must show company name`);
+    assert.ok(!allOff.includes('BAGI GENERAL STORES'), `${theme} OFF must hide company name`);
+    assert.ok(!allOff.includes('1371 Bazar'), `${theme} OFF must hide address`);
+    assert.ok(!allOff.includes('9448755660'), `${theme} OFF must hide phone`);
+    assert.ok(!allOff.includes('29ABCDE1234F1Z5'), `${theme} OFF must hide GSTIN`);
+    assert.ok(!allOff.includes('MRP:'), `${theme} OFF must hide MRP`);
+    assert.ok(!allOff.includes('1006'), `${theme} OFF must hide HSN`);
+    assert.ok(!allOff.includes('Total Items / Qty'), `${theme} OFF must hide Total Qty`);
+    assert.ok(!allOff.includes('YOU SAVED'), `${theme} OFF must hide You Saved`);
+    assert.ok(!allOff.includes('Mode:'), `${theme} OFF must hide Payment Mode`);
+    assert.ok(!allOff.includes('Keep this bill safe'), `${theme} OFF must hide Footer Note`);
+    assert.ok(!allOff.includes('THANK YOU VISIT AGAIN'), `${theme} OFF must hide Greeting`);
+    assert.ok(!allOff.includes('1120.00'), `${theme} OFF showDecimal=false must omit .00`);
+    assert.ok(allOn.includes('1120.00'), `${theme} ON showDecimal=true must show .00`);
+    assert.ok(allOn.includes('upi://pay?'), `${theme} ON unpaid must emit native GS ( k QR payload`);
+    assert.ok(!allOff.includes('upi://pay?'), `${theme} OFF showUpiQr=false must omit QR payload`);
+  }
+});
+
 test('DEFAULT_PRINT_CONFIG stays pinned at printDefaultsVersion: 3 with Note: Keep this bill safe.', () => {
   assert.equal(DEFAULT_PRINT_CONFIG.printDefaultsVersion, 3);
   assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');

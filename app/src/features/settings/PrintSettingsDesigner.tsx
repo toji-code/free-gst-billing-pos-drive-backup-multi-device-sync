@@ -779,7 +779,10 @@ export const PrintSettingsDesigner: React.FC = () => {
                   </span>
                 </div>
                 <div className="text-[10.5px] text-muted-foreground mt-0.5">
-                  {activeTab === 'thermal' ? `${printableMm}mm printable width` : config.paperSize || 'A4'} • {companyMeta.name || 'No company name'}
+                  {activeTab === 'thermal'
+                    ? `${printableMm}mm printable width`
+                    : `${config.paperSize === 'A5' ? 'A5' : 'A4'} • ${config.orientation === 'landscape' ? 'Landscape' : 'Portrait'}`}{' '}
+                  • {companyMeta.name || 'No company name'}
                 </div>
               </div>
               <div className="flex items-center gap-1.5">

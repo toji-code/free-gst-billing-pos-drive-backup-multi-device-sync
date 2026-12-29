@@ -58,7 +58,7 @@ function renderClassicGst(doc: NormalizedPrintDocument, accent: string): string 
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_classic_gst">
     <div style="border:1.5px solid ${accent};padding:0;">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1.5px solid ${accent};background:#f8fafc;">
@@ -128,7 +128,7 @@ function renderCrimsonRetail(doc: NormalizedPrintDocument, accent: string): stri
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_crimson_retail">
     <div style="border:1px solid #d1d5db;">
       <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #d1d5db;">
@@ -208,7 +208,7 @@ function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string): stri
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_corporate_teal">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
       <div style="flex:1;padding-right:12px;">
@@ -317,7 +317,7 @@ function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string): stri
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_tally_einvoice">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px;">
       <div style="flex:1;">
@@ -400,7 +400,7 @@ function renderWavePremium(doc: NormalizedPrintDocument, accent: string): string
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_wave_premium">
     <svg viewBox="0 0 800 92" preserveAspectRatio="none" style="width:100%;height:78px;display:block;">
       <path d="M0,0 L800,0 L800,48 L360,48 C290,48 270,84 190,84 L0,84 Z" fill="#1e293b"/>
@@ -487,7 +487,7 @@ function renderSkyExecutive(doc: NormalizedPrintDocument, accent: string): strin
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_sky_executive">
     <div style="display:flex;justify-content:space-between;font-size:9px;margin-bottom:4px;color:#475569;"><span>&nbsp;</span><b>${escapeHtml(doc.docTitle)}</b><span>${escapeHtml(doc.copyLabel)}</span></div>
     <div style="border:1px solid #94a3b8;">
@@ -574,7 +574,7 @@ function renderBlueprintGrid(doc: NormalizedPrintDocument, accent: string): stri
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_blueprint_grid" style="background:#dbeafe;padding:8px;">
     <div style="border:1.5px solid #475569;min-height:92vh;display:flex;flex-direction:column;font-family:Georgia, 'Times New Roman', serif;">
       <div style="display:flex;justify-content:space-between;padding:4px 8px;border-bottom:1px solid #475569;font-size:9.5px;">
@@ -643,7 +643,7 @@ function renderModernGarments(doc: NormalizedPrintDocument, accent: string): str
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_modern_garments">
     <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid ${accent};padding-bottom:6px;margin-bottom:8px;">
       <div>
@@ -709,7 +709,7 @@ function renderMonoLaser(doc: NormalizedPrintDocument, _accent: string): string 
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A4')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A4', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_mono_laser" style="color:#111827;">
     <div style="border:1px solid #111827;">
       <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #111827;padding:8px 10px;">
@@ -767,7 +767,7 @@ function renderCompactA5(doc: NormalizedPrintDocument, accent: string): string {
     )
     .join('');
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss('A5')}</style></head>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || 'A5', doc.orientation || 'portrait')}</style></head>
   <body data-template="regular_compact_a5">
     <div style="border:1px solid ${accent};padding:5px 7px;">
       <div style="display:flex;justify-content:space-between;border-bottom:1px solid ${accent};padding-bottom:4px;margin-bottom:4px;">

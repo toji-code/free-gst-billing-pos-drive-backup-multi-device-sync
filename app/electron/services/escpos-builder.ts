@@ -46,6 +46,20 @@ export interface ThermalBuildOptions {
   showUpiQr?: boolean;
   showPaymentMode?: boolean;
   showYouSaved?: boolean;
+  showCompanyName?: boolean;
+  showCompanyAddress?: boolean;
+  showCompanyPhone?: boolean;
+  showCompanyGstin?: boolean;
+  showItemSNo?: boolean;
+  showHsn?: boolean;
+  showMrp?: boolean;
+  showDiscount?: boolean;
+  showUnit?: boolean;
+  showTotalQty?: boolean;
+  showDecimal?: boolean;
+  showTaxBreakup?: boolean;
+  showFooterNote?: boolean;
+  showGreeting?: boolean;
   copies?: number;
 }
 
@@ -162,30 +176,33 @@ export function buildThermalEscPosBuffer(
     }
 
     // Store header (template-aware)
+    const fmt = (val: number) => (opts.showDecimal === false ? String(Math.round(Number(val) || 0)) : (Number(val) || 0).toFixed(2));
     push(ESC, 0x61, 0x01); // center
     push(ESC, 0x45, 0x01); // bold ON
-    if (isBoldHeader) {
-      // Inverted white-on-black header banner (GS B 1) + immediate GS B 0 reset!
-      push(GS, 0x42, 0x01);
-      push(GS, 0x21, 0x11);
-      text(` ${sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, Math.max(8, Math.floor(cols / 2) - 2))} `);
-      push(GS, 0x21, 0x00);
-      push(GS, 0x42, 0x00); // ALWAYS reset reverse print mode immediately
-    } else if (isSupermarketCard) {
-      text(`[ ${(doc.companyName || 'BG').trim().slice(0, 2).toUpperCase()} ]`);
-      push(GS, 0x21, 0x01);
-      text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, cols));
-      push(GS, 0x21, 0x00);
-    } else {
-      if (!isMinimal && !isAsciiMatrix) {
+    if (opts.showCompanyName !== false) {
+      if (isBoldHeader) {
+        // Inverted white-on-black header banner (GS B 1) + immediate GS B 0 reset!
+        push(GS, 0x42, 0x01);
+        push(GS, 0x21, 0x11);
+        text(` ${sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, Math.max(8, Math.floor(cols / 2) - 2))} `);
+        push(GS, 0x21, 0x00);
+        push(GS, 0x42, 0x00); // ALWAYS reset reverse print mode immediately
+      } else if (isSupermarketCard) {
+        text(`[ ${(doc.companyName || 'BG').trim().slice(0, 2).toUpperCase()} ]`);
         push(GS, 0x21, 0x01);
+        text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, cols));
+        push(GS, 0x21, 0x00);
+      } else {
+        if (!isMinimal && !isAsciiMatrix) {
+          push(GS, 0x21, 0x01);
+        }
+        text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, cols));
+        push(GS, 0x21, 0x00); // normal size
       }
-      text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, cols));
-      push(GS, 0x21, 0x00); // normal size
     }
-    if (!isMinimal && doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
-    if (!isMinimal && doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
-    if ((isDetailedGst || isAsciiMatrix || isGstProBoxed || isSupermarketCard) && doc.companyGstin) {
+    if (opts.showCompanyAddress !== false && !isMinimal && doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
+    if (opts.showCompanyPhone !== false && !isMinimal && doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
+    if (opts.showCompanyGstin !== false && (isDetailedGst || isAsciiMatrix || isGstProBoxed || isSupermarketCard) && doc.companyGstin) {
       text(`GSTIN: ${sanitizeEscPosAscii(doc.companyGstin)}`.slice(0, cols));
     }
     push(ESC, 0x45, 0x00); // bold OFF
@@ -219,36 +236,49 @@ export function buildThermalEscPosBuffer(
     if (!isCompact) divider('-');
 
     // Line items
-    for (const li of doc.lines) {
-      const hsnSuffix = isDetailedGst && li.hsn ? ` [${li.hsn}]` : '';
-      const cleanName = sanitizeEscPosAscii(`${li.name}${hsnSuffix}`);
+    let totalQtySum = 0;
+    for (let idx = 0; idx < doc.lines.length; idx++) {
+      const li = doc.lines[idx];
+      totalQtySum += Number(li.qty) || 0;
+      const snoPrefix = opts.showItemSNo === true ? `${idx + 1}. ` : '';
+      const hsnSuffix = (opts.showHsn !== undefined ? opts.showHsn : isDetailedGst) && li.hsn ? ` [${li.hsn}]` : '';
+      const mrpSuffix = opts.showMrp === true && li.mrp && li.mrp > li.rate ? ` MRP:${fmt(li.mrp)}` : '';
+      const discSuffix = opts.showDiscount !== false && li.discount && li.discount > 0 ? ` -${fmt(li.discount)}` : '';
+      const qtyStr = opts.showUnit !== false && li.unit ? `${li.qty}${li.unit}` : String(li.qty);
+      const cleanName = sanitizeEscPosAscii(`${snoPrefix}${li.name}${hsnSuffix}`);
       if (cols === 32) {
         text(
-          `${padRight(cleanName, 14)} ${padLeft(String(li.qty), 4)} ${padLeft(li.amount.toFixed(2), 12)}`
+          `${padRight(cleanName, 14)} ${padLeft(qtyStr, 4)} ${padLeft(fmt(li.amount), 12)}`
         );
       } else {
         text(
-          `${padRight(cleanName, 22)} ${padLeft(String(li.qty), 5)} ${padLeft(li.rate.toFixed(2), 9)} ${padLeft(li.amount.toFixed(2), 9)}`
+          `${padRight(cleanName, 22)} ${padLeft(qtyStr, 5)} ${padLeft(fmt(li.rate), 9)} ${padLeft(fmt(li.amount), 9)}`
         );
+      }
+      if (mrpSuffix || discSuffix) {
+        text(`  ${sanitizeEscPosAscii((mrpSuffix + discSuffix).trim())}`.slice(0, cols));
       }
     }
     divider('-');
 
     // Totals
+    if (opts.showTotalQty !== false) {
+      text(linePair('Total Items / Qty', `${doc.lines.length} / ${totalQtySum}`, cols));
+    }
     if (!isMinimal && doc.subtotal != null && doc.subtotal !== doc.grandTotal) {
-      text(linePair('Subtotal', doc.subtotal.toFixed(2), cols));
+      text(linePair('Subtotal', fmt(doc.subtotal), cols));
     }
-    if (!isMinimal && doc.discountAmount && doc.discountAmount > 0) {
-      text(linePair('Discount', `-${doc.discountAmount.toFixed(2)}`, cols));
+    if (opts.showDiscount !== false && !isMinimal && doc.discountAmount && doc.discountAmount > 0) {
+      text(linePair('Discount', `-${fmt(doc.discountAmount)}`, cols));
     }
-    if (!isMinimal && doc.taxAmount && doc.taxAmount > 0) {
-      text(linePair(isDetailedGst ? 'GST (CGST+SGST)' : 'GST Tax', doc.taxAmount.toFixed(2), cols));
+    if (opts.showTaxBreakup !== false && !isMinimal && doc.taxAmount && doc.taxAmount > 0) {
+      text(linePair(isDetailedGst ? 'GST (CGST+SGST)' : 'GST Tax', fmt(doc.taxAmount), cols));
     }
 
     if (isBoldHeader) divider('=');
     push(ESC, 0x45, 0x01);
     push(GS, 0x21, 0x01); // double height for Grand Total
-    text(linePair('TOTAL', `Rs. ${doc.grandTotal.toFixed(2)}`, cols));
+    text(linePair('TOTAL', `Rs. ${fmt(doc.grandTotal)}`, cols));
     push(GS, 0x21, 0x00);
     push(ESC, 0x45, 0x00);
     if (isBoldHeader) divider('=');
@@ -270,10 +300,10 @@ export function buildThermalEscPosBuffer(
     }
 
     if (doc.paidAmount != null && doc.paidAmount > 0) {
-      text(linePair('Received', doc.paidAmount.toFixed(2), cols));
+      text(linePair('Received', fmt(doc.paidAmount), cols));
     }
     if (doc.balanceDue != null && doc.balanceDue > 0) {
-      text(linePair('Balance Due', doc.balanceDue.toFixed(2), cols));
+      text(linePair('Balance Due', fmt(doc.balanceDue), cols));
     }
     if (opts.showPaymentMode !== false && doc.paymentMode) {
       const cleanMode = sanitizeEscPosAscii(doc.paymentMode).trim();
@@ -301,8 +331,8 @@ export function buildThermalEscPosBuffer(
     }
 
     // Bill Note / Terms (above) + single Closing Greeting (at the very bottom, deduplicated)
-    const cleanFooter = sanitizeEscPosAscii(doc.footerNote || '').trim();
-    const cleanGreeting = sanitizeEscPosAscii(doc.greetingText || '').trim();
+    const cleanFooter = opts.showFooterNote === false ? '' : sanitizeEscPosAscii(doc.footerNote || '').trim();
+    const cleanGreeting = opts.showGreeting === false ? '' : sanitizeEscPosAscii(doc.greetingText || '').trim();
     const footerAlreadyHasGreeting =
       Boolean(cleanGreeting) &&
       cleanFooter.toLowerCase().includes(cleanGreeting.replace(/\*/g, '').trim().toLowerCase());

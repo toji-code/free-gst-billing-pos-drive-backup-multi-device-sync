@@ -743,7 +743,21 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
             (thermalDoc.balanceDue ?? 0) > 0.01
         ),
         showPaymentMode: config.thermalShowPaymentMode !== false,
-        showYouSaved: Boolean(config.thermalShowYouSaved),
+        showYouSaved: config.thermalShowYouSaved !== false,
+        showCompanyName: config.showCompanyName !== false,
+        showCompanyAddress: config.showCompanyAddress !== false,
+        showCompanyPhone: config.showCompanyPhone !== false,
+        showCompanyGstin: config.showCompanyGstin !== false,
+        showItemSNo: config.thermalShowItemSNo !== false,
+        showHsn: Boolean(config.thermalShowHsn),
+        showMrp: Boolean(config.thermalShowMrp),
+        showDiscount: config.thermalShowDiscount !== false,
+        showUnit: config.thermalShowUnit !== false,
+        showTotalQty: config.thermalShowTotalQty !== false,
+        showDecimal: config.thermalShowDecimal !== false,
+        showTaxBreakup: Boolean(config.thermalShowTax),
+        showFooterNote: config.showFooterNote !== false,
+        showGreeting: config.thermalShowGreeting !== false,
         copies,
       });
       if (!res?.success) {
