@@ -319,7 +319,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
     'DUPLICATE FOR TRANSPORTER',
     'TRIPLICATE FOR SUPPLIER',
   ],
-  accentColor: '#1d4ed8',
+  accentColor: '#dc2626',
   blackAndWhiteMode: false,
 
   customTitles: {

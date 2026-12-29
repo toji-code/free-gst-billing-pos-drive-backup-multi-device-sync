@@ -45,12 +45,13 @@ export interface AccentPreset {
 }
 
 export const ACCENT_PRESETS: AccentPreset[] = [
-  { id: 'signature', label: 'Signature', hex: undefined },
-  { id: 'navy', label: 'Navy', hex: '#1e3a5f' },
-  { id: 'crimson', label: 'Crimson', hex: '#b91c1c' },
-  { id: 'teal', label: 'Teal', hex: '#0f766e' },
+  { id: 'crimson', label: 'Crimson (Default)', hex: '#dc2626' },
   { id: 'royal', label: 'Royal Blue', hex: '#1d4ed8' },
+  { id: 'navy', label: 'Navy', hex: '#1e3a5f' },
+  { id: 'teal', label: 'Teal', hex: '#0f766e' },
   { id: 'emerald', label: 'Emerald', hex: '#047857' },
+  { id: 'indigo', label: 'Indigo', hex: '#4338ca' },
+  { id: 'amber', label: 'Amber', hex: '#d97706' },
   { id: 'charcoal', label: 'Charcoal', hex: '#1f2937' },
 ];
 
@@ -332,5 +333,5 @@ export function getTemplateAccent(
   if (kind === 'thermal') {
     return THERMAL_TEMPLATES.find((t) => t.id === canonical)?.defaultAccent || '#000000';
   }
-  return REGULAR_TEMPLATES.find((t) => t.id === canonical)?.defaultAccent || '#1e3a5f';
+  return REGULAR_TEMPLATES.find((t) => t.id === canonical)?.defaultAccent || '#dc2626';
 }

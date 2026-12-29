@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, Receipt, Printer } from 'lucide-react';
 import { Modal } from '../../components/ui/modal';
 import {
+  ACCENT_PRESETS,
   REGULAR_TEMPLATES,
   THERMAL_TEMPLATES,
   normalizeTemplateId,
@@ -42,6 +43,8 @@ interface PrintTemplateGalleryModalProps {
   isOpen: boolean;
   mode: 'thermal' | 'regular';
   selectedTemplateId: string;
+  accentColor?: string;
+  onAccentChange?: (hex: string) => void;
   onSelect: (templateId: string) => void;
   onClose: () => void;
 }
@@ -365,11 +368,14 @@ export const PrintTemplateGalleryModal: React.FC<PrintTemplateGalleryModalProps>
   isOpen,
   mode,
   selectedTemplateId,
+  accentColor,
+  onAccentChange,
   onSelect,
   onClose,
 }) => {
   const templates = mode === 'thermal' ? ORIGINAL_THERMAL_TEMPLATES : ORIGINAL_REGULAR_TEMPLATES;
   const normalizedSelected = normalizeTemplateId(selectedTemplateId, mode);
+  const activeAccent = accentColor || '#dc2626';
 
   return (
     <Modal
@@ -379,10 +385,49 @@ export const PrintTemplateGalleryModal: React.FC<PrintTemplateGalleryModalProps>
       description={
         mode === 'thermal'
           ? 'Choose a crisp high-contrast #000000 layout for 58mm / 80mm thermal receipts.'
-          : 'Choose a clean A4 / A5 layout for direct printing and PDF exports.'
+          : 'Choose a clean A4 / A5 layout and customize its accent color (Crimson default).'
       }
       maxWidth="4xl"
     >
+      {mode === 'regular' && (
+        <div className="mb-3 rounded-xl border border-border bg-secondary/30 p-3 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
+            Template Color
+          </span>
+          {ACCENT_PRESETS.map((preset) => {
+            const hex = preset.hex || '#dc2626';
+            const isPicked = activeAccent.toLowerCase() === hex.toLowerCase();
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                title={preset.label}
+                onClick={() => onAccentChange?.(hex)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                  isPicked
+                    ? 'border-foreground bg-card ring-2 ring-primary/30 text-foreground'
+                    : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-primary/40'
+                }`}
+              >
+                <span
+                  className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                  style={{ background: hex }}
+                />
+                <span>{preset.label}</span>
+              </button>
+            );
+          })}
+          <label className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:border-primary/40">
+            <input
+              type="color"
+              value={activeAccent}
+              onChange={(e) => onAccentChange?.(e.target.value)}
+              className="w-4 h-4 rounded-full cursor-pointer border-0 p-0 bg-transparent"
+            />
+            <span>Custom</span>
+          </label>
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 py-1">
         {templates.map((tpl) => {
           const isActive = tpl.id === normalizedSelected || tpl.id === selectedTemplateId;
@@ -404,7 +449,7 @@ export const PrintTemplateGalleryModal: React.FC<PrintTemplateGalleryModalProps>
                 {mode === 'thermal' ? (
                   <ThermalMiniPreview id={tpl.id} />
                 ) : (
-                  <RegularMiniPreview id={tpl.id} accent={tpl.defaultAccent} />
+                  <RegularMiniPreview id={tpl.id} accent={activeAccent} />
                 )}
               </div>
 

@@ -248,8 +248,28 @@ test('ESC/POS runtime toggle matrix honors every boolean flag across all 7 Therm
   }
 });
 
-test('DEFAULT_PRINT_CONFIG stays pinned at printDefaultsVersion: 3 with Note: Keep this bill safe.', () => {
+test('DEFAULT_PRINT_CONFIG stays pinned at printDefaultsVersion: 3 with Note: Keep this bill safe. & Crimson default', () => {
   assert.equal(DEFAULT_PRINT_CONFIG.printDefaultsVersion, 3);
   assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');
   assert.equal(DEFAULT_PRINT_CONFIG.forceDriverRawCut, false);
+  assert.equal(DEFAULT_PRINT_CONFIG.accentColor, '#dc2626');
+});
+
+test('CreateCompanyModal reads importedStats & Tally voucher/bank counts (fixes 0/0/0/0 bug)', () => {
+  const modal = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'company', 'CreateCompanyModal.tsx'), 'utf8');
+  assert.ok(modal.includes('res.importedStats || res.counts || res.stats'));
+  assert.ok(modal.includes('Number(res.importedVouchers || 0)'));
+  assert.ok(modal.includes('Number(res.importedBankAccounts || 0)'));
+});
+
+test('All 10 Regular templates render HSN/GST matrix & gallery includes Vyapar-style Color Picker', () => {
+  const regSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-templates', 'regular', 'index.ts'), 'utf8');
+  const hsnCalls = (regSrc.match(/\$\{renderHsnMatrixHtml\(/g) || []).length;
+  assert.equal(hsnCalls, 10, `Expected all 10 Regular templates to render renderHsnMatrixHtml(), found ${hsnCalls}`);
+
+  const gallerySrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintTemplateGalleryModal.tsx'), 'utf8');
+  assert.ok(gallerySrc.includes('Template Color'));
+  assert.ok(gallerySrc.includes('ACCENT_PRESETS'));
+  assert.ok(gallerySrc.includes('onAccentChange'));
+  assert.ok(gallerySrc.includes('accent={activeAccent}'));
 });

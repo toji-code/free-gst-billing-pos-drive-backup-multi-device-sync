@@ -857,11 +857,13 @@ export const PrintSettingsDesigner: React.FC = () => {
         selectedTemplateId={
           galleryMode === 'regular' ? config.regularTheme || 'tally' : config.thermalTheme || 'theme2'
         }
+        accentColor={config.accentColor || '#dc2626'}
+        onAccentChange={(hex) => persistConfig({ accentColor: hex })}
         onSelect={(templateId) => {
           if (galleryMode === 'regular') {
-            void updateConfig({ regularTheme: templateId as RegularThemeId });
+            persistConfig({ regularTheme: templateId as RegularThemeId });
           } else {
-            void updateConfig({ thermalTheme: templateId as ThermalThemeId });
+            persistConfig({ thermalTheme: templateId as ThermalThemeId });
           }
         }}
         onClose={() => setGalleryMode(null)}

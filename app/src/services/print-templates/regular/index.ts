@@ -296,6 +296,7 @@ function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string): stri
           </div>
         </div>
       </div>
+      <div style="padding:6px 8px;border-top:1px solid #0f172a;">${renderHsnMatrixHtml(doc, accent, '#f0fdfa')}</div>
     </div>
     <div style="font-size:9.5px;margin-top:4px;color:${accent};font-weight:600;">${escapeHtml(doc.greetingText || 'Thank you for shopping with us!')}</div>
   </body></html>`;
@@ -463,6 +464,7 @@ function renderWavePremium(doc: NormalizedPrintDocument, accent: string): string
         <div style="display:flex;justify-content:space-between;padding:4px 8px;"><span>Payment Mode</span><b>${escapeHtml(doc.paymentMode)}</b></div>
       </div>
     </div>
+    <div style="padding:6px 0;">${renderHsnMatrixHtml(doc, accent, '#fff1f2')}</div>
     <svg viewBox="0 0 800 22" preserveAspectRatio="none" style="width:100%;height:18px;display:block;margin-top:12px;">
       <path d="M0,10 L320,10 C340,10 350,22 380,22 L0,22 Z" fill="${escapeHtml(accent)}"/>
       <path d="M300,22 C330,22 340,0 410,0 L800,0 L800,22 Z" fill="#1e293b"/>
@@ -547,6 +549,7 @@ function renderSkyExecutive(doc: NormalizedPrintDocument, accent: string): strin
           </div>
         </div>
       </div>
+      <div style="padding:6px 8px;border-top:1px solid #94a3b8;">${renderHsnMatrixHtml(doc, accent, '#e0f2fe')}</div>
       <div class="no-break" style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;padding:8px;border-top:1px solid #94a3b8;align-items:end;font-size:9px;">
         <div><b>Declaration</b><div>${escapeHtml(doc.terms || doc.footerNote)}</div><div>E. &amp; O.E.</div></div>
         <div>${renderResponsiveQrBlock(doc, { sizePx: 74 })}</div>
@@ -615,6 +618,7 @@ function renderBlueprintGrid(doc: NormalizedPrintDocument, accent: string): stri
         <span>Total</span><span>${fmtNum(doc.grandTotal)}</span>
       </div>
       <div style="border-top:1px solid #475569;padding:4px 8px;font-size:10px;">${escapeHtml(doc.amountInWords)}</div>
+      <div style="padding:4px 8px;border-top:1px solid #475569;">${renderHsnMatrixHtml(doc, accent, '#eff6ff')}</div>
       <div class="no-break" style="display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid #475569;font-size:9.5px;">
         <div style="padding:6px 8px;border-right:1px solid #475569;"><b>Terms &amp; Conditions</b><div>E &amp; O.E.</div><div>${escapeHtml(doc.terms || doc.footerNote)}</div></div>
         <div style="padding:6px 8px;border-right:1px solid #475569;display:flex;gap:8px;align-items:center;"><div>${bankLinesHtml(doc)}</div>${renderResponsiveQrBlock(doc, { sizePx: 66 })}</div>
@@ -694,7 +698,7 @@ function renderModernGarments(doc: NormalizedPrintDocument, accent: string): str
   </body></html>`;
 }
 
-function renderMonoLaser(doc: NormalizedPrintDocument, _accent: string): string {
+function renderMonoLaser(doc: NormalizedPrintDocument, accent: string): string {
   const rows = doc.items
     .map(
       (it) => `<tr>
@@ -743,7 +747,7 @@ function renderMonoLaser(doc: NormalizedPrintDocument, _accent: string): string 
         </tfoot>
       </table>
       ${balanceStripHtml(doc, '#9ca3af')}
-      <div style="padding:6px 8px;">${renderHsnMatrixHtml(doc, '#111827', '#f3f4f6')}</div>
+      <div style="padding:6px 8px;">${renderHsnMatrixHtml(doc, accent || '#111827', '#f3f4f6')}</div>
       <div class="no-break" style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;padding:8px 10px;border-top:1px solid #111827;font-size:9px;align-items:end;">
         <div><b>Terms</b><div>${escapeHtml(doc.terms || doc.footerNote)}</div></div>
         <div style="display:flex;gap:8px;align-items:center;"><div><b>Bank Details</b>${bankLinesHtml(doc)}</div>${renderResponsiveQrBlock(doc, { sizePx: 68 })}</div>
@@ -785,6 +789,7 @@ function renderCompactA5(doc: NormalizedPrintDocument, accent: string): string {
         <span>${escapeHtml(doc.amountInWords)}</span>
         <b style="font-size:12px;color:${accent};">Total: ${fmtMoney(doc.grandTotal)}</b>
       </div>
+      <div style="margin-top:4px;">${renderHsnMatrixHtml(doc, accent, '#f8fafc')}</div>
       <div class="no-break" style="display:flex;justify-content:space-between;align-items:end;margin-top:6px;font-size:8.5px;">
         <div>${bankLinesHtml(doc)}</div>
         <div>${renderResponsiveQrBlock(doc, { sizePx: 58 })}</div>

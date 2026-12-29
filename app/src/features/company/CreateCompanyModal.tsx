@@ -309,7 +309,7 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
       }
 
       setProgress({ stage: 'Completed', percent: 100, detail: 'Company ready' });
-      const counts = res.counts || {};
+      const counts = res.importedStats || res.counts || res.stats || {};
       setCompletedInfo({
         source: 'vyapar',
         companyId: res.companyId,
@@ -397,8 +397,8 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
         companyUuid: activeComp?.companyUuid,
         parties: Number(res.importedLedgers || 0),
         items: Number(res.importedItems || 0),
-        transactions: 0,
-        banks: 0,
+        transactions: Number(res.importedVouchers || 0),
+        banks: Number(res.importedBankAccounts || 0),
       });
       setMode('tally_done');
     } catch (err: any) {
