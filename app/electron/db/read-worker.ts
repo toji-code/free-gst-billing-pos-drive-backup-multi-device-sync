@@ -2,6 +2,7 @@ import { parentPort, workerData } from 'worker_threads';
 import { SQLiteConnection } from './connection';
 import { ReportsRepository } from './repositories/reports.repo';
 import { GstComplianceRepository } from './repositories/gst-compliance.repo';
+import { BankingRepository } from './repositories/banking.repo';
 
 type WorkerRequest =
   | { type: 'run'; id: number; op: string; payload?: any }
@@ -10,6 +11,7 @@ type WorkerRequest =
 let conn: SQLiteConnection | null = null;
 let reportsRepo: ReportsRepository | null = null;
 let gstRepo: GstComplianceRepository | null = null;
+let bankingRepo: BankingRepository | null = null;
 
 async function ensureOpen(): Promise<void> {
   if (conn && conn.isOpen()) return;
@@ -20,10 +22,11 @@ async function ensureOpen(): Promise<void> {
   conn = await SQLiteConnection.open(dbPath, { readonly: true });
   reportsRepo = new ReportsRepository(conn);
   gstRepo = new GstComplianceRepository(conn);
+  bankingRepo = new BankingRepository(conn);
 }
 
 function executeOp(op: string, payload: any): any {
-  if (!reportsRepo || !gstRepo) {
+  if (!reportsRepo || !gstRepo || !bankingRepo) {
     throw new Error('Read worker repositories are not initialized.');
   }
   switch (op) {
@@ -67,6 +70,10 @@ function executeOp(op: string, payload: any): any {
         payload?.endDate,
         payload?.compositionRatePercent
       );
+    case 'banking:get-cash-summary':
+      return bankingRepo.getCashRegisterSummary();
+    case 'banking:get-account-statement':
+      return bankingRepo.getAccountStatement(payload?.accountId, payload?.filter);
     default:
       throw new Error(`Unsupported read-worker operation: ${op}`);
   }
@@ -82,6 +89,7 @@ function closeConnection(): void {
     conn = null;
     reportsRepo = null;
     gstRepo = null;
+    bankingRepo = null;
   }
 }
 

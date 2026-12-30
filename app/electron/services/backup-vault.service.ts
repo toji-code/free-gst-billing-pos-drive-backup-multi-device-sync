@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { CompanyManager } from '../main/company-manager';
-import { closeActiveDatabase, getDatabaseConnection } from '../db/connection';
+import { closeActiveDatabaseAsync, getDatabaseConnection } from '../db/connection';
 import { ActivityLoggerService } from './activity-logger.service';
 import {
   BackupVersionMeta,
@@ -471,8 +471,8 @@ export class BackupVaultService {
           ).catch(() => undefined);
         }
 
-        // Close active better-sqlite3 DB handle before atomically replacing target.dbPath.
-        closeActiveDatabase();
+        // Close active better-sqlite3 DB handle (and read worker) before atomically replacing target.dbPath.
+        await closeActiveDatabaseAsync();
         const restoreTmpPath = `${target.dbPath}.restore.tmp`;
         try {
           fs.writeFileSync(restoreTmpPath, decryptedBuffer);

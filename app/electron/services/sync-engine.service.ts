@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { EventEmitter } from 'events';
 import { withMaintenanceLock } from './maintenance-lock';
-import { closeActiveDatabase, getDatabaseConnection, hasActiveDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
+import { closeActiveDatabaseAsync, getDatabaseConnection, hasActiveDatabaseConnection, openDatabase, SQLiteConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
 import { reconcileAllWarehouseStock } from '../db/repositories/stock-sync';
 import { resolveUniqueVoucherNumber } from '../db/repositories/voucher-number';
@@ -1684,9 +1684,9 @@ export class SyncEngineService {
         }
       }
 
-      // Close active connection, create rollback backup, and clear stale sidecars
+      // Close active connection (and read worker), create rollback backup, and clear stale sidecars
       if (hasActiveDatabaseConnection()) {
-        closeActiveDatabase();
+        await closeActiveDatabaseAsync();
       }
       if (fs.existsSync(targetDbPath)) {
         fs.copyFileSync(targetDbPath, bakPath);
@@ -1739,7 +1739,7 @@ export class SyncEngineService {
       // Instant rollback if swap happened or live DB was damaged during reopen
       if (swapped && fs.existsSync(bakPath)) {
         try {
-          closeActiveDatabase();
+          await closeActiveDatabaseAsync();
           removeSidecars(targetDbPath);
           fs.renameSync(bakPath, targetDbPath);
           await openDatabase(targetDbPath);

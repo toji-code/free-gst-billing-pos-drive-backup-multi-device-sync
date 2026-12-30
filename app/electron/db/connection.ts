@@ -192,6 +192,10 @@ export class SQLiteConnection {
     }
   }
 
+  public isReadOnly(): boolean {
+    return this.readonly;
+  }
+
   public checkpoint(mode: 'PASSIVE' | 'FULL' | 'RESTART' | 'TRUNCATE' = 'PASSIVE'): void {
     if (!this.db || this.db.open === false || this.readonly || this.inTransaction) return;
     try {
@@ -313,6 +317,23 @@ export function closeActiveDatabase(): void {
   try {
     const { closeReadWorker } = require('./read-worker-client');
     void closeReadWorker();
+  } catch {
+    // ignore teardown errors
+  }
+  if (activeDbConnection) {
+    try {
+      activeDbConnection.close();
+    } catch {
+      // ignore close errors
+    }
+    activeDbConnection = null;
+  }
+}
+
+export async function closeActiveDatabaseAsync(): Promise<void> {
+  try {
+    const { closeReadWorker } = require('./read-worker-client');
+    await closeReadWorker();
   } catch {
     // ignore teardown errors
   }

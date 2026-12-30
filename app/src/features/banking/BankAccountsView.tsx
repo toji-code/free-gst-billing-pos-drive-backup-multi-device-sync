@@ -22,6 +22,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
+import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import { useBankingStore } from '../../store/banking.store';
 import { useUIStore } from '../../store/ui.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
@@ -57,6 +58,7 @@ export const BankAccountsView: React.FC = () => {
     accounts,
     upiIds,
     accountStatement,
+    statementLoading,
     loadAccounts,
     loadUpiIds,
     loadCashSummary,
@@ -93,6 +95,8 @@ export const BankAccountsView: React.FC = () => {
   );
   const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [visibleStmtCount, setVisibleStmtCount] = useState(100);
+  const showStatementLoader = useDeferredLoading(statementLoading, 120);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery), 200);
@@ -200,6 +204,7 @@ export const BankAccountsView: React.FC = () => {
   }, [bankAccounts, selectedBankId]);
 
   useEffect(() => {
+    setVisibleStmtCount(100);
     if (selectedBankId) {
       loadAccountStatement(selectedBankId, {
         startDate,
@@ -835,6 +840,7 @@ export const BankAccountsView: React.FC = () => {
                 />
 
                 <div className="bg-card border border-border rounded-xl overflow-x-auto">
+                  <TopProgressBar active={showStatementLoader} />
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="bg-secondary/60 text-muted-foreground border-b border-border uppercase text-[10.5px] font-semibold">
                       <tr>
@@ -849,7 +855,13 @@ export const BankAccountsView: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
-                      {sortedItems.length === 0 ? (
+                      {showStatementLoader && sortedItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="p-0">
+                            <TableSkeleton rows={6} cols={7} label="Loading bank statement..." />
+                          </td>
+                        </tr>
+                      ) : sortedItems.length === 0 ? (
                         <tr>
                           <td colSpan={8} className="py-12 text-center text-muted-foreground space-y-2.5">
                             <div>No bank statement entries found in this period.</div>
@@ -871,7 +883,7 @@ export const BankAccountsView: React.FC = () => {
                           </td>
                         </tr>
                       ) : (
-                        sortedItems.map((entry) => (
+                        sortedItems.slice(0, visibleStmtCount).map((entry) => (
                           <tr
                             key={entry.id}
                             data-row-id={entry.txn_id || undefined}
@@ -1004,6 +1016,17 @@ export const BankAccountsView: React.FC = () => {
                       )}
                     </tbody>
                   </table>
+                  {sortedItems.length > visibleStmtCount && (
+                    <div className="p-2.5 border-t border-border bg-secondary/10 flex items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleStmtCount((c) => c + 100)}
+                        className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+                      >
+                        Load {Math.min(100, sortedItems.length - visibleStmtCount)} More ({sortedItems.length - visibleStmtCount} hidden)
+                      </button>
+                    </div>
+                  )}
                   {accountStatement?.account.account_id === selectedBankId && accountStatement.hasMore && (
                     <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
                       <span className="text-muted-foreground tabular-nums">

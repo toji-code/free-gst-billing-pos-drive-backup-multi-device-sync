@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron';
+import { getActiveDatabasePath } from '../db/connection';
+import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import { BankingRepository } from '../db/repositories/banking.repo';
 import { LoanRepository } from '../db/repositories/loan.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
@@ -67,9 +69,22 @@ export function registerBankingIPC(): void {
 
   ipcMain.handle('banking:get-cash-summary', async () => {
     try {
+      const dbPath = getActiveDatabasePath();
+      if (dbPath && readWorkerClient.isAvailable(dbPath)) {
+        const summary = await readWorkerClient.run(
+          dbPath,
+          'banking:get-cash-summary',
+          {},
+          { channel: 'cash-summary' }
+        );
+        return { success: true, summary };
+      }
       const summary = bankingRepo.getCashRegisterSummary();
       return { success: true, summary };
     } catch (err: any) {
+      if (isSupersededTaskError(err)) {
+        return { success: false, superseded: true, error: err.message };
+      }
       console.error('[IPC] banking:get-cash-summary error:', err);
       return { success: false, error: err.message || 'Failed to get cash summary' };
     }
@@ -128,9 +143,22 @@ export function registerBankingIPC(): void {
       filter?: { startDate?: string; endDate?: string; search?: string; limit?: number; offset?: number }
     ) => {
       try {
+        const dbPath = getActiveDatabasePath();
+        if (dbPath && readWorkerClient.isAvailable(dbPath)) {
+          const statement = await readWorkerClient.run(
+            dbPath,
+            'banking:get-account-statement',
+            { accountId, filter },
+            { channel: 'bank-ledger' }
+          );
+          return { success: true, statement };
+        }
         const statement = bankingRepo.getAccountStatement(accountId, filter);
         return { success: true, statement };
       } catch (err: any) {
+        if (isSupersededTaskError(err)) {
+          return { success: false, superseded: true, error: err.message };
+        }
         console.error('[IPC] banking:get-account-statement error:', err);
         return { success: false, error: err.message || 'Failed to load account statement' };
       }

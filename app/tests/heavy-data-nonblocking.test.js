@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { SQLiteConnection } = require('../dist-electron/electron/db/connection');
+const { SQLiteConnection, closeActiveDatabaseAsync } = require('../dist-electron/electron/db/connection');
 const { MigrationRunner } = require('../dist-electron/electron/db/migrations/runner');
 const { ensurePerformanceIndexes, PERFORMANCE_INDEX_SQLS } = require('../dist-electron/electron/db/perf-indexes');
 const {
@@ -102,7 +102,25 @@ test('Read Worker handles 10,000+ rows non-blockingly, creates composite indexes
     assert.equal(stmt.transactions.length, 9950, 'All 9,950 Party #1 transactions must be returned accurately');
     assert.ok(gstr1 && typeof gstr1 === 'object', 'GSTR-1 must return structured result');
     assert.ok(ticks >= 1, `Expected main event loop timer to keep firing during worker queries (ticks=${ticks})`);
-    console.log(`[StressTest] 10k rows -> Party #1 statement: ${partyMs}ms | GSTR-1 Jan: ${gstrMs}ms | loop ticks: ${ticks}`);
+
+    // Also verify Cash & Bank ledger queries execute cleanly inside the read worker
+    const t2 = Date.now();
+    const cashSummary = await readWorkerClient.run(
+      dbPath,
+      'banking:get-cash-summary',
+      {},
+      { channel: 'cash-summary' }
+    );
+    const cashStmt = await readWorkerClient.run(
+      dbPath,
+      'banking:get-account-statement',
+      { accountId: 1, filter: { startDate: '2026-01-01', endDate: '2026-12-31', limit: 200, offset: 0 } },
+      { channel: 'bank-ledger' }
+    );
+    const bankMs = Date.now() - t2;
+    assert.ok(cashSummary && typeof cashSummary.cashInHandBalance === 'number', 'Cash summary must return numeric balance');
+    assert.ok(cashStmt && Array.isArray(cashStmt.entries), 'Account statement must return entries array');
+    console.log(`[StressTest] 10k rows -> Party #1 statement: ${partyMs}ms | GSTR-1 Jan: ${gstrMs}ms | Cash/Bank: ${bankMs}ms | loop ticks: ${ticks}`);
 
     // Verify stale queued tasks on the same channel are cleanly superseded
     const p1 = readWorkerClient.run(dbPath, 'reports:getPartyStatement', { partyId: 100 }, { channel: 'party-race' });
@@ -114,11 +132,12 @@ test('Read Worker handles 10,000+ rows non-blockingly, creates composite indexes
     assert.equal(settled[2].status, 'fulfilled', 'Latest task must succeed');
     assert.equal(settled[2].value.transactions.length, 50, 'Latest task must return Party #2 rows');
   } finally {
-    // Windows file-lock safety: close read worker FIRST, then main DB, then delete temp files cleanly
+    // Windows file-lock safety: closeActiveDatabaseAsync() awaits read-worker shutdown before closing handle
+    await closeActiveDatabaseAsync();
     await closeReadWorker();
     conn.close();
     conn = null;
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    assert.equal(fs.existsSync(dbPath), false, 'Temp DB must delete cleanly with zero EBUSY lock after closeReadWorker()');
+    assert.equal(fs.existsSync(dbPath), false, 'Temp DB must delete cleanly with zero EBUSY lock after closeActiveDatabaseAsync()');
   }
 });

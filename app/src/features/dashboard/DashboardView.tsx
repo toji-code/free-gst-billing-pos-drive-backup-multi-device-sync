@@ -29,6 +29,7 @@ import { useDashboardStore } from '../../store/dashboard.store';
 import { AnalyticsModuleId } from '../../types/reports';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { MetricCardsSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import { SalesGraphWidget } from './SalesGraphWidget';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { formatShortTxnDate, getTxnBadgeMeta } from '../../utils/txn-badge';
@@ -386,7 +387,8 @@ export const DashboardView: React.FC = () => {
   const { setCurrentRoute, goBack, previousRoute, openEditableTransaction, openPageAnalytics } = useUIStore();
   const initialSnap = useMemo(() => getInitialRouteSnapshot('dashboard'), []);
   const initialSnapFilters = initialSnap?.filters as Record<string, any> | undefined;
-  const { metrics, loadMetrics } = useDashboardStore();
+  const { metrics, loading: metricsLoading, loadMetrics } = useDashboardStore();
+  const showMetricsSkeleton = useDeferredLoading(metricsLoading && !metrics, 120);
   const [recentFilter, setRecentFilter] = useState<'ALL' | 'SALES' | 'PURCHASE' | 'PAYMENT' | 'EXPENSE'>(() => {
     const rf = initialSnapFilters?.recentFilter;
     return rf === 'SALES' || rf === 'PURCHASE' || rf === 'PAYMENT' || rf === 'EXPENSE' ? rf : 'ALL';
@@ -493,7 +495,9 @@ export const DashboardView: React.FC = () => {
         {/* LEFT COLUMN: Hero Cards + Spline Chart (lg:col-span-8) */}
         <div className="lg:col-span-8 flex flex-col gap-4">
           {/* Top Row: Total Receivable & Total Payable */}
-          {/* Top Row: Total Receivable & Total Payable */}
+          {showMetricsSkeleton ? (
+            <MetricCardsSkeleton count={2} />
+          ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Total Receivable */}
             <div
@@ -575,6 +579,7 @@ export const DashboardView: React.FC = () => {
               </div>
             </div>
           </div>
+          )}
 
           {/* Real-Time SQLite Sales Graph Generator (Point 3 / Phase 12)
               Cubic Bezier Spline salesSplinePath, Bar & Pie Modes with 6 Periods (This Week, This Month, Last Month, This Quarter, Half Year, This Year)

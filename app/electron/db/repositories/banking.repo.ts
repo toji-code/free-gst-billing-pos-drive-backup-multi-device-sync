@@ -1603,7 +1603,8 @@ export class BankingRepository {
     }
 
     const trueClosingBalance = roundMoney(running);
-    if (Math.abs(trueClosingBalance - Number(accountRow.current_balance || 0)) > 0.01) {
+    const isReadOnlyConn = typeof (conn as any).isReadOnly === 'function' ? Boolean((conn as any).isReadOnly()) : false;
+    if (!isReadOnlyConn && Math.abs(trueClosingBalance - Number(accountRow.current_balance || 0)) > 0.01) {
       conn
         .prepare('UPDATE kb_bank_accounts SET current_balance = ? WHERE account_id = ?')
         .run(trueClosingBalance, accountId);

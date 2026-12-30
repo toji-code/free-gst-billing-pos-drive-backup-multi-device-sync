@@ -45,6 +45,7 @@ interface BankingState {
   fixedAssets: FixedAsset[];
   upiIds: BusinessUpiId[];
   accountStatement: AccountStatementResult | null;
+  statementLoading: boolean;
   loading: boolean;
   error: string | null;
 
@@ -113,6 +114,7 @@ export const useBankingStore = create<BankingState>((set, get) => ({
   fixedAssets: [],
   upiIds: [],
   accountStatement: null,
+  statementLoading: false,
   loading: false,
   error: null,
 
@@ -186,26 +188,31 @@ export const useBankingStore = create<BankingState>((set, get) => ({
 
   loadAccountStatement: async (accountId, filter) => {
     const reqId = ++latestStatementRequestId;
+    const { append, ...ipcFilter } = filter || {};
+    if (!append) {
+      set({ statementLoading: true });
+    }
     try {
-      const { append, ...ipcFilter } = filter || {};
       const res = await window.api.getAccountStatement(accountId, ipcFilter);
-      if (reqId !== latestStatementRequestId) return null;
+      if (reqId !== latestStatementRequestId || (res as any)?.superseded) return null;
       if (res.success && res.statement) {
         const prev = get().accountStatement;
         if (append && prev && prev.account.account_id === accountId) {
           const seen = new Set(prev.entries.map((e) => e.id));
           const merged = [...prev.entries, ...res.statement.entries.filter((e) => !seen.has(e.id))];
           const nextStmt = { ...res.statement, entries: merged };
-          set({ accountStatement: nextStmt });
+          set({ accountStatement: nextStmt, statementLoading: false });
           return nextStmt;
         }
-        set({ accountStatement: res.statement });
+        set({ accountStatement: res.statement, statementLoading: false });
         return res.statement;
       }
+      set({ statementLoading: false });
       return null;
     } catch (err: any) {
-      if (reqId === latestStatementRequestId) {
+      if (reqId === latestStatementRequestId && !err?.superseded && err?.name !== 'SupersededTaskError') {
         console.error('[BankingStore] loadAccountStatement error:', err);
+        set({ statementLoading: false });
       }
       return null;
     }

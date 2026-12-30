@@ -12,7 +12,7 @@ import {
   CompanyRegistry,
   CompanySyncKindCanonical,
 } from '../../src/types/company';
-import { closeActiveDatabase, openDatabase, getDatabaseConnection, hasActiveDatabaseConnection } from '../db/connection';
+import { closeActiveDatabase, closeActiveDatabaseAsync, openDatabase, getDatabaseConnection, hasActiveDatabaseConnection } from '../db/connection';
 import { MigrationRunner } from '../db/migrations/runner';
 import { CompanyRepository } from '../db/repositories/company.repo';
 import { UserRepository } from '../db/repositories/user.repo';
@@ -861,7 +861,7 @@ export class CompanyManager {
       (c) => !c.isFiscalArchive && !c.parentCompanyId && c.companyUuid === cleanUuid
     );
     if (existingByUuid) {
-      closeActiveDatabase();
+      await closeActiveDatabaseAsync();
       fs.writeFileSync(existingByUuid.dbPath, input.dbBuffer);
       const switched = await this.switchCompany(existingByUuid.id);
       if (input.fromCloud) {
@@ -1214,7 +1214,7 @@ export class CompanyManager {
         await this.switchCompany(fallback.id);
         switchedToCompanyId = fallback.id;
       } else {
-        closeActiveDatabase();
+        await closeActiveDatabaseAsync();
         this.registry.activeCompanyId = null;
         this.startupCompanyPicked = false;
       }
@@ -1469,7 +1469,7 @@ export class CompanyManager {
       }
 
       // Never lock the client device with a mystery PIN/password on revoke — simply detach and wipe the revoked company cleanly
-      closeActiveDatabase();
+      await closeActiveDatabaseAsync();
       await new Promise((r) => setTimeout(r, 150));
 
       for (const t of targets) {

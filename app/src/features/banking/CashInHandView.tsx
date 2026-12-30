@@ -17,6 +17,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { RowActionMenu, RowActionMenuItem } from '../../components/common/RowActionMenu';
+import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import { useBankingStore } from '../../store/banking.store';
 import { useUIStore } from '../../store/ui.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
@@ -45,6 +46,7 @@ export const CashInHandView: React.FC = () => {
     accounts,
     cashSummary,
     accountStatement,
+    statementLoading,
     loadAccounts,
     loadCashSummary,
     loadAccountStatement,
@@ -113,6 +115,8 @@ export const CashInHandView: React.FC = () => {
   });
 
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const [visibleCashCount, setVisibleCashCount] = useState(100);
+  const showStatementLoader = useDeferredLoading(statementLoading, 120);
 
   useOverlayFocusRestore(
     Boolean(isAdjustOpen || isContraOpen || printTarget),
@@ -123,6 +127,7 @@ export const CashInHandView: React.FC = () => {
   useEscapeKeyDismiss(isContraOpen, () => setIsContraOpen(false));
 
   useEffect(() => {
+    setVisibleCashCount(100);
     loadAccounts();
     loadCashSummary();
     loadAccountStatement(1, { startDate, endDate });
@@ -717,6 +722,7 @@ export const CashInHandView: React.FC = () => {
 
       {/* Cash Register Table */}
       <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
+        <TopProgressBar active={showStatementLoader} />
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/60 text-muted-foreground border-b border-border uppercase text-[10.5px] font-semibold">
@@ -732,14 +738,20 @@ export const CashInHandView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {sortedItems.length === 0 ? (
+              {showStatementLoader && sortedItems.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-0">
+                    <TableSkeleton rows={6} cols={7} label="Loading cash register..." />
+                  </td>
+                </tr>
+              ) : sortedItems.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     No physical cash drawer entries found for this date range.
                   </td>
                 </tr>
               ) : (
-                sortedItems.map((entry) => {
+                sortedItems.slice(0, visibleCashCount).map((entry) => {
                   const isIn = entry.deposit_amount > 0;
                   return (
                     <tr
@@ -801,6 +813,20 @@ export const CashInHandView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {sortedItems.length > visibleCashCount && (
+          <div className="p-2.5 border-t border-border bg-secondary/10 flex items-center justify-between text-xs">
+            <span className="text-muted-foreground tabular-nums">
+              Showing {Math.min(visibleCashCount, sortedItems.length)} of {sortedItems.length} entries
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleCashCount((c) => c + 100)}
+              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+            >
+              Load {Math.min(100, sortedItems.length - visibleCashCount)} More
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ADJUST CASH MODAL */}

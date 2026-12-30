@@ -26,6 +26,7 @@ import {
 import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
+import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import { SmartSearchInput } from '../../components/search/SmartSearchInput';
 import { useItemStore } from '../../store/item.store';
 import { getInitialRouteSnapshot, useEscapeKeyDismiss, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
@@ -133,6 +134,7 @@ export const ItemsView: React.FC = () => {
   });
   const [itemHistory, setItemHistory] = useState<ItemTxnRecord[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const showHistoryLoader = useDeferredLoading(isLoadingHistory, 120);
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'SALES' | 'PURCHASES'>(
     () => (initialSnapFilters?.historyFilter as 'ALL' | 'SALES' | 'PURCHASES' | undefined) || 'ALL'
   );
@@ -141,6 +143,8 @@ export const ItemsView: React.FC = () => {
   // Quick Add Batch modal inside Items -> Batches tab
   const [isQuickBatchOpen, setIsQuickBatchOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(100);
+  const [historyVisibleCount, setHistoryVisibleCount] = useState(100);
+  const historyReqSeqRef = useRef(0);
   const [searchInput, setSearchInput] = useState(() => String(initialSnapFilters?.search || ''));
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [quickBatchForm, setQuickBatchForm] = useState({
@@ -291,15 +295,25 @@ export const ItemsView: React.FC = () => {
 
   useEffect(() => {
     const fetchDetailData = () => {
+      const reqSeq = ++historyReqSeqRef.current;
       if (selectedItem && selectedItemId) {
+        setHistoryVisibleCount(100);
         setIsLoadingHistory(true);
         Promise.all([
-          getItemHistory(selectedItemId, selectedItem.item_name).then((data) => setItemHistory(data || [])),
+          getItemHistory(selectedItemId, selectedItem.item_name).then((data) => {
+            if (reqSeq !== historyReqSeqRef.current) return;
+            setItemHistory(data || []);
+          }),
           loadBatches({ item_id: selectedItemId }),
           loadStockMovements({ item_id: selectedItemId, limit: 150 }),
-        ]).finally(() => setIsLoadingHistory(false));
+        ]).finally(() => {
+          if (reqSeq === historyReqSeqRef.current) {
+            setIsLoadingHistory(false);
+          }
+        });
       } else {
         setItemHistory([]);
+        setIsLoadingHistory(false);
       }
     };
 
@@ -1027,9 +1041,10 @@ export const ItemsView: React.FC = () => {
               {/* TAB 1: ITEM TRANSACTIONS (SALES, PURCHASES, RETURNS) */}
               {detailTab === 'transactions' && (
                 <div className="min-w-0">
-                  {isLoadingHistory ? (
-                    <div className="py-12 text-center text-xs text-muted-foreground">
-                      Loading item transaction history...
+                  {showHistoryLoader && filteredHistory.length === 0 ? (
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
+                      <TopProgressBar active />
+                      <TableSkeleton rows={6} cols={6} label="Loading item transaction history..." />
                     </div>
                   ) : filteredHistory.length === 0 ? (
                     <div className="p-8 text-center border border-dashed border-border rounded-xl space-y-2 bg-white dark:bg-slate-900">
@@ -1041,6 +1056,7 @@ export const ItemsView: React.FC = () => {
                     </div>
                   ) : (
                     <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto bg-white dark:bg-slate-900">
+                      <TopProgressBar active={showHistoryLoader} />
                       <table className="w-full text-left text-xs border-collapse">
                         <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-muted-foreground uppercase text-[10.5px] font-semibold tracking-wider border-b border-slate-200 dark:border-slate-800">
                           <tr>
@@ -1054,7 +1070,7 @@ export const ItemsView: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                          {filteredHistory.map((h) => {
+                          {filteredHistory.slice(0, historyVisibleCount).map((h) => {
                             const isSale = h.txn_type === 1 || h.txn_type === 101;
                             const isPurchase = h.txn_type === 2;
                             const totalQty = (h.quantity || 0) + (h.lineitem_free_quantity || 0);
@@ -1116,6 +1132,20 @@ export const ItemsView: React.FC = () => {
                           })}
                         </tbody>
                       </table>
+                      {filteredHistory.length > historyVisibleCount && (
+                        <div className="p-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 flex items-center justify-between text-xs">
+                          <span className="text-muted-foreground tabular-nums">
+                            Showing {Math.min(historyVisibleCount, filteredHistory.length)} of {filteredHistory.length} transactions
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setHistoryVisibleCount((c) => c + 100)}
+                            className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+                          >
+                            Load {Math.min(100, filteredHistory.length - historyVisibleCount)} More
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1255,6 +1285,20 @@ export const ItemsView: React.FC = () => {
                           )}
                         </tbody>
                       </table>
+                      {filteredHistory.length > historyVisibleCount && (
+                        <div className="p-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 flex items-center justify-between text-xs">
+                          <span className="text-muted-foreground tabular-nums">
+                            Showing {Math.min(historyVisibleCount, filteredHistory.length)} of {filteredHistory.length} transactions
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setHistoryVisibleCount((c) => c + 100)}
+                            className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+                          >
+                            Load {Math.min(100, filteredHistory.length - historyVisibleCount)} More
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

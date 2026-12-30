@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { CompanyManager } from './company-manager';
 import { applyPendingFactoryResetIfPresent, performLocalDataWipe } from './factory-reset';
-import { closeActiveDatabase } from '../db/connection';
+import { closeActiveDatabaseAsync } from '../db/connection';
 import { closeReadWorker } from '../db/read-worker-client';
 import { isMaintenanceActive } from '../services/maintenance-lock';
 import { registerCompanyIPC } from '../ipc/company.ipc';
@@ -423,7 +423,7 @@ app.whenReady().then(async () => {
       LanSyncService.stopLanDiscoveryListener();
       void LanSyncService.stopHost().catch(() => undefined);
 
-      closeActiveDatabase();
+      await closeActiveDatabaseAsync();
 
       try {
         await session.defaultSession.clearStorageData();
