@@ -24,6 +24,7 @@ export default {
           500: 'var(--brand-500)',
           600: 'var(--brand-600)',
           700: 'var(--brand-700)',
+          btn: 'var(--brand-btn-bg)',
           contrast: 'var(--brand-contrast)',
           ring: 'var(--brand-ring)',
         },

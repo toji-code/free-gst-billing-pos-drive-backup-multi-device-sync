@@ -9,7 +9,7 @@ import { TextSizeOption, SidebarSizeOption, useUIStore } from './ui.store';
 export const DEFAULT_BRAND_ACCENT_ID = 'indigo';
 export const ROYAL_INDIGO_MIGRATION_KEY = 'theme_accent_migrated_royal_indigo_v1';
 
-export const ACCENT_PALETTES: Array<{
+export interface AccentPaletteDefinition {
   id: string;
   label: string;
   swatchHex: string;
@@ -21,25 +21,15 @@ export const ACCENT_PALETTES: Array<{
   brand500: string;
   brand600: string;
   brand700: string;
+  brandBtnBg: string;
+  brandContrast: string;
   brandRing: string;
-}> = [
-  {
-    id: 'indigo',
-    label: 'Royal Indigo',
-    swatchHex: '#4F46E5',
-    primaryHslLight: '243.4 75.4% 58.6%',
-    primaryHslDark: '238.7 83.5% 66.7%',
-    brand50: '#eef2ff',
-    brand100: '#e0e7ff',
-    brand200: '#c7d2fe',
-    brand500: '#6366f1',
-    brand600: '#4f46e5',
-    brand700: '#4338ca',
-    brandRing: 'rgba(79, 70, 229, 0.25)',
-  },
+}
+
+export const ACCENT_PALETTES: AccentPaletteDefinition[] = [
   {
     id: 'royal_blue',
-    label: 'Royal Blue',
+    label: 'Cobalt Trust',
     swatchHex: '#2563EB',
     primaryHslLight: '221.2 83.2% 53.3%',
     primaryHslDark: '217.2 91.2% 59.8%',
@@ -49,53 +39,93 @@ export const ACCENT_PALETTES: Array<{
     brand500: '#3b82f6',
     brand600: '#2563eb',
     brand700: '#1d4ed8',
+    brandBtnBg: '#2563eb',
+    brandContrast: '#ffffff',
     brandRing: 'rgba(37, 99, 235, 0.25)',
   },
   {
-    id: 'emerald',
-    label: 'Emerald',
-    swatchHex: '#059669',
-    primaryHslLight: '160.1 84.1% 39.4%',
-    primaryHslDark: '158.1 64.4% 51.6%',
-    brand50: '#ecfdf5',
-    brand100: '#d1fae5',
-    brand200: '#a7f3d0',
-    brand500: '#10b981',
-    brand600: '#059669',
-    brand700: '#047857',
-    brandRing: 'rgba(5, 150, 105, 0.25)',
+    id: 'indigo',
+    label: 'Electric Indigo',
+    swatchHex: '#4F46E5',
+    primaryHslLight: '243.4 75.4% 58.6%',
+    primaryHslDark: '238.7 83.5% 66.7%',
+    brand50: '#eef2ff',
+    brand100: '#e0e7ff',
+    brand200: '#c7d2fe',
+    brand500: '#6366f1',
+    brand600: '#4f46e5',
+    brand700: '#4338ca',
+    brandBtnBg: '#4f46e5',
+    brandContrast: '#ffffff',
+    brandRing: 'rgba(79, 70, 229, 0.25)',
   },
   {
-    id: 'slate',
-    label: 'Slate',
-    swatchHex: '#334155',
-    primaryHslLight: '215.3 25% 26.7%',
-    primaryHslDark: '215.4 16.3% 56.9%',
-    brand50: '#f8fafc',
-    brand100: '#f1f5f9',
-    brand200: '#cbd5e1',
-    brand500: '#64748b',
-    brand600: '#334155',
-    brand700: '#1e293b',
-    brandRing: 'rgba(51, 65, 85, 0.25)',
+    id: 'violet',
+    label: 'Royal Violet',
+    swatchHex: '#7C3AED',
+    primaryHslLight: '262.1 83.3% 57.8%',
+    primaryHslDark: '258.3 89.5% 66.3%',
+    brand50: '#f5f3ff',
+    brand100: '#ede9fe',
+    brand200: '#ddd6fe',
+    brand500: '#8b5cf6',
+    brand600: '#7c3aed',
+    brand700: '#6d28d9',
+    brandBtnBg: '#7c3aed',
+    brandContrast: '#ffffff',
+    brandRing: 'rgba(124, 58, 237, 0.25)',
   },
   {
-    id: 'crimson',
-    label: 'Crimson',
-    swatchHex: '#DC2626',
-    primaryHslLight: '0 72.2% 50.6%',
-    primaryHslDark: '0 84.2% 60.2%',
-    brand50: '#fef2f2',
-    brand100: '#fee2e2',
-    brand200: '#fecaca',
-    brand500: '#ef4444',
-    brand600: '#dc2626',
-    brand700: '#b91c1c',
-    brandRing: 'rgba(220, 38, 38, 0.25)',
+    id: 'fuchsia',
+    label: 'Plum Orchid',
+    swatchHex: '#C026D3',
+    primaryHslLight: '293.4 69.5% 48.8%',
+    primaryHslDark: '292.2 84.1% 60.6%',
+    brand50: '#fdf4ff',
+    brand100: '#fae8ff',
+    brand200: '#f5d0fe',
+    brand500: '#d946ef',
+    brand600: '#c026d3',
+    brand700: '#a21caf',
+    brandBtnBg: '#c026d3',
+    brandContrast: '#ffffff',
+    brandRing: 'rgba(192, 38, 211, 0.25)',
+  },
+  {
+    id: 'rose',
+    label: 'Crimson Coral',
+    swatchHex: '#E11D48',
+    primaryHslLight: '346.8 77.2% 49.8%',
+    primaryHslDark: '349.7 89.2% 60.2%',
+    brand50: '#fff1f2',
+    brand100: '#ffe4e6',
+    brand200: '#fecdd3',
+    brand500: '#f43f5e',
+    brand600: '#e11d48',
+    brand700: '#be123c',
+    brandBtnBg: '#e11d48',
+    brandContrast: '#ffffff',
+    brandRing: 'rgba(225, 29, 72, 0.25)',
+  },
+  {
+    id: 'orange',
+    label: 'Burnt Terracotta',
+    swatchHex: '#EA580C',
+    primaryHslLight: '20.5 90.2% 48.2%',
+    primaryHslDark: '24.6 95% 53.1%',
+    brand50: '#fff7ed',
+    brand100: '#ffedd5',
+    brand200: '#fed7aa',
+    brand500: '#f97316',
+    brand600: '#ea580c',
+    brand700: '#c2410c',
+    brandBtnBg: '#c2410c',
+    brandContrast: '#111827',
+    brandRing: 'rgba(234, 88, 12, 0.25)',
   },
   {
     id: 'amber',
-    label: 'Amber',
+    label: 'Warm Ochre',
     swatchHex: '#D97706',
     primaryHslLight: '32.1 94.6% 43.7%',
     primaryHslDark: '37.7 92.1% 50.2%',
@@ -105,12 +135,98 @@ export const ACCENT_PALETTES: Array<{
     brand500: '#f59e0b',
     brand600: '#d97706',
     brand700: '#b45309',
+    brandBtnBg: '#b45309',
+    brandContrast: '#111827',
     brandRing: 'rgba(217, 119, 6, 0.25)',
+  },
+  {
+    id: 'emerald',
+    label: 'Jade Mint',
+    swatchHex: '#059669',
+    primaryHslLight: '160.1 84.1% 39.4%',
+    primaryHslDark: '158.1 64.4% 51.6%',
+    brand50: '#ecfdf5',
+    brand100: '#d1fae5',
+    brand200: '#a7f3d0',
+    brand500: '#10b981',
+    brand600: '#059669',
+    brand700: '#047857',
+    brandBtnBg: '#047857',
+    brandContrast: '#111827',
+    brandRing: 'rgba(5, 150, 105, 0.25)',
+  },
+  {
+    id: 'teal',
+    label: 'Deep Teal',
+    swatchHex: '#0D9488',
+    primaryHslLight: '174.7 83.9% 31.6%',
+    primaryHslDark: '172.5 66% 50.4%',
+    brand50: '#f0fdfa',
+    brand100: '#ccfbf1',
+    brand200: '#99f6e4',
+    brand500: '#14b8a6',
+    brand600: '#0d9488',
+    brand700: '#0f766e',
+    brandBtnBg: '#0f766e',
+    brandContrast: '#111827',
+    brandRing: 'rgba(13, 148, 136, 0.25)',
+  },
+  {
+    id: 'sky',
+    label: 'Nordic Cerulean',
+    swatchHex: '#0284C7',
+    primaryHslLight: '200.4 98% 39.4%',
+    primaryHslDark: '198.6 88.7% 48.4%',
+    brand50: '#f0f9ff',
+    brand100: '#e0f2fe',
+    brand200: '#bae6fd',
+    brand500: '#0ea5e9',
+    brand600: '#0284c7',
+    brand700: '#0369a1',
+    brandBtnBg: '#0369a1',
+    brandContrast: '#ffffff',
+    brandRing: 'rgba(2, 132, 199, 0.25)',
+  },
+  {
+    id: 'crimson',
+    label: 'Classic Crimson',
+    swatchHex: '#DC2626',
+    primaryHslLight: '0 72.2% 50.6%',
+    primaryHslDark: '0 84.2% 60.2%',
+    brand50: '#fef2f2',
+    brand100: '#fee2e2',
+    brand200: '#fecaca',
+    brand500: '#ef4444',
+    brand600: '#dc2626',
+    brand700: '#b91c1c',
+    brandBtnBg: '#dc2626',
+    brandContrast: '#ffffff',
+    brandRing: 'rgba(220, 38, 38, 0.25)',
+  },
+  {
+    id: 'slate',
+    label: 'Slate',
+    swatchHex: '#334155',
+    primaryHslLight: '215.3 25% 26.7%',
+    primaryHslDark: '215.4 16.3% 56.9%',
+    brand50: '#f1f5f9',
+    brand100: '#e2e8f0',
+    brand200: '#cbd5e1',
+    brand500: '#64748b',
+    brand600: '#334155',
+    brand700: '#1e293b',
+    brandBtnBg: '#334155',
+    brandContrast: '#ffffff',
+    brandRing: 'rgba(51, 65, 85, 0.25)',
   },
 ];
 
-export function resolveAccentPalette(paletteId?: string) {
-  return ACCENT_PALETTES.find((p) => p.id === paletteId) || ACCENT_PALETTES[0];
+export function resolveAccentPalette(paletteId?: string): AccentPaletteDefinition {
+  return (
+    ACCENT_PALETTES.find((p) => p.id === paletteId) ||
+    ACCENT_PALETTES.find((p) => p.id === DEFAULT_BRAND_ACCENT_ID) ||
+    ACCENT_PALETTES[0]
+  );
 }
 
 export const DEFAULT_FOREIGN_CURRENCIES: ForeignCurrencyConfig[] = [
@@ -393,7 +509,8 @@ export function applySettingsToDocument(settings: SettingsMap): void {
   rootStyle.setProperty('--brand-500', pal.brand500);
   rootStyle.setProperty('--brand-600', currentDark ? pal.brand500 : pal.brand600);
   rootStyle.setProperty('--brand-700', currentDark ? pal.brand600 : pal.brand700);
-  rootStyle.setProperty('--brand-contrast', '#ffffff');
+  rootStyle.setProperty('--brand-btn-bg', currentDark ? pal.brand600 : pal.brandBtnBg);
+  rootStyle.setProperty('--brand-contrast', pal.brandContrast);
   rootStyle.setProperty('--brand-ring', pal.brandRing);
   document.documentElement.setAttribute('data-accent', pal.id);
 

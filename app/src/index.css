@@ -16,6 +16,7 @@
     --brand-500: #6366f1;
     --brand-600: #4f46e5;
     --brand-700: #4338ca;
+    --brand-btn-bg: #4f46e5;
     --brand-contrast: #ffffff;
     --brand-ring: rgba(79, 70, 229, 0.25);
     --secondary: 214.3 31.8% 91.4%; /* #E2E8F0 subtle slate */
@@ -45,6 +46,7 @@
     --brand-500: #818cf8;
     --brand-600: #6366f1;
     --brand-700: #4f46e5;
+    --brand-btn-bg: #6366f1;
     --brand-contrast: #ffffff;
     --brand-ring: rgba(129, 140, 248, 0.3);
     --secondary: 240 3.7% 15.9%;

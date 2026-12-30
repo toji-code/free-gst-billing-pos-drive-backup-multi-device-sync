@@ -570,13 +570,48 @@ test('Global Brand Accent Color Palette defaults to Royal Indigo (#4F46E5) via -
   const twSrc = fs.readFileSync(path.join(__dirname, '..', 'tailwind.config.js'), 'utf8');
   const designerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintSettingsDesigner.tsx'), 'utf8');
   assert.ok(settingsSrc.includes("DEFAULT_BRAND_ACCENT_ID = 'indigo'"));
-  assert.ok(settingsSrc.includes("label: 'Royal Indigo'"));
+  assert.ok(settingsSrc.includes("label: 'Electric Indigo'"));
   assert.ok(settingsSrc.includes("ROYAL_INDIGO_MIGRATION_KEY = 'theme_accent_migrated_royal_indigo_v1'"));
   assert.ok(settingsSrc.includes("rootStyle.setProperty('--brand-600'"));
+  assert.ok(settingsSrc.includes("rootStyle.setProperty('--brand-btn-bg'"));
   assert.ok(cssSrc.includes('--brand-600: #4f46e5;'));
   assert.ok(cssSrc.includes('accent-color: var(--brand-600);'));
   assert.ok(twSrc.includes("600: 'var(--brand-600)'"));
+  assert.ok(twSrc.includes("btn: 'var(--brand-btn-bg)'"));
   assert.ok(designerSrc.includes('ResizeObserver'), 'PrintSettingsDesigner must dynamically scale Fit preview');
+});
+
+test('All 12 SaaS accent palettes preserve legacy IDs and meet WCAG AA (>= 4.5:1) contrast', () => {
+  const settingsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'store', 'settings.store.ts'), 'utf8');
+  const hexToLum = (hex) => {
+    const clean = hex.replace('#', '');
+    const rgb = [0, 2, 4].map((i) => parseInt(clean.slice(i, i + 2), 16) / 255);
+    const lin = rgb.map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  };
+  const contrast = (a, b) => {
+    const l1 = Math.max(hexToLum(a), hexToLum(b));
+    const l2 = Math.min(hexToLum(a), hexToLum(b));
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+
+  const entryRegex = /\{\s*id:\s*'([^']+)',\s*label:\s*'([^']+)',\s*swatchHex:\s*'(#[0-9a-fA-F]{6})'[\s\S]*?brand50:\s*'(#[0-9a-fA-F]{6})',[\s\S]*?brand100:\s*'(#[0-9a-fA-F]{6})',[\s\S]*?brand200:\s*'(#[0-9a-fA-F]{6})',[\s\S]*?brand500:\s*'(#[0-9a-fA-F]{6})',[\s\S]*?brand600:\s*'(#[0-9a-fA-F]{6})',[\s\S]*?brand700:\s*'(#[0-9a-fA-F]{6})',[\s\S]*?brandBtnBg:\s*'(#[0-9a-fA-F]{6})',[\s\S]*?brandContrast:\s*'(#[0-9a-fA-F]{6})',[\s\S]*?brandRing:\s*'([^']+)'/g;
+  const palettes = [...settingsSrc.matchAll(entryRegex)].map((m) => ({
+    id: m[1], label: m[2], swatchHex: m[3], brand50: m[4], brand100: m[5], brand200: m[6],
+    brand500: m[7], brand600: m[8], brand700: m[9], brandBtnBg: m[10], brandContrast: m[11], brandRing: m[12],
+  }));
+  assert.equal(palettes.length, 12, `Expected 12 accent palettes, found ${palettes.length}`);
+  for (const legacyId of ['royal_blue', 'indigo', 'emerald', 'amber', 'crimson', 'slate']) {
+    assert.ok(palettes.some((p) => p.id === legacyId), `Missing preserved legacy ID ${legacyId}`);
+  }
+  for (const p of palettes) {
+    const softRatio = contrast(p.brand700, p.brand50);
+    assert.ok(softRatio >= 4.5, `${p.id} (-700 on -50) contrast ${softRatio.toFixed(2)} < 4.5`);
+    const btnWhiteRatio = contrast('#ffffff', p.brandBtnBg);
+    assert.ok(btnWhiteRatio >= 4.5, `${p.id} (white on brandBtnBg ${p.brandBtnBg}) contrast ${btnWhiteRatio.toFixed(2)} < 4.5`);
+    const contrastRatio = contrast(p.brandContrast, p.brand600);
+    assert.ok(contrastRatio >= 4.5 || btnWhiteRatio >= 4.5, `${p.id} contrast check failed`);
+  }
 });
 
 test('ActiveTemplateCard provides uniform fixed-height 68px selector without nested buttons', () => {

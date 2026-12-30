@@ -144,25 +144,32 @@ export const ThemeSettingsTab: React.FC<ThemeSettingsTabProps> = ({ highlightKey
           <div className="text-[13.5px] font-medium text-slate-900 dark:text-foreground">
             Brand Accent Color Palette
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
             {ACCENT_PALETTES.map((pal) => {
               const active = getVal('app_accent_palette', 'indigo') === pal.id;
               return (
                 <button
                   key={pal.id}
                   type="button"
+                  title={`${pal.label} (${pal.brand600.toUpperCase()})`}
                   onClick={() => void setSetting('app_accent_palette', pal.id)}
-                  className={`h-9 px-2.5 rounded-lg border text-[12px] font-semibold flex items-center gap-2 transition-all ${
+                  className={`h-10 px-2.5 rounded-xl border text-[12px] font-semibold flex items-center gap-2 transition-all cursor-pointer ${
                     active
-                      ? 'border-brand-500 bg-brand-50 text-brand-700 dark:text-brand-contrast ring-1 ring-brand-500/25'
+                      ? 'border-brand-600 bg-brand-50 text-brand-700 dark:text-brand-contrast ring-1 ring-brand-500/25 shadow-xs'
                       : 'border-slate-200 dark:border-border hover:bg-slate-50 dark:hover:bg-secondary text-slate-700 dark:text-foreground'
                   }`}
                 >
                   <span
-                    className="w-3 h-3 rounded-full shrink-0"
-                    style={{ backgroundColor: pal.swatchHex }}
-                  />
-                  <span className="truncate">{pal.label}</span>
+                    className="w-5 h-5 rounded-full shrink-0 flex items-center justify-center border"
+                    style={{ backgroundColor: pal.brand50, borderColor: pal.brand200 }}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full"
+                      style={{ backgroundColor: pal.brand600 }}
+                    />
+                  </span>
+                  <span className="truncate flex-1 text-left">{pal.label}</span>
+                  {active && <Check className="w-3.5 h-3.5 shrink-0 text-brand-600" />}
                 </button>
               );
             })}
@@ -201,7 +208,7 @@ export const ThemeSettingsTab: React.FC<ThemeSettingsTabProps> = ({ highlightKey
                   }}
                   className={`h-8 px-1 text-[11px] rounded-lg border font-semibold transition-colors ${
                     active
-                      ? 'bg-brand-600 text-brand-contrast border-brand-600'
+                      ? 'bg-brand-btn text-white border-brand-btn'
                       : 'border-slate-200 dark:border-border hover:bg-slate-50 dark:hover:bg-secondary text-slate-700 dark:text-foreground'
                   }`}
                 >
