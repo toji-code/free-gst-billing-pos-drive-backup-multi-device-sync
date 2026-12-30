@@ -10,6 +10,7 @@ import { buildPrintableHtmlDocument } from '../utils/print-calculations';
 import { generateQrDataUrl } from '../utils/upi-qr';
 import {
   buildNormalizedPrintDocument,
+  calculateYouSaved,
   normalizeTemplateId,
   renderTemplateHtml,
   resolveTemplateAccent,
@@ -355,23 +356,27 @@ export function resolveThermalPrintableWidthMm(
   return 68;
 }
 
-/** Computes total customer savings using tax-inclusive MRP vs tax-inclusive line total (never tax-exclusive rate). */
+/** Computes total customer savings using canonical Vyapar-parity tax-inclusive formula (never tax-exclusive rate or double-counted discount). */
 export function computeInvoiceSavings(
-  lines: Array<{ qty: number; mrp?: number; rate: number; discount?: number; amount?: number }>,
+  lines: Array<{
+    qty: number;
+    mrp?: number;
+    rate: number;
+    taxable?: number;
+    discount?: number;
+    taxAmt?: number;
+    cessAmt?: number;
+    amount?: number;
+  }>,
   billDiscount = 0,
-  explicitSaved?: number
+  explicitSaved?: number,
+  isPurchaseDoc = false
 ): number {
+  if (isPurchaseDoc) return 0;
   if (typeof explicitSaved === 'number' && explicitSaved > 0) {
     return Number(explicitSaved.toFixed(2));
   }
-  const lineSavings = lines.reduce((sum, li) => {
-    if (li.mrp && li.mrp > 0) {
-      const lineTotal = typeof li.amount === 'number' && li.amount > 0 ? li.amount : li.rate * li.qty;
-      return sum + Math.max(0, li.mrp * li.qty - lineTotal);
-    }
-    return sum + (li.discount || 0);
-  }, 0);
-  return Number((lineSavings + Math.max(0, billDiscount)).toFixed(2));
+  return calculateYouSaved(lines, billDiscount, false);
 }
 
 function buildUpiUri(config: PrintConfig, amount: number, companyName: string): string | undefined {
@@ -438,15 +443,21 @@ export function mapToThermalDoc(
     const mrp = Number(li.lineitem_mrp ?? li.mrp ?? 0) || 0;
     const discount = Number(li.lineitem_discount_amount ?? li.discount ?? 0) || 0;
     const taxPercent = Number(li.lineitem_tax_percent ?? li.taxPercent ?? 0) || 0;
-    const amount = Number(li.lineitem_total_amount ?? li.amount ?? qty * rate - discount) || 0;
+    const taxable = Number(li.lineitem_taxable_amount ?? li.taxable ?? 0) || 0;
+    const taxAmt = Number(li.lineitem_tax_amount ?? li.taxAmt ?? 0) || 0;
+    const cessAmt = Number(li.lineitem_cess_amount ?? li.cessAmt ?? 0) || 0;
+    const amount = Number(li.lineitem_total_amount ?? li.total_amount ?? li.amount ?? qty * rate - discount) || 0;
     return {
       name: String(li.item_name ?? li.lineitem_description ?? li.name ?? 'Item'),
       qty,
       unit: li.unit_short_name || li.unit || undefined,
       mrp: mrp > 0 ? mrp : undefined,
       rate,
+      taxable: taxable > 0 ? taxable : undefined,
       discount: discount > 0 ? discount : undefined,
       taxPercent: taxPercent > 0 ? taxPercent : undefined,
+      taxAmt: taxAmt > 0 ? taxAmt : undefined,
+      cessAmt: cessAmt > 0 ? cessAmt : undefined,
       amount,
       hsn: li.lineitem_hsn_sac_code || li.hsn || undefined,
     };
@@ -499,7 +510,7 @@ export function mapToThermalDoc(
     balanceDue,
     previousBalance: prevBal || undefined,
     currentBalance: txn.current_balance != null ? Number(txn.current_balance) || 0 : prevBal ? prevBal + balanceDue : undefined,
-    youSaved: computeInvoiceSavings(mappedLines, billDiscount, explicitSaved),
+    youSaved: computeInvoiceSavings(mappedLines, billDiscount, explicitSaved, isPurchaseDoc),
     greetingText: greetingText || undefined,
     footerNote: cleanFooter || undefined,
     upiQrData: qrPayload.shouldRender && qrPayload.mode === 'upi_dynamic' ? qrPayload.upiUri : undefined,

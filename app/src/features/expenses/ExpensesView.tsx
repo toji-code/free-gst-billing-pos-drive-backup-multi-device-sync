@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import { createPortal } from 'react-dom';
 import {
   Plus,
@@ -301,6 +302,8 @@ export const ExpensesView: React.FC = () => {
   const [expenses, setExpenses] = useState<ExpenseTransaction[]>([]);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [visibleCount, setVisibleCount] = useState(150);
+  const showTableLoader = useDeferredLoading(isLoading, 120);
   const [searchQuery, setSearchQuery] = useState<string>(
     () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
   );
@@ -825,6 +828,7 @@ export const ExpensesView: React.FC = () => {
       {/* Expenses Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
+          <TopProgressBar active={showTableLoader} />
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">
               <tr>
@@ -839,7 +843,13 @@ export const ExpensesView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {isLoading ? (
+              {showTableLoader && sortedExpenses.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-0">
+                    <TableSkeleton rows={8} cols={7} label="Loading expenses register..." />
+                  </td>
+                </tr>
+              ) : isLoading && sortedExpenses.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     Loading expenses register...
@@ -854,7 +864,7 @@ export const ExpensesView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                sortedExpenses.map((exp, rowIdx) => (
+                sortedExpenses.slice(0, visibleCount).map((exp, rowIdx) => (
                   <tr
                     key={exp.txn_id}
                     data-row-id={exp.txn_id}
@@ -972,6 +982,20 @@ export const ExpensesView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {sortedExpenses.length > visibleCount && (
+          <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
+            <span className="text-muted-foreground tabular-nums">
+              Showing {Math.min(visibleCount, sortedExpenses.length)} of {sortedExpenses.length} expenses
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + 150)}
+              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+            >
+              Load {Math.min(150, sortedExpenses.length - visibleCount)} More
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Record Expense Modal */}

@@ -61,12 +61,14 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const res = await window.api.listPayments(filter);
+      if ((res as any)?.superseded) return;
       if (res.success && res.payments) {
         set({ payments: res.payments, loading: false });
       } else {
         set({ error: res.error, loading: false });
       }
     } catch (err: any) {
+      if (err?.superseded || err?.name === 'SupersededTaskError') return;
       set({ error: err.message, loading: false });
     }
   },
@@ -74,10 +76,12 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
   loadExpenses: async (filter?: any) => {
     try {
       const res = await window.api.listExpenses(filter);
+      if ((res as any)?.superseded) return;
       if (res.success && res.expenses) {
         set({ expenses: res.expenses });
       }
     } catch (err: any) {
+      if (err?.superseded || err?.name === 'SupersededTaskError') return;
       console.error('[PaymentStore] loadExpenses error:', err);
     }
   },

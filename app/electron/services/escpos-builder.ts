@@ -4,10 +4,71 @@ export interface ThermalDocumentLine {
   unit?: string;
   mrp?: number;
   rate: number;
+  taxable?: number;
   discount?: number;
   taxPercent?: number;
+  taxAmt?: number;
+  cessAmt?: number;
   amount: number;
   hsn?: string;
+}
+
+function round2(n: number): number {
+  return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Canonical Vyapar-parity You Saved calculator (mirrored with print-templates/helpers.ts).
+ * - Hard-returns 0 on Purchase / Purchase-Return documents.
+ * - Compares tax-inclusive MRP * qty against the post-discount tax-inclusive line total.
+ * - Guards against tax-exclusive stored line totals by falling back to taxable + tax + cess.
+ * - Never double-counts line discount on top of (MRP * qty - lineInclusiveTotal).
+ */
+export function calculateYouSaved(
+  lines: Array<{
+    qty?: number;
+    mrp?: number;
+    rate?: number;
+    taxable?: number;
+    discount?: number;
+    taxAmt?: number;
+    cessAmt?: number;
+    amount?: number;
+  }>,
+  billDiscount = 0,
+  isPurchaseDoc = false
+): number {
+  if (isPurchaseDoc) return 0;
+  let lineSavings = 0;
+  for (const li of lines || []) {
+    const qty = Number(li.qty ?? 0) || 0;
+    const mrp = Number(li.mrp ?? 0) || 0;
+    const disc = Math.max(0, Number(li.discount ?? 0) || 0);
+    const taxable = Math.max(0, Number(li.taxable ?? 0) || 0);
+    const tax = Math.max(0, Number(li.taxAmt ?? 0) || 0);
+    const cess = Math.max(0, Number(li.cessAmt ?? 0) || 0);
+    const rawTotal = Number(li.amount ?? 0) || 0;
+    const inclusiveFallback = taxable > 0 ? round2(taxable + tax + cess) : 0;
+
+    let lineInclusiveTotal = rawTotal;
+    if (tax > 0 && inclusiveFallback > 0) {
+      if (rawTotal <= 0 || Math.abs(rawTotal - taxable) < 0.02) {
+        lineInclusiveTotal = inclusiveFallback;
+      }
+    } else if (lineInclusiveTotal <= 0) {
+      lineInclusiveTotal =
+        inclusiveFallback > 0
+          ? inclusiveFallback
+          : Math.max(0, round2((Number(li.rate ?? 0) || 0) * qty - disc));
+    }
+
+    if (mrp > 0) {
+      lineSavings += Math.max(0, round2(mrp * qty - lineInclusiveTotal));
+    } else {
+      lineSavings += disc;
+    }
+  }
+  return round2(lineSavings + Math.max(0, round2(Number(billDiscount) || 0)));
 }
 
 export interface ThermalDocumentData {
@@ -336,16 +397,12 @@ export function buildThermalEscPosBuffer(
     push(GS, 0x21, 0x00);
     push(ESC, 0x45, 0x00);
 
-    // Working You Saved banner (tax-inclusive MRP * qty vs tax-inclusive line amount) — suppressed on purchase docs
-    const computedSavings =
-      doc.youSaved != null
-        ? doc.youSaved
-        : doc.lines.reduce((sum, li) => {
-            if (li.mrp && li.mrp > 0) {
-              return sum + Math.max(0, li.mrp * li.qty - li.amount);
-            }
-            return sum + (li.discount || 0);
-          }, 0) + (doc.discountAmount || 0);
+    // Working You Saved banner (canonical Vyapar-parity tax-inclusive formula) — suppressed on purchase docs
+    const computedSavings = opts.isPurchaseDoc
+      ? 0
+      : doc.youSaved != null
+        ? round2(Math.max(0, Number(doc.youSaved) || 0))
+        : calculateYouSaved(doc.lines, doc.discountAmount || 0, false);
     if (!opts.isPurchaseDoc && opts.showYouSaved !== false && computedSavings > 0.01) {
       push(ESC, 0x61, 0x01);
       push(ESC, 0x45, 0x01);

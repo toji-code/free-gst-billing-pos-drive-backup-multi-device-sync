@@ -5,6 +5,7 @@ const {
   buildEscPosQrCodeBuffer,
   buildThermalEscPosBuffer,
   buildThermalHtml,
+  calculateYouSaved,
   sanitizeEscPosAscii,
 } = require('../dist-electron/electron/services/escpos-builder');
 const {
@@ -116,4 +117,67 @@ test('buildThermalEscPosBuffer emits at most 1-2 leading newlines after ESC @ (c
     }
     assert.ok(leadingLfs <= 2, `${theme} emitted ${leadingLfs} leading newlines after ESC @`);
   }
+});
+
+test('calculateYouSaved matches Vyapar Invoice #14763 (6.32, never 15.07), prevents line-discount double-count, supports zero-MRP + bill discount & suppresses purchases', () => {
+  const inv14763Lines = [
+    { name: 'SUNFEST GLUCOSE RS 10', qty: 1, mrp: 10, rate: 8.73, taxable: 8.73, taxAmt: 0.44, taxPercent: 5, amount: 9.17 },
+    { name: 'RIN BAR 10RS', qty: 2, mrp: 10, rate: 7.77, taxable: 15.54, taxAmt: 2.8, taxPercent: 18, amount: 18.34 },
+    { name: 'VIM BAR RS 5', qty: 2, mrp: 5, rate: 3.88, taxable: 7.77, taxAmt: 1.4, taxPercent: 18, amount: 9.17 },
+    { name: 'TIDE PDR 10RS', qty: 1, mrp: 10, rate: 7.63, taxable: 7.63, taxAmt: 1.37, taxPercent: 18, amount: 9.0 },
+    { name: 'NEO MAT LIQ 2 IN 1 RS 10', qty: 2, mrp: 10, rate: 7.63, taxable: 15.25, taxAmt: 2.75, taxPercent: 18, amount: 18.0 },
+  ];
+  assert.equal(calculateYouSaved(inv14763Lines, 0, false), 6.32);
+
+  // Even if stored line amount is tax-exclusive (equals taxable), guard flips to taxable + taxAmt
+  const taxExclLines = inv14763Lines.map((l) => ({ ...l, amount: l.taxable }));
+  assert.equal(calculateYouSaved(taxExclLines, 0, false), 6.32);
+
+  // ESC/POS renders 6.32 (never 15.07 or 15.08)
+  const escTxt = buildThermalEscPosBuffer(
+    {
+      companyName: 'BAGI GENERAL STORES',
+      companyAddress: '1371 Bazar Road Hukkeri',
+      refNumber: '14763',
+      date: '2026-12-30',
+      lines: inv14763Lines,
+      subtotal: 54.92,
+      taxAmount: 8.76,
+      grandTotal: 64,
+      paidAmount: 64,
+      balanceDue: 0,
+    },
+    { rollWidth: '3inch', thermalTheme: 'thermal_gst_pro_boxed', showYouSaved: true }
+  ).toString('latin1');
+  assert.ok(escTxt.includes('6.32'), `Expected ESC/POS You Saved 6.32, got:\n${escTxt}`);
+  assert.equal(escTxt.includes('15.07'), false);
+  assert.equal(escTxt.includes('15.08'), false);
+
+  // No double-counting line discount: MRP 100, rate 90, lineDiscount 10, inclusive total 80 => 20 (NOT 30)
+  assert.equal(
+    calculateYouSaved([{ qty: 1, mrp: 100, rate: 90, discount: 10, amount: 80 }], 0, false),
+    20
+  );
+
+  // Zero-MRP fallback + bill discount: lineDiscount 15 + billDiscount 25 => 40
+  assert.equal(
+    calculateYouSaved([{ qty: 1, mrp: 0, rate: 100, discount: 15, amount: 85 }], 25, false),
+    40
+  );
+
+  // Purchase suppression => 0 and no YOU SAVED text in ESC/POS
+  assert.equal(calculateYouSaved(inv14763Lines, 0, true), 0);
+  const purchaseEsc = buildThermalEscPosBuffer(
+    {
+      companyName: 'BAGI GENERAL STORES',
+      refNumber: 'PUR-1',
+      date: '2026-12-30',
+      lines: inv14763Lines,
+      subtotal: 54.92,
+      taxAmount: 8.76,
+      grandTotal: 64,
+    },
+    { rollWidth: '3inch', isPurchaseDoc: true, showYouSaved: true }
+  ).toString('latin1');
+  assert.equal(purchaseEsc.includes('YOU SAVED'), false);
 });

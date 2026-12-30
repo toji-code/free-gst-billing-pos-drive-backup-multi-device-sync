@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron';
+import { getActiveDatabasePath } from '../db/connection';
+import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import { PurchaseRepository } from '../db/repositories/purchase.repo';
 import { CreatePurchaseTransactionInput, PurchaseFilter } from '../../src/types/purchase';
 
@@ -27,8 +29,20 @@ export function registerPurchaseIPC(): void {
 
   ipcMain.handle('purchase:list', async (_event, filter?: PurchaseFilter) => {
     try {
+      const dbPath = getActiveDatabasePath();
+      if (dbPath && readWorkerClient.isAvailable(dbPath)) {
+        return await readWorkerClient.run(
+          dbPath,
+          'purchase:list',
+          { filter },
+          { channel: 'txn-list' }
+        );
+      }
       return purchaseRepo.listPurchaseTransactions(filter);
     } catch (err: any) {
+      if (isSupersededTaskError(err)) {
+        return [];
+      }
       console.error('[IPC] purchase:list error:', err);
       throw err;
     }

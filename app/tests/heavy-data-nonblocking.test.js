@@ -120,7 +120,39 @@ test('Read Worker handles 10,000+ rows non-blockingly, creates composite indexes
     const bankMs = Date.now() - t2;
     assert.ok(cashSummary && typeof cashSummary.cashInHandBalance === 'number', 'Cash summary must return numeric balance');
     assert.ok(cashStmt && Array.isArray(cashStmt.entries), 'Account statement must return entries array');
-    console.log(`[StressTest] 10k rows -> Party #1 statement: ${partyMs}ms | GSTR-1 Jan: ${gstrMs}ms | Cash/Bank: ${bankMs}ms | loop ticks: ${ticks}`);
+
+    // Also verify heavy transaction list queries execute cleanly inside the read worker
+    const t3 = Date.now();
+    const salesList = await readWorkerClient.run(
+      dbPath,
+      'sales:list',
+      { filter: { txn_type: 1, limit: 200 } },
+      { channel: 'txn-list' }
+    );
+    const purchaseList = await readWorkerClient.run(
+      dbPath,
+      'purchase:list',
+      { filter: { txn_type: 2, limit: 200 } },
+      { channel: 'txn-list' }
+    );
+    const paymentList = await readWorkerClient.run(
+      dbPath,
+      'payment:list',
+      { filter: { limit: 200 } },
+      { channel: 'txn-list' }
+    );
+    const expenseList = await readWorkerClient.run(
+      dbPath,
+      'payment:list-expenses',
+      { filter: { limit: 200 } },
+      { channel: 'txn-list' }
+    );
+    const listMs = Date.now() - t3;
+    assert.ok(Array.isArray(salesList) && salesList.length > 0, 'sales:list must return rows');
+    assert.ok(Array.isArray(purchaseList), 'purchase:list must return array');
+    assert.ok(Array.isArray(paymentList), 'payment:list must return array');
+    assert.ok(Array.isArray(expenseList), 'payment:list-expenses must return array');
+    console.log(`[StressTest] 10k rows -> Party #1 statement: ${partyMs}ms | GSTR-1 Jan: ${gstrMs}ms | Cash/Bank: ${bankMs}ms | TxnLists: ${listMs}ms | loop ticks: ${ticks}`);
 
     // Verify stale queued tasks on the same channel are cleanly superseded
     const p1 = readWorkerClient.run(dbPath, 'reports:getPartyStatement', { partyId: 100 }, { channel: 'party-race' });

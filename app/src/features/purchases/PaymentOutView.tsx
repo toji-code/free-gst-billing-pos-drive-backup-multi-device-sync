@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import {
   ArrowUpRight,
   Plus,
@@ -96,6 +97,8 @@ export const PaymentOutView: React.FC = () => {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(150);
+  const showTableLoader = useDeferredLoading(loading, 120);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
@@ -613,6 +616,7 @@ export const PaymentOutView: React.FC = () => {
       {/* Vouchers Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
+          <TopProgressBar active={showTableLoader} />
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">
               <tr>
@@ -626,10 +630,15 @@ export const PaymentOutView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {loading ? (
+              {showTableLoader && vouchers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-0">
+                    <TableSkeleton rows={8} cols={6} label="Loading payment vouchers..." />
+                  </td>
+                </tr>
+              ) : loading && vouchers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
-                    <RefreshCw className="w-4 h-4 animate-spin inline mr-2" />
                     Loading payment vouchers...
                   </td>
                 </tr>
@@ -640,7 +649,7 @@ export const PaymentOutView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                vouchers.map((r, rowIdx) => (
+                vouchers.slice(0, visibleCount).map((r, rowIdx) => (
                   <tr
                     key={r.txn_id}
                     data-row-id={r.txn_id}
@@ -803,6 +812,20 @@ export const PaymentOutView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {vouchers.length > visibleCount && (
+          <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
+            <span className="text-muted-foreground tabular-nums">
+              Showing {Math.min(visibleCount, vouchers.length)} of {vouchers.length} vouchers
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + 150)}
+              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+            >
+              Load {Math.min(150, vouchers.length - visibleCount)} More
+            </button>
+          </div>
+        )}
       </div>
 
       {/* RECORD PAYMENT-OUT MODAL */}

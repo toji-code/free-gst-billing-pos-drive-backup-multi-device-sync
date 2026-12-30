@@ -4,6 +4,7 @@ import {
   PrintToggleFlags,
   buildHsnTaxMatrix,
   buildSlabSummary,
+  calculateYouSaved,
   derivePanFromGstin,
   isInterStateGstSupply,
   isUtgstSupply,
@@ -149,18 +150,11 @@ export function buildNormalizedPrintDocument(
       ? Number(txn.txn_balance_amount ?? txn.balanceDue ?? txn.balanceAmount ?? 0) || 0
       : Math.max(0, grandTotal - receivedAmount)
   );
-  // MRP is tax-inclusive, so compare MRP * qty against the tax-inclusive line total (never tax-exclusive rate!)
-  const totalSaved = round2(
-    items.reduce((s, it) => {
-      if (it.mrp > 0) {
-        return s + Math.max(0, round2(it.mrp * it.qty - it.total));
-      }
-      return s + it.discountAmt;
-    }, 0) + (Number(txn.txn_discount_amount) || 0)
-  );
   const txnType = Number(txn.txn_type) || (rawData?.kind === 'purchase' ? 2 : 1);
   const isPurchaseDoc =
     String(rawData?.kind || '').toLowerCase() === 'purchase' || txnType === 2 || txnType === 23;
+  // Canonical Vyapar-parity You Saved calculation (tax-inclusive, no double-count, 0 on purchase docs)
+  const totalSaved = calculateYouSaved(items, Number(txn.txn_discount_amount) || 0, isPurchaseDoc);
 
   const freight = round2(Number(txn.freight_charge ?? txn.freight ?? 0) || 0);
   const insurance = round2(Number(txn.insurance_charge ?? txn.insurance ?? 0) || 0);
@@ -365,6 +359,8 @@ export function buildNormalizedPrintDocument(
     charWidth: opts.charWidth || 48,
   };
 }
+
+export { calculateYouSaved } from './helpers';
 
 export function renderTemplateHtml(
   mode: 'regular' | 'thermal',

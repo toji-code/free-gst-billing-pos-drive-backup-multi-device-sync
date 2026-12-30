@@ -862,3 +862,86 @@ test('All 8 Thermal HTML + 8 ESC/POS templates default ON Business/Customer/MRP/
     cleanup();
   }
 });
+
+test('Invoice #14763 Vyapar-parity You Saved (6.32, never 15.07), PCS UQC, mixed 2.5%/9% slabs & purchase suppression in HTML templates', () => {
+  const { mod: tpl, cleanup } = loadCompiledPrintTemplates();
+  try {
+    const inv14763Txn = {
+      txn_type: 1,
+      txn_ref_number_char: '14763',
+      txn_date: '2026-12-30',
+      party_name: '# COUNTER SALE',
+      txn_place_of_supply: '29-Karnataka',
+      txn_total_amount: 64,
+      txn_cash_amount: 64,
+      txn_balance_amount: 0,
+      txn_tax_amount: 8.76,
+      txn_discount_amount: 0,
+      line_items: [
+        { item_name: 'SUNFEST GLUCOSE RS 10', quantity: 1, unit_short_name: 'Pcs.', lineitem_mrp: 10, priceperunit: 8.73, lineitem_taxable_amount: 8.73, lineitem_tax_amount: 0.44, tax_rate: 5, total_amount: 9.17 },
+        { item_name: 'RIN BAR 10RS', quantity: 2, unit_short_name: 'Pcs.', lineitem_mrp: 10, priceperunit: 7.77, lineitem_taxable_amount: 15.54, lineitem_tax_amount: 2.8, tax_rate: 18, total_amount: 18.34 },
+        { item_name: 'VIM BAR RS 5', quantity: 2, unit_short_name: 'Pcs.', lineitem_mrp: 5, priceperunit: 3.88, lineitem_taxable_amount: 7.77, lineitem_tax_amount: 1.4, tax_rate: 18, total_amount: 9.17 },
+        { item_name: 'TIDE PDR 10RS', quantity: 1, unit_short_name: 'Pcs.', lineitem_mrp: 10, priceperunit: 7.63, lineitem_taxable_amount: 7.63, lineitem_tax_amount: 1.37, tax_rate: 18, total_amount: 9.0 },
+        { item_name: 'NEO MAT LIQ 2 IN 1 RS 10', quantity: 2, unit_short_name: 'Pcs.', lineitem_mrp: 10, priceperunit: 7.63, lineitem_taxable_amount: 15.25, lineitem_tax_amount: 2.75, tax_rate: 18, total_amount: 18.0 },
+      ],
+    };
+    const cfg = {
+      ...DEFAULT_PRINT_CONFIG,
+      thermalShowYouSaved: true,
+      thermalShowFullGstBreakup: true,
+      thermalShowUnits: true,
+      showYouSaved: true,
+    };
+    const company = {
+      name: 'BAGI GENERAL STORES',
+      address: '1371 Bazar Road Hukkeri',
+      phone: '9448755660',
+      gstin: '29AKTPD1198F1ZT',
+      state: '29-Karnataka',
+    };
+
+    const thermalDoc = tpl.buildNormalizedPrintDocument({ transaction: inv14763Txn }, cfg, company, {
+      mode: 'thermal',
+      paperWidthMm: 68,
+      charWidth: 48,
+    });
+    assert.equal(thermalDoc.totalSaved, 6.32);
+    for (const it of thermalDoc.items) {
+      assert.equal(it.unit, 'PCS');
+      assert.notEqual(it.unit, 'OTH');
+    }
+
+    for (const id of ['thermal_gst_pro_boxed', 'thermal_supermarket_card']) {
+      const html = tpl.renderTemplateHtml('thermal', id, thermalDoc);
+      assert.ok(html.includes('6.32'), `${id} HTML must show 6.32`);
+      assert.equal(html.includes('15.07'), false, `${id} HTML must never show 15.07`);
+      assert.equal(html.includes('15.08'), false, `${id} HTML must never show 15.08`);
+      assert.equal(html.includes('OTH'), false, `${id} HTML must never show OTH UQC`);
+      assert.ok(html.includes('2.5') && html.includes('9'), `${id} HTML must keep 2.5% and 9% slabs separate`);
+    }
+
+    // Purchase suppression (txn_type = 2)
+    const purchaseDoc = tpl.buildNormalizedPrintDocument(
+      { transaction: { ...inv14763Txn, txn_type: 2 } },
+      cfg,
+      company,
+      { mode: 'thermal', paperWidthMm: 68, charWidth: 48 }
+    );
+    assert.equal(purchaseDoc.totalSaved, 0);
+    assert.equal(purchaseDoc.flags.showYouSaved, false);
+    const purHtml = tpl.renderTemplateHtml('thermal', 'thermal_gst_pro_boxed', purchaseDoc);
+    assert.equal(/YOU SAVED|Total Savings/i.test(purHtml), false);
+
+    // No double-count & zero-MRP fallback
+    assert.equal(
+      tpl.calculateYouSaved([{ qty: 1, mrp: 100, rate: 90, discountAmt: 10, total: 80 }], 0, false),
+      20
+    );
+    assert.equal(
+      tpl.calculateYouSaved([{ qty: 1, mrp: 0, rate: 100, discountAmt: 15, total: 85 }], 25, false),
+      40
+    );
+  } finally {
+    cleanup();
+  }
+});

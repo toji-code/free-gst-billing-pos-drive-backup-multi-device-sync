@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron';
+import { getActiveDatabasePath } from '../db/connection';
+import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import { PaymentRepository } from '../db/repositories/payment.repo';
 import { CreatePaymentInput, CreateExpenseInput } from '../../src/types/payment';
 
@@ -60,9 +62,22 @@ export function registerPaymentIPC(): void {
 
   ipcMain.handle('payment:list', async (_event, filter?: any) => {
     try {
+      const dbPath = getActiveDatabasePath();
+      if (dbPath && readWorkerClient.isAvailable(dbPath)) {
+        const payments = await readWorkerClient.run(
+          dbPath,
+          'payment:list',
+          { filter },
+          { channel: 'txn-list' }
+        );
+        return { success: true, payments };
+      }
       const payments = paymentRepo.listPayments(filter);
       return { success: true, payments };
     } catch (err: any) {
+      if (isSupersededTaskError(err)) {
+        return { success: false, superseded: true, error: err.message };
+      }
       console.error('[IPC] payment:list error:', err);
       return { success: false, error: err.message || 'Failed to list payments' };
     }
@@ -90,9 +105,22 @@ export function registerPaymentIPC(): void {
 
   ipcMain.handle('payment:list-expenses', async (_event, filter?: any) => {
     try {
+      const dbPath = getActiveDatabasePath();
+      if (dbPath && readWorkerClient.isAvailable(dbPath)) {
+        const expenses = await readWorkerClient.run(
+          dbPath,
+          'payment:list-expenses',
+          { filter },
+          { channel: 'txn-list' }
+        );
+        return { success: true, expenses };
+      }
       const expenses = paymentRepo.listExpenses(filter);
       return { success: true, expenses };
     } catch (err: any) {
+      if (isSupersededTaskError(err)) {
+        return { success: false, superseded: true, error: err.message };
+      }
       console.error('[IPC] payment:list-expenses error:', err);
       return { success: false, error: err.message || 'Failed to list expenses' };
     }

@@ -100,6 +100,65 @@ export function snapToIndianGstSlab(rawPct: number): number {
   return minDiff <= 0.6 ? best : round2(n);
 }
 
+export interface YouSavedLineInput {
+  qty?: number;
+  quantity?: number;
+  mrp?: number;
+  rate?: number;
+  taxable?: number;
+  taxAmt?: number;
+  cessAmt?: number;
+  discountAmt?: number;
+  discount?: number;
+  total?: number;
+  amount?: number;
+}
+
+/**
+ * Canonical Vyapar-parity You Saved calculator.
+ * - Hard-returns 0 on Purchase / Purchase-Return documents.
+ * - Compares tax-inclusive MRP * qty against the post-discount tax-inclusive line total.
+ * - Guards against tax-exclusive stored line totals by falling back to taxable + tax + cess.
+ * - Never double-counts line discount on top of (MRP * qty - lineInclusiveTotal).
+ */
+export function calculateYouSaved(
+  items: YouSavedLineInput[],
+  billDiscount = 0,
+  isPurchaseDoc = false
+): number {
+  if (isPurchaseDoc) return 0;
+  let lineSavings = 0;
+  for (const it of items || []) {
+    const qty = Number(it.qty ?? it.quantity ?? 0) || 0;
+    const mrp = Number(it.mrp ?? 0) || 0;
+    const disc = Math.max(0, Number(it.discountAmt ?? it.discount ?? 0) || 0);
+    const taxable = Math.max(0, Number(it.taxable ?? 0) || 0);
+    const tax = Math.max(0, Number(it.taxAmt ?? 0) || 0);
+    const cess = Math.max(0, Number(it.cessAmt ?? 0) || 0);
+    const rawTotal = Number(it.total ?? it.amount ?? 0) || 0;
+    const inclusiveFallback = taxable > 0 ? round2(taxable + tax + cess) : 0;
+
+    let lineInclusiveTotal = rawTotal;
+    if (tax > 0 && inclusiveFallback > 0) {
+      if (rawTotal <= 0 || Math.abs(rawTotal - taxable) < 0.02) {
+        lineInclusiveTotal = inclusiveFallback;
+      }
+    } else if (lineInclusiveTotal <= 0) {
+      lineInclusiveTotal =
+        inclusiveFallback > 0
+          ? inclusiveFallback
+          : Math.max(0, round2((Number(it.rate ?? 0) || 0) * qty - disc));
+    }
+
+    if (mrp > 0) {
+      lineSavings += Math.max(0, round2(mrp * qty - lineInclusiveTotal));
+    } else {
+      lineSavings += disc;
+    }
+  }
+  return round2(lineSavings + Math.max(0, round2(Number(billDiscount) || 0)));
+}
+
 export interface HsnMatrixRow {
   hsn: string;
   taxRate: number;

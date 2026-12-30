@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import {
   ArrowDownLeft,
   Plus,
@@ -96,6 +97,8 @@ export const PaymentInView: React.FC = () => {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(150);
+  const showTableLoader = useDeferredLoading(loading, 120);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
@@ -621,6 +624,7 @@ export const PaymentInView: React.FC = () => {
       {/* Receipts Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
+          <TopProgressBar active={showTableLoader} />
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">
               <tr>
@@ -634,10 +638,15 @@ export const PaymentInView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {loading ? (
+              {showTableLoader && receipts.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-0">
+                    <TableSkeleton rows={8} cols={6} label="Loading receipts..." />
+                  </td>
+                </tr>
+              ) : loading && receipts.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
-                    <RefreshCw className="w-4 h-4 animate-spin inline mr-2" />
                     Loading receipts...
                   </td>
                 </tr>
@@ -648,7 +657,7 @@ export const PaymentInView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                receipts.map((r, rowIdx) => (
+                receipts.slice(0, visibleCount).map((r, rowIdx) => (
                   <tr
                     key={r.txn_id}
                     data-row-id={r.txn_id}
@@ -819,6 +828,20 @@ export const PaymentInView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {receipts.length > visibleCount && (
+          <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
+            <span className="text-muted-foreground tabular-nums">
+              Showing {Math.min(visibleCount, receipts.length)} of {receipts.length} receipts
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + 150)}
+              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+            >
+              Load {Math.min(150, receipts.length - visibleCount)} More
+            </button>
+          </div>
+        )}
       </div>
 
       {/* RECORD PAYMENT-IN MODAL */}

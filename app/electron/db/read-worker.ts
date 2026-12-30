@@ -3,6 +3,9 @@ import { SQLiteConnection } from './connection';
 import { ReportsRepository } from './repositories/reports.repo';
 import { GstComplianceRepository } from './repositories/gst-compliance.repo';
 import { BankingRepository } from './repositories/banking.repo';
+import { SalesRepository } from './repositories/sales.repo';
+import { PurchaseRepository } from './repositories/purchase.repo';
+import { PaymentRepository } from './repositories/payment.repo';
 
 type WorkerRequest =
   | { type: 'run'; id: number; op: string; payload?: any }
@@ -12,6 +15,9 @@ let conn: SQLiteConnection | null = null;
 let reportsRepo: ReportsRepository | null = null;
 let gstRepo: GstComplianceRepository | null = null;
 let bankingRepo: BankingRepository | null = null;
+let salesRepo: SalesRepository | null = null;
+let purchaseRepo: PurchaseRepository | null = null;
+let paymentRepo: PaymentRepository | null = null;
 
 async function ensureOpen(): Promise<void> {
   if (conn && conn.isOpen()) return;
@@ -23,10 +29,13 @@ async function ensureOpen(): Promise<void> {
   reportsRepo = new ReportsRepository(conn);
   gstRepo = new GstComplianceRepository(conn);
   bankingRepo = new BankingRepository(conn);
+  salesRepo = new SalesRepository(conn);
+  purchaseRepo = new PurchaseRepository(conn);
+  paymentRepo = new PaymentRepository(conn);
 }
 
 function executeOp(op: string, payload: any): any {
-  if (!reportsRepo || !gstRepo || !bankingRepo) {
+  if (!reportsRepo || !gstRepo || !bankingRepo || !salesRepo || !purchaseRepo || !paymentRepo) {
     throw new Error('Read worker repositories are not initialized.');
   }
   switch (op) {
@@ -74,6 +83,14 @@ function executeOp(op: string, payload: any): any {
       return bankingRepo.getCashRegisterSummary();
     case 'banking:get-account-statement':
       return bankingRepo.getAccountStatement(payload?.accountId, payload?.filter);
+    case 'sales:list':
+      return salesRepo.listSalesTransactions(payload?.filter);
+    case 'purchase:list':
+      return purchaseRepo.listPurchaseTransactions(payload?.filter);
+    case 'payment:list':
+      return paymentRepo.listPayments(payload?.filter);
+    case 'payment:list-expenses':
+      return paymentRepo.listExpenses(payload?.filter);
     default:
       throw new Error(`Unsupported read-worker operation: ${op}`);
   }
@@ -90,6 +107,9 @@ function closeConnection(): void {
     reportsRepo = null;
     gstRepo = null;
     bankingRepo = null;
+    salesRepo = null;
+    purchaseRepo = null;
+    paymentRepo = null;
   }
 }
 

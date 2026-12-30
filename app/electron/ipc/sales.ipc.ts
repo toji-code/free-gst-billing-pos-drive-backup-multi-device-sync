@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron';
+import { getActiveDatabasePath } from '../db/connection';
+import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import { SalesRepository } from '../db/repositories/sales.repo';
 import { CreateSalesTransactionInput, SalesFilter } from '../../src/types/transaction';
 
@@ -27,8 +29,20 @@ export function registerSalesIPC(): void {
 
   ipcMain.handle('sales:list', async (_, filter?: SalesFilter) => {
     try {
+      const dbPath = getActiveDatabasePath();
+      if (dbPath && readWorkerClient.isAvailable(dbPath)) {
+        return await readWorkerClient.run(
+          dbPath,
+          'sales:list',
+          { filter },
+          { channel: 'txn-list' }
+        );
+      }
       return repo.listSalesTransactions(filter);
     } catch (err: any) {
+      if (isSupersededTaskError(err)) {
+        return [];
+      }
       console.error('[IPC] sales:list error:', err);
       return [];
     }

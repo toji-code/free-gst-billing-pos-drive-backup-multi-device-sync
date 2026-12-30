@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import {
   ShoppingCart,
   Plus,
@@ -125,6 +126,8 @@ export const SalesListView: React.FC = () => {
     setCustomEndDate,
   } = useConfiguredDateRangeState(defaultSalesPeriod, 'this_month');
   const [registerPrintTarget, setRegisterPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const [visibleCount, setVisibleCount] = useState(150);
+  const showTableLoader = useDeferredLoading(isLoading, 120);
   const lastListScrollRef = useRef(0);
   const wasEditorOpenRef = useRef(isEditorOpen);
   const [searchInput, setSearchInput] = useState(filter.search || '');
@@ -868,6 +871,7 @@ export const SalesListView: React.FC = () => {
       {/* Main Transactions Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
+          <TopProgressBar active={showTableLoader} />
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">
               <tr>
@@ -882,10 +886,15 @@ export const SalesListView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {isLoading ? (
+              {showTableLoader && sortedAndFilteredTxns.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-0">
+                    <TableSkeleton rows={8} cols={7} label="Loading transactions..." />
+                  </td>
+                </tr>
+              ) : isLoading && sortedAndFilteredTxns.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
                     <span>Loading transactions...</span>
                   </td>
                 </tr>
@@ -900,7 +909,7 @@ export const SalesListView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                sortedAndFilteredTxns.map((txn, rowIdx) => {
+                sortedAndFilteredTxns.slice(0, visibleCount).map((txn, rowIdx) => {
                   const isPaid = txn.txn_status === TXN_STATUS_PAID;
                   const isPartial = txn.txn_status === TXN_STATUS_PARTIAL;
                   const isUnpaid = txn.txn_status === TXN_STATUS_UNPAID;
@@ -1102,6 +1111,20 @@ export const SalesListView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {sortedAndFilteredTxns.length > visibleCount && (
+          <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
+            <span className="text-muted-foreground tabular-nums">
+              Showing {Math.min(visibleCount, sortedAndFilteredTxns.length)} of {sortedAndFilteredTxns.length} transactions
+            </span>
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + 150)}
+              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+            >
+              Load {Math.min(150, sortedAndFilteredTxns.length - visibleCount)} More
+            </button>
+          </div>
+        )}
       </div>
 
       <InvoicePrintPreviewModal
