@@ -910,7 +910,10 @@ export class TallyXmlService {
 
               autoVchSeq++;
               const txnDate = parseTallyDateToYmd(voucher.DATE || voucher.EFFECTIVEDATE);
-              const rawRef = cleanTallyStr(voucher.VOUCHERNUMBER) || cleanTallyStr(voucher.REFERENCE);
+              const isPurchaseVch = txnType === 2 || txnType === 23;
+              const rawRef = isPurchaseVch
+                ? cleanTallyStr(voucher.REFERENCE) || cleanTallyStr(voucher.VOUCHERNUMBER)
+                : cleanTallyStr(voucher.VOUCHERNUMBER) || cleanTallyStr(voucher.REFERENCE);
               const refNo = rawRef || `TALLY-IMP-${txnDate.replace(/-/g, '')}-${autoVchSeq}`;
               const partyName = cleanTallyStr(voucher.PARTYLEDGERNAME || voucher.PARTYNAME || voucher.BASICBASEPARTYNAME);
               const partyGstin = cleanTallyStr(voucher.PARTYGSTIN);

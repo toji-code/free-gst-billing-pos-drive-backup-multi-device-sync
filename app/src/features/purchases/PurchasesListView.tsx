@@ -73,7 +73,7 @@ import {
   resolvePaymentStatus,
 } from '../../components/common/PaymentStatusBadge';
 
-type PurchaseSortCol = 'ref' | 'date' | 'supplier' | 'supplierInv' | 'warehouse' | 'total' | 'balance' | 'status';
+type PurchaseSortCol = 'ref' | 'date' | 'supplier' | 'warehouse' | 'total' | 'balance' | 'status';
 
 export const PurchasesListView: React.FC = () => {
   useActiveCurrencySymbol();
@@ -228,17 +228,16 @@ export const PurchasesListView: React.FC = () => {
 
   // Export current table to Excel / CSV
   const handleExportXLS = () => {
-    const headers = ['Reference ID', 'Date', 'Supplier', 'Supplier Inv #', 'Warehouse', 'Total Amount', 'Paid', 'Balance Due', 'Status'];
+    const headers = ['Bill / Inv #', 'Date', 'Supplier', 'Warehouse', 'Total Amount', 'Paid', 'Balance Due', 'Status'];
     const rows = sortedAndFilteredTxns.map((t) => [
-      t.txn_ref_number_char,
+      t.txn_ref_number_char || t.supplier_invoice_number || '',
       t.txn_date,
       `"${t.supplier_name || 'Cash Supplier'}"`,
-      t.supplier_invoice_number || '',
       t.store_name || 'Main Warehouse',
       t.txn_total_amount.toFixed(2),
-      (t.txn_cash_amount || 0).toFixed(2),
+      Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))).toFixed(2),
       t.txn_balance_amount.toFixed(2),
-      t.txn_status === 1 ? 'Paid' : t.txn_status === 2 ? 'Partial' : 'Unpaid',
+      t.txn_status === TXN_STATUS_PAID ? 'Paid' : t.txn_status === TXN_STATUS_PARTIAL ? 'Partial' : 'Unpaid',
     ]);
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -392,10 +391,9 @@ export const PurchasesListView: React.FC = () => {
     toggleSort,
     sortedItems: sortedAndFilteredTxns,
   } = useTableSort<PurchaseTransaction, PurchaseSortCol>(filteredTxns, {
-    ref: (t) => t.txn_ref_number_char || '',
+    ref: (t) => t.txn_ref_number_char || t.supplier_invoice_number || '',
     date: (t) => (t.txn_date || '').slice(0, 10),
     supplier: (t) => t.supplier_name || 'Cash Supplier',
-    supplierInv: (t) => t.supplier_invoice_number || '',
     warehouse: (t) => t.store_name || 'Main Warehouse',
     total: (t) => t.txn_total_amount || 0,
     balance: (t) => t.txn_balance_amount || 0,
@@ -444,10 +442,13 @@ export const PurchasesListView: React.FC = () => {
     },
   });
 
-  // Dynamic KPI Cards Synced to Active Filter (Point 8 & 9)
+  // Dynamic KPI Cards Synced to Active Filter (reflects Payment-Out settlements reducing txn_balance_amount)
   const dynamicKpis = useMemo(() => {
     const totalAmount = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_total_amount || 0), 0);
-    const paidAmount = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_cash_amount || 0), 0);
+    const paidAmount = sortedAndFilteredTxns.reduce(
+      (sum, t) => sum + Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))),
+      0
+    );
     const balanceDue = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_balance_amount || 0), 0);
     const count = sortedAndFilteredTxns.length;
     return { totalAmount, paidAmount, balanceDue, count };
@@ -598,7 +599,7 @@ export const PurchasesListView: React.FC = () => {
         searchQuery={filter.search || ''}
         onSearchChange={(val) => setFilter({ search: val })}
         onSearchKeyDown={handleSearchKeyDown}
-        searchPlaceholder="Search supplier, Reference ID..."
+        searchPlaceholder="Search supplier, Bill / Inv #..."
         activePreset={dateFilter}
         onPresetChange={(preset, s, e) => {
           setDateFilter(preset);
@@ -671,7 +672,7 @@ export const PurchasesListView: React.FC = () => {
                 ref: t.txn_ref_number_char,
                 supplier: t.supplier_name || 'Cash Supplier',
                 total: `${getActiveCurrencySymbol()}${(t.txn_total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                paid: `${getActiveCurrencySymbol()}${(t.txn_cash_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                paid: `${getActiveCurrencySymbol()}${Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 balance: `${getActiveCurrencySymbol()}${(t.txn_balance_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               })),
               totalsRow: {
@@ -743,10 +744,9 @@ export const PurchasesListView: React.FC = () => {
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">
               <tr>
-                <SortableTh label="Reference ID" sortKey="ref" sortState={sortState} onSort={toggleSort} />
+                <SortableTh label="Bill / Inv #" sortKey="ref" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Date" sortKey="date" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Supplier" sortKey="supplier" sortState={sortState} onSort={toggleSort} />
-                <SortableTh label="Supplier Inv #" sortKey="supplierInv" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label="Warehouse" sortKey="warehouse" sortState={sortState} onSort={toggleSort} />
                 <SortableTh label={`Total Amount (${getActiveCurrencySymbol()})`} sortKey="total" sortState={sortState} onSort={toggleSort} align="right" />
                 <SortableTh label={`Balance Due (${getActiveCurrencySymbol()})`} sortKey="balance" sortState={sortState} onSort={toggleSort} align="right" />
@@ -757,13 +757,13 @@ export const PurchasesListView: React.FC = () => {
             <tbody className="divide-y divide-border/60">
               {showTableLoader && sortedAndFilteredTxns.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-0">
+                  <td colSpan={8} className="p-0">
                     <TableSkeleton rows={8} cols={7} label="Loading purchase transactions..." />
                   </td>
                 </tr>
               ) : sortedAndFilteredTxns.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     <ShoppingBag className="w-8 h-8 mx-auto mb-2 opacity-30" />
                     <p className="font-medium">No purchase transactions found</p>
                     <p className="text-[11px] mt-0.5">
@@ -791,7 +791,12 @@ export const PurchasesListView: React.FC = () => {
                     } ${kbRowIdx === rowIdx ? 'bg-primary/10 ring-1 ring-inset ring-primary/40' : ''}`}
                   >
                     <td className="py-3 px-4 font-mono font-bold text-foreground">
-                      {txn.txn_ref_number_char}
+                      {txn.txn_ref_number_char || txn.supplier_invoice_number || '-'}
+                      {txn.supplier_invoice_date && txn.supplier_invoice_date !== (txn.txn_date || '').slice(0, 10) && (
+                        <div className="text-[10px] text-muted-foreground font-sans font-normal">
+                          Inv Date: {txn.supplier_invoice_date}
+                        </div>
+                      )}
                       {txn.converted_from_ref_number && (
                         <div className="text-[10px] text-blue-600 font-sans font-normal">
                           from {txn.converted_from_ref_number}
@@ -816,12 +821,6 @@ export const PurchasesListView: React.FC = () => {
                         <div className="text-[10px] font-mono text-muted-foreground">
                           {txn.supplier_gstin}
                         </div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-muted-foreground">
-                      {txn.supplier_invoice_number || '-'}
-                      {txn.supplier_invoice_date && (
-                        <div className="text-[10px]">{txn.supplier_invoice_date}</div>
                       )}
                     </td>
                     <td className="py-3 px-4 text-muted-foreground">

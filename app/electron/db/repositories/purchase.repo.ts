@@ -174,7 +174,7 @@ export class PurchaseRepository {
       const uniqueRes = resolveUniqueVoucherNumber(conn, {
         firmId: 1,
         txnType: input.txn_type,
-        candidateRef: (input.txn_ref_number_char || '').trim() || generatedRef,
+        candidateRef: (input.txn_ref_number_char || input.supplier_invoice_number || '').trim() || generatedRef,
         prefixVal,
         padLength: 4,
       });
@@ -1204,6 +1204,8 @@ export class PurchaseRepository {
     // Single indexed query (eliminates N+1 getPurchaseTransactionById loop)
     const sql = `
       SELECT t.*,
+             COALESCE(NULLIF(TRIM(t.txn_ref_number_char), ''), NULLIF(TRIM(t.supplier_invoice_number), '')) AS txn_ref_number_char,
+             COALESCE(NULLIF(TRIM(t.supplier_invoice_number), ''), NULLIF(TRIM(t.txn_ref_number_char), '')) AS supplier_invoice_number,
              n.full_name AS supplier_name,
              n.phone_number AS supplier_phone,
              n.name_gstin_number AS supplier_gstin,
@@ -1238,7 +1240,7 @@ export class PurchaseRepository {
       .prepare(`
         SELECT 
           COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} THEN txn_total_amount ELSE 0 END), 0) as totalPurchases,
-          COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} THEN txn_cash_amount ELSE 0 END), 0) as totalPaid,
+          COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} THEN MAX(COALESCE(txn_cash_amount, 0), MAX(0, COALESCE(txn_total_amount, 0) - COALESCE(txn_balance_amount, 0))) ELSE 0 END), 0) as totalPaid,
           COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} THEN txn_balance_amount ELSE 0 END), 0) as totalBalanceDue,
           COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} AND txn_itc_applicable = 1 THEN txn_tax_amount ELSE 0 END), 0) as totalITC,
           COUNT(txn_id) as totalBills,

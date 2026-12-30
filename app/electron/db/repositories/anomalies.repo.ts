@@ -204,6 +204,95 @@ export function getNegativePartyBalanceAnomalies(conn: SQLiteConnection): Negati
   }
 }
 
+export interface DataIntegrityDiagnostics {
+  blankInvoiceNumbers: number;
+  balanceMismatches: number;
+  statusContradictions: number;
+  samples: {
+    blankInvoiceTxnIds: number[];
+    balanceMismatchTxnIds: number[];
+    statusContradictionTxnIds: number[];
+  };
+}
+
+/**
+ * Safely coalesces any legacy rows where `supplier_invoice_number` is populated
+ * while canonical `txn_ref_number_char` is blank. Never overwrites existing values.
+ */
+export function repairCanonicalInvoiceNumbers(conn: SQLiteConnection): number {
+  const isRo = typeof (conn as any).isReadOnly === 'function' ? Boolean((conn as any).isReadOnly()) : false;
+  if (isRo) return 0;
+  try {
+    const res = conn
+      .prepare(
+        `UPDATE kb_transactions
+         SET txn_ref_number_char = TRIM(supplier_invoice_number)
+         WHERE COALESCE(is_deleted, 0) = 0
+           AND (txn_ref_number_char IS NULL OR TRIM(txn_ref_number_char) = '')
+           AND supplier_invoice_number IS NOT NULL
+           AND TRIM(supplier_invoice_number) != ''`
+      )
+      .run();
+    return Number(res?.changes || 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Read-only data integrity check surfacing blank invoice numbers,
+ * invalid balances, and payment-status contradictions.
+ */
+export function getDataIntegrityDiagnostics(conn: SQLiteConnection): DataIntegrityDiagnostics {
+  const blankRows = conn
+    .prepare(
+      `SELECT txn_id FROM kb_transactions
+       WHERE COALESCE(is_deleted, 0) = 0
+         AND txn_status != 4
+         AND txn_type IN (1, 2, 21, 23, 101)
+         AND (txn_ref_number_char IS NULL OR TRIM(txn_ref_number_char) = '')
+         AND (supplier_invoice_number IS NULL OR TRIM(supplier_invoice_number) = '')
+       LIMIT 20`
+    )
+    .all() as Array<{ txn_id: number }>;
+
+  const balRows = conn
+    .prepare(
+      `SELECT txn_id FROM kb_transactions
+       WHERE COALESCE(is_deleted, 0) = 0
+         AND txn_status != 4
+         AND txn_type IN (1, 2, 21, 23, 101)
+         AND (COALESCE(txn_balance_amount, 0) < -0.01 OR COALESCE(txn_balance_amount, 0) > COALESCE(txn_total_amount, 0) + 0.01)
+       LIMIT 20`
+    )
+    .all() as Array<{ txn_id: number }>;
+
+  const statusRows = conn
+    .prepare(
+      `SELECT txn_id FROM kb_transactions
+       WHERE COALESCE(is_deleted, 0) = 0
+         AND txn_status != 4
+         AND txn_type IN (1, 2, 101)
+         AND (
+           (txn_status = 3 AND COALESCE(txn_balance_amount, 0) > 0.01)
+           OR (txn_status = 1 AND COALESCE(txn_total_amount, 0) > 0.01 AND COALESCE(txn_balance_amount, 0) <= 0.01)
+         )
+       LIMIT 20`
+    )
+    .all() as Array<{ txn_id: number }>;
+
+  return {
+    blankInvoiceNumbers: blankRows.length,
+    balanceMismatches: balRows.length,
+    statusContradictions: statusRows.length,
+    samples: {
+      blankInvoiceTxnIds: blankRows.map((r) => Number(r.txn_id)),
+      balanceMismatchTxnIds: balRows.map((r) => Number(r.txn_id)),
+      statusContradictionTxnIds: statusRows.map((r) => Number(r.txn_id)),
+    },
+  };
+}
+
 function runInTransaction<T>(conn: SQLiteConnection, fn: () => T): T {
   const res = (conn as any).transaction(fn);
   return typeof res === 'function' ? res() : res;

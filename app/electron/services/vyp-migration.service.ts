@@ -1539,10 +1539,10 @@ export class VypMigrationService {
                           txn_cash_amount, txn_balance_amount, txn_total_amount, txn_type, txn_sub_type,
                           txn_date, txn_due_date, txn_discount_percent, txn_discount_amount, txn_tax_amount,
                           txn_cgst_amount, txn_sgst_amount, txn_igst_amount, txn_cess_amount,
-                          txn_ref_number_char, txn_status, txn_reverse_charge, txn_place_of_supply,
+                          txn_ref_number_char, supplier_invoice_number, txn_status, txn_reverse_charge, txn_place_of_supply,
                           txn_round_off_amount, txn_itc_applicable, txn_eway_bill_number, txn_irn_number,
                           txn_einvoice_qr, txn_payment_type_id, bank_account_id, store_id, txn_description, txn_notes, txn_terms
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                       `)
                       .run(
                         isCleanCompany ? t.txn_id : null,
@@ -1565,6 +1565,9 @@ export class VypMigrationService {
                         igstAmt,
                         round2(Number(t.txn_cess_amount) || 0),
                         ref,
+                        (Number(t.txn_type) === 2 || Number(t.txn_type) === 23)
+                          ? String(t.supplier_invoice_number || ref || '').trim()
+                          : String(t.supplier_invoice_number || '').trim(),
                         resolvedTxnStatus,
                         t.txn_reverse_charge ?? 0,
                         t.txn_place_of_supply || null,
