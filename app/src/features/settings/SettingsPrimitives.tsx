@@ -2,13 +2,13 @@ import React from 'react';
 import { cn } from '../../components/ui/button';
 
 export const SETTINGS_SELECT_CLASS =
-  'h-9 px-3 rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-[13px] font-medium text-slate-800 dark:text-foreground focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  'h-9 px-3 rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-[13px] font-medium text-slate-800 dark:text-foreground focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const SETTINGS_INPUT_CLASS =
-  'h-9 px-3 rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-[13px] font-medium text-slate-800 dark:text-foreground placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  'h-9 px-3 rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background text-[13px] font-medium text-slate-800 dark:text-foreground placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const SETTINGS_TEXTAREA_CLASS =
-  'w-full rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background px-3 py-2 text-[13px] font-medium text-slate-800 dark:text-foreground placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  'w-full rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-background px-3 py-2 text-[13px] font-medium text-slate-800 dark:text-foreground placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const SETTINGS_ACTION_BTN_CLASS =
   'h-9 px-3.5 rounded-lg text-[13px] font-semibold';
@@ -128,8 +128,8 @@ export const SettingToggleSwitch: React.FC<SettingToggleSwitchProps> = ({
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
       className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed',
-        checked ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'
+        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-brand-500/25 disabled:opacity-50 disabled:cursor-not-allowed',
+        checked ? 'bg-brand-600' : 'bg-slate-200 dark:bg-slate-700'
       )}
     >
       <span
@@ -168,7 +168,7 @@ export const SettingToggleRow: React.FC<SettingToggleRowProps> = ({
       highlight={highlight}
       badge={
         badge ? (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60 text-[10.5px] font-semibold">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 border border-brand-200 text-[10.5px] font-semibold">
             {badge}
           </span>
         ) : undefined

@@ -366,7 +366,7 @@ export const MessageSettingsTab: React.FC<AdvProps> = () => {
 
         {/* Unified Auto-Send & Page Bar Rules Table */}
         <SettingsSectionCard
-          icon={<FileText className="w-4 h-4 text-blue-600" />}
+          icon={<FileText className="w-4 h-4 text-brand-600" />}
           title="Auto-Send & Page Bar Rules"
           description="One simple place to control Auto-WhatsApp delay rules (default OFF) and toggle bar visibility per page (default ON)"
           bodyClassName="space-y-4"
@@ -1627,7 +1627,7 @@ export const KeyboardShortcutsSettingsTab: React.FC<AdvProps> = ({ highlightKey 
                 }}
                 className={`${SETTINGS_INPUT_CLASS} w-full font-mono font-bold cursor-pointer ${
                   isRecordingKey
-                    ? 'border-blue-500 ring-2 ring-blue-500/25 bg-blue-50/40 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400'
+                    ? 'border-brand-500 ring-2 ring-brand-500/25 bg-blue-50/40 dark:bg-blue-950/20 text-brand-600 dark:text-blue-400'
                     : ''
                 }`}
               />

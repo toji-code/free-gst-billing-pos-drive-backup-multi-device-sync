@@ -62,7 +62,7 @@ export const GeneralSettingsTab: React.FC<CoreTabsProps> = ({ highlightKey }) =>
         <div className="p-3.5 rounded-lg border border-slate-200/80 dark:border-border bg-slate-50/70 dark:bg-secondary/30 flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
             <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
+              <Building2 className="w-4 h-4 text-brand-600 shrink-0" />
               <span className="text-[13.5px] font-semibold text-slate-900 dark:text-foreground truncate">
                 {activeCompany?.name || 'My Company'}
               </span>
@@ -778,7 +778,7 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = () => {
                     <td className="p-3 font-medium text-slate-900 dark:text-foreground">
                       {tc.tax_code_name || tc.tax_name}
                     </td>
-                    <td className="p-3 text-right font-mono font-bold text-blue-600 dark:text-blue-400">
+                    <td className="p-3 text-right font-mono font-bold text-brand-600 dark:text-blue-400">
                       {rate.toFixed(2)}%
                     </td>
                     <td className="p-3 text-right font-mono text-slate-500 dark:text-muted-foreground">

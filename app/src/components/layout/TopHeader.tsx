@@ -462,7 +462,7 @@ export const TopHeader: React.FC = () => {
                 </Badge>
               )}
               {activeCompany?.gstin && (
-                <Badge variant="default" className="text-[9px] px-1 py-0 h-3.5 leading-none font-mono bg-blue-600 text-white border-none">
+                <Badge variant="default" className="text-[9px] px-1 py-0 h-3.5 leading-none font-mono bg-brand-600 text-white border-none">
                   {activeCompany.gstin.substring(0, 7)}...
                 </Badge>
               )}
@@ -1577,7 +1577,7 @@ export const TopHeader: React.FC = () => {
                           <Check className="w-2.5 h-2.5" />
                           Drive Backup
                         </span>
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/10 border border-blue-500/30 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/10 border border-brand-500/30 text-[10px] font-semibold text-brand-600 dark:text-blue-400">
                           <Mail className="w-2.5 h-2.5" />
                           Gmail Send
                         </span>
@@ -1624,7 +1624,7 @@ export const TopHeader: React.FC = () => {
                         setIsGooglePopoverOpen(false);
                         openCompanySwitcher();
                       }}
-                      className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/15 border border-blue-500/25 text-blue-700 dark:text-blue-300 transition-colors cursor-pointer"
+                      className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-500/10 hover:bg-blue-500/15 border border-brand-500/25 text-blue-700 dark:text-blue-300 transition-colors cursor-pointer"
                     >
                       <Cloud className="w-3.5 h-3.5 shrink-0" />
                       <span>Switch / Manage Companies &amp; Cloud Sync</span>

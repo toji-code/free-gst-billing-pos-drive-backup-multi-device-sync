@@ -44,6 +44,7 @@ export interface PrintTemplateDefinition<T extends string = string> {
   category: TemplateCategory;
   structureBadge: string;
   defaultAccent: string;
+  defaultAccentLabel?: string;
   tags: string[];
   supportsLogo: boolean;
   supportsColor: boolean;
@@ -58,13 +59,17 @@ export interface AccentPreset {
 }
 
 export const ACCENT_PRESETS: AccentPreset[] = [
-  { id: 'crimson', label: 'Crimson (Default)', hex: '#dc2626' },
+  { id: 'indigo', label: 'Royal Indigo', hex: '#4338ca' },
+  { id: 'crimson', label: 'Crimson', hex: '#dc2626' },
   { id: 'royal', label: 'Royal Blue', hex: '#1d4ed8' },
   { id: 'navy', label: 'Navy', hex: '#1e3a5f' },
   { id: 'teal', label: 'Teal', hex: '#0f766e' },
   { id: 'emerald', label: 'Emerald', hex: '#047857' },
-  { id: 'indigo', label: 'Indigo', hex: '#4338ca' },
+  { id: 'purple', label: 'Royal Purple', hex: '#6d28d9' },
+  { id: 'sky', label: 'Sky Blue', hex: '#0284c7' },
+  { id: 'rose', label: 'Rose Crimson', hex: '#be123c' },
   { id: 'amber', label: 'Amber', hex: '#d97706' },
+  { id: 'slate', label: 'Steel Slate', hex: '#334155' },
   { id: 'charcoal', label: 'Charcoal', hex: '#1f2937' },
 ];
 
@@ -77,6 +82,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Modern / Visual',
     structureBadge: '8-Col',
     defaultAccent: '#0f766e',
+    defaultAccentLabel: 'Teal',
     tags: ['A4', 'B2B', 'Transport', 'Watermark'],
     supportsLogo: true,
     supportsColor: true,
@@ -109,7 +115,8 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     description: 'Logo-left header, 8-col table with product thumbnail image slot, sub-description & HSN/GST split.',
     category: 'Modern / Visual',
     structureBadge: '8-Col Photo',
-    defaultAccent: '#4338ca',
+    defaultAccent: '#6d28d9',
+    defaultAccentLabel: 'Royal Purple',
     tags: ['A4', 'Thumbnails', 'Catalog'],
     supportsLogo: true,
     supportsColor: true,
@@ -143,6 +150,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Tally / Statutory',
     structureBadge: 'e-Invoice',
     defaultAccent: '#111827',
+    defaultAccentLabel: 'Classic Charcoal',
     tags: ['A4', 'IRN', 'Tally Grid'],
     supportsLogo: false,
     supportsColor: true,
@@ -176,6 +184,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Modern / Visual',
     structureBadge: '10-Col',
     defaultAccent: '#1d4ed8',
+    defaultAccentLabel: 'Royal Blue',
     tags: ['A4', 'Retail', 'Net Payable'],
     supportsLogo: true,
     supportsColor: true,
@@ -209,6 +218,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Standard GST',
     structureBadge: '9-Col',
     defaultAccent: '#0284c7',
+    defaultAccentLabel: 'Sky Blue',
     tags: ['A4', 'Executive', 'Ship To'],
     supportsLogo: true,
     supportsColor: true,
@@ -242,6 +252,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Tally / Statutory',
     structureBadge: '15-Col',
     defaultAccent: '#4338ca',
+    defaultAccentLabel: 'Royal Indigo',
     tags: ['A4', 'Statutory', 'Full GST'],
     supportsLogo: true,
     supportsColor: true,
@@ -274,7 +285,8 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     description: 'Clean framed 5-column layout ideal for non-GST shops, Composition dealers & quick retail bills.',
     category: 'Simple / Retail',
     structureBadge: '5-Col',
-    defaultAccent: '#2563eb',
+    defaultAccent: '#1e3a5f',
+    defaultAccentLabel: 'Navy',
     tags: ['A4', 'Bill of Supply', 'Clean'],
     supportsLogo: true,
     supportsColor: true,
@@ -308,6 +320,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Standard GST',
     structureBadge: '7-Col Strip',
     defaultAccent: '#dc2626',
+    defaultAccentLabel: 'Crimson',
     tags: ['A4', 'Retail', 'Balance Strip'],
     supportsLogo: true,
     supportsColor: true,
@@ -342,6 +355,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Modern / Visual',
     structureBadge: '9-Col Wave',
     defaultAccent: '#be123c',
+    defaultAccentLabel: 'Rose Crimson',
     tags: ['A4', 'Premium', 'SVG Wave'],
     supportsLogo: true,
     supportsColor: true,
@@ -375,6 +389,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Simple / Retail',
     structureBadge: '6-Col B&W',
     defaultAccent: '#1f2937',
+    defaultAccentLabel: 'Charcoal',
     tags: ['A4', 'B&W', 'Ink Saver'],
     supportsLogo: true,
     supportsColor: false,
@@ -408,6 +423,7 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     category: 'Compact / POS',
     structureBadge: '6-Col A5',
     defaultAccent: '#334155',
+    defaultAccentLabel: 'Steel Slate',
     tags: ['A5', 'Half-Page', 'Dense'],
     supportsLogo: true,
     supportsColor: true,
@@ -720,7 +736,25 @@ export function getTemplateAccent(
   if (kind === 'thermal') {
     return THERMAL_TEMPLATES.find((t) => t.id === canonical)?.defaultAccent || '#000000';
   }
-  return REGULAR_TEMPLATES.find((t) => t.id === canonical)?.defaultAccent || '#dc2626';
+  return REGULAR_TEMPLATES.find((t) => t.id === canonical)?.defaultAccent || '#4338ca';
+}
+
+/**
+ * Resolves the effective accent color for a specific template:
+ *  1. Per-template user override in `config.templateColors[canonicalId]`
+ *  2. The template's own curated signature `defaultAccent`
+ */
+export function resolveTemplateAccent(
+  id: string | undefined,
+  config?: { templateColors?: Record<string, string>; accentColor?: string } | null,
+  kind: 'regular' | 'thermal' = 'regular'
+): string {
+  const canonical = normalizeTemplateId(id, kind);
+  const override = config?.templateColors?.[canonical] || (id ? config?.templateColors?.[id] : undefined);
+  if (override && /^#[0-9a-fA-F]{3,8}$/.test(override.trim())) {
+    return override.trim();
+  }
+  return getTemplateAccent(canonical, kind);
 }
 
 export function getTemplateDefinition(

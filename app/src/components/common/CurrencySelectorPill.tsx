@@ -67,7 +67,7 @@ export const CurrencySelectorPill: React.FC<CurrencySelectorPillProps> = ({
           compact ? 'h-8 px-2.5 text-xs' : 'h-9 px-3 text-xs'
         }`}
       >
-        <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+        <Globe className="w-3.5 h-3.5 text-brand-600 dark:text-blue-400 shrink-0" />
         {!compact && (
           <span className="text-[11px] font-semibold text-slate-500 dark:text-muted-foreground whitespace-nowrap">
             Currency:
@@ -107,7 +107,7 @@ export const CurrencySelectorPill: React.FC<CurrencySelectorPillProps> = ({
                 onChangeExchangeRate(next);
               }
             }}
-            className="w-20 h-7 rounded-md border border-slate-200 dark:border-border bg-white dark:bg-card px-2 text-right font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-foreground outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
+            className="w-20 h-7 rounded-md border border-slate-200 dark:border-border bg-white dark:bg-card px-2 text-right font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15"
           />
           <span className="font-semibold text-blue-800 dark:text-blue-300 whitespace-nowrap">
             {base.code}

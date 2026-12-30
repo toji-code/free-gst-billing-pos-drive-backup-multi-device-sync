@@ -364,7 +364,7 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
                   checked={checked}
                   disabled={secBusy}
                   onChange={(e) => void handleToggleGoogleService(key, e.target.checked)}
-                  className="mt-0.5 rounded accent-blue-600 w-4 h-4 shrink-0"
+                  className="mt-0.5 rounded  w-4 h-4 shrink-0"
                 />
               </label>
             ))}
@@ -423,7 +423,7 @@ export const AccountSecurityTab: React.FC<AccountSecurityTabProps> = ({
                       type="checkbox"
                       checked={smtpForm.secure}
                       onChange={(e) => setSmtpForm({ ...smtpForm, secure: e.target.checked })}
-                      className="rounded accent-blue-600"
+                      className="rounded "
                     />
                     <span>Use TLS / SSL (Port 465)</span>
                   </label>

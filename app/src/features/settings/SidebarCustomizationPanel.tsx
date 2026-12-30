@@ -290,7 +290,7 @@ export const SidebarCustomizationPanel: React.FC<SidebarCustomizationPanelProps>
                   onDragEnd={() => setDragIdx(null)}
                   className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border bg-slate-50/60 dark:bg-background/60 transition-colors ${
                     dragIdx === idx
-                      ? 'border-blue-500 opacity-60'
+                      ? 'border-brand-500 opacity-60'
                       : 'border-slate-200/80 dark:border-border hover:border-slate-300 dark:hover:border-border'
                   }`}
                 >

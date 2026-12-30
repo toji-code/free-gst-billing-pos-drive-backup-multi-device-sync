@@ -1241,7 +1241,7 @@ export const LeftSidebar: React.FC = () => {
         className={cn(
           'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-bold tracking-tight transition-all text-left',
           currentRoute === 'settings'
-            ? 'bg-blue-600 text-white font-bold shadow-sm'
+            ? 'bg-brand-600 text-white font-bold shadow-sm'
             : 'text-slate-300 hover:bg-slate-800 hover:text-white'
         )}
         title={sidebarCollapsed ? 'Settings' : undefined}

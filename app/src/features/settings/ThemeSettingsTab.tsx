@@ -146,7 +146,7 @@ export const ThemeSettingsTab: React.FC<ThemeSettingsTabProps> = ({ highlightKey
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {ACCENT_PALETTES.map((pal) => {
-              const active = getVal('app_accent_palette', 'royal_blue') === pal.id;
+              const active = getVal('app_accent_palette', 'indigo') === pal.id;
               return (
                 <button
                   key={pal.id}
@@ -154,7 +154,7 @@ export const ThemeSettingsTab: React.FC<ThemeSettingsTabProps> = ({ highlightKey
                   onClick={() => void setSetting('app_accent_palette', pal.id)}
                   className={`h-9 px-2.5 rounded-lg border text-[12px] font-semibold flex items-center gap-2 transition-all ${
                     active
-                      ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300'
+                      ? 'border-brand-500 bg-brand-50 text-brand-700 dark:text-brand-contrast ring-1 ring-brand-500/25'
                       : 'border-slate-200 dark:border-border hover:bg-slate-50 dark:hover:bg-secondary text-slate-700 dark:text-foreground'
                   }`}
                 >
@@ -178,7 +178,7 @@ export const ThemeSettingsTab: React.FC<ThemeSettingsTabProps> = ({ highlightKey
             <span className="text-[13.5px] font-medium text-slate-900 dark:text-foreground">
               Global Typography Scale
             </span>
-            <span className="text-[12px] font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+            <span className="text-[12px] font-semibold text-brand-600 tabular-nums">
               {getVal('app_font_scale_pct', '112.5')}%
             </span>
           </div>
@@ -201,7 +201,7 @@ export const ThemeSettingsTab: React.FC<ThemeSettingsTabProps> = ({ highlightKey
                   }}
                   className={`h-8 px-1 text-[11px] rounded-lg border font-semibold transition-colors ${
                     active
-                      ? 'bg-blue-600 text-white border-blue-600'
+                      ? 'bg-brand-600 text-brand-contrast border-brand-600'
                       : 'border-slate-200 dark:border-border hover:bg-slate-50 dark:hover:bg-secondary text-slate-700 dark:text-foreground'
                   }`}
                 >
@@ -217,7 +217,7 @@ export const ThemeSettingsTab: React.FC<ThemeSettingsTabProps> = ({ highlightKey
             step={2.5}
             value={parseFloat(getVal('app_font_scale_pct', '112.5')) || 112.5}
             onChange={(e) => void setSetting('app_font_scale_pct', e.target.value)}
-            className="w-full accent-blue-600 cursor-pointer"
+            className="w-full cursor-pointer"
           />
           <div className="flex justify-between text-[11px] text-slate-500 dark:text-muted-foreground">
             <span>Compact 90%</span>

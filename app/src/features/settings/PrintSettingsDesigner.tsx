@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -36,7 +36,7 @@ import {
   getTemplateDisplayName,
   PrintTemplateGalleryModal,
 } from './PrintTemplateGalleryModal';
-import { ACCENT_PRESETS, getTemplateDefinition } from '../../services/print-templates/types';
+import { ACCENT_PRESETS, getTemplateDefinition, normalizeTemplateId, resolveTemplateAccent } from '../../services/print-templates/types';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 
@@ -116,6 +116,39 @@ export const PrintSettingsDesigner: React.FC = () => {
     upiId?: string;
   }>({});
   const [savedFlash, setSavedFlash] = useState(false);
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const [previewBoxWidth, setPreviewBoxWidth] = useState<number>(560);
+
+  useEffect(() => {
+    const el = previewContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const style = window.getComputedStyle(el);
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const avail = Math.max(240, el.clientWidth - padX - 4);
+      setPreviewBoxWidth(avail);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [activeTab, showPreviewMobile]);
+
+  const activeRegularId = normalizeTemplateId(config.regularTheme, 'regular');
+  const activeRegularDef = getTemplateDefinition(activeRegularId, 'regular');
+  const activeRegularOverride = config.templateColors?.[activeRegularId];
+  const activeRegularColor = resolveTemplateAccent(activeRegularId, config, 'regular');
+  const hasAnyColorOverrides = Object.keys(config.templateColors || {}).length > 0;
+
+  const setActiveTemplateColor = (hex: string | null) => {
+    const nextMap = { ...(config.templateColors || {}) };
+    if (!hex) {
+      delete nextMap[activeRegularId];
+    } else {
+      nextMap[activeRegularId] = hex;
+    }
+    persistConfig({ templateColors: nextMap });
+  };
 
   const persistConfig = (patch: Partial<typeof config>) => {
     void updateConfig(patch);
@@ -434,25 +467,23 @@ export const PrintSettingsDesigner: React.FC = () => {
           <div className="min-w-0 w-full space-y-4">
             {/* Card A: Printer & Paper Setup */}
             <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <h3 className="text-sm font-bold text-foreground">
-                  {activeTab === 'thermal' ? 'Printer & Paper Setup (Thermal)' : 'Printer & Paper Setup (Regular)'}
-                </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0 space-y-0.5">
+                  <h3 className="text-sm font-bold text-foreground">
+                    {activeTab === 'thermal' ? 'Printer & Paper Setup (Thermal)' : 'Printer & Paper Setup (Regular)'}
+                  </h3>
+                  <div className="inline-flex items-center gap-1.5 rounded-md bg-brand-50 dark:bg-brand-100 border border-brand-200 px-2 py-0.5 text-[10.5px] font-semibold text-brand-700 dark:text-brand-contrast max-w-full">
+                    <LayoutTemplate className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{activeTemplateName}</span>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => setGalleryMode(activeTab === 'thermal' ? 'thermal' : 'regular')}
-                  className="inline-flex items-center justify-between sm:justify-start gap-2.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-brand-contrast text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    <LayoutTemplate className="w-3.5 h-3.5 shrink-0" />
-                    <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10.5px] font-bold">
-                      {activeTemplateName}
-                    </span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                    <span>Change Template</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
+                  <span>Change Template</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
               </div>
 
@@ -634,46 +665,80 @@ export const PrintSettingsDesigner: React.FC = () => {
                     </ModernSelect>
                   </div>
                   <div className="sm:col-span-3 pt-2 border-t border-border/50 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        Template Color / Accent
+                        Template Color ({activeRegularDef.shortLabel})
                       </label>
-                      {savedFlash && (
-                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                          Saved
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {activeRegularOverride && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTemplateColor(null)}
+                            className="text-[10.5px] font-semibold text-brand-600 hover:underline"
+                          >
+                            Reset to default
+                          </button>
+                        )}
+                        {hasAnyColorOverrides && (
+                          <button
+                            type="button"
+                            onClick={() => persistConfig({ templateColors: {} })}
+                            className="text-[10.5px] font-medium text-muted-foreground hover:text-foreground hover:underline"
+                          >
+                            Reset all colors
+                          </button>
+                        )}
+                        {savedFlash && (
+                          <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            Saved
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        title={`Default (${activeRegularDef.defaultAccentLabel || activeRegularDef.defaultAccent})`}
+                        onClick={() => setActiveTemplateColor(null)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                          !activeRegularOverride
+                            ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-500/30'
+                            : 'border-border bg-background text-foreground hover:border-brand-500/50'
+                        }`}
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                          style={{ background: activeRegularDef.defaultAccent }}
+                        />
+                        <span>Default ({activeRegularDef.defaultAccentLabel || 'Signature'})</span>
+                      </button>
                       {ACCENT_PRESETS.map((preset) => {
-                        const isSelected = preset.hex
-                          ? (config.accentColor || '').toLowerCase() === preset.hex.toLowerCase()
-                          : !config.accentColor;
+                        const isSelected = Boolean(activeRegularOverride) && activeRegularOverride!.toLowerCase() === (preset.hex || '').toLowerCase();
                         return (
                           <button
                             key={preset.id}
                             type="button"
                             title={preset.label}
-                            onClick={() => persistConfig({ accentColor: preset.hex || '' })}
+                            onClick={() => setActiveTemplateColor(preset.hex || activeRegularDef.defaultAccent)}
                             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all ${
                               isSelected
-                                ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/30'
-                                : 'border-border bg-background text-foreground hover:border-primary/40'
+                                ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-500/30'
+                                : 'border-border bg-background text-foreground hover:border-brand-500/40'
                             }`}
                           >
                             <span
                               className="w-3 h-3 rounded-full border border-black/15 shrink-0"
-                              style={{ background: preset.hex || 'linear-gradient(135deg,#1e3a5f,#dc2626,#0f766e)' }}
+                              style={{ background: preset.hex }}
                             />
                             <span>{preset.label}</span>
                           </button>
                         );
                       })}
-                      <label className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium cursor-pointer hover:border-primary/40">
+                      <label className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium cursor-pointer hover:border-brand-500/40">
                         <input
                           type="color"
-                          value={config.accentColor || '#1e3a5f'}
-                          onChange={(e) => persistConfig({ accentColor: e.target.value })}
+                          value={activeRegularColor}
+                          onChange={(e) => setActiveTemplateColor(e.target.value)}
                           className="w-4 h-4 rounded cursor-pointer border-0 p-0 bg-transparent"
                         />
                         <span>Custom</span>
@@ -840,7 +905,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                       onClick={() => setPreviewPayState(st)}
                       className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
                         previewPayState === st
-                          ? 'bg-primary text-primary-foreground'
+                          ? 'bg-brand-600 text-brand-contrast'
                           : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
@@ -855,7 +920,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                       type="button"
                       onClick={() => setPreviewZoom(z)}
                       className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors ${
-                        previewZoom === z ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                        previewZoom === z ? 'bg-brand-600 text-brand-contrast' : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
                       {z === 'fit' ? 'Fit' : `${z}%`}
@@ -872,40 +937,78 @@ export const PrintSettingsDesigner: React.FC = () => {
                 </button>
               </div>
             </div>
-            <div className={`${showPreviewMobile ? 'block' : 'hidden lg:block'} rounded-xl border border-border bg-slate-200/70 dark:bg-slate-950/70 p-3.5 overflow-y-auto overflow-x-auto max-h-[75vh]`}>
-              <div
-                className="mx-auto transition-all origin-top"
-                style={{
-                  width: previewZoom === '115' ? '115%' : '100%',
-                  maxWidth:
-                    activeTab === 'thermal'
-                      ? `${Math.max(printableMm * 4.4, 300)}px`
-                      : config.paperSize === 'A5'
-                        ? config.orientation === 'landscape'
-                          ? '620px'
-                          : '440px'
-                        : config.orientation === 'landscape'
-                          ? '100%'
-                          : '620px',
-                }}
-              >
-                <iframe
-                  title="Print Settings Live Preview"
-                  sandbox=""
-                  srcDoc={previewHtml}
-                  style={{
-                    aspectRatio:
-                      activeTab === 'thermal'
-                        ? undefined
-                        : config.orientation === 'landscape'
-                          ? '297 / 210'
-                          : '210 / 297',
-                  }}
-                  className={`w-full rounded-md bg-white border border-slate-300 shadow-lg ${
-                    activeTab === 'thermal' ? 'min-h-[640px] h-[720px] max-h-[82vh]' : 'min-h-[420px] max-h-[82vh]'
-                  }`}
-                />
-              </div>
+            <div
+              ref={previewContainerRef}
+              className={`${showPreviewMobile ? 'block' : 'hidden lg:block'} rounded-xl border border-border bg-slate-200/70 dark:bg-slate-950/70 p-3.5 overflow-y-auto overflow-x-auto max-h-[75vh]`}
+            >
+              {(() => {
+                if (activeTab === 'thermal') {
+                  const thermalBaseW = Math.max(printableMm * 4.2, 280);
+                  const scale =
+                    previewZoom === 'fit'
+                      ? Math.min(1, previewBoxWidth / thermalBaseW)
+                      : previewZoom === '115'
+                        ? 1.15
+                        : 1;
+                  const thermalH = 720;
+                  return (
+                    <div
+                      className="mx-auto"
+                      style={{
+                        width: `${Math.round(thermalBaseW * scale)}px`,
+                        height: `${Math.round(thermalH * scale)}px`,
+                      }}
+                    >
+                      <iframe
+                        title="Print Settings Live Preview"
+                        sandbox=""
+                        srcDoc={previewHtml}
+                        style={{
+                          width: `${thermalBaseW}px`,
+                          height: `${thermalH}px`,
+                          transform: `scale(${scale})`,
+                          transformOrigin: 'top left',
+                        }}
+                        className="rounded-md bg-white border border-slate-300 shadow-lg block"
+                      />
+                    </div>
+                  );
+                }
+
+                // Exact paper pixel dimensions @ 96 DPI so Fit scales down without clipping left or right edges
+                const isA5 = config.paperSize === 'A5';
+                const isLand = config.orientation === 'landscape';
+                const paperW = isA5 ? (isLand ? 794 : 559) : isLand ? 1123 : 794;
+                const paperH = isA5 ? (isLand ? 559 : 794) : isLand ? 794 : 1123;
+                const scale =
+                  previewZoom === 'fit'
+                    ? Math.min(1, previewBoxWidth / paperW)
+                    : previewZoom === '115'
+                      ? 1.15
+                      : 1;
+                return (
+                  <div
+                    className="mx-auto"
+                    style={{
+                      width: `${Math.round(paperW * scale)}px`,
+                      height: `${Math.round(paperH * scale)}px`,
+                    }}
+                  >
+                    <iframe
+                      title="Print Settings Live Preview"
+                      sandbox=""
+                      srcDoc={previewHtml}
+                      style={{
+                        width: `${paperW}px`,
+                        height: `${paperH}px`,
+                        transform: `scale(${scale})`,
+                        transformOrigin: 'top left',
+                      }}
+                      className="rounded-md bg-white border border-slate-300 shadow-lg block"
+                    />
+                  </div>
+                );
+              })()}
               {previewPayState === 'unpaid' && previewUpiResolution.reason === 'missing_default_qr' && (
                 <div className="mt-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
                   No default UPI ID or QR configured — unpaid bills will skip the QR section until one is set.
@@ -923,8 +1026,17 @@ export const PrintSettingsDesigner: React.FC = () => {
         selectedTemplateId={
           galleryMode === 'regular' ? config.regularTheme || 'regular_crimson_retail' : config.thermalTheme || 'thermal_gst_detailed'
         }
-        accentColor={config.accentColor || '#dc2626'}
-        onAccentChange={(hex) => persistConfig({ accentColor: hex })}
+        templateColors={config.templateColors || {}}
+        onTemplateColorChange={(tplId, hex) => {
+          const nextMap = { ...(config.templateColors || {}) };
+          if (!hex) {
+            delete nextMap[tplId];
+          } else {
+            nextMap[tplId] = hex;
+          }
+          persistConfig({ templateColors: nextMap });
+        }}
+        onResetAllColors={() => persistConfig({ templateColors: {} })}
         onSelect={(templateId) => {
           const mode = galleryMode === 'regular' ? 'regular' : 'thermal';
           const def = getTemplateDefinition(templateId, mode);

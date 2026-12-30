@@ -525,7 +525,7 @@ export function basePrintCss(
   const safePaper = paper === 'A5' ? 'A5' : 'A4';
   const safeOrientation = orientation === 'landscape' ? 'landscape' : 'portrait';
   const pageSize = `${safePaper} ${safeOrientation}`;
-  const margin = safePaper === 'A5' ? '5mm' : '8mm';
+  const margin = safePaper === 'A5' ? '5mm' : '6mm';
   const isA5 = safePaper === 'A5';
   return `
     html, body, * {

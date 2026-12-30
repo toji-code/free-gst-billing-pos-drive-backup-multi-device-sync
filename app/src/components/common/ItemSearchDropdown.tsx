@@ -130,7 +130,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                   'w-full grid gap-3 px-4 py-2.5 text-left items-center transition-colors text-xs rounded-none',
                   POPUP_GRID_COLS,
                   isHighlighted
-                    ? 'bg-blue-600 text-white'
+                    ? 'bg-brand-600 text-white'
                     : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
                 )}
               >
@@ -178,7 +178,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                     isHighlighted
                       ? 'text-white'
                       : mode === 'sale'
-                        ? 'text-blue-600 dark:text-blue-400'
+                        ? 'text-brand-600 dark:text-blue-400'
                         : 'text-slate-700 dark:text-slate-200'
                   )}
                 >
@@ -241,7 +241,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
               e.preventDefault();
               onCreateNewItem(trimmedQuery);
             }}
-            className="text-blue-600 hover:text-blue-700 dark:text-blue-400 text-xs font-semibold flex items-center gap-1"
+            className="text-brand-600 hover:text-blue-700 dark:text-blue-400 text-xs font-semibold flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add New Item &quot;{trimmedQuery}&quot;</span>

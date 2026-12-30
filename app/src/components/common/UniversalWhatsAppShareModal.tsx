@@ -855,7 +855,7 @@ export const UniversalWhatsAppShareModal: React.FC = () => {
                     ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
                     : feedback.kind === 'error'
                     ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
-                    : 'bg-blue-500/10 border-blue-500/30 text-blue-700 dark:text-blue-300'
+                    : 'bg-blue-500/10 border-brand-500/30 text-blue-700 dark:text-blue-300'
                 }`}
               >
                 {feedback.kind === 'success' ? (

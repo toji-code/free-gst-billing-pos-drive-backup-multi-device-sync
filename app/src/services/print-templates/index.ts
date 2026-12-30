@@ -18,8 +18,8 @@ import {
 import {
   CanonicalRegularTemplateId,
   CanonicalThermalTemplateId,
-  getTemplateAccent,
   normalizeTemplateId,
+  resolveTemplateAccent,
 } from './types';
 import { renderRegularTemplate } from './regular';
 import { renderThermalTemplate } from './thermal';
@@ -346,7 +346,7 @@ export function buildNormalizedPrintDocument(
     declarationText:
       'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
     signatureLabel: String(config?.signatureLabel || config?.signatureText || 'Authorised Signatory').trim(),
-    accentColor: getTemplateAccent(templateId, opts.mode, config?.accentColor),
+    accentColor: resolveTemplateAccent(templateId, config, opts.mode),
     paperSize: config?.paperSize === 'A5' ? 'A5' : 'A4',
     orientation: config?.orientation === 'landscape' ? 'landscape' : 'portrait',
     paperWidthMm: opts.paperWidthMm || 68,

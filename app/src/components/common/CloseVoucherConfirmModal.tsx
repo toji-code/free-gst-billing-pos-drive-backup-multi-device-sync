@@ -78,7 +78,7 @@ export const CloseVoucherConfirmModal: React.FC<CloseVoucherConfirmModalProps> =
           <button
             type="button"
             onClick={onConfirm}
-            className="px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors"
+            className="px-6 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm transition-colors"
           >
             OK
           </button>

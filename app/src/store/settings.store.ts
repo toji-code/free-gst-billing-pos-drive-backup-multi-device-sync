@@ -6,19 +6,50 @@ import {
 } from '../types/settings';
 import { TextSizeOption, SidebarSizeOption, useUIStore } from './ui.store';
 
+export const DEFAULT_BRAND_ACCENT_ID = 'indigo';
+export const ROYAL_INDIGO_MIGRATION_KEY = 'theme_accent_migrated_royal_indigo_v1';
+
 export const ACCENT_PALETTES: Array<{
   id: string;
   label: string;
   swatchHex: string;
   primaryHslLight: string;
   primaryHslDark: string;
+  brand50: string;
+  brand100: string;
+  brand200: string;
+  brand500: string;
+  brand600: string;
+  brand700: string;
+  brandRing: string;
 }> = [
+  {
+    id: 'indigo',
+    label: 'Royal Indigo',
+    swatchHex: '#4F46E5',
+    primaryHslLight: '243.4 75.4% 58.6%',
+    primaryHslDark: '238.7 83.5% 66.7%',
+    brand50: '#eef2ff',
+    brand100: '#e0e7ff',
+    brand200: '#c7d2fe',
+    brand500: '#6366f1',
+    brand600: '#4f46e5',
+    brand700: '#4338ca',
+    brandRing: 'rgba(79, 70, 229, 0.25)',
+  },
   {
     id: 'royal_blue',
     label: 'Royal Blue',
-    swatchHex: '#1D4ED8',
+    swatchHex: '#2563EB',
     primaryHslLight: '221.2 83.2% 53.3%',
     primaryHslDark: '217.2 91.2% 59.8%',
+    brand50: '#eff6ff',
+    brand100: '#dbeafe',
+    brand200: '#bfdbfe',
+    brand500: '#3b82f6',
+    brand600: '#2563eb',
+    brand700: '#1d4ed8',
+    brandRing: 'rgba(37, 99, 235, 0.25)',
   },
   {
     id: 'emerald',
@@ -26,13 +57,13 @@ export const ACCENT_PALETTES: Array<{
     swatchHex: '#059669',
     primaryHslLight: '160.1 84.1% 39.4%',
     primaryHslDark: '158.1 64.4% 51.6%',
-  },
-  {
-    id: 'indigo',
-    label: 'Indigo',
-    swatchHex: '#4F46E5',
-    primaryHslLight: '243.4 75.4% 58.6%',
-    primaryHslDark: '238.7 83.5% 66.7%',
+    brand50: '#ecfdf5',
+    brand100: '#d1fae5',
+    brand200: '#a7f3d0',
+    brand500: '#10b981',
+    brand600: '#059669',
+    brand700: '#047857',
+    brandRing: 'rgba(5, 150, 105, 0.25)',
   },
   {
     id: 'slate',
@@ -40,6 +71,13 @@ export const ACCENT_PALETTES: Array<{
     swatchHex: '#334155',
     primaryHslLight: '215.3 25% 26.7%',
     primaryHslDark: '215.4 16.3% 56.9%',
+    brand50: '#f8fafc',
+    brand100: '#f1f5f9',
+    brand200: '#cbd5e1',
+    brand500: '#64748b',
+    brand600: '#334155',
+    brand700: '#1e293b',
+    brandRing: 'rgba(51, 65, 85, 0.25)',
   },
   {
     id: 'crimson',
@@ -47,6 +85,13 @@ export const ACCENT_PALETTES: Array<{
     swatchHex: '#DC2626',
     primaryHslLight: '0 72.2% 50.6%',
     primaryHslDark: '0 84.2% 60.2%',
+    brand50: '#fef2f2',
+    brand100: '#fee2e2',
+    brand200: '#fecaca',
+    brand500: '#ef4444',
+    brand600: '#dc2626',
+    brand700: '#b91c1c',
+    brandRing: 'rgba(220, 38, 38, 0.25)',
   },
   {
     id: 'amber',
@@ -54,8 +99,19 @@ export const ACCENT_PALETTES: Array<{
     swatchHex: '#D97706',
     primaryHslLight: '32.1 94.6% 43.7%',
     primaryHslDark: '37.7 92.1% 50.2%',
+    brand50: '#fffbeb',
+    brand100: '#fef3c7',
+    brand200: '#fde68a',
+    brand500: '#f59e0b',
+    brand600: '#d97706',
+    brand700: '#b45309',
+    brandRing: 'rgba(217, 119, 6, 0.25)',
   },
 ];
+
+export function resolveAccentPalette(paletteId?: string) {
+  return ACCENT_PALETTES.find((p) => p.id === paletteId) || ACCENT_PALETTES[0];
+}
 
 export const DEFAULT_FOREIGN_CURRENCIES: ForeignCurrencyConfig[] = [
   { code: 'USD', name: 'US Dollar', symbol: '$', rateToInr: 84.5, decimals: 2, isActive: true },
@@ -70,7 +126,7 @@ export const DEFAULT_SETTINGS_MAP: SettingsMap = {
   // 1. GENERAL & GLOBAL TYPOGRAPHY
   app_theme_mode: 'light',
   app_show_theme_button_topbar: '0',
-  app_accent_palette: 'royal_blue',
+  app_accent_palette: DEFAULT_BRAND_ACCENT_ID,
   app_text_size: 'comfortable',
   app_font_scale_pct: '112.5', // Phase 38 global accessible default (112.5%)
   app_sidebar_font_px: '15.5', // Phase 38 sidebar large default (15.5px)
@@ -323,14 +379,23 @@ export function applySettingsToDocument(settings: SettingsMap): void {
     }
   }
 
-  // Brand accent palette
-  const paletteId = settings.app_accent_palette || 'royal_blue';
-  const pal = ACCENT_PALETTES.find((p) => p.id === paletteId) || ACCENT_PALETTES[0];
+  // Brand accent palette — unified CSS-variable scale (--brand-* + --primary/--ring)
+  const paletteId = settings.app_accent_palette || DEFAULT_BRAND_ACCENT_ID;
+  const pal = resolveAccentPalette(paletteId);
   const rootStyle = document.documentElement.style;
   const currentDark = document.documentElement.classList.contains('dark');
   const hsl = currentDark ? pal.primaryHslDark : pal.primaryHslLight;
   rootStyle.setProperty('--primary', hsl);
   rootStyle.setProperty('--ring', hsl);
+  rootStyle.setProperty('--brand-50', currentDark ? `color-mix(in srgb, ${pal.brand500} 14%, #0f172a)` : pal.brand50);
+  rootStyle.setProperty('--brand-100', currentDark ? `color-mix(in srgb, ${pal.brand500} 22%, #0f172a)` : pal.brand100);
+  rootStyle.setProperty('--brand-200', currentDark ? `color-mix(in srgb, ${pal.brand500} 36%, #0f172a)` : pal.brand200);
+  rootStyle.setProperty('--brand-500', pal.brand500);
+  rootStyle.setProperty('--brand-600', currentDark ? pal.brand500 : pal.brand600);
+  rootStyle.setProperty('--brand-700', currentDark ? pal.brand600 : pal.brand700);
+  rootStyle.setProperty('--brand-contrast', '#ffffff');
+  rootStyle.setProperty('--brand-ring', pal.brandRing);
+  document.documentElement.setAttribute('data-accent', pal.id);
 
   // Screen zoom scale
   const scale = settings.app_screen_scale || '100%';
@@ -454,6 +519,18 @@ export const useAppSettingsStore = create<AppSettingsState>((set, get) => ({
         if (cachedUiTheme === 'dark' || cachedUiTheme === 'light') {
           merged.app_theme_mode = cachedUiTheme;
         }
+      }
+
+      // One-time migration: promote legacy default (royal_blue / unset) to Royal Indigo (#4f46e5) once
+      if (typeof localStorage !== 'undefined' && !localStorage.getItem(ROYAL_INDIGO_MIGRATION_KEY)) {
+        const currentAcc = String(merged.app_accent_palette || '').trim();
+        if (!currentAcc || currentAcc === 'royal_blue') {
+          merged.app_accent_palette = DEFAULT_BRAND_ACCENT_ID;
+          if (api?.setSetting) {
+            void api.setSetting('app_accent_palette', DEFAULT_BRAND_ACCENT_ID);
+          }
+        }
+        localStorage.setItem(ROYAL_INDIGO_MIGRATION_KEY, '1');
       }
 
       // Legacy migration sync between item_negative_stock_behavior and app_stop_negative_stock

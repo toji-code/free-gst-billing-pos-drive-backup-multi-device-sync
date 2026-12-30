@@ -758,10 +758,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               useUIStore.getState().navigateToOnlineOrders(ordNo || null);
             }
           }}
-          className="fixed bottom-12 right-5 z-[90] max-w-sm w-full bg-white dark:bg-slate-900 border border-blue-500/40 rounded-xl shadow-2xl px-4 py-3 flex items-start gap-3 cursor-pointer hover:border-blue-500 hover:bg-blue-50/40 dark:hover:bg-slate-800/90 transition-all"
+          className="fixed bottom-12 right-5 z-[90] max-w-sm w-full bg-white dark:bg-slate-900 border border-brand-500/40 rounded-xl shadow-2xl px-4 py-3 flex items-start gap-3 cursor-pointer hover:border-brand-500 hover:bg-blue-50/40 dark:hover:bg-slate-800/90 transition-all"
           title="Click to open Online Orders"
         >
-          <div className="h-9 w-9 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+          <div className="h-9 w-9 rounded-lg bg-blue-500/15 text-brand-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
             <Bell className="w-4 h-4" />
           </div>
           <div className="flex-1 min-w-0">

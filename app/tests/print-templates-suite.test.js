@@ -84,7 +84,7 @@ test('PrintTemplateGalleryModal renders distinct data-preview-template cards, fi
   assert.ok(src.includes('Template Color'));
   assert.ok(src.includes('ACCENT_PRESETS'));
   assert.ok(src.includes('onAccentChange'));
-  assert.ok(src.includes('accent={activeAccent}'));
+  assert.ok(src.includes('resolveTemplateAccent(tpl.id, { templateColors }, \'regular\')'));
   assert.equal(src.includes('Product A'), false);
 });
 
@@ -485,4 +485,96 @@ test('CreateCompanyModal reads importedStats & Tally voucher/bank counts (fixes 
   assert.ok(modal.includes('res.importedStats || res.counts || res.stats'));
   assert.ok(modal.includes('Number(res.importedVouchers || 0)'));
   assert.ok(modal.includes('Number(res.importedBankAccounts || 0)'));
+});
+
+test('numberToIndianWords formats Indian Crore/Lakh/Thousand/Hundred/Paise accurately', () => {
+  const { mod, cleanup } = loadCompiledPrintTemplates();
+  try {
+    assert.equal(mod.numberToIndianWords(0), 'Rupees Zero Only');
+    assert.equal(mod.numberToIndianWords(50), 'Rupees Fifty Only');
+    assert.equal(mod.numberToIndianWords(100), 'Rupees One Hundred Only');
+    assert.equal(mod.numberToIndianWords(1485), 'Rupees One Thousand Four Hundred Eighty Five Only');
+    assert.equal(mod.numberToIndianWords(1005), 'Rupees One Thousand Five Only');
+    assert.equal(mod.numberToIndianWords(125450.5), 'Rupees One Lakh Twenty Five Thousand Four Hundred Fifty and Fifty Paise Only');
+    assert.equal(mod.numberToIndianWords(10200000), 'Rupees One Crore Two Lakh Only');
+  } finally {
+    cleanup();
+  }
+});
+
+test('Rule-7 Statutory 15-Col uses table-layout:fixed with colgroup summing to 100%, accent tinting & clean Consignee', () => {
+  const { mod, cleanup } = loadCompiledPrintTemplates();
+  try {
+    const doc = mod.buildNormalizedPrintDocument(
+      {
+        kind: 'sale',
+        txn_type: 1,
+        txn_ref_number_char: 'INV-0042',
+        txn_date: '2026-12-30',
+        customer_name: 'Walk-in Customer',
+        lines: [{ name: 'Basmati Rice 5kg', hsn: '1006', qty: 2, unit: 'BAG', rate: 580, discount: 40, taxPercent: 5, amount: 1120 }],
+        grandTotal: 1485,
+        paidAmount: 1485,
+        balanceDue: 0,
+      },
+      {
+        regularTheme: 'regular_rule7_statutory',
+        colHsn: true,
+        colDiscount: true,
+        showTaxBreakup: true,
+        showShipTo: true,
+        showCopyCheckboxes: true,
+        showAmountInWords: true,
+        templateColors: { regular_rule7_statutory: '#0f766e' },
+      },
+      { name: 'BAGI GENERAL STORES', state: '29-Karnataka', gstin: '29ABCDE1234F1Z5' },
+      { mode: 'regular', paymentMode: 'Cash' }
+    );
+    const html = mod.renderTemplateHtml('regular', 'regular_rule7_statutory', doc, doc.accentColor);
+    assert.ok(html.includes('table-layout:fixed;'));
+    const cols = [...html.matchAll(/<col style="width:([\d.]+)%;"/g)].map((m) => parseFloat(m[1]));
+    assert.equal(cols.length, 16, 'Rule-7 must render all 16 visual columns');
+    const sum = cols.reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(sum - 100) < 0.1, `Expected colgroup sum ~100%, got ${sum}`);
+    assert.ok(html.includes('color-mix(in srgb, #0f766e 12%, #ffffff)'));
+    assert.ok(html.includes('Same as Billing Address'));
+    assert.ok(html.includes('One Thousand Four Hundred Eighty Five Only'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('Per-template defaultAccent palette and templateColors override isolation', () => {
+  const { mod, cleanup } = loadCompiledPrintTemplates();
+  try {
+    const accents = mod.REGULAR_TEMPLATES.map((t) => t.defaultAccent);
+    assert.ok(new Set(accents).size >= 10, 'Regular templates must have distinct curated defaultAccent colors');
+    assert.equal(mod.resolveTemplateAccent('regular_crimson_retail', {}), '#dc2626');
+    assert.equal(mod.resolveTemplateAccent('regular_sky_executive', {}), '#0284c7');
+    assert.equal(mod.resolveTemplateAccent('regular_rule7_statutory', {}), '#4338ca');
+
+    const cfgOverride = { templateColors: { regular_sky_executive: '#047857' } };
+    assert.equal(mod.resolveTemplateAccent('regular_sky_executive', cfgOverride), '#047857');
+    assert.equal(mod.resolveTemplateAccent('regular_crimson_retail', cfgOverride), '#dc2626');
+
+    delete cfgOverride.templateColors.regular_sky_executive;
+    assert.equal(mod.resolveTemplateAccent('regular_sky_executive', cfgOverride), '#0284c7');
+  } finally {
+    cleanup();
+  }
+});
+
+test('Global Brand Accent Color Palette defaults to Royal Indigo (#4F46E5) via --brand-* CSS tokens', () => {
+  const settingsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'store', 'settings.store.ts'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.css'), 'utf8');
+  const twSrc = fs.readFileSync(path.join(__dirname, '..', 'tailwind.config.js'), 'utf8');
+  const designerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintSettingsDesigner.tsx'), 'utf8');
+  assert.ok(settingsSrc.includes("DEFAULT_BRAND_ACCENT_ID = 'indigo'"));
+  assert.ok(settingsSrc.includes("label: 'Royal Indigo'"));
+  assert.ok(settingsSrc.includes("ROYAL_INDIGO_MIGRATION_KEY = 'theme_accent_migrated_royal_indigo_v1'"));
+  assert.ok(settingsSrc.includes("rootStyle.setProperty('--brand-600'"));
+  assert.ok(cssSrc.includes('--brand-600: #4f46e5;'));
+  assert.ok(cssSrc.includes('accent-color: var(--brand-600);'));
+  assert.ok(twSrc.includes("600: 'var(--brand-600)'"));
+  assert.ok(designerSrc.includes('ResizeObserver'), 'PrintSettingsDesigner must dynamically scale Fit preview');
 });

@@ -186,6 +186,7 @@ export interface PrintConfig {
   copies: number;
   copyLabels: [string, string, string];
   accentColor: string;
+  templateColors?: Record<string, string>;
   blackAndWhiteMode: boolean;
 
   customTitles: CustomTransactionTitles;
@@ -335,6 +336,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
     'TRIPLICATE FOR SUPPLIER',
   ],
   accentColor: '#dc2626',
+  templateColors: {},
   blackAndWhiteMode: false,
 
   customTitles: {

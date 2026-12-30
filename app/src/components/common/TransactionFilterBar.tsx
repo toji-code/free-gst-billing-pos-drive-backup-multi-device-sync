@@ -152,7 +152,7 @@ export const TransactionFilterBar: React.FC<TransactionFilterBarProps> = ({
             }}
             className={`px-2.5 py-1 rounded-md text-[11.5px] leading-tight transition-all whitespace-nowrap shrink-0 ${
               isActive
-                ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs ring-1 ring-border/60 font-semibold'
+                ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-blue-400 shadow-xs ring-1 ring-border/60 font-semibold'
                 : 'text-muted-foreground hover:text-foreground hover:bg-white/60 dark:hover:bg-slate-700/40 font-medium'
             }`}
           >
@@ -210,10 +210,10 @@ export const TransactionFilterBar: React.FC<TransactionFilterBarProps> = ({
             <button
               type="button"
               onClick={onAnalyticsClick}
-              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-blue-600 hover:border-blue-500/40 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 transition-colors"
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card text-xs font-medium text-muted-foreground hover:text-brand-600 hover:border-brand-500/40 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 transition-colors"
               title={analyticsTitle}
             >
-              <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
+              <BarChart3 className="w-3.5 h-3.5 text-brand-600" />
               <span className="hidden sm:inline">Analytics</span>
             </button>
           )}

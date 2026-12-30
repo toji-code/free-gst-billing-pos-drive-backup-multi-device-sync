@@ -7,7 +7,9 @@ import {
   TEMPLATE_CATEGORIES,
   THERMAL_TEMPLATES,
   TemplateCategory,
+  getTemplateDefinition,
   normalizeTemplateId,
+  resolveTemplateAccent,
 } from '../../services/print-templates/types';
 
 export interface PrintTemplateOption {
@@ -53,7 +55,10 @@ interface PrintTemplateGalleryModalProps {
   selectedTemplateId: string;
   companyName?: string;
   accentColor?: string;
+  templateColors?: Record<string, string>;
   onAccentChange?: (hex: string) => void;
+  onTemplateColorChange?: (templateId: string, hex: string | null) => void;
+  onResetAllColors?: () => void;
   onSelect: (templateId: string) => void;
   onClose: () => void;
 }
@@ -422,7 +427,10 @@ export const PrintTemplateGalleryModal: React.FC<PrintTemplateGalleryModalProps>
   selectedTemplateId,
   companyName,
   accentColor,
+  templateColors,
   onAccentChange,
+  onTemplateColorChange,
+  onResetAllColors,
   onSelect,
   onClose,
 }) => {
@@ -433,8 +441,24 @@ export const PrintTemplateGalleryModal: React.FC<PrintTemplateGalleryModalProps>
     [allTemplates, categoryFilter]
   );
   const normalizedSelected = normalizeTemplateId(selectedTemplateId, mode);
-  const activeAccent = accentColor || '#dc2626';
+  const selectedDef = getTemplateDefinition(normalizedSelected, mode);
+  const selectedOverride = templateColors?.[normalizedSelected];
+  const activeAccent =
+    mode === 'regular'
+      ? resolveTemplateAccent(normalizedSelected, { templateColors, accentColor }, 'regular')
+      : accentColor || '#000000';
+  const hasOverrides = Object.keys(templateColors || {}).length > 0;
   const coLabel = shortCoName(companyName);
+
+  const handlePickColor = (hex: string | null) => {
+    if (onTemplateColorChange) {
+      onTemplateColorChange(normalizedSelected, hex);
+    } else if (hex) {
+      onAccentChange?.(hex);
+    } else {
+      onAccentChange?.(selectedDef.defaultAccent);
+    }
+  };
 
   return (
     <Modal
@@ -474,44 +498,73 @@ export const PrintTemplateGalleryModal: React.FC<PrintTemplateGalleryModalProps>
           })}
         </div>
 
-        {/* Accent Color Picker (Regular) */}
+        {/* Per-Template Color Picker (Regular) — edits only the active template */}
         {mode === 'regular' && (
-          <div className="rounded-xl border border-border bg-secondary/30 p-3 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
-              Template Color
-            </span>
-            {ACCENT_PRESETS.map((preset) => {
-              const hex = preset.hex || '#dc2626';
-              const isPicked = activeAccent.toLowerCase() === hex.toLowerCase();
-              return (
+          <div className="rounded-xl border border-border bg-secondary/30 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Template Color — {selectedDef.shortLabel}
+              </span>
+              {hasOverrides && onResetAllColors && (
                 <button
-                  key={preset.id}
                   type="button"
-                  title={preset.label}
-                  onClick={() => onAccentChange?.(hex)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                    isPicked
-                      ? 'border-foreground bg-card ring-2 ring-primary/30 text-foreground'
-                      : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-primary/40'
-                  }`}
+                  onClick={onResetAllColors}
+                  className="text-[11px] font-semibold text-brand-600 hover:underline"
                 >
-                  <span
-                    className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
-                    style={{ background: hex }}
-                  />
-                  <span>{preset.label}</span>
+                  Reset all colors
                 </button>
-              );
-            })}
-            <label className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:border-primary/40">
-              <input
-                type="color"
-                value={activeAccent}
-                onChange={(e) => onAccentChange?.(e.target.value)}
-                className="w-4 h-4 rounded-full cursor-pointer border-0 p-0 bg-transparent"
-              />
-              <span>Custom</span>
-            </label>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                title={`Default (${selectedDef.defaultAccentLabel || selectedDef.defaultAccent})`}
+                onClick={() => handlePickColor(null)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                  !selectedOverride
+                    ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-500/25 text-brand-700'
+                    : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-brand-500/40'
+                }`}
+              >
+                <span
+                  className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                  style={{ background: selectedDef.defaultAccent }}
+                />
+                <span>Default ({selectedDef.defaultAccentLabel || 'Signature'})</span>
+              </button>
+              {ACCENT_PRESETS.map((preset) => {
+                const hex = preset.hex || '#4338ca';
+                const isPicked = Boolean(selectedOverride) && selectedOverride!.toLowerCase() === hex.toLowerCase();
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preset.label}
+                    onClick={() => handlePickColor(hex)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                      isPicked
+                        ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-500/25 text-brand-700'
+                        : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-brand-500/40'
+                    }`}
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                      style={{ background: hex }}
+                    />
+                    <span>{preset.label}</span>
+                  </button>
+                );
+              })}
+              <label className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:border-brand-500/40">
+                <input
+                  type="color"
+                  value={activeAccent}
+                  onChange={(e) => handlePickColor(e.target.value)}
+                  className="w-4 h-4 rounded-full cursor-pointer border-0 p-0 bg-transparent"
+                />
+                <span>Custom</span>
+              </label>
+            </div>
           </div>
         )}
       </div>
@@ -540,7 +593,11 @@ export const PrintTemplateGalleryModal: React.FC<PrintTemplateGalleryModalProps>
                 {mode === 'thermal' ? (
                   <ThermalMiniPreview id={tpl.id} coName={coLabel} />
                 ) : (
-                  <RegularMiniPreview id={tpl.id} accent={activeAccent} coName={coLabel} />
+                  <RegularMiniPreview
+                    id={tpl.id}
+                    accent={resolveTemplateAccent(tpl.id, { templateColors }, 'regular')}
+                    coName={coLabel}
+                  />
                 )}
               </div>
 

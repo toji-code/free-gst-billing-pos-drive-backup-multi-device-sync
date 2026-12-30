@@ -590,7 +590,7 @@ export const SecurityAccessSettingsTab: React.FC<{ highlightKey?: string | null 
                   <ModernSelect
                     value={getVal('startup_default_user_id', 'last')}
                     onChange={(e) => void setSetting('startup_default_user_id', e.target.value)}
-                    className={`w-full h-9 px-3 text-[13px] font-medium border rounded-lg bg-white dark:bg-background text-slate-800 dark:text-foreground focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 ${
+                    className={`w-full h-9 px-3 text-[13px] font-medium border rounded-lg bg-white dark:bg-background text-slate-800 dark:text-foreground focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 ${
                       highlightKey === 'startup_default_user_id'
                         ? 'border-amber-400 ring-2 ring-amber-400/30'
                         : 'border-slate-200 dark:border-border'

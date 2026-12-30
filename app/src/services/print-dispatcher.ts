@@ -12,6 +12,7 @@ import {
   buildNormalizedPrintDocument,
   normalizeTemplateId,
   renderTemplateHtml,
+  resolveTemplateAccent,
 } from './print-templates';
 
 /**
@@ -593,11 +594,12 @@ export function buildDeterministicPrintHtml(
         charWidth: Number(config.thermalCustomChars) || (printableWidthMm <= 52 ? 32 : printableWidthMm >= 80 ? 64 : 48),
       }
     );
+    const canonicalTpl = normalizeTemplateId(isThermal ? thermalTpl : regularTpl, mode);
     return renderTemplateHtml(
       mode,
-      normalizeTemplateId(isThermal ? thermalTpl : regularTpl, mode),
+      canonicalTpl,
       normDoc,
-      config.accentColor
+      resolveTemplateAccent(canonicalTpl, config, mode)
     );
   }
   const isBoldHeader = isThermal && thermalTpl === 'theme4';

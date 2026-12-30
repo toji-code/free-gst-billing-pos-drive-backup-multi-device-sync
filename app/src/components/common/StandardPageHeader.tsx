@@ -10,7 +10,7 @@ export interface StandardPageHeaderProps {
   subtitle: string;
   /** Optional left-aligned button rendered before the icon & title (e.g. Back button on analytics views) */
   leftAction?: React.ReactNode;
-  /** Tailwind classes for the 40x40 icon slot, e.g. 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' */
+  /** Tailwind classes for the 40x40 icon slot, e.g. 'bg-blue-50 text-brand-600 dark:bg-blue-950/50 dark:text-blue-400' */
   iconClassName?: string;
   /** Right-aligned primary CTA or action strip (use h-9 px-4 rounded-lg text-[13px] font-semibold) */
   actions?: React.ReactNode;

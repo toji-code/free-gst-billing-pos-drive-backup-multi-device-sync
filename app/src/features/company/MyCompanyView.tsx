@@ -2002,7 +2002,7 @@ export const MyCompanyView: React.FC = () => {
                         checked={autoCleanSig}
                         disabled={!canManageSignature}
                         onChange={(e) => setAutoCleanSig(e.target.checked)}
-                        className="rounded accent-blue-600"
+                        className="rounded "
                       />
                       <span>Auto-Clean Paper Background (Transparent Ink)</span>
                     </label>
@@ -2321,7 +2321,7 @@ export const MyCompanyView: React.FC = () => {
                   checked={autoCleanSig}
                   disabled={!canManageSignature}
                   onChange={(e) => setAutoCleanSig(e.target.checked)}
-                  className="rounded accent-blue-600"
+                  className="rounded "
                 />
                 <span>Auto-Clean Paper Background (Transparent Ink) on upload</span>
               </label>
