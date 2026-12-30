@@ -61,6 +61,7 @@ export interface ThermalBuildOptions {
   showCompanyAddress?: boolean;
   showCompanyPhone?: boolean;
   showCompanyGstin?: boolean;
+  showCustomerDetails?: boolean;
   showItemSNo?: boolean;
   showHsn?: boolean;
   showMrp?: boolean;
@@ -217,9 +218,9 @@ export function buildThermalEscPosBuffer(
         push(GS, 0x21, 0x00); // normal size
       }
     }
-    if (opts.showCompanyAddress !== false && !isMinimal && doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
-    if (opts.showCompanyPhone !== false && !isMinimal && doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
-    if (opts.showCompanyGstin !== false && (isDetailedGst || isAsciiMatrix || isGstProBoxed || isSupermarketCard) && doc.companyGstin) {
+    if (opts.showCompanyAddress !== false && doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
+    if (opts.showCompanyPhone !== false && doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
+    if (opts.showCompanyGstin !== false && doc.companyGstin) {
       text(`GSTIN: ${sanitizeEscPosAscii(doc.companyGstin)}`.slice(0, cols));
     }
     push(ESC, 0x45, 0x00); // bold OFF
@@ -253,7 +254,7 @@ export function buildThermalEscPosBuffer(
     if (doc.originalInvoiceNo) {
       text(`Orig. Inv: ${sanitizeEscPosAscii(doc.originalInvoiceNo)}${doc.originalInvoiceDate ? ` (${doc.originalInvoiceDate})` : ''}`.slice(0, cols));
     }
-    if (!isMinimal && doc.partyName) text(`Party: ${sanitizeEscPosAscii(doc.partyName)}`.slice(0, cols));
+    if (opts.showCustomerDetails !== false && doc.partyName) text(`Party: ${sanitizeEscPosAscii(doc.partyName)}`.slice(0, cols));
     divider('-');
 
     // Column headers (template-specific structures)
@@ -280,13 +281,16 @@ export function buildThermalEscPosBuffer(
       totalQtySum += Number(li.qty) || 0;
       const snoPrefix = opts.showItemSNo === true ? `${idx + 1}. ` : '';
       const hsnSuffix = !isComp && (opts.showHsn !== undefined ? opts.showHsn : isDetailedGst) && li.hsn ? ` [${li.hsn}]` : '';
-      const mrpSuffix = opts.showMrp === true && li.mrp && li.mrp > li.rate ? ` MRP:${fmt(li.mrp)}` : '';
+      const mrpSuffix = opts.showMrp !== false && li.mrp && li.mrp > 0 ? ` MRP:${fmt(li.mrp)}` : '';
       const discSuffix = opts.showDiscount !== false && li.discount && li.discount > 0 ? ` -${fmt(li.discount)}` : '';
       const qtyStr = opts.showUnit !== false && li.unit ? `${li.qty}${li.unit}` : String(li.qty);
       const cleanName = sanitizeEscPosAscii(`${snoPrefix}${li.name}${hsnSuffix}`);
+      const isThreeColLayout = isCompact || isBillOfSupply || isAsciiMatrix || cols === 32;
+      const rateSub = isThreeColLayout ? `Rate:${fmt(li.rate)}` : '';
       if (isGstProBoxed) {
         text(cleanName.slice(0, cols));
         const subMeta: string[] = [];
+        if (opts.showMrp !== false && li.mrp && li.mrp > 0) subMeta.push(`MRP:${fmt(li.mrp)}`);
         if (!isComp && opts.showTaxBreakup !== false && li.taxPercent) subMeta.push(`GST ${li.taxPercent}%`);
         if (opts.showHsn && li.hsn) subMeta.push(`HSN:${li.hsn}`);
         if (subMeta.length) text(`  ${sanitizeEscPosAscii(subMeta.join(' '))}`.slice(0, cols));
@@ -302,8 +306,8 @@ export function buildThermalEscPosBuffer(
       } else {
         text(`${padRight(cleanName, 22)} ${padLeft(qtyStr, 5)} ${padLeft(fmt(li.rate), 9)} ${padLeft(fmt(li.amount), 9)}`);
       }
-      if (!isGstProBoxed && (mrpSuffix || discSuffix)) {
-        text(`  ${sanitizeEscPosAscii((mrpSuffix + discSuffix).trim())}`.slice(0, cols));
+      if (!isGstProBoxed && (rateSub || mrpSuffix || discSuffix)) {
+        text(`  ${sanitizeEscPosAscii(`${rateSub}${mrpSuffix}${discSuffix}`.trim())}`.slice(0, cols));
       }
     }
     if (isAsciiMatrix) {
@@ -324,12 +328,13 @@ export function buildThermalEscPosBuffer(
     if (opts.showDiscount !== false && !isMinimal && doc.discountAmount && doc.discountAmount > 0) {
       text(linePair('Discount', `-${fmt(doc.discountAmount)}`, cols));
     }
-    if (!isComp && opts.showTaxBreakup !== false && !isMinimal && doc.taxAmount && doc.taxAmount > 0) {
+    if (!isComp && opts.showTaxBreakup !== false && doc.taxAmount && doc.taxAmount > 0) {
       const taxLbl = doc.isInterState ? 'IGST Tax' : `GST (CGST+${stateTaxLbl})`;
       text(linePair(taxLbl, fmt(doc.taxAmount), cols));
       if (opts.showCess !== false && doc.cessAmount && doc.cessAmount > 0.001) {
         text(linePair('Cess', fmt(doc.cessAmount), cols));
       }
+      text(linePair('Total GST', fmt(doc.taxAmount + (doc.cessAmount || 0)), cols));
     }
 
     if (isBoldHeader) divider('=');

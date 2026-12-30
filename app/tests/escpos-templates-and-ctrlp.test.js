@@ -25,11 +25,22 @@ test('buildThermalEscPosBuffer produces distinct output for compact, detailed GS
   const bold = buildThermalEscPosBuffer(SAMPLE_DOC, { rollWidth: '80mm', thermalTheme: 'theme4' }).toString('ascii');
   const minimal = buildThermalEscPosBuffer(SAMPLE_DOC, { rollWidth: '80mm', thermalTheme: 'theme1' }).toString('ascii');
 
+  const minimalOff = buildThermalEscPosBuffer(SAMPLE_DOC, {
+    rollWidth: '80mm',
+    thermalTheme: 'theme1',
+    showCompanyGstin: false,
+    showCustomerDetails: false,
+  }).toString('ascii');
+
   assert.match(gst, /GSTIN:/);
   assert.match(gst, /\[3401\]/);
   assert.match(gst, /CGST\+SGST/);
-  assert.doesNotMatch(minimal, /GSTIN:/);
-  assert.doesNotMatch(minimal, /Party:/);
+  // Default-ON: minimal shows Business GSTIN and Customer Party when toggles are omitted
+  assert.match(minimal, /GSTIN:/);
+  assert.match(minimal, /Party:/);
+  // Explicit OFF: minimal hides GSTIN and Party cleanly
+  assert.doesNotMatch(minimalOff, /GSTIN:/);
+  assert.doesNotMatch(minimalOff, /Party:/);
   assert.match(bold, /={10,}/);
   assert.notEqual(compact, gst);
   assert.notEqual(bold, minimal);

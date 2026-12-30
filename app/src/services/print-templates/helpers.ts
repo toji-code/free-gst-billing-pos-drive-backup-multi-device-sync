@@ -150,6 +150,7 @@ export interface PrintToggleFlags {
   showCompanyAddress: boolean;
   showCompanyPhone: boolean;
   showCompanyGstin: boolean;
+  showCustomerDetails: boolean;
   showItemSNo: boolean;
   showHsn: boolean;
   showMrp: boolean;
@@ -527,6 +528,14 @@ export function basePrintCss(
   const pageSize = `${safePaper} ${safeOrientation}`;
   const margin = safePaper === 'A5' ? '5mm' : '6mm';
   const isA5 = safePaper === 'A5';
+  const sheetMinHeight =
+    safePaper === 'A5'
+      ? safeOrientation === 'landscape'
+        ? '138mm'
+        : '200mm'
+      : safeOrientation === 'landscape'
+        ? '198mm'
+        : '285mm';
   return `
     html, body, * {
       -webkit-print-color-adjust: exact !important;
@@ -541,14 +550,47 @@ export function basePrintCss(
       -webkit-font-smoothing: antialiased;
       color: #0f172a;
       background: #ffffff;
-      font-size: ${isA5 ? '8.5px' : '10px'};
-      line-height: 1.4;
+      font-size: ${isA5 ? '9px' : '11px'};
+      line-height: 1.42;
       font-variant-numeric: tabular-nums;
+    }
+    .invoice-sheet {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      min-height: ${sheetMinHeight};
+      background: #ffffff;
+      box-sizing: border-box;
+    }
+    .items-zone {
+      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+    }
+    .items-zone > table {
+      width: 100%;
+      flex: 1 0 auto;
+      height: 100%;
+      border-collapse: collapse;
+    }
+    .filler-row {
+      height: 100%;
+    }
+    .filler-row td {
+      vertical-align: top;
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
+    }
+    .sheet-footer {
+      margin-top: auto;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     table { border-collapse: collapse; width: 100%; }
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
-    th { font-size: ${isA5 ? '8px' : '9px'}; font-weight: 700; letter-spacing: 0.02em; }
+    th { font-size: ${isA5 ? '8.2px' : '9.5px'}; font-weight: 700; letter-spacing: 0.02em; }
     tr, .no-break { break-inside: avoid; page-break-inside: avoid; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .ctr { text-align: center; }

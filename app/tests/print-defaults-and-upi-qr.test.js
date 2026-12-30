@@ -42,7 +42,9 @@ test('DEFAULT_PRINT_CONFIG matches exact canonical v3 thermal print defaults', (
   assert.match(printTypesSrc, /thermalShowUnit:\s*true/);
   assert.match(printTypesSrc, /thermalShowTotalQty:\s*true/);
   assert.match(printTypesSrc, /thermalShowDecimal:\s*true/);
-  assert.match(printTypesSrc, /thermalShowTax:\s*false/);
+  assert.match(printTypesSrc, /thermalShowTax:\s*true/);
+  assert.match(printTypesSrc, /showCustomerDetails:\s*true/);
+  assert.match(printTypesSrc, /thermalShowCustomerDetails:\s*true/);
   assert.match(printTypesSrc, /thermalShowYouSaved:\s*true/);
   assert.match(printTypesSrc, /thermalShowPaymentMode:\s*true/);
   assert.match(printTypesSrc, /showUpiQr:\s*true/);

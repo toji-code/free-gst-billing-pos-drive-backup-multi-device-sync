@@ -188,6 +188,9 @@ export function buildNormalizedPrintDocument(
     showCompanyAddress: config?.showCompanyAddress !== false,
     showCompanyPhone: config?.showCompanyPhone !== false,
     showCompanyGstin: config?.showCompanyGstin !== false,
+    showCustomerDetails: opts.mode === 'thermal'
+      ? config?.thermalShowCustomerDetails !== false
+      : config?.showCustomerDetails !== false,
     showItemSNo: config?.thermalShowItemSNo !== false,
     showHsn: opts.mode === 'thermal' ? Boolean(config?.thermalShowHsn) : Boolean(config?.colHsn),
     showMrp: opts.mode === 'thermal' ? Boolean(config?.thermalShowMrp) : Boolean(config?.colMrp),

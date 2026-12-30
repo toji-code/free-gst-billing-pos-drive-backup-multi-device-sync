@@ -226,6 +226,8 @@ test('Runtime HTML structural, GST (UTGST/IGST/Composition/RCM/40%/Cess) & 14-to
       showCompanyAddress: true,
       showCompanyPhone: true,
       showCompanyGstin: true,
+      showCustomerDetails: true,
+      thermalShowCustomerDetails: true,
       thermalShowItemSNo: true,
       colHsn: true,
       thermalShowHsn: true,
@@ -273,6 +275,8 @@ test('Runtime HTML structural, GST (UTGST/IGST/Composition/RCM/40%/Cess) & 14-to
       showCompanyAddress: false,
       showCompanyPhone: false,
       showCompanyGstin: false,
+      showCustomerDetails: false,
+      thermalShowCustomerDetails: false,
       thermalShowItemSNo: false,
       colHsn: false,
       thermalShowHsn: false,
@@ -627,4 +631,167 @@ test('ActiveTemplateCard provides uniform fixed-height 68px selector without nes
   assert.equal(buttonMatches.length, 1, 'ActiveTemplateCard must use a single outer button (no nested buttons)');
   assert.ok(designerSrc.includes('<ActiveTemplateCard'), 'PrintSettingsDesigner must render shared ActiveTemplateCard');
   assert.ok(designerSrc.includes("mode={activeTab === 'thermal' ? 'thermal' : 'regular'}"));
+});
+
+test('All 11 Regular templates fill full A4/A5 sheet height with .invoice-sheet, .items-zone, .filler-row & .sheet-footer', () => {
+  const { mod, cleanup } = loadCompiledPrintTemplates();
+  try {
+    const sampleData = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: 'INV-0042',
+      txn_date: '2026-12-30',
+      customer_name: 'Ramesh Traders',
+      customer_address: 'Market Road, Hukkeri',
+      customer_phone: '9988776655',
+      customer_gstin: '29AABCU9603R1ZM',
+      lines: [
+        { name: 'Basmati Rice 5kg', hsn: '1006', qty: 2, unit: 'BAG', mrp: 650, rate: 580, discount: 40, taxPercent: 5, amount: 1120 },
+      ],
+      grandTotal: 1120,
+      paidAmount: 1120,
+      balanceDue: 0,
+    };
+    const company = {
+      name: 'BAGI GENERAL STORES',
+      address: '1371 Bazar Road',
+      phone: '9448755660',
+      gstin: '29ABCDE1234F1Z5',
+      state: '29-Karnataka',
+    };
+    const sizes = [
+      { paperSize: 'A4', orientation: 'portrait', expected: 'min-height: 285mm;' },
+      { paperSize: 'A4', orientation: 'landscape', expected: 'min-height: 198mm;' },
+      { paperSize: 'A5', orientation: 'portrait', expected: 'min-height: 200mm;' },
+      { paperSize: 'A5', orientation: 'landscape', expected: 'min-height: 138mm;' },
+    ];
+    for (const tpl of mod.REGULAR_TEMPLATES) {
+      for (const sz of sizes) {
+        const doc = mod.buildNormalizedPrintDocument(
+          sampleData,
+          { ...tpl.defaultFlags, regularTheme: tpl.id, paperSize: sz.paperSize, orientation: sz.orientation },
+          company,
+          { mode: 'regular', paymentMode: 'Cash' }
+        );
+        const html = mod.renderTemplateHtml('regular', tpl.id, doc, doc.accentColor);
+        assert.ok(html.includes('class="invoice-sheet"'), `${tpl.id} must wrap inside .invoice-sheet`);
+        assert.ok(html.includes(sz.expected), `${tpl.id} ${sz.paperSize} ${sz.orientation} must declare ${sz.expected}`);
+        assert.ok(html.includes('class="items-zone"'), `${tpl.id} must wrap items table in .items-zone`);
+        assert.ok(html.includes('class="filler-row"'), `${tpl.id} short bill must emit .filler-row`);
+        assert.ok(html.includes('sheet-footer'), `${tpl.id} must anchor footer with .sheet-footer`);
+      }
+      // Verify universal default-ON fields on short bill using template defaultFlags
+      const defDoc = mod.buildNormalizedPrintDocument(
+        sampleData,
+        { ...DEFAULT_PRINT_CONFIG, ...tpl.defaultFlags, regularTheme: tpl.id },
+        company,
+        { mode: 'regular', paymentMode: 'Cash' }
+      );
+      const defHtml = mod.renderTemplateHtml('regular', tpl.id, defDoc, defDoc.accentColor);
+      assert.ok(defHtml.includes('BAGI GENERAL STORES'), `${tpl.id} default must show Company Name`);
+      assert.ok(defHtml.includes('1371 Bazar Road'), `${tpl.id} default must show Company Address`);
+      assert.ok(defHtml.includes('9448755660'), `${tpl.id} default must show Company Phone`);
+      assert.ok(defHtml.includes('29ABCDE1234F1Z5'), `${tpl.id} default must show Company GSTIN`);
+      assert.ok(defHtml.includes('Ramesh Traders'), `${tpl.id} default must show Customer Name`);
+      assert.ok(defHtml.includes('650'), `${tpl.id} default must show MRP`);
+      assert.ok(defHtml.includes('580'), `${tpl.id} default must show Sale Price (Rate)`);
+      assert.ok(defHtml.includes('Total Tax'), `${tpl.id} default must show Final GST Amount (Total Tax)`);
+    }
+
+    // Rule-7 must NOT have overflow:hidden on outer wrapper
+    const r7Doc = mod.buildNormalizedPrintDocument(
+      sampleData,
+      { ...DEFAULT_PRINT_CONFIG, regularTheme: 'regular_rule7_statutory' },
+      company,
+      { mode: 'regular', paymentMode: 'Cash' }
+    );
+    const r7Html = mod.renderTemplateHtml('regular', 'regular_rule7_statutory', r7Doc, r7Doc.accentColor);
+    assert.ok(!r7Html.includes('max-width:100%;overflow:hidden;'), 'Rule-7 outer frame must not clip multi-page bills');
+  } finally {
+    cleanup();
+  }
+});
+
+test('All 8 Thermal HTML + 8 ESC/POS templates default ON Business/Customer/MRP/Qty/Rate/GST', () => {
+  const { mod, cleanup } = loadCompiledPrintTemplates();
+  try {
+    const sampleData = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: 'INV-0042',
+      txn_date: '2026-12-30',
+      customer_name: 'Ramesh Traders',
+      customer_phone: '9988776655',
+      lines: [
+        { name: 'Basmati Rice 5kg', hsn: '1006', qty: 2, unit: 'BAG', mrp: 650, rate: 580, discount: 40, taxPercent: 5, amount: 1120 },
+      ],
+      grandTotal: 1120,
+      paidAmount: 1120,
+      balanceDue: 0,
+    };
+    const company = {
+      name: 'BAGI GENERAL STORES',
+      address: '1371 Bazar Road',
+      phone: '9448755660',
+      gstin: '29ABCDE1234F1Z5',
+      state: '29-Karnataka',
+    };
+    assert.equal(DEFAULT_PRINT_CONFIG.showCustomerDetails, true);
+    assert.equal(DEFAULT_PRINT_CONFIG.thermalShowCustomerDetails, true);
+    assert.equal(DEFAULT_PRINT_CONFIG.thermalShowMrp, true);
+    assert.equal(DEFAULT_PRINT_CONFIG.thermalShowTax, true);
+
+    for (const tpl of mod.THERMAL_TEMPLATES) {
+      assert.equal(tpl.defaultFlags.thermalShowCustomerDetails, true, `${tpl.id} defaultFlags thermalShowCustomerDetails`);
+      assert.equal(tpl.defaultFlags.thermalShowMrp, true, `${tpl.id} defaultFlags thermalShowMrp`);
+      assert.equal(tpl.defaultFlags.thermalShowTax, true, `${tpl.id} defaultFlags thermalShowTax`);
+      assert.equal(tpl.defaultFlags.thermalShowTotalQty, true, `${tpl.id} defaultFlags thermalShowTotalQty`);
+
+      const doc = mod.buildNormalizedPrintDocument(
+        sampleData,
+        { ...DEFAULT_PRINT_CONFIG, ...tpl.defaultFlags, thermalTheme: tpl.id },
+        company,
+        { mode: 'thermal', paymentMode: 'Cash', paperWidthMm: 68 }
+      );
+      const html = mod.renderTemplateHtml('thermal', tpl.id, doc);
+      assert.ok(html.includes('BAGI GENERAL STORES'), `${tpl.id} HTML must show Company Name`);
+      assert.ok(html.includes('1371 Bazar Road'), `${tpl.id} HTML must show Company Address`);
+      assert.ok(html.includes('9448755660'), `${tpl.id} HTML must show Company Phone`);
+      assert.ok(html.includes('29ABCDE1234F1Z5'), `${tpl.id} HTML must show Company GSTIN`);
+      assert.ok(html.includes('Ramesh Traders'), `${tpl.id} HTML must show Customer Name`);
+      assert.ok(html.includes('650'), `${tpl.id} HTML must show MRP`);
+      assert.ok(html.includes('580'), `${tpl.id} HTML must show Rate`);
+      assert.ok(html.includes('Total GST') || html.includes('Total Tax'), `${tpl.id} HTML must show Final GST Amount`);
+
+      const escTxt = buildThermalEscPosBuffer(
+        {
+          companyName: company.name,
+          companyAddress: company.address,
+          companyPhone: company.phone,
+          companyGstin: company.gstin,
+          refNumber: 'INV-0042',
+          date: '2026-12-30',
+          partyName: 'Ramesh Traders',
+          lines: [{ name: 'Basmati Rice 5kg', qty: 2, unit: 'BAG', mrp: 650, rate: 580, taxPercent: 5, amount: 1120 }],
+          subtotal: 1066.67,
+          taxAmount: 53.33,
+          grandTotal: 1120,
+          paidAmount: 1120,
+          balanceDue: 0,
+        },
+        { rollWidth: '3inch', thermalTheme: tpl.id, showTaxBreakup: true }
+      ).toString('latin1');
+      assert.ok(escTxt.includes('BAGI GENERAL STORES'), `${tpl.id} ESC/POS must show Company Name`);
+      assert.ok(escTxt.includes('1371 Bazar Road'), `${tpl.id} ESC/POS must show Company Address`);
+      assert.ok(escTxt.includes('9448755660'), `${tpl.id} ESC/POS must show Company Phone`);
+      assert.ok(escTxt.includes('29ABCDE1234F1Z5'), `${tpl.id} ESC/POS must show Company GSTIN`);
+      assert.ok(escTxt.includes('Ramesh Traders'), `${tpl.id} ESC/POS must show Customer Name`);
+      assert.ok(escTxt.includes('MRP:650'), `${tpl.id} ESC/POS must show MRP`);
+      if (tpl.id !== 'thermal_bill_of_supply') {
+        assert.ok(escTxt.includes('Total GST'), `${tpl.id} ESC/POS must show Total GST`);
+      }
+    }
+  } finally {
+    cleanup();
+  }
 });

@@ -184,6 +184,23 @@ export function renderRegularItemThumb(it: NormalizedTemplateLineItem): string {
   </div>`;
 }
 
+export function renderFillerRow(
+  colCount: number,
+  cellStyle: string,
+  itemCount: number,
+  threshold = 14
+): string {
+  if (itemCount >= threshold || colCount <= 0) return '';
+  return `<tr class="filler-row">${Array.from({ length: colCount })
+    .map(() => `<td style="${cellStyle}">&nbsp;</td>`)
+    .join('')}</tr>`;
+}
+
+export function itemMrpSubHtml(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem): string {
+  if (!doc.flags.showMrp || !it.mrp || it.mrp <= 0) return '';
+  return `<span style="font-size:7.6px;color:#475569;font-weight:500;">MRP: ${num(doc, it.mrp)}</span>`;
+}
+
 export function wrapRegularDoc(
   templateId: CanonicalRegularTemplateId,
   doc: NormalizedPrintDocument,
@@ -192,7 +209,7 @@ export function wrapRegularDoc(
   bodyStyle = ''
 ): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8" /><style>${basePrintCss(doc.paperSize || defaultPaper, doc.orientation || 'portrait')}</style></head>
-  <body data-template="${templateId}" style="${bodyStyle}">${bodyInner}</body></html>`;
+  <body data-template="${templateId}" style="${bodyStyle}"><div class="invoice-sheet">${bodyInner}</div></body></html>`;
 }
 
 export function taxSummaryLinesHtml(

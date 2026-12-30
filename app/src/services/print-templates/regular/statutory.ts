@@ -12,6 +12,7 @@ import {
   customerSigHtml,
   extraChargesSummaryHtml,
   footerNoteAndGreetingHtml,
+  itemMrpSubHtml,
   itemTaxSplit,
   logoHtml,
   money,
@@ -20,6 +21,7 @@ import {
   previousBalanceRowsHtml,
   qrBlockHtml,
   qtyStr,
+  renderFillerRow,
   renderRegularItemThumb,
   sigHtml,
   taxInWordsHtml,
@@ -46,7 +48,7 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
       const taxRateTxt = doc.isInterState ? `${it.taxRate}%` : `${sp.halfRate}+${sp.halfRate}%`;
       return `<tr>
         ${f.showItemSNo ? `<td class="ctr" style="${td}">${it.index}</td>` : ''}
-        <td style="${td}"><b>${escapeHtml(it.name)}</b>${it.description ? `<div style="font-size:8px;color:#475569;">${escapeHtml(it.description)}</div>` : ''}</td>
+        <td style="${td}"><b>${escapeHtml(it.name)}</b>${it.description ? `<div style="font-size:8px;color:#475569;">${escapeHtml(it.description)}</div>` : ''}${itemMrpSubHtml(doc, it) ? `<div>${itemMrpSubHtml(doc, it)}</div>` : ''}</td>
         ${f.showHsn ? `<td class="ctr" style="${td}">${escapeHtml(it.hsn)}</td>` : ''}
         <td class="ctr" style="${td}">${qtyStr(doc, it)}</td>
         <td class="num" style="${td}">${num(doc, it.rate)}</td>
@@ -61,11 +63,8 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
     })
     .join('');
 
-  const minPadRows = Math.max(0, 6 - doc.items.length);
   const fillerCols = (f.showItemSNo ? 1 : 0) + 1 + (f.showHsn ? 1 : 0) + 3 + (showTax ? 2 : 0) + 1;
-  const blankRows = Array.from({ length: minPadRows })
-    .map(() => `<tr style="height:18px;">${Array.from({ length: fillerCols }).map(() => `<td style="${td}">&nbsp;</td>`).join('')}</tr>`)
-    .join('');
+  const blankRows = renderFillerRow(fillerCols, td, doc.items.length, 14);
 
   const leadSpan = (f.showItemSNo ? 1 : 0) + 1 + (f.showHsn ? 1 : 0);
 
@@ -87,7 +86,7 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
 
     ${complianceNoticesHtml(doc)}
 
-    <div style="border:1.5px solid #0f172a;">
+    <div style="border:1.5px solid #0f172a;display:flex;flex-direction:column;flex:1 0 auto;">
       <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1.5px solid #0f172a;padding:4px 8px;background:#f8fafc;">
         <div style="font-size:9.5px;font-weight:800;">${f.showCompanyGstin && doc.companyPan ? `PAN : ${escapeHtml(doc.companyPan)}` : ''}</div>
         <div style="font-size:14px;font-weight:900;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
@@ -97,15 +96,15 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1.15fr 1fr;border-bottom:1px solid #334155;font-size:9px;">
+      <div style="display:grid;grid-template-columns:1.15fr 1fr;border-bottom:1px solid #334155;font-size:9.2px;">
         <div style="padding:5px 8px;border-right:1px solid #334155;">
-          <div style="font-size:8.5px;font-weight:800;text-align:center;border-bottom:1px solid #cbd5e1;margin-bottom:3px;padding-bottom:2px;">Customer Detail</div>
+          ${f.showCustomerDetails ? `<div style="font-size:8.5px;font-weight:800;text-align:center;border-bottom:1px solid #cbd5e1;margin-bottom:3px;padding-bottom:2px;">Customer Detail</div>
           <div><b>M/S :</b> <b>${escapeHtml(doc.partyName)}</b></div>
           ${doc.partyAddress ? `<div><b>Address :</b> ${escapeHtml(doc.partyAddress)}</div>` : ''}
           ${doc.partyPhone ? `<div><b>Phone :</b> ${escapeHtml(doc.partyPhone)}</div>` : ''}
           ${doc.partyGstin ? `<div><b>GSTIN :</b> ${escapeHtml(doc.partyGstin)}</div>` : ''}
           ${doc.placeOfSupply ? `<div><b>Place of Supply :</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}
-          ${f.showShipTo && (doc.shipToName || doc.shipToAddress) ? `<div style="margin-top:4px;border-top:1px dashed #cbd5e1;padding-top:2px;"><b>Ship To :</b> ${escapeHtml(doc.shipToName || doc.partyName)} ${escapeHtml(doc.shipToAddress)}</div>` : ''}
+          ${f.showShipTo && (doc.shipToName || doc.shipToAddress) ? `<div style="margin-top:4px;border-top:1px dashed #cbd5e1;padding-top:2px;"><b>Ship To :</b> ${escapeHtml(doc.shipToName || doc.partyName)} ${escapeHtml(doc.shipToAddress)}</div>` : ''}` : '&nbsp;'}
         </div>
         <div style="padding:5px 8px;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;align-content:start;">
           <div><b>Invoice No.</b> ${escapeHtml(doc.invoiceNo)}</div>
@@ -123,7 +122,8 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
         </div>
       </div>
 
-      <table style="font-size:9px;border-bottom:1.5px solid #0f172a;">
+      <div class="items-zone">
+      <table style="font-size:9.5px;border-bottom:1.5px solid #0f172a;">
         <thead>
           <tr>
             ${f.showItemSNo ? `<th rowspan="2" style="${th}width:30px;">Sr.<br/>No.</th>` : ''}
@@ -149,8 +149,9 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
           </tr>
         </tfoot>
       </table>
+      </div>
 
-      <div class="no-break" style="display:grid;grid-template-columns:1.25fr 1fr;font-size:9px;">
+      <div class="sheet-footer no-break" style="display:grid;grid-template-columns:1.25fr 1fr;font-size:9px;">
         <div style="border-right:1.5px solid #0f172a;display:flex;flex-direction:column;">
           <div style="padding:5px 8px;border-bottom:1px solid #334155;">
             <div style="text-align:center;font-weight:800;border-bottom:1px solid #cbd5e1;margin-bottom:3px;">Total in words</div>
@@ -214,8 +215,9 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
           <div style="display:flex;align-items:center;gap:7px;">
             ${f.showItemImage ? renderRegularItemThumb(it) : ''}
             <div>
-              <div style="font-weight:700;font-size:9.5px;">${escapeHtml(it.name)}</div>
+              <div style="font-weight:700;font-size:9.8px;">${escapeHtml(it.name)}</div>
               ${it.description ? `<div style="font-size:8px;font-style:italic;color:#475569;">${escapeHtml(it.description)}</div>` : ''}
+              ${itemMrpSubHtml(doc, it) ? `<div>${itemMrpSubHtml(doc, it)}</div>` : ''}
               ${it.size ? `<div style="font-size:7.8px;color:#64748b;">Variant: ${escapeHtml(it.size)}</div>` : ''}
             </div>
           </div>
@@ -244,21 +246,21 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
     <div style="text-align:center;font-size:8.5px;color:#475569;border-top:1px solid #e2e8f0;padding:3px 0;margin-bottom:4px;">${escapeHtml(doc.companyTagline || 'Quality Products & Services')}</div>
     ${complianceNoticesHtml(doc)}
 
-    <div style="border:1.5px solid #334155;">
+    <div style="border:1.5px solid #334155;display:flex;flex-direction:column;flex:1 0 auto;">
       <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid #334155;padding:4px 8px;background:#faf5ff;">
         <div style="font-size:9px;font-weight:800;">${f.showCompanyGstin && doc.companyGstin ? `GSTIN : ${escapeHtml(doc.companyGstin)}` : ''}</div>
         <div style="font-size:13.5px;font-weight:900;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
         <div style="text-align:right;font-size:8.2px;font-weight:700;">${escapeHtml(doc.copyLabel)}</div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1.1fr 1fr;border-bottom:1px solid #334155;font-size:9px;">
+      <div style="display:grid;grid-template-columns:1.1fr 1fr;border-bottom:1px solid #334155;font-size:9.2px;">
         <div style="padding:5px 8px;border-right:1px solid #334155;">
-          <div style="font-weight:800;text-align:center;border-bottom:1px solid #e2e8f0;margin-bottom:3px;">Customer Detail</div>
+          ${f.showCustomerDetails ? `<div style="font-weight:800;text-align:center;border-bottom:1px solid #e2e8f0;margin-bottom:3px;">Customer Detail</div>
           <div><b>Name :</b> ${escapeHtml(doc.partyName)}</div>
           ${doc.partyAddress ? `<div><b>Address :</b> ${escapeHtml(doc.partyAddress)}</div>` : ''}
           <div><b>PHONE :</b> ${escapeHtml(doc.partyPhone || '-')}</div>
           <div><b>GSTIN :</b> ${escapeHtml(doc.partyGstin || '-')}</div>
-          ${doc.placeOfSupply ? `<div><b>Place of Supply :</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}
+          ${doc.placeOfSupply ? `<div><b>Place of Supply :</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}` : '&nbsp;'}
         </div>
         <div style="padding:5px 8px;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;align-content:start;">
           <div><b>Invoice No. :</b> ${escapeHtml(doc.invoiceNo)}</div>
@@ -271,7 +273,8 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
         </div>
       </div>
 
-      <table style="font-size:9px;border-bottom:1.5px solid #334155;">
+      <div class="items-zone">
+      <table style="font-size:9.5px;border-bottom:1.5px solid #334155;">
         <thead>
           <tr>
             ${f.showItemSNo ? `<th rowspan="2" style="${th}width:28px;">Sr.<br/>No.</th>` : ''}
@@ -285,7 +288,7 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
           </tr>
           ${showTax ? `<tr><th style="${th}width:42px;text-align:right;">%</th><th style="${th}width:56px;text-align:right;">Amount</th></tr>` : ''}
         </thead>
-        <tbody>${rows}</tbody>
+        <tbody>${rows}${renderFillerRow((f.showItemSNo ? 1 : 0) + 1 + (f.showHsn ? 1 : 0) + 3 + (showTax ? 2 : 0) + 1, td, doc.items.length, 14)}</tbody>
         <tfoot>
           <tr style="border-top:1.5px solid #334155;font-weight:800;background:#faf5ff;">
             <td colspan="${leadSpan}" style="border:1px solid #334155;padding:4px 5px;text-align:right;">Total</td>
@@ -297,8 +300,9 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
           </tr>
         </tfoot>
       </table>
+      </div>
 
-      <div class="no-break" style="display:grid;grid-template-columns:1.25fr 1fr;font-size:9px;">
+      <div class="sheet-footer no-break" style="display:grid;grid-template-columns:1.25fr 1fr;font-size:9px;">
         <div style="border-right:1.5px solid #334155;">
           <div style="padding:5px 8px;border-bottom:1px solid #cbd5e1;text-align:center;">
             <b>Total in words</b>
@@ -347,7 +351,7 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
     .map((it) => {
       return `<tr>
         ${f.showItemSNo ? `<td class="ctr" style="${td}">${it.index}</td>` : ''}
-        <td style="${td}"><b>${escapeHtml(it.name)}</b>${it.description ? `<div style="font-size:7.8px;font-style:italic;">${escapeHtml(it.description)}</div>` : ''}</td>
+        <td style="${td}"><b>${escapeHtml(it.name)}</b>${it.description ? `<div style="font-size:7.8px;font-style:italic;">${escapeHtml(it.description)}</div>` : ''}${itemMrpSubHtml(doc, it) ? `<div>${itemMrpSubHtml(doc, it)}</div>` : ''}</td>
         ${f.showHsn ? `<td class="ctr" style="${td}">${escapeHtml(it.hsn)}</td>` : ''}
         <td class="num" style="${td}"><b>${qtyStr(doc, it)}</b></td>
         <td class="num" style="${td}">${num(doc, it.rate)}</td>
@@ -390,7 +394,7 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
     `<div style="border-bottom:1px solid #000;border-right:1px solid #000;padding:2px 5px;min-height:24px;"><div style="font-size:7px;color:#475569;">${lbl}</div><div style="font-size:8.6px;font-weight:700;">${escapeHtml(val) || '&nbsp;'}</div></div>`;
 
   return wrapRegularDoc('regular_tally_einvoice', doc, `
-    <div style="font-family:Arial,'Segoe UI',sans-serif;color:#000;">
+    <div style="font-family:Arial,'Segoe UI',sans-serif;color:#000;display:flex;flex-direction:column;flex:1 0 auto;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px;">
         <div style="flex:1;padding-right:10px;">
           <div style="text-align:center;font-size:13px;font-weight:800;margin-bottom:4px;">${escapeHtml(doc.docTitle)}</div>
@@ -404,29 +408,31 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
 
       ${complianceNoticesHtml(doc)}
 
-      <div style="border:1.5px solid #000;">
+      <div style="border:1.5px solid #000;display:flex;flex-direction:column;flex:1 0 auto;">
         <div style="display:grid;grid-template-columns:1fr 1.08fr;border-bottom:1px solid #000;">
-          <div style="border-right:1px solid #000;font-size:8.5px;">
+          <div style="border-right:1px solid #000;font-size:8.8px;">
             <div style="padding:4px 6px;border-bottom:1px solid #000;">
-              ${f.showCompanyName ? `<div style="font-weight:800;font-size:9.8px;color:${escapeHtml(accent)};">${escapeHtml(doc.companyName)}</div>` : ''}
+              ${f.showCompanyName ? `<div style="font-weight:800;font-size:10.5px;color:${escapeHtml(accent)};">${escapeHtml(doc.companyName)}</div>` : ''}
               ${f.showCompanyAddress && doc.companyAddress ? `<div>${escapeHtml(doc.companyAddress)}</div>` : ''}
+              ${f.showCompanyPhone && doc.companyPhone ? `<div>Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
               ${f.showCompanyGstin && doc.companyGstin ? `<div>GSTIN/UIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
               ${doc.companyState ? `<div>State Name : ${escapeHtml(doc.companyState)}${doc.companyStateCode ? `, Code : ${escapeHtml(doc.companyStateCode)}` : ''}</div>` : ''}
             </div>
-            ${f.showShipTo ? `<div style="padding:4px 6px;border-bottom:1px solid #000;">
+            ${f.showCustomerDetails && f.showShipTo ? `<div style="padding:4px 6px;border-bottom:1px solid #000;">
               <div style="font-size:7.6px;color:#475569;">Consignee (Ship to)</div>
               <div style="font-weight:800;">${escapeHtml(doc.shipToName || doc.partyName)}</div>
               <div>${escapeHtml(doc.shipToAddress || doc.partyAddress)}</div>
               ${doc.shipToGstin ? `<div>GSTIN/UIN : ${escapeHtml(doc.shipToGstin)}</div>` : ''}
               ${doc.shipToState ? `<div>State Name : ${escapeHtml(doc.shipToState)}${doc.shipToStateCode ? `, Code : ${escapeHtml(doc.shipToStateCode)}` : ''}</div>` : ''}
             </div>` : ''}
-            <div style="padding:4px 6px;">
+            ${f.showCustomerDetails ? `<div style="padding:4px 6px;">
               <div style="font-size:7.6px;color:#475569;">Buyer (Bill to)</div>
               <div style="font-weight:800;">${escapeHtml(doc.partyName)}</div>
               <div>${escapeHtml(doc.partyAddress)}</div>
+              ${doc.partyPhone ? `<div>Ph : ${escapeHtml(doc.partyPhone)}</div>` : ''}
               ${doc.partyGstin ? `<div>GSTIN/UIN : ${escapeHtml(doc.partyGstin)}</div>` : ''}
               ${doc.partyState ? `<div>State Name : ${escapeHtml(doc.partyState)}${doc.partyStateCode ? `, Code : ${escapeHtml(doc.partyStateCode)}` : ''}</div>` : ''}
-            </div>
+            </div>` : ''}
           </div>
 
           <div style="display:grid;grid-template-columns:1fr 1fr;align-content:start;">
@@ -449,7 +455,8 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
           </div>
         </div>
 
-        <table style="font-size:8.8px;border-bottom:1px solid #000;">
+        <div class="items-zone">
+        <table style="font-size:9px;border-bottom:1px solid #000;">
           <thead>
             <tr>
               ${f.showItemSNo ? `<th style="${th}width:26px;">Sl<br/>No.</th>` : ''}
@@ -462,7 +469,7 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
               <th style="${th}width:76px;text-align:right;">Amount</th>
             </tr>
           </thead>
-          <tbody>${itemRows}${inlineTaxRows.join('')}</tbody>
+          <tbody>${itemRows}${inlineTaxRows.join('')}${renderFillerRow((f.showItemSNo ? 1 : 0) + 1 + (f.showHsn ? 1 : 0) + 3 + (f.showDiscount ? 1 : 0) + 1, td, doc.items.length, 14)}</tbody>
           <tfoot>
             <tr style="border-top:1px solid #000;font-weight:800;">
               <td colspan="${(f.showItemSNo ? 1 : 0) + 1 + (f.showHsn ? 1 : 0)}" style="border:1px solid #000;padding:3px 5px;text-align:right;">Total</td>
@@ -474,10 +481,12 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
             </tr>
           </tfoot>
         </table>
+        </div>
 
+        <div class="sheet-footer">
         <div style="padding:4px 6px;border-bottom:1px solid #000;display:flex;justify-content:space-between;font-size:8.6px;">
           <div>${f.showAmountInWords ? `<span style="color:#475569;">Amount Chargeable (in words)</span><br/><b>Indian Rupee ${escapeHtml(doc.amountInWords.replace(/^Rupees\s*/i, ''))}</b>` : ''}</div>
-          <div style="font-style:italic;font-weight:700;">E. &amp; O.E</div>
+          <div style="text-align:right;">${showTax ? `<b>Total Tax: ${money(doc, doc.hsnMatrix.totalTax)}</b><br/>` : ''}<span style="font-style:italic;font-weight:700;">E. &amp; O.E</span></div>
         </div>
 
         ${renderHsnMatrixHtml(doc, accent, '#f3f4f6', { borderColor: '#000000', tallyLabels: true })}
@@ -497,6 +506,7 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
             <div>${qrBlockHtml(doc, 60)}</div>
             <div style="flex:1;">${sigHtml(doc)}</div>
           </div>
+        </div>
         </div>
       </div>
       <div style="text-align:center;font-size:8.2px;margin-top:4px;">This is a Computer Generated Invoice</div>
@@ -550,7 +560,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
       const gross = Math.round(it.qty * it.rate * 100) / 100;
       return `<tr>
         ${f.showItemSNo ? `<td class="ctr" style="${td}">${it.index}</td>` : ''}
-        <td style="${td}overflow-wrap:anywhere;word-break:break-word;"><b>${escapeHtml(it.name)}</b></td>
+        <td style="${td}overflow-wrap:anywhere;word-break:break-word;"><b>${escapeHtml(it.name)}</b>${itemMrpSubHtml(doc, it) ? `<div style="font-size:6.8px;color:#475569;">${itemMrpSubHtml(doc, it)}</div>` : ''}</td>
         ${f.showHsn ? `<td class="ctr" style="${td}white-space:nowrap;">${escapeHtml(it.hsn)}</td>` : ''}
         <td class="ctr" style="${td}">${f.showUnit ? escapeHtml(it.unit) : ''}</td>
         <td class="num" style="${td}">${it.qty}</td>
@@ -595,7 +605,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
   const consigneeCode = doc.shipToStateCode || doc.partyStateCode;
 
   return wrapRegularDoc('regular_rule7_statutory', doc, `
-    <div style="border:1.5px solid ${borderCol};font-family:Arial,'Segoe UI',sans-serif;width:100%;max-width:100%;overflow:hidden;">
+    <div style="border:1.5px solid ${borderCol};font-family:Arial,'Segoe UI',sans-serif;width:100%;max-width:100%;display:flex;flex-direction:column;flex:1 0 auto;">
       <div style="display:grid;grid-template-columns:86px minmax(0,1fr) auto;border-bottom:1.5px solid ${borderCol};">
         <div style="border-right:1px solid ${borderCol};padding:5px;display:flex;align-items:center;justify-content:center;">${logoHtml(doc, 46) || '<span style="font-size:7.5px;color:#64748b;font-weight:700;">LOGO</span>'}</div>
         <div style="padding:5px 8px;text-align:center;min-width:0;overflow-wrap:anywhere;">
@@ -631,13 +641,14 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
 
       <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid ${borderCol};font-size:8px;">
         <div style="border-right:1px solid ${borderCol};">
-          <div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:2px;">Detail of Receiver (Billed to)</div>
+          ${f.showCustomerDetails ? `<div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:2px;">Detail of Receiver (Billed to)</div>
           <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Name:</b> ${escapeHtml(doc.partyName)}</div>
           <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Address:</b> ${escapeHtml(doc.partyAddress || '-')}</div>
+          ${doc.partyPhone ? `<div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Phone:</b> ${escapeHtml(doc.partyPhone)}</div>` : ''}
           <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>GSTIN:</b> ${escapeHtml(doc.partyGstin || 'URP')}</div>
-          <div style="padding:2px 5px;display:flex;justify-content:space-between;gap:6px;"><span><b>State:</b> ${escapeHtml(doc.partyState || doc.placeOfSupply || '-')}</span><span><b>Code:</b> ${escapeHtml(doc.partyStateCode || doc.placeOfSupplyCode || '-')}</span></div>
+          <div style="padding:2px 5px;display:flex;justify-content:space-between;gap:6px;"><span><b>State:</b> ${escapeHtml(doc.partyState || doc.placeOfSupply || '-')}</span><span><b>Code:</b> ${escapeHtml(doc.partyStateCode || doc.placeOfSupplyCode || '-')}</span></div>` : '&nbsp;'}
         </div>
-        ${f.showShipTo ? `<div>
+        ${f.showCustomerDetails && f.showShipTo ? `<div>
           <div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:2px;">Detail of Consignee (Shipped to)</div>
           ${shipSameAsBill && !doc.partyAddress && !doc.partyGstin ? `
           <div style="padding:8px 6px;color:#475569;font-style:italic;font-size:7.8px;">Same as Billing Address (${escapeHtml(doc.partyName)})</div>
@@ -650,6 +661,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
         </div>` : '<div style="padding:8px 6px;color:#64748b;font-size:7.6px;font-style:italic;">Same as Receiver</div>'}
       </div>
 
+      <div class="items-zone">
       <table style="border-collapse:collapse;width:100%;table-layout:fixed;">
         ${colgroupHtml}
         <thead>
@@ -679,6 +691,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
         <tbody>
           ${rows}
           ${f.showExtraCharges ? `${chargeRow('Freight', doc.extraChargesBreakdown.freight)}${chargeRow('Insurance', doc.extraChargesBreakdown.insurance)}${chargeRow('Packing and Forwarding Charges', doc.extraChargesBreakdown.packing)}${chargeRow('Other Charges', doc.extraChargesBreakdown.other)}` : ''}
+          ${renderFillerRow(colDefs.length, td, doc.items.length, 14)}
         </tbody>
         <tfoot>
           <tr style="background:${softTint};font-weight:900;font-size:${fontBase};">
@@ -699,8 +712,9 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
           </tr>
         </tfoot>
       </table>
+      </div>
 
-      <div class="no-break" style="display:grid;grid-template-columns:1.25fr 1fr;font-size:8px;">
+      <div class="sheet-footer no-break" style="display:grid;grid-template-columns:1.25fr 1fr;font-size:8px;">
         <div style="border-right:1px solid ${borderCol};">
           <div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:2px;">Total Invoice amount in words</div>
           <div style="padding:5px 6px;min-height:42px;border-bottom:1px solid ${borderCol};overflow-wrap:anywhere;">

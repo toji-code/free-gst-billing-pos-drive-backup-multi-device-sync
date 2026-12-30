@@ -763,6 +763,11 @@ export const PrintSettingsDesigner: React.FC = () => {
                 <ToggleRow label="Address" checked={config.showCompanyAddress !== false} onChange={(v) => persistConfig({ showCompanyAddress: v })} />
                 <ToggleRow label="Phone Number" checked={config.showCompanyPhone !== false} onChange={(v) => persistConfig({ showCompanyPhone: v })} />
                 <ToggleRow label="GSTIN" checked={config.showCompanyGstin !== false} onChange={(v) => persistConfig({ showCompanyGstin: v })} />
+                <ToggleRow
+                  label="Customer Name & Details"
+                  checked={activeTab === 'thermal' ? config.thermalShowCustomerDetails !== false : config.showCustomerDetails !== false}
+                  onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowCustomerDetails: v } : { showCustomerDetails: v })}
+                />
                 {activeTab === 'regular' && (
                   <>
                     <ToggleRow label="Copy Checkboxes" checked={Boolean(config.showCopyCheckboxes)} onChange={(v) => persistConfig({ showCopyCheckboxes: v })} />

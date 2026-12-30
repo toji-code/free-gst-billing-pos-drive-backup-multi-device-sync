@@ -808,6 +808,7 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
         showCompanyAddress: config.showCompanyAddress !== false,
         showCompanyPhone: config.showCompanyPhone !== false,
         showCompanyGstin: config.showCompanyGstin !== false,
+        showCustomerDetails: config.thermalShowCustomerDetails !== false,
         showItemSNo: config.thermalShowItemSNo !== false,
         showHsn: Boolean(config.thermalShowHsn),
         showMrp: Boolean(config.thermalShowMrp),

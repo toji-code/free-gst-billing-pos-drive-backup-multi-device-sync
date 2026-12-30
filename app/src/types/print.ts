@@ -200,6 +200,7 @@ export interface PrintConfig {
   showCompanyPhone: boolean;
   showCompanyEmail: boolean;
   showCompanyGstin: boolean;
+  showCustomerDetails?: boolean;
   showPartyAddress: boolean;
   showPartyPhone: boolean;
   showPartyGstin: boolean;
@@ -298,6 +299,7 @@ export interface PrintConfig {
   thermalShowAddress: boolean;
   thermalShowGstin: boolean;
   thermalShowPhone: boolean;
+  thermalShowCustomerDetails?: boolean;
   thermalShowHsn: boolean;
   thermalShowMrp: boolean;
   thermalShowBatch: boolean;
@@ -363,6 +365,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   showCompanyPhone: true,
   showCompanyEmail: false,
   showCompanyGstin: true,
+  showCustomerDetails: true,
   showPartyAddress: true,
   showPartyPhone: true,
   showPartyGstin: true,
@@ -457,10 +460,11 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   thermalShowAddress: true,
   thermalShowGstin: true,
   thermalShowPhone: true,
+  thermalShowCustomerDetails: true,
   thermalShowHsn: false,
   thermalShowMrp: true,
   thermalShowBatch: false,
-  thermalShowTax: false,
+  thermalShowTax: true,
   thermalShowDiscount: false,
   thermalShowYouSaved: true,
   thermalShowPrevBalance: true,

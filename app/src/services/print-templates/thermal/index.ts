@@ -91,9 +91,16 @@ function itemLabel(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem)
   return doc.flags.showItemSNo ? `${it.index}. ${escapeHtml(it.name)}` : escapeHtml(it.name);
 }
 
-function itemSubMeta(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem, opts?: { showGstRate?: boolean }): string {
+function itemSubMeta(
+  doc: NormalizedPrintDocument,
+  it: NormalizedTemplateLineItem,
+  opts?: { showGstRate?: boolean; showRate?: boolean }
+): string {
   const parts: string[] = [];
-  if (doc.flags.showMrp && it.mrp > it.rate) {
+  if (opts?.showRate) {
+    parts.push(`Rate: ${num(doc, it.rate)}`);
+  }
+  if (doc.flags.showMrp && it.mrp > 0) {
     parts.push(`MRP: ${num(doc, it.mrp)}`);
   }
   if (doc.flags.showDiscount && it.discountAmt > 0.001) {
@@ -108,19 +115,35 @@ function itemSubMeta(doc: NormalizedPrintDocument, it: NormalizedTemplateLineIte
   return parts.length ? `<div style="font-size:7.5px;color:#334155;">${parts.join(' • ')}</div>` : '';
 }
 
+function thermalCustomerHtml(doc: NormalizedPrintDocument, compact = false): string {
+  if (!doc.flags.showCustomerDetails || !doc.partyName) return '';
+  if (compact) {
+    return `<span>${escapeHtml(doc.partyName)}</span>`;
+  }
+  return `<div style="font-size:8.2px;margin:2px 0;line-height:1.3;">
+    <div><b>Customer:</b> ${escapeHtml(doc.partyName)}</div>
+    ${doc.partyPhone ? `<div>Ph: ${escapeHtml(doc.partyPhone)}</div>` : ''}
+    ${doc.partyGstin ? `<div>GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}
+    ${doc.partyAddress ? `<div>${escapeHtml(doc.partyAddress)}</div>` : ''}
+  </div>`;
+}
+
 function qtyWithUnit(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem): string {
   return doc.flags.showUnit && it.unit ? `${it.qty} ${escapeHtml(it.unit)}` : String(it.qty);
 }
 
 function taxBreakupRows(doc: NormalizedPrintDocument, style = 'font-size:8.5px;', labelJoin = ''): string {
-  if (doc.isComposition || !doc.flags.showTaxBreakup || !doc.slabSummary.length) return '';
-  return doc.slabSummary
+  if (doc.isComposition || !doc.flags.showTaxBreakup) return '';
+  const rows = doc.slabSummary
     .filter((s) => doc.flags.showCess || s.label !== 'Cess')
     .map((s) => {
       const label = labelJoin ? s.label.replace('@', labelJoin) : s.label;
       return `<div style="display:flex;justify-content:space-between;${style}"><span>${escapeHtml(label)}</span><span>${num(doc, s.amount)}</span></div>`;
-    })
-    .join('');
+    });
+  if (doc.hsnMatrix.totalTax > 0.001) {
+    rows.push(`<div style="display:flex;justify-content:space-between;font-weight:700;${style}"><span>Total GST</span><span>${num(doc, doc.hsnMatrix.totalTax)}</span></div>`);
+  }
+  return rows.join('');
 }
 
 function totalQtyRow(doc: NormalizedPrintDocument): string {
@@ -185,7 +208,8 @@ function renderDetailedGst(doc: NormalizedPrintDocument): string {
     ${thermalNoticesHtml(doc)}
     <div class="dash"></div>
     <div style="display:flex;justify-content:space-between;font-size:9px;"><span><b>Bill:</b> ${escapeHtml(doc.invoiceNo)}</span><span>${escapeHtml(doc.date)}</span></div>
-    <div style="display:flex;justify-content:space-between;font-size:9px;"><span>${escapeHtml(doc.partyName)}</span>${paymentModeRow(doc)}</div>
+    <div style="display:flex;justify-content:space-between;font-size:9px;">${thermalCustomerHtml(doc, true) || '<span></span>'}${paymentModeRow(doc)}</div>
+    ${doc.flags.showCustomerDetails && (doc.partyPhone || doc.partyGstin || doc.partyAddress) ? `<div style="font-size:7.8px;color:#334155;">${[doc.partyAddress, doc.partyPhone ? `Ph: ${doc.partyPhone}` : '', doc.partyGstin ? `GSTIN: ${doc.partyGstin}` : ''].filter(Boolean).map(escapeHtml).join(' • ')}</div>` : ''}
     <div class="dash"></div>
     <table><thead><tr style="border-bottom:1px solid #000;"><th style="text-align:left;">Item</th><th>Qty</th><th class="num">Rate</th><th class="num">Amt</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="dash"></div>
@@ -212,13 +236,13 @@ function renderCompact(doc: NormalizedPrintDocument): string {
     ${thermalNoticesHtml(doc)}
     <div style="font-size:8.5px;margin:3px 0;">
       <div>Date : ${escapeHtml(doc.date)}${doc.time ? `, ${escapeHtml(doc.time)}` : ''}</div>
-      <div style="font-weight:800;margin-top:1px;">${escapeHtml(doc.partyName)}</div>
+      ${thermalCustomerHtml(doc)}
       <div>Bill No: ${escapeHtml(doc.invoiceNo)}</div>
       ${doc.flags.showPaymentMode && doc.paymentMode ? `<div>Payment Mode: ${escapeHtml(doc.paymentMode)}</div>` : ''}
     </div>
     <div class="dot"></div>
     <table><thead><tr><th style="text-align:left;">Item</th><th class="ctr">Qty</th><th class="num">Amt</th></tr></thead>
-      <tbody>${doc.items.map((it) => `<tr><td>${itemLabel(doc, it)}${itemSubMeta(doc, it)}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num">${num(doc, it.total)}</td></tr>`).join('')}</tbody>
+      <tbody>${doc.items.map((it) => `<tr><td>${itemLabel(doc, it)}${itemSubMeta(doc, it, { showRate: true, showGstRate: true })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num">${num(doc, it.total)}</td></tr>`).join('')}</tbody>
     </table>
     <div class="dot"></div>
     ${doc.flags.showTotalQty ? `<div style="display:flex;justify-content:space-between;font-size:9px;font-weight:700;"><span>Sub Total</span><span>${doc.totalQty}</span><span>${num(doc, doc.hsnMatrix.totalTaxable || doc.subTotal)}</span></div>` : ''}
@@ -247,6 +271,7 @@ function renderMinimal(doc: NormalizedPrintDocument): string {
     </div>
     ${thermalNoticesHtml(doc)}
     <div style="display:flex;justify-content:space-between;font-size:8.8px;margin:4px 0;"><span>Bill No: ${escapeHtml(doc.invoiceNo)}</span><span>Date: ${escapeHtml(doc.date)}</span></div>
+    ${thermalCustomerHtml(doc)}
     ${doc.flags.showPaymentMode && doc.paymentMode ? `<div style="font-size:8px;margin-bottom:2px;">Mode: <b>${escapeHtml(doc.paymentMode)}</b></div>` : ''}
     <div class="dash"></div>
     <table>
@@ -279,10 +304,11 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
     <div class="solid"></div>
     <div style="display:flex;justify-content:space-between;font-size:8.5px;"><span><b>Invoice No:</b> ${escapeHtml(doc.invoiceNo)}</span><span>${escapeHtml(doc.date)}${doc.time ? ` ${escapeHtml(doc.time)}` : ''}</span></div>
     <div style="font-size:8.5px;margin:3px 0;line-height:1.35;">
-      <div><b>BILL TO:</b> ${escapeHtml(doc.partyName)}</div>
+      ${doc.flags.showCustomerDetails ? `<div><b>BILL TO:</b> ${escapeHtml(doc.partyName)}</div>
       ${doc.partyAddress ? `<div>Address: ${escapeHtml(doc.partyAddress)}</div>` : ''}
+      ${doc.partyPhone ? `<div>Ph: ${escapeHtml(doc.partyPhone)}</div>` : ''}
       ${doc.partyGstin ? `<div>GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}
-      ${doc.placeOfSupply ? `<div>Place of Supply: ${escapeHtml(doc.placeOfSupply)}</div>` : ''}
+      ${doc.placeOfSupply ? `<div>Place of Supply: ${escapeHtml(doc.placeOfSupply)}</div>` : ''}` : ''}
       ${doc.flags.showPaymentMode && doc.paymentMode ? `<div>Mode: <b>${escapeHtml(doc.paymentMode)}</b></div>` : ''}
     </div>
     <div class="solid"></div>
@@ -335,10 +361,10 @@ function renderAsciiMatrix(doc: NormalizedPrintDocument): string {
     <div style="display:flex;justify-content:space-between;font-size:8.2px;"><span>INVOICE #: ${escapeHtml(doc.invoiceNo)}</span><span>DATE: ${escapeHtml(doc.date)}</span></div>
     ${doc.flags.showPaymentMode && doc.paymentMode ? `<div style="font-size:8px;">MODE: ${escapeHtml(doc.paymentMode)}</div>` : ''}
     <div class="ctr" style="font-size:8px;margin:2px 0;">======= BILLED TO =======</div>
-    <div style="font-size:8.2px;">Name : ${escapeHtml(doc.partyName)}</div>
+    ${doc.flags.showCustomerDetails ? `<div style="font-size:8.2px;">Name : ${escapeHtml(doc.partyName)}</div>
     ${doc.partyEmail ? `<div style="font-size:8.2px;">Email : ${escapeHtml(doc.partyEmail)}</div>` : ''}
     ${doc.partyPhone ? `<div style="font-size:8.2px;">Phone : ${escapeHtml(doc.partyPhone)}</div>` : ''}
-    ${doc.partyGstin ? `<div style="font-size:8.2px;">GSTIN : ${escapeHtml(doc.partyGstin)}</div>` : ''}
+    ${doc.partyGstin ? `<div style="font-size:8.2px;">GSTIN : ${escapeHtml(doc.partyGstin)}</div>` : ''}` : ''}
     <div style="border-top:1px dashed #000;border-bottom:1px dashed #000;margin:3px 0;padding:2px 0;font-size:8px;">
       <table>
         <thead><tr style="border-bottom:1px dashed #000;"><th style="text-align:left;">Items${doc.flags.showHsn ? '<br/>HSN' : ''}<br/>Rate</th><th class="num">${!doc.isComposition && doc.flags.showTaxBreakup ? 'Taxable<br/>+ GST' : 'Taxable'}</th><th class="num">Total</th></tr></thead>
@@ -350,7 +376,7 @@ function renderAsciiMatrix(doc: NormalizedPrintDocument): string {
                   ${itemLabel(doc, it)} x${qtyWithUnit(doc, it)}
                   ${doc.flags.showHsn && it.hsn ? `<br/>HSN : ${escapeHtml(it.hsn)}` : ''}
                   <br/>Rate: ${num(doc, it.rate)}
-                  ${doc.flags.showMrp && it.mrp > it.rate ? `<br/>MRP: ${num(doc, it.mrp)}` : ''}
+                  ${doc.flags.showMrp && it.mrp > 0 ? `<br/>MRP: ${num(doc, it.mrp)}` : ''}
                   ${doc.flags.showDiscount && it.discountAmt > 0.001 ? `<br/>Disc: -${num(doc, it.discountAmt)}` : ''}
                 </td>
                 <td class="num">${num(doc, it.taxable)}${!doc.isComposition && doc.flags.showTaxBreakup && it.taxRate > 0 ? `<br/>+ ${it.taxRate.toFixed(2)} %` : ''}</td>
@@ -390,8 +416,9 @@ function renderBoldHeader(doc: NormalizedPrintDocument): string {
     ${thermalNoticesHtml(doc)}
     <div class="ctr" style="margin:4px 0;"><span style="border:1.5px solid #000;border-radius:10px;padding:1px 8px;font-weight:900;font-size:10px;">BILL #${escapeHtml(doc.invoiceNo)}</span></div>
     <div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>${escapeHtml(doc.date)}</span>${paymentModeRow(doc)}</div>
+    ${thermalCustomerHtml(doc)}
     <div style="border-top:2px solid #000;border-bottom:2px solid #000;margin:4px 0;padding:2px 0;">
-      <table><tbody>${doc.items.map((it) => `<tr><td><b>${itemLabel(doc, it)}</b>${itemSubMeta(doc, it, { showGstRate: true })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num"><b>${num(doc, it.total)}</b></td></tr>`).join('')}</tbody></table>
+      <table><tbody>${doc.items.map((it) => `<tr><td><b>${itemLabel(doc, it)}</b>${itemSubMeta(doc, it, { showRate: true, showGstRate: true })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num"><b>${num(doc, it.total)}</b></td></tr>`).join('')}</tbody></table>
     </div>
     ${totalQtyRow(doc)}
     ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>Discount</span><span>-${num(doc, doc.discountTotal)}</span></div>` : ''}
@@ -421,9 +448,9 @@ function renderSupermarketCard(doc: NormalizedPrintDocument): string {
       <div style="display:flex;justify-content:space-between;"><span>Bill #: <b>${escapeHtml(doc.invoiceNo)}</b></span><span>${escapeHtml(doc.date)}</span></div>
       <div style="display:flex;justify-content:space-between;">${paymentModeRow(doc) || '<span></span>'}<span>Status: <b>${doc.paymentStatus}</b></span></div>
     </div>
-    <div style="background:#f1f5f9;border-radius:4px;padding:3px 5px;font-size:8.5px;margin-bottom:4px;"><b>Billing To:</b> ${escapeHtml(doc.partyName)}</div>
+    ${doc.flags.showCustomerDetails ? `<div style="background:#f1f5f9;border-radius:4px;padding:3px 5px;font-size:8.5px;margin-bottom:4px;"><b>Billing To:</b> ${escapeHtml(doc.partyName)}${doc.partyPhone ? ` • Ph: ${escapeHtml(doc.partyPhone)}` : ''}${doc.partyGstin ? ` • GSTIN: ${escapeHtml(doc.partyGstin)}` : ''}</div>` : ''}
     <table><thead><tr style="background:#e2e8f0;"><th style="text-align:left;padding:2px;">Item</th><th class="ctr">Qty</th><th class="num">Amt</th></tr></thead>
-      <tbody>${doc.items.map((it) => `<tr><td style="padding:2px;"><b>${itemLabel(doc, it)}</b>${itemSubMeta(doc, it, { showGstRate: true })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num"><b>${num(doc, it.total)}</b></td></tr>`).join('')}</tbody>
+      <tbody>${doc.items.map((it) => `<tr><td style="padding:2px;"><b>${itemLabel(doc, it)}</b>${itemSubMeta(doc, it, { showRate: true, showGstRate: true })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num"><b>${num(doc, it.total)}</b></td></tr>`).join('')}</tbody>
     </table>
     ${totalQtyRow(doc)}
     ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>Discount</span><span>-${num(doc, doc.discountTotal)}</span></div>` : ''}
@@ -446,10 +473,10 @@ function renderBillOfSupply(doc: NormalizedPrintDocument): string {
     </div>
     <div data-testid="bill-of-supply-notice" style="font-size:7.4px;text-align:center;border:1px dashed #000;padding:2px;margin:3px 0;">${escapeHtml(notice)}</div>
     <div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>Bill: ${escapeHtml(doc.invoiceNo)}</span><span>${escapeHtml(doc.date)}</span></div>
-    <div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>${escapeHtml(doc.partyName)}</span>${paymentModeRow(doc)}</div>
+    <div style="display:flex;justify-content:space-between;font-size:8.5px;">${thermalCustomerHtml(doc, true) || '<span></span>'}${paymentModeRow(doc)}</div>
     <div class="dash"></div>
     <table><thead><tr style="border-bottom:1px solid #000;"><th style="text-align:left;">Item</th><th class="ctr">Qty</th><th class="num">Amount</th></tr></thead>
-      <tbody>${doc.items.map((it) => `<tr><td>${itemLabel(doc, it)}${itemSubMeta(doc, it, { showGstRate: false })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num">${num(doc, it.total)}</td></tr>`).join('')}</tbody>
+      <tbody>${doc.items.map((it) => `<tr><td>${itemLabel(doc, it)}${itemSubMeta(doc, it, { showRate: true, showGstRate: false })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num">${num(doc, it.total)}</td></tr>`).join('')}</tbody>
     </table>
     <div class="dash"></div>
     ${totalQtyRow(doc)}
