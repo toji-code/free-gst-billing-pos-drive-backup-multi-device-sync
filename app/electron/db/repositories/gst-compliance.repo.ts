@@ -107,7 +107,10 @@ export function normalizeGstUqc(rawUqc: string | null | undefined): string {
   const clean = String(rawUqc || '').trim().toUpperCase().replace(/[^A-Z.]/g, '');
   if (!clean) return 'OTH';
   if (GST_UQC_ALIASES[clean]) return GST_UQC_ALIASES[clean];
-  if (GST_STANDARD_UQCS.has(clean)) return clean;
+  const stripped = clean.replace(/\./g, '');
+  if (!stripped) return 'OTH';
+  if (GST_UQC_ALIASES[stripped]) return GST_UQC_ALIASES[stripped];
+  if (GST_STANDARD_UQCS.has(stripped)) return stripped;
   return 'OTH';
 }
 

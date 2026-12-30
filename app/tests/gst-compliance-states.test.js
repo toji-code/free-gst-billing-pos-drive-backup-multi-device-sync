@@ -21,6 +21,7 @@ const {
 
 const {
   GstComplianceRepository,
+  normalizeGstUqc,
 } = require('../dist-electron/electron/db/repositories/gst-compliance.repo.js');
 
 test('GST_STATES ordering prevents JS integer-key Bihar-first fallback', () => {
@@ -523,4 +524,13 @@ test('GSTR-4 / CMP-08 summary computes composition tax + inward RCM cash liabili
   assert.equal(gstr4.totalCashPayable.total, 1100);
 
   db.close();
+});
+
+test('normalizeGstUqc strips trailing punctuation (Pcs., No., Kg.) while preserving dotted aliases (SQ.FT, SQ.M)', () => {
+  assert.equal(normalizeGstUqc('Pcs.'), 'PCS');
+  assert.equal(normalizeGstUqc('No.'), 'NOS');
+  assert.equal(normalizeGstUqc('Kg.'), 'KGS');
+  assert.equal(normalizeGstUqc('Btl.'), 'BTL');
+  assert.equal(normalizeGstUqc('SQ.FT'), 'SQF');
+  assert.equal(normalizeGstUqc('SQ.M'), 'SQM');
 });

@@ -102,3 +102,18 @@ test('default print config enables directPrintByDefault and configures default r
   assert.equal(DEFAULT_MODULE_ROUTING.sale, 'thermal');
   assert.equal(resolvePrintRouteForModule(DEFAULT_PRINT_CONFIG, 'reports').mode, 'normal');
 });
+
+test('buildThermalEscPosBuffer emits at most 1-2 leading newlines after ESC @ (compact 2-line top gap)', () => {
+  for (const theme of ['thermal_gst_pro_boxed', 'thermal_gst_detailed', 'thermal_compact', 'thermal_minimal', 'thermal_ascii_matrix', 'thermal_supermarket_card', 'thermal_bill_of_supply']) {
+    const buf = buildThermalEscPosBuffer(SAMPLE_DOC, { rollWidth: '80mm', thermalTheme: theme });
+    assert.equal(buf[0], 0x1b);
+    assert.equal(buf[1], 0x40);
+    // Count consecutive LF bytes immediately following ESC @ before printable content
+    let leadingLfs = 0;
+    for (let i = 2; i < buf.length && i < 20; i++) {
+      if (buf[i] === 0x0a) leadingLfs++;
+      else if (buf[i] >= 0x21 && buf[i] <= 0x7e) break;
+    }
+    assert.ok(leadingLfs <= 2, `${theme} emitted ${leadingLfs} leading newlines after ESC @`);
+  }
+});

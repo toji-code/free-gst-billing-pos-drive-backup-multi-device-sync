@@ -286,7 +286,7 @@ export class PrintService {
         return {
           success: false,
           printerUsed: '',
-          error: 'No thermal printer installed or selected. Please configure a printer in Settings → Print Settings.',
+          error: 'No default printer found. Select a printer in Print & Templates.',
         };
       }
     }
@@ -345,7 +345,7 @@ export class PrintService {
         return {
           success: false,
           printerUsed: '',
-          error: 'No printer installed or selected. Please configure a printer in Settings → Print Settings.',
+          error: 'No default printer found. Select a printer in Print & Templates.',
         };
       }
     }
@@ -401,20 +401,29 @@ export class PrintService {
     try {
       printWindow = await createHiddenRenderWindow(htmlContent);
 
-      // Guard against spooling to an unknown/missing deviceName (prevents wrong-driver garbage pages)
+      // Guard against spooling to an unknown/missing deviceName (prevents wrong-driver garbage pages & silent '' failures on Windows)
       const requestedDevice = String(options.deviceName || '').trim();
+      const installed = await printWindow.webContents.getPrintersAsync();
       if (requestedDevice) {
-        const installed = await printWindow.webContents.getPrintersAsync();
         const found = installed.find(
           (p) => p.name === requestedDevice || p.displayName === requestedDevice
         );
         if (!found) {
           return {
             success: false,
-            error: `Configured printer "${requestedDevice}" not found. Please select a printer in Settings → Print Settings.`,
+            error: `Configured printer "${requestedDevice}" not found. Please select a printer in Print & Templates.`,
           };
         }
         options = { ...options, deviceName: found.name };
+      } else {
+        const defPrinter = installed.find((p) => Boolean((p as any).isDefault)) || installed[0];
+        if (!defPrinter?.name) {
+          return {
+            success: false,
+            error: 'No default printer found. Select a printer in Print & Templates.',
+          };
+        }
+        options = { ...options, deviceName: defPrinter.name };
       }
 
       let pageSize = resolveElectronPrintPageSize(options);

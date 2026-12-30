@@ -695,7 +695,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
         </tbody>
         <tfoot>
           <tr style="background:${softTint};font-weight:900;font-size:${fontBase};">
-            <td colspan="${leadSpan}" style="border:1px solid ${borderCol};padding:${cellPad};text-align:center;">Total</td>
+            <td colspan="${leadSpan}" style="border:1px solid ${borderCol};padding:${cellPad};padding-right:6px;text-align:right;">Total</td>
             <td class="num" style="border:1px solid ${borderCol};padding:${cellPad};">${f.showTotalQty ? doc.totalQty : ''}</td>
             <td style="border:1px solid ${borderCol};"></td>
             <td class="num" style="border:1px solid ${borderCol};padding:${cellPad};">${num(doc, doc.items.reduce((s, i) => s + i.qty * i.rate, 0))}</td>
