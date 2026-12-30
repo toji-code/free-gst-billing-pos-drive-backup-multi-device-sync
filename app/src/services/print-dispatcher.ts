@@ -195,6 +195,13 @@ export interface ActiveCompanyPrintMeta {
   state?: string;
   logoDataUrl?: string;
   upiId?: string;
+  gstRegistrationType?: string;
+  isComposition?: boolean;
+  tax_gst_registration_type?: string;
+  tax_composition_scheme?: string;
+  cin?: string;
+  tagline?: string;
+  website?: string;
 }
 
 /**
@@ -230,6 +237,12 @@ export function resolveActiveCompanyPrintMeta(
   const upiId = String(
     s.business_upi_id || activeCompany?.upiId || ''
   ).trim();
+  const gstRegistrationType = String(
+    s.tax_gst_registration_type || activeCompany?.gstRegistrationType || ''
+  ).trim();
+  const isComposition =
+    gstRegistrationType.toLowerCase() === 'composition' ||
+    s.tax_composition_scheme === '1';
 
   return {
     name,
@@ -240,6 +253,13 @@ export function resolveActiveCompanyPrintMeta(
     state: state || undefined,
     logoDataUrl: logoDataUrl || undefined,
     upiId: upiId || undefined,
+    gstRegistrationType: gstRegistrationType || undefined,
+    isComposition,
+    tax_gst_registration_type: gstRegistrationType || undefined,
+    tax_composition_scheme: s.tax_composition_scheme || undefined,
+    cin: String(s.company_cin || activeCompany?.cin || '').trim() || undefined,
+    tagline: String(s.company_tagline || activeCompany?.tagline || '').trim() || undefined,
+    website: String(s.company_website || activeCompany?.website || '').trim() || undefined,
   };
 }
 
@@ -274,6 +294,12 @@ export interface ThermalDocumentPayload {
   date: string;
   partyName?: string;
   paymentMode?: string;
+  originalInvoiceNo?: string;
+  originalInvoiceDate?: string;
+  isInterState?: boolean;
+  isUtgst?: boolean;
+  isComposition?: boolean;
+  reverseCharge?: boolean;
   lines: Array<{
     name: string;
     qty: number;
@@ -288,9 +314,13 @@ export interface ThermalDocumentPayload {
   subtotal?: number;
   discountAmount?: number;
   taxAmount?: number;
+  cessAmount?: number;
   grandTotal: number;
   paidAmount?: number;
+  cashTendered?: number;
   balanceDue?: number;
+  previousBalance?: number;
+  currentBalance?: number;
   youSaved?: number;
   greetingText?: string;
   footerNote?: string;
@@ -419,6 +449,21 @@ export function mapToThermalDoc(
   });
 
   const explicitSaved = Number(txn.you_saved ?? data?.youSaved ?? 0) || undefined;
+  const isComposition = Boolean(
+    company?.isComposition ||
+      company?.tax_composition_scheme === '1' ||
+      txn.is_composition ||
+      String(company?.gstRegistrationType || company?.tax_gst_registration_type || '').toLowerCase() === 'composition'
+  );
+  const posRaw = String(txn.txn_place_of_supply || txn.placeOfSupply || txn.customer_state || company?.state || '').trim();
+  const normCmp = (s: string) => s.toLowerCase().replace(/^\d{1,2}\s*[-–—]\s*/, '').trim();
+  const isInterState =
+    !isComposition &&
+    ((Number(txn.txn_igst_amount) || 0) > 0.01 ||
+      Boolean(company?.state && posRaw && normCmp(company.state) !== normCmp(posRaw)));
+  const posCode = (posRaw.match(/^(\d{2})/) || [])[1] || '';
+  const isUtgst = !isComposition && !isInterState && ['04', '26', '31', '35', '38'].includes(posCode);
+  const prevBal = Number(txn.previous_balance ?? txn.party_previous_balance ?? 0) || 0;
 
   return {
     companyName,
@@ -428,18 +473,28 @@ export function mapToThermalDoc(
     companyGstin: company?.gstin || undefined,
     companyState: company?.state || undefined,
     companyLogoDataUrl: company?.logoDataUrl || undefined,
-    title: String(data?.title || txn.title || 'TAX INVOICE'),
+    title: String(data?.title || txn.title || (isComposition ? 'BILL OF SUPPLY' : 'TAX INVOICE')),
     refNumber: String(txn.txn_ref_number_char || txn.refNumber || 'DOC'),
     date: String(txn.txn_date || txn.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
     partyName: txn.party_name || txn.full_name || data?.partyName || undefined,
     paymentMode,
+    originalInvoiceNo: String(txn.original_invoice_no || txn.txn_original_invoice_no || '').trim() || undefined,
+    originalInvoiceDate: String(txn.original_invoice_date || txn.txn_original_invoice_date || '').slice(0, 10) || undefined,
+    isInterState,
+    isUtgst,
+    isComposition,
+    reverseCharge: Boolean(txn.txn_reverse_charge || txn.reverseCharge),
     lines: mappedLines,
     subtotal: Number(txn.txn_sub_total ?? txn.subtotal ?? grandTotal) || grandTotal,
     discountAmount: billDiscount,
-    taxAmount: Number(txn.txn_tax_amount ?? txn.taxAmount ?? 0) || 0,
+    taxAmount: isComposition ? 0 : Number(txn.txn_tax_amount ?? txn.taxAmount ?? 0) || 0,
+    cessAmount: isComposition ? 0 : Number(txn.txn_cess_amount ?? txn.cessAmount ?? 0) || 0,
     grandTotal,
     paidAmount,
+    cashTendered: Number(txn.cash_tendered ?? txn.tenderedAmount ?? paidAmount) || undefined,
     balanceDue,
+    previousBalance: prevBal || undefined,
+    currentBalance: txn.current_balance != null ? Number(txn.current_balance) || 0 : prevBal ? prevBal + balanceDue : undefined,
     youSaved: computeInvoiceSavings(mappedLines, billDiscount, explicitSaved),
     greetingText: greetingText || undefined,
     footerNote: cleanFooter || undefined,
@@ -520,7 +575,7 @@ export function buildDeterministicPrintHtml(
     config.thermalCustomWidthMm
   );
 
-  // Route canonical new 10 Regular + 7 Thermal templates through the modular print-templates engine
+  // Route canonical 11 Regular + 8 Thermal templates through the modular print-templates engine
   const isCanonicalNewRegular = !isThermal && String(regularTpl).startsWith('regular_');
   const isCanonicalNewThermal = isThermal && String(thermalTpl).startsWith('thermal_');
   if (isCanonicalNewRegular || isCanonicalNewThermal) {
@@ -759,6 +814,9 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
         showTotalQty: config.thermalShowTotalQty !== false,
         showDecimal: config.thermalShowDecimal !== false,
         showTaxBreakup: Boolean(config.thermalShowTax),
+        showPreviousBalance: Boolean(config.thermalShowPrevBalance ?? config.showPreviousBalance),
+        showCashTendered: Boolean(config.showCashTendered),
+        showCess: config.showCess !== false,
         showFooterNote: config.showFooterNote !== false,
         showGreeting: config.thermalShowGreeting !== false,
         copies,

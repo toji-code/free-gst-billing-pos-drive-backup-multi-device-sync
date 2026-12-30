@@ -1,3 +1,87 @@
+import { isInterStateGstSupply, isUtgstSupply, resolveIndianStateCode } from '../../utils/gst-calculator';
+import { normalizeGstState } from '../../utils/gst-states';
+
+export { isInterStateGstSupply, isUtgstSupply, resolveIndianStateCode, normalizeGstState };
+
+const GST_STANDARD_UQCS = new Set([
+  'BAG', 'BAL', 'BDL', 'BKL', 'BOU', 'BOX', 'BTL', 'BUN', 'CAN', 'CBM', 'CCM',
+  'CMS', 'CTN', 'DOZ', 'DRM', 'GGK', 'GMS', 'GRS', 'GYD', 'KGS', 'KLR', 'KME',
+  'LTR', 'MLT', 'MTR', 'MTS', 'NOS', 'OTH', 'PAC', 'PCS', 'PRS', 'QTL', 'ROL',
+  'SET', 'SQF', 'SQM', 'SQY', 'TBS', 'TGM', 'THD', 'TON', 'TUB', 'UGS', 'UNT', 'YDS',
+]);
+
+const GST_UQC_ALIASES: Record<string, string> = {
+  PC: 'PCS',
+  PIECE: 'PCS',
+  PIECES: 'PCS',
+  NO: 'NOS',
+  NUM: 'NOS',
+  NUMBER: 'NOS',
+  NUMBERS: 'NOS',
+  EA: 'PCS',
+  EACH: 'PCS',
+  BAGS: 'BAG',
+  KG: 'KGS',
+  KILO: 'KGS',
+  KILOGRAM: 'KGS',
+  KILOGRAMS: 'KGS',
+  GM: 'GMS',
+  GRAM: 'GMS',
+  GRAMS: 'GMS',
+  L: 'LTR',
+  LT: 'LTR',
+  LTRS: 'LTR',
+  LITER: 'LTR',
+  LITERS: 'LTR',
+  LITRE: 'LTR',
+  LITRES: 'LTR',
+  ML: 'MLT',
+  M: 'MTR',
+  MT: 'TON',
+  MTRS: 'MTR',
+  METER: 'MTR',
+  METERS: 'MTR',
+  METRE: 'MTR',
+  METRES: 'MTR',
+  SQMTR: 'SQM',
+  'SQ.M': 'SQM',
+  SQFT: 'SQF',
+  'SQ.FT': 'SQF',
+  BOXES: 'BOX',
+  BX: 'BOX',
+  BOTTLE: 'BTL',
+  BOTTLES: 'BTL',
+  BOTTEL: 'BTL',
+  CANS: 'CAN',
+  CARTON: 'CTN',
+  CTNS: 'CTN',
+  DOZEN: 'DOZ',
+  PACK: 'PAC',
+  PACKS: 'PAC',
+  PKT: 'PAC',
+  PKTS: 'PAC',
+  PACKET: 'PAC',
+  ROLL: 'ROL',
+  ROLLS: 'ROL',
+  SETS: 'SET',
+  TONS: 'TON',
+  UNIT: 'UNT',
+  UNITS: 'UNT',
+  QUINTAL: 'QTL',
+  PAIR: 'PRS',
+  PAIRS: 'PRS',
+  TUBE: 'TUB',
+  STRIP: 'PAC',
+};
+
+export function normalizePrintUqc(rawUqc?: string | null): string {
+  const clean = String(rawUqc || '').trim().toUpperCase().replace(/[^A-Z.]/g, '');
+  if (!clean) return '';
+  if (GST_UQC_ALIASES[clean]) return GST_UQC_ALIASES[clean];
+  if (GST_STANDARD_UQCS.has(clean)) return clean;
+  return 'OTH';
+}
+
 export interface HsnMatrixRow {
   hsn: string;
   taxRate: number;
@@ -6,8 +90,11 @@ export interface HsnMatrixRow {
   cgst: number;
   sgstRate: number;
   sgst: number;
+  utgstRate: number;
+  utgst: number;
   igstRate: number;
   igst: number;
+  cess: number;
   totalTax: number;
 }
 
@@ -16,7 +103,9 @@ export interface HsnMatrixResult {
   totalTaxable: number;
   totalCgst: number;
   totalSgst: number;
+  totalUtgst: number;
   totalIgst: number;
+  totalCess: number;
   totalTax: number;
 }
 
@@ -29,10 +118,12 @@ export interface SlabSummaryRow {
 export interface NormalizedTemplateLineItem {
   index: number;
   name: string;
+  description: string;
   code: string;
   hsn: string;
   size: string;
   batch: string;
+  imageUrl: string;
   qty: number;
   unit: string;
   mrp: number;
@@ -42,6 +133,15 @@ export interface NormalizedTemplateLineItem {
   taxRate: number;
   taxable: number;
   taxAmt: number;
+  cessAmt: number;
+  total: number;
+}
+
+export interface ExtraChargesBreakdown {
+  freight: number;
+  insurance: number;
+  packing: number;
+  other: number;
   total: number;
 }
 
@@ -64,6 +164,21 @@ export interface PrintToggleFlags {
   showUpiQr: boolean;
   showFooterNote: boolean;
   showGreeting: boolean;
+  // 14 new structural & compliance flags
+  showShipTo: boolean;
+  showTransportDetails: boolean;
+  showReverseCharge: boolean;
+  showIrnBlock: boolean;
+  showAmountInWords: boolean;
+  showTaxInWords: boolean;
+  showPreviousBalance: boolean;
+  showExtraCharges: boolean;
+  showCopyCheckboxes: boolean;
+  showDeclaration: boolean;
+  showCustomerSignature: boolean;
+  showItemImage: boolean;
+  showCashTendered: boolean;
+  showCess: boolean;
 }
 
 export interface NormalizedPrintDocument {
@@ -74,11 +189,20 @@ export interface NormalizedPrintDocument {
   date: string;
   time: string;
   dueDate: string;
+  originalInvoiceNo: string;
+  originalInvoiceDate: string;
   placeOfSupply: string;
+  placeOfSupplyCode: string;
   paymentMode: string;
   paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID';
   reverseCharge: boolean;
+  reverseChargeNotice: string;
+  isComposition: boolean;
+  compositionNotice: string;
   isInterState: boolean;
+  isUtgst: boolean;
+  stateTaxLabel: 'IGST' | 'UTGST' | 'SGST';
+  stateTaxFullLabel: 'Integrated Tax' | 'UT Tax' | 'State Tax';
   isPurchaseDoc: boolean;
 
   companyName: string;
@@ -90,7 +214,9 @@ export interface NormalizedPrintDocument {
   companyGstin: string;
   companyPan: string;
   companyState: string;
+  companyStateCode: string;
   companyFssai: string;
+  companyCin: string;
   companyLogoUrl: string;
   signatureUrl: string;
 
@@ -102,22 +228,30 @@ export interface NormalizedPrintDocument {
   partyPan: string;
   partyPin: string;
   partyState: string;
+  partyStateCode: string;
 
   shipToName: string;
   shipToAddress: string;
+  shipToGstin: string;
   shipToPin: string;
+  shipToState: string;
+  shipToStateCode: string;
 
   irn: string;
   ackNo: string;
   ackDate: string;
+  eInvoiceQrDataUrl: string;
   ewayBillNo: string;
   challanNo: string;
   challanDate: string;
   orderNo: string;
   orderDate: string;
+  supplierRef: string;
   transportName: string;
+  transportId: string;
   vehicleNo: string;
   dispatchDocNo: string;
+  destination: string;
   deliveryTerms: string;
 
   bankName: string;
@@ -133,9 +267,13 @@ export interface NormalizedPrintDocument {
   subTotal: number;
   discountTotal: number;
   extraCharges: number;
+  extraChargesBreakdown: ExtraChargesBreakdown;
+  cessTotal: number;
   roundOff: number;
   grandTotal: number;
   receivedAmount: number;
+  cashTendered: number;
+  changeReturn: number;
   balanceAmount: number;
   previousBalance: number;
   currentBalance: number;
@@ -150,6 +288,7 @@ export interface NormalizedPrintDocument {
   remark: string;
   footerNote: string;
   greetingText: string;
+  declarationText: string;
   signatureLabel: string;
   accentColor: string;
   paperSize?: 'A4' | 'A5';
@@ -205,6 +344,14 @@ function threeDigits(n: number): string {
   return twoDigits(rem);
 }
 
+function numberCore(n: number): string {
+  if (n < 100) return twoDigits(n);
+  if (n < 1000) return threeDigits(n);
+  const th = Math.floor(n / 1000);
+  const rem = n % 1000;
+  return `${numberCore(th)} Thousand${rem ? ' ' + threeDigits(rem) : ''}`;
+}
+
 export function numberToIndianWords(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.abs(amount) : 0;
   const rounded = Math.round(safe * 100) / 100;
@@ -231,14 +378,6 @@ export function numberToIndianWords(amount: number): string {
   return `${out} Only`;
 }
 
-function numberCore(n: number): string {
-  if (n < 100) return twoDigits(n);
-  if (n < 1000) return threeDigits(n);
-  const th = Math.floor(n / 1000);
-  const rem = n % 1000;
-  return `${numberCore(th)} Thousand${rem ? ' ' + threeDigits(rem) : ''}`;
-}
-
 export function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
@@ -254,8 +393,9 @@ export function fmtNum(n: number, decimals = 2): string {
 }
 
 export function buildHsnTaxMatrix(
-  items: Array<{ hsn?: string; taxRate?: number; taxable?: number; taxAmt?: number }>,
-  isInterState: boolean
+  items: Array<{ hsn?: string; taxRate?: number; taxable?: number; taxAmt?: number; cessAmt?: number }>,
+  isInterState: boolean,
+  isUtgst = false
 ): HsnMatrixResult {
   const map = new Map<string, HsnMatrixRow>();
   for (const it of items) {
@@ -263,17 +403,23 @@ export function buildHsnTaxMatrix(
     const taxRate = round2(Number(it.taxRate) || 0);
     const key = `${hsn}::${taxRate}`;
     const taxable = round2(Number(it.taxable) || 0);
-    const totalTax = round2(Number(it.taxAmt) || 0);
-    const cgst = isInterState ? 0 : round2(totalTax / 2);
-    const sgst = isInterState ? 0 : round2(totalTax - cgst);
-    const igst = isInterState ? totalTax : 0;
+    const gstTax = round2(Number(it.taxAmt) || 0);
+    const cess = round2(Number(it.cessAmt) || 0);
+    const cgst = isInterState ? 0 : round2(gstTax / 2);
+    const secondHalf = isInterState ? 0 : round2(gstTax - cgst);
+    const sgst = !isInterState && !isUtgst ? secondHalf : 0;
+    const utgst = !isInterState && isUtgst ? secondHalf : 0;
+    const igst = isInterState ? gstTax : 0;
+    const totalTax = round2(gstTax + cess);
 
     const prev = map.get(key);
     if (prev) {
       prev.taxable = round2(prev.taxable + taxable);
       prev.cgst = round2(prev.cgst + cgst);
       prev.sgst = round2(prev.sgst + sgst);
+      prev.utgst = round2(prev.utgst + utgst);
       prev.igst = round2(prev.igst + igst);
+      prev.cess = round2(prev.cess + cess);
       prev.totalTax = round2(prev.totalTax + totalTax);
     } else {
       map.set(key, {
@@ -282,10 +428,13 @@ export function buildHsnTaxMatrix(
         taxable,
         cgstRate: isInterState ? 0 : round2(taxRate / 2),
         cgst,
-        sgstRate: isInterState ? 0 : round2(taxRate / 2),
+        sgstRate: !isInterState && !isUtgst ? round2(taxRate / 2) : 0,
         sgst,
+        utgstRate: !isInterState && isUtgst ? round2(taxRate / 2) : 0,
+        utgst,
         igstRate: isInterState ? taxRate : 0,
         igst,
+        cess,
         totalTax,
       });
     }
@@ -297,19 +446,24 @@ export function buildHsnTaxMatrix(
     totalTaxable: round2(rows.reduce((s, r) => s + r.taxable, 0)),
     totalCgst: round2(rows.reduce((s, r) => s + r.cgst, 0)),
     totalSgst: round2(rows.reduce((s, r) => s + r.sgst, 0)),
+    totalUtgst: round2(rows.reduce((s, r) => s + r.utgst, 0)),
     totalIgst: round2(rows.reduce((s, r) => s + r.igst, 0)),
+    totalCess: round2(rows.reduce((s, r) => s + r.cess, 0)),
     totalTax: round2(rows.reduce((s, r) => s + r.totalTax, 0)),
   };
 }
 
 export function buildSlabSummary(
-  items: Array<{ taxRate?: number; taxAmt?: number }>,
-  isInterState: boolean
+  items: Array<{ taxRate?: number; taxAmt?: number; cessAmt?: number }>,
+  isInterState: boolean,
+  isUtgst = false
 ): SlabSummaryRow[] {
   const byRate = new Map<number, number>();
+  let totalCess = 0;
   for (const it of items) {
     const rate = round2(Number(it.taxRate) || 0);
     const tax = round2(Number(it.taxAmt) || 0);
+    totalCess = round2(totalCess + (Number(it.cessAmt) || 0));
     if (rate <= 0 && tax <= 0) continue;
     byRate.set(rate, round2((byRate.get(rate) || 0) + tax));
   }
@@ -321,15 +475,18 @@ export function buildSlabSummary(
     } else {
       const half = round2(rate / 2);
       const cgst = round2(total / 2);
-      const sgst = round2(total - cgst);
+      const second = round2(total - cgst);
       out.push({ label: `CGST@${half}%`, rate: half, amount: cgst });
-      out.push({ label: `SGST@${half}%`, rate: half, amount: sgst });
+      out.push({ label: `${isUtgst ? 'UTGST' : 'SGST'}@${half}%`, rate: half, amount: second });
     }
+  }
+  if (totalCess > 0.001) {
+    out.push({ label: 'Cess', rate: 0, amount: totalCess });
   }
   return out;
 }
 
-export function resolveDynamicDocTitle(txnType?: number, totalTax?: number): string {
+export function resolveDynamicDocTitle(txnType?: number, totalTax?: number, isComposition = false): string {
   const t = Number(txnType) || 1;
   if (t === 21) return 'CREDIT NOTE';
   if (t === 23) return 'DEBIT NOTE';
@@ -339,7 +496,7 @@ export function resolveDynamicDocTitle(txnType?: number, totalTax?: number): str
   if (t === 83) return 'PROFORMA INVOICE';
   if (t === 24) return 'SALE ORDER';
   if (t === 30) return 'DELIVERY CHALLAN';
-  if ((Number(totalTax) || 0) <= 0.001) return 'BILL OF SUPPLY';
+  if (isComposition || (Number(totalTax) || 0) <= 0.001) return 'BILL OF SUPPLY';
   return 'TAX INVOICE';
 }
 
@@ -399,54 +556,72 @@ export function basePrintCss(
   `;
 }
 
-export function renderHsnMatrixHtml(doc: NormalizedPrintDocument, accent = '#0f172a', headerBg = '#f8fafc'): string {
-  if (!doc.flags?.showTaxBreakup || !doc.hsnMatrix.rows.length) return '';
+export function renderHsnMatrixHtml(
+  doc: NormalizedPrintDocument,
+  accent = '#0f172a',
+  headerBg = '#f8fafc',
+  opts?: { borderColor?: string; tallyLabels?: boolean }
+): string {
+  if (doc.isComposition || !doc.flags?.showTaxBreakup || !doc.hsnMatrix.rows.length) return '';
   const isInter = doc.isInterState;
+  const isUt = doc.isUtgst;
+  const b = escapeHtml(opts?.borderColor || '#cbd5e1');
+  const showCess = Boolean(doc.flags?.showCess && doc.hsnMatrix.totalCess > 0.001);
+  const stateColTitle = opts?.tallyLabels
+    ? isUt ? 'UT Tax' : 'State Tax'
+    : isUt ? 'UTGST' : 'SGST';
+  const centralColTitle = opts?.tallyLabels ? 'Central Tax' : 'CGST';
+  const igstColTitle = opts?.tallyLabels ? 'Integrated Tax' : 'IGST';
+
   const rowsHtml = doc.hsnMatrix.rows
     .map(
       (r) => `<tr>
-        <td>${escapeHtml(r.hsn)}</td>
-        <td class="num">${fmtMoney(r.taxable)}</td>
+        <td style="border:1px solid ${b};padding:3px 5px;">${escapeHtml(r.hsn)}</td>
+        <td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(r.taxable)}</td>
         ${
           isInter
-            ? `<td class="num">${r.igstRate}%</td><td class="num">${fmtMoney(r.igst)}</td>`
-            : `<td class="num">${r.cgstRate}%</td><td class="num">${fmtMoney(r.cgst)}</td><td class="num">${r.sgstRate}%</td><td class="num">${fmtMoney(r.sgst)}</td>`
+            ? `<td class="num" style="border:1px solid ${b};padding:3px 5px;">${r.igstRate}%</td><td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(r.igst)}</td>`
+            : `<td class="num" style="border:1px solid ${b};padding:3px 5px;">${r.cgstRate}%</td><td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(r.cgst)}</td><td class="num" style="border:1px solid ${b};padding:3px 5px;">${isUt ? r.utgstRate : r.sgstRate}%</td><td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(isUt ? r.utgst : r.sgst)}</td>`
         }
-        <td class="num">${fmtMoney(r.totalTax)}</td>
+        ${showCess ? `<td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(r.cess)}</td>` : ''}
+        <td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(r.totalTax)}</td>
       </tr>`
     )
     .join('');
-  return `<table class="no-break" style="margin-top:6px;font-size:9.5px;border:1px solid #cbd5e1;">
+
+  return `<table class="no-break" style="margin-top:6px;font-size:9px;border:1px solid ${b};">
     <thead>
       <tr style="background:${escapeHtml(headerBg)};color:${escapeHtml(accent)};">
-        <th rowspan="2" style="border:1px solid #cbd5e1;padding:3px 5px;text-align:left;">HSN / SAC</th>
-        <th rowspan="2" style="border:1px solid #cbd5e1;padding:3px 5px;text-align:right;">Taxable Value</th>
+        <th rowspan="2" style="border:1px solid ${b};padding:3px 5px;text-align:left;">HSN / SAC</th>
+        <th rowspan="2" style="border:1px solid ${b};padding:3px 5px;text-align:right;">Taxable Value</th>
         ${
           isInter
-            ? `<th colspan="2" style="border:1px solid #cbd5e1;padding:3px 5px;text-align:center;">IGST</th>`
-            : `<th colspan="2" style="border:1px solid #cbd5e1;padding:3px 5px;text-align:center;">CGST</th><th colspan="2" style="border:1px solid #cbd5e1;padding:3px 5px;text-align:center;">SGST</th>`
+            ? `<th colspan="2" style="border:1px solid ${b};padding:3px 5px;text-align:center;">${igstColTitle}</th>`
+            : `<th colspan="2" style="border:1px solid ${b};padding:3px 5px;text-align:center;">${centralColTitle}</th><th colspan="2" style="border:1px solid ${b};padding:3px 5px;text-align:center;">${stateColTitle}</th>`
         }
-        <th rowspan="2" style="border:1px solid #cbd5e1;padding:3px 5px;text-align:right;">Total Tax</th>
+        ${showCess ? `<th rowspan="2" style="border:1px solid ${b};padding:3px 5px;text-align:right;">Cess</th>` : ''}
+        <th rowspan="2" style="border:1px solid ${b};padding:3px 5px;text-align:right;">Total Tax Amount</th>
       </tr>
       <tr style="background:${escapeHtml(headerBg)};color:${escapeHtml(accent)};">
         ${
           isInter
-            ? `<th style="border:1px solid #cbd5e1;padding:2px 4px;text-align:right;">Rate</th><th style="border:1px solid #cbd5e1;padding:2px 4px;text-align:right;">Amt</th>`
-            : `<th style="border:1px solid #cbd5e1;padding:2px 4px;text-align:right;">Rate</th><th style="border:1px solid #cbd5e1;padding:2px 4px;text-align:right;">Amt</th><th style="border:1px solid #cbd5e1;padding:2px 4px;text-align:right;">Rate</th><th style="border:1px solid #cbd5e1;padding:2px 4px;text-align:right;">Amt</th>`
+            ? `<th style="border:1px solid ${b};padding:2px 4px;text-align:right;">Rate</th><th style="border:1px solid ${b};padding:2px 4px;text-align:right;">Amount</th>`
+            : `<th style="border:1px solid ${b};padding:2px 4px;text-align:right;">Rate</th><th style="border:1px solid ${b};padding:2px 4px;text-align:right;">Amount</th><th style="border:1px solid ${b};padding:2px 4px;text-align:right;">Rate</th><th style="border:1px solid ${b};padding:2px 4px;text-align:right;">Amount</th>`
         }
       </tr>
     </thead>
     <tbody>
-      ${rowsHtml.replace(/<td/g, '<td style="border:1px solid #cbd5e1;padding:3px 5px;"')}
+      ${rowsHtml}
       <tr style="font-weight:700;background:#f8fafc;">
-        <td style="border:1px solid #cbd5e1;padding:3px 5px;">Total</td>
-        <td class="num" style="border:1px solid #cbd5e1;padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalTaxable)}</td>
+        <td style="border:1px solid ${b};padding:3px 5px;">Total</td>
+        <td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalTaxable)}</td>
         ${
           isInter
-            ? `<td style="border:1px solid #cbd5e1;"></td><td class="num" style="border:1px solid #cbd5e1;padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalIgst)}</td>`
-            : `<td style="border:1px solid #cbd5e1;"></td><td class="num" style="border:1px solid #cbd5e1;padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalCgst)}</td><td style="border:1px solid #cbd5e1;"></td><td class="num" style="border:1px solid #cbd5e1;padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalSgst)}</td>`
+            ? `<td style="border:1px solid ${b};"></td><td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalIgst)}</td>`
+            : `<td style="border:1px solid ${b};"></td><td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalCgst)}</td><td style="border:1px solid ${b};"></td><td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(isUt ? doc.hsnMatrix.totalUtgst : doc.hsnMatrix.totalSgst)}</td>`
         }
-        <td class="num" style="border:1px solid #cbd5e1;padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalTax)}</td>
+        ${showCess ? `<td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalCess)}</td>` : ''}
+        <td class="num" style="border:1px solid ${b};padding:3px 5px;">${fmtMoney(doc.hsnMatrix.totalTax)}</td>
       </tr>
     </tbody>
   </table>`;

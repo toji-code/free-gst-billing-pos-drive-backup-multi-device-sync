@@ -3,16 +3,19 @@ import { PurchaseTransaction } from './purchase';
 import { PaymentTransaction, ExpenseTransaction } from './payment';
 
 export type RegularThemeId =
-  | 'regular_classic_gst'
-  | 'regular_crimson_retail'
   | 'regular_corporate_teal'
+  | 'regular_visual_studio'
   | 'regular_tally_einvoice'
-  | 'regular_wave_premium'
-  | 'regular_sky_executive'
-  | 'regular_blueprint_grid'
   | 'regular_modern_garments'
+  | 'regular_sky_executive'
+  | 'regular_rule7_statutory'
+  | 'regular_simple_retail'
+  | 'regular_crimson_retail'
+  | 'regular_wave_premium'
   | 'regular_mono_laser'
   | 'regular_compact_a5'
+  | 'regular_classic_gst'
+  | 'regular_blueprint_grid'
   | 'tally'
   | 'modern'
   | 'minimal'
@@ -32,11 +35,12 @@ export type RegularThemeId =
 export type ThermalThemeId =
   | 'thermal_gst_detailed'
   | 'thermal_compact'
-  | 'thermal_bold_header'
   | 'thermal_minimal'
-  | 'thermal_ascii_matrix'
-  | 'thermal_supermarket_card'
   | 'thermal_gst_pro_boxed'
+  | 'thermal_ascii_matrix'
+  | 'thermal_bold_header'
+  | 'thermal_supermarket_card'
+  | 'thermal_bill_of_supply'
   | 'theme1'
   | 'theme2'
   | 'theme3'
@@ -202,6 +206,17 @@ export interface PrintConfig {
   showInvoiceTime: boolean;
   showPaymentTerms: boolean;
   showPreviousBalance: boolean;
+  showShipTo?: boolean;
+  showTransportDetails?: boolean;
+  showReverseCharge?: boolean;
+  showIrnBlock?: boolean;
+  showTaxInWords?: boolean;
+  showExtraCharges?: boolean;
+  showCopyCheckboxes?: boolean;
+  showDeclaration?: boolean;
+  showItemImage?: boolean;
+  showCashTendered?: boolean;
+  showCess?: boolean;
 
   // Item table columns
   colHsn: boolean;
@@ -353,6 +368,17 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   showInvoiceTime: false,
   showPaymentTerms: true,
   showPreviousBalance: true,
+  showShipTo: true,
+  showTransportDetails: true,
+  showReverseCharge: false,
+  showIrnBlock: false,
+  showTaxInWords: false,
+  showExtraCharges: true,
+  showCopyCheckboxes: false,
+  showDeclaration: true,
+  showItemImage: false,
+  showCashTendered: false,
+  showCess: true,
 
   colHsn: true,
   colMrp: true,

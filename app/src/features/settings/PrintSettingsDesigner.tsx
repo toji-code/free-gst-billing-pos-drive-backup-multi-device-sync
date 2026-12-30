@@ -36,7 +36,7 @@ import {
   getTemplateDisplayName,
   PrintTemplateGalleryModal,
 } from './PrintTemplateGalleryModal';
-import { ACCENT_PRESETS } from '../../services/print-templates/types';
+import { ACCENT_PRESETS, getTemplateDefinition } from '../../services/print-templates/types';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
 
@@ -684,43 +684,75 @@ export const PrintSettingsDesigner: React.FC = () => {
               )}
             </div>
 
-            {/* Card B & C: Header + Item Table Toggles */}
+            {/* Card B & C: Grouped Header, Legal, Party & Item Table Toggles */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1">Company Info / Header</h4>
-                <ToggleRow label="Company Name" checked={config.showCompanyName !== false} onChange={(v) => updateConfig({ showCompanyName: v })} />
-                <ToggleRow label="Address" checked={config.showCompanyAddress !== false} onChange={(v) => updateConfig({ showCompanyAddress: v })} />
-                <ToggleRow label="Phone Number" checked={config.showCompanyPhone !== false} onChange={(v) => updateConfig({ showCompanyPhone: v })} />
-                <ToggleRow label="GSTIN" checked={config.showCompanyGstin !== false} onChange={(v) => updateConfig({ showCompanyGstin: v })} />
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1">Header &amp; Legal</h4>
+                <ToggleRow label="Company Name" checked={config.showCompanyName !== false} onChange={(v) => persistConfig({ showCompanyName: v })} />
+                <ToggleRow label="Address" checked={config.showCompanyAddress !== false} onChange={(v) => persistConfig({ showCompanyAddress: v })} />
+                <ToggleRow label="Phone Number" checked={config.showCompanyPhone !== false} onChange={(v) => persistConfig({ showCompanyPhone: v })} />
+                <ToggleRow label="GSTIN" checked={config.showCompanyGstin !== false} onChange={(v) => persistConfig({ showCompanyGstin: v })} />
+                {activeTab === 'regular' && (
+                  <>
+                    <ToggleRow label="Copy Checkboxes" checked={Boolean(config.showCopyCheckboxes)} onChange={(v) => persistConfig({ showCopyCheckboxes: v })} />
+                    <ToggleRow label="IRN / e-Invoice Block" checked={Boolean(config.showIrnBlock)} onChange={(v) => persistConfig({ showIrnBlock: v })} />
+                  </>
+                )}
+                <ToggleRow label="Reverse Charge Notice" checked={Boolean(config.showReverseCharge)} onChange={(v) => persistConfig({ showReverseCharge: v })} />
               </div>
 
               <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1">Item Table &amp; Details</h4>
-                <ToggleRow label="S.No" checked={Boolean(config.thermalShowItemSNo)} onChange={(v) => updateConfig({ thermalShowItemSNo: v })} />
-                <ToggleRow label="HSN / SAC" checked={activeTab === 'thermal' ? Boolean(config.thermalShowHsn) : Boolean(config.colHsn)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowHsn: v } : { colHsn: v })} />
-                <ToggleRow label="MRP" checked={activeTab === 'thermal' ? Boolean(config.thermalShowMrp) : Boolean(config.colMrp)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowMrp: v } : { colMrp: v })} />
-                <ToggleRow label="Discount" checked={activeTab === 'thermal' ? Boolean(config.thermalShowDiscount) : Boolean(config.colDiscount)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowDiscount: v } : { colDiscount: v })} />
-                <ToggleRow label="Units" checked={config.thermalShowUnit !== false} onChange={(v) => updateConfig({ thermalShowUnit: v })} />
+                <ToggleRow label="S.No" checked={Boolean(config.thermalShowItemSNo)} onChange={(v) => persistConfig({ thermalShowItemSNo: v })} />
+                <ToggleRow label="HSN / SAC" checked={activeTab === 'thermal' ? Boolean(config.thermalShowHsn) : Boolean(config.colHsn)} onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowHsn: v } : { colHsn: v })} />
+                <ToggleRow label="MRP" checked={activeTab === 'thermal' ? Boolean(config.thermalShowMrp) : Boolean(config.colMrp)} onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowMrp: v } : { colMrp: v })} />
+                <ToggleRow label="Discount" checked={activeTab === 'thermal' ? Boolean(config.thermalShowDiscount) : Boolean(config.colDiscount)} onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowDiscount: v } : { colDiscount: v })} />
+                <ToggleRow label="Units" checked={config.thermalShowUnit !== false} onChange={(v) => persistConfig({ thermalShowUnit: v })} />
+                {activeTab === 'regular' && (
+                  <>
+                    <ToggleRow label="Item Thumbnail Slot" checked={Boolean(config.showItemImage)} onChange={(v) => persistConfig({ showItemImage: v })} />
+                    <ToggleRow label="Ship To / Consignee" checked={config.showShipTo !== false} onChange={(v) => persistConfig({ showShipTo: v })} />
+                    <ToggleRow label="Transport / E-Way" checked={config.showTransportDetails !== false} onChange={(v) => persistConfig({ showTransportDetails: v })} />
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Card D: Totals, Taxes & Savings */}
+            {/* Card D: Totals, Taxes, GST & Balances */}
             <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1">Totals, Taxes &amp; Savings</h4>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground pb-1">Totals, GST &amp; Balances</h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-                <ToggleRow label="Total Item Quantity" checked={config.thermalShowTotalQty !== false} onChange={(v) => updateConfig({ thermalShowTotalQty: v })} />
-                <ToggleRow label="Amount with Decimal" checked={config.thermalShowDecimal !== false} onChange={(v) => updateConfig({ thermalShowDecimal: v })} />
-                <ToggleRow label="Full GST Tax Breakup" checked={activeTab === 'thermal' ? Boolean(config.thermalShowTax) : Boolean(config.showTaxBreakup)} onChange={(v) => updateConfig(activeTab === 'thermal' ? { thermalShowTax: v } : { showTaxBreakup: v })} />
-                <ToggleRow label="You Saved Banner" checked={activeTab === 'thermal' ? Boolean(config.thermalShowYouSaved) : Boolean(config.showYouSaved)} onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowYouSaved: v } : { showYouSaved: v })} />
+                <ToggleRow label="Total Item Quantity" checked={config.thermalShowTotalQty !== false} onChange={(v) => persistConfig({ thermalShowTotalQty: v })} />
+                <ToggleRow label="Amount with Decimal" checked={config.thermalShowDecimal !== false} onChange={(v) => persistConfig({ thermalShowDecimal: v })} />
+                <ToggleRow label="Full GST Tax Breakup" checked={activeTab === 'thermal' ? Boolean(config.thermalShowTax) : Boolean(config.showTaxBreakup)} onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowTax: v } : { showTaxBreakup: v })} />
+                <ToggleRow label="GST Cess Column / Row" checked={config.showCess !== false} onChange={(v) => persistConfig({ showCess: v })} />
+                <ToggleRow
+                  label="Amount in Words"
+                  checked={activeTab === 'thermal' ? Boolean(config.thermalShowAmountInWords) : config.showAmountInWords !== false}
+                  onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowAmountInWords: v } : { showAmountInWords: v })}
+                />
                 {activeTab === 'regular' && (
-                  <ToggleRow
-                    label="Bank Account Details"
-                    checked={Boolean(config.showBankDetails)}
-                    onChange={(v) => persistConfig({ showBankDetails: v })}
-                  />
+                  <>
+                    <ToggleRow label="Tax Amount in Words" checked={Boolean(config.showTaxInWords)} onChange={(v) => persistConfig({ showTaxInWords: v })} />
+                    <ToggleRow label="Extra Charges Rows" checked={config.showExtraCharges !== false} onChange={(v) => persistConfig({ showExtraCharges: v })} />
+                    <ToggleRow
+                      label="Bank Account Details"
+                      checked={Boolean(config.showBankDetails)}
+                      onChange={(v) => persistConfig({ showBankDetails: v })}
+                    />
+                  </>
                 )}
+                <ToggleRow
+                  label="Previous / Current Balance"
+                  checked={activeTab === 'thermal' ? Boolean(config.thermalShowPrevBalance ?? config.showPreviousBalance) : Boolean(config.showPreviousBalance)}
+                  onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowPrevBalance: v, showPreviousBalance: v } : { showPreviousBalance: v })}
+                />
+                {activeTab === 'thermal' && (
+                  <ToggleRow label="Cash Tendered & Change" checked={Boolean(config.showCashTendered)} onChange={(v) => persistConfig({ showCashTendered: v })} />
+                )}
+                <ToggleRow label="You Saved Banner" checked={activeTab === 'thermal' ? Boolean(config.thermalShowYouSaved) : Boolean(config.showYouSaved)} onChange={(v) => persistConfig(activeTab === 'thermal' ? { thermalShowYouSaved: v } : { showYouSaved: v })} />
                 <ToggleRow label="Payment Mode" checked={config.thermalShowPaymentMode !== false} onChange={(v) => persistConfig({ thermalShowPaymentMode: v })} />
-                <ToggleRow label="UPI QR Code" checked={Boolean(config.showUpiQr)} onChange={(v) => updateConfig({ showUpiQr: v, thermalShowUpiQr: v })} />
+                <ToggleRow label="UPI QR Code" checked={Boolean(config.showUpiQr)} onChange={(v) => persistConfig({ showUpiQr: v, thermalShowUpiQr: v })} />
                 <div className="sm:col-span-2 text-[10.5px] text-muted-foreground pt-0.5">
                   {effectiveDefaultUpiId ? (
                     <span>
@@ -733,16 +765,23 @@ export const PrintSettingsDesigner: React.FC = () => {
               </div>
             </div>
 
-            {/* Card E: Footer Note & Single Closing Greeting */}
+            {/* Card E: Footer, Declaration & Signatures */}
             <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Footer &amp; Note</h4>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Footer &amp; Signatures</h4>
+
+              {activeTab === 'regular' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 pb-1 border-b border-border/50">
+                  <ToggleRow label="Declaration Block" checked={config.showDeclaration !== false} onChange={(v) => persistConfig({ showDeclaration: v })} />
+                  <ToggleRow label="Customer Signature" checked={Boolean(config.showCustomerSignature)} onChange={(v) => persistConfig({ showCustomerSignature: v })} />
+                </div>
+              )}
 
               {/* 1. Bill Note / Terms (Printed ABOVE the closing greeting) */}
               <div className="space-y-1.5">
                 <ToggleRow
                   label="Bill Note / Terms"
                   checked={config.showFooterNote !== false}
-                  onChange={(v) => updateConfig({ showFooterNote: v })}
+                  onChange={(v) => persistConfig({ showFooterNote: v })}
                 />
                 {config.showFooterNote !== false && (
                   <textarea
@@ -880,16 +919,25 @@ export const PrintSettingsDesigner: React.FC = () => {
       <PrintTemplateGalleryModal
         isOpen={galleryMode !== null}
         mode={galleryMode || 'thermal'}
+        companyName={companyMeta.name}
         selectedTemplateId={
-          galleryMode === 'regular' ? config.regularTheme || 'tally' : config.thermalTheme || 'theme2'
+          galleryMode === 'regular' ? config.regularTheme || 'regular_crimson_retail' : config.thermalTheme || 'thermal_gst_detailed'
         }
         accentColor={config.accentColor || '#dc2626'}
         onAccentChange={(hex) => persistConfig({ accentColor: hex })}
         onSelect={(templateId) => {
-          if (galleryMode === 'regular') {
-            persistConfig({ regularTheme: templateId as RegularThemeId });
+          const mode = galleryMode === 'regular' ? 'regular' : 'thermal';
+          const def = getTemplateDefinition(templateId, mode);
+          if (mode === 'regular') {
+            persistConfig({
+              ...(def?.defaultFlags || {}),
+              regularTheme: templateId as RegularThemeId,
+            });
           } else {
-            persistConfig({ thermalTheme: templateId as ThermalThemeId });
+            persistConfig({
+              ...(def?.defaultFlags || {}),
+              thermalTheme: templateId as ThermalThemeId,
+            });
           }
         }}
         onClose={() => setGalleryMode(null)}

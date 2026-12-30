@@ -21,7 +21,11 @@ test('PrintTemplateGalleryModal provides original brand-free Thermal & Regular t
   assert.match(registrySrc, /Dot-Matrix Classic/);
   assert.match(registrySrc, /Supermarket Card Pro/);
   assert.match(registrySrc, /GST Tax Invoice Pro/);
-  assert.match(registrySrc, /Classic GST Grid/);
+  assert.match(registrySrc, /Bill of Supply Simple/);
+  assert.match(registrySrc, /Industrial Corporate/);
+  assert.match(registrySrc, /Visual Product Studio/);
+  assert.match(registrySrc, /Rule-7 Statutory 15-Col/);
+  assert.match(registrySrc, /Simple Retail \/ Bill of Supply/);
   assert.match(registrySrc, /Executive Compact A5/);
   assert.match(registrySrc, /Sky Tint Executive/);
   assert.doesNotMatch(modalSrc, /vyapar/i);

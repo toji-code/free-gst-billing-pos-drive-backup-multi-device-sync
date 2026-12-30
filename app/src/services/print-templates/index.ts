@@ -5,8 +5,13 @@ import {
   buildHsnTaxMatrix,
   buildSlabSummary,
   derivePanFromGstin,
+  isInterStateGstSupply,
+  isUtgstSupply,
+  normalizeGstState,
+  normalizePrintUqc,
   numberToIndianWords,
   resolveDynamicDocTitle,
+  resolveIndianStateCode,
   round2,
   safeImageUrl,
 } from './helpers';
@@ -46,12 +51,35 @@ export function buildNormalizedPrintDocument(
 
   const companyGstin = String(company?.gstin || txn.firm_gstin_number || '').trim();
   const partyGstin = String(txn.customer_gstin || txn.supplier_gstin || txn.party_gstin || '').trim();
-  const companyState = String(company?.state || txn.firm_state || '').trim();
-  const pos = String(txn.txn_place_of_supply || txn.customer_state || companyState || '').trim();
-  const normState = (s: string) => s.toLowerCase().replace(/^\d{1,2}\s*[-–]\s*/, '').trim();
-  const isInterState = Boolean(
-    companyState && pos && normState(companyState) !== normState(pos)
-  ) || (Number(txn.txn_igst_amount) || 0) > 0.01;
+  const rawCompanyState = String(company?.state || txn.firm_state || '').trim();
+  const companyState = normalizeGstState(rawCompanyState, companyGstin) || rawCompanyState;
+  const companyStateCode = resolveIndianStateCode(companyState, companyGstin);
+
+  const rawPartyState = String(txn.customer_state || txn.supplier_state || '').trim();
+  const partyState = normalizeGstState(rawPartyState, partyGstin) || rawPartyState;
+  const partyStateCode = resolveIndianStateCode(partyState, partyGstin);
+
+  const rawPos = String(txn.txn_place_of_supply || txn.placeOfSupply || partyState || companyState || '').trim();
+  const placeOfSupply = normalizeGstState(rawPos, partyGstin) || rawPos || companyState;
+  const placeOfSupplyCode = resolveIndianStateCode(placeOfSupply, partyGstin) || companyStateCode;
+
+  const isComposition = Boolean(
+    company?.isComposition ||
+      company?.tax_composition_scheme === '1' ||
+      txn.is_composition ||
+      String(company?.gstRegistrationType || company?.tax_gst_registration_type || '').toLowerCase() === 'composition'
+  );
+
+  const isInterState =
+    !isComposition &&
+    (isInterStateGstSupply(companyState, placeOfSupply, partyGstin) ||
+      (Number(txn.txn_igst_amount) || 0) > 0.01);
+
+  const isUtgst =
+    !isComposition &&
+    !isInterState &&
+    (isUtgstSupply(companyState, placeOfSupply, partyGstin) ||
+      (Number(txn.txn_utgst_amount) || 0) > 0.01);
 
   const items: NormalizedTemplateLineItem[] = rawLines.map((li: any, idx: number) => {
     const qty = Number(li.quantity ?? li.lineitem_qty ?? li.qty ?? 1) || 1;
@@ -60,28 +88,36 @@ export function buildNormalizedPrintDocument(
     const discountAmt = round2(Number(li.lineitem_discount_amount ?? li.discount ?? 0) || 0);
     const discountPct = round2(Number(li.lineitem_discount_percent ?? li.discountPercent ?? 0) || 0);
     const total = round2(Number(li.total_amount ?? li.lineitem_total_amount ?? li.amount ?? qty * rate - discountAmt) || 0);
-    const rawTaxAmt = round2(Number(li.lineitem_tax_amount ?? li.taxAmount ?? 0) || 0);
-    const explicitTaxRate = Number(li.tax_rate ?? li.lineitem_tax_percent ?? li.taxPercent ?? 0) || 0;
-    const taxAmt =
-      rawTaxAmt > 0.001
+    const rawTaxAmt = isComposition ? 0 : round2(Number(li.lineitem_tax_amount ?? li.taxAmount ?? 0) || 0);
+    const explicitTaxRate = isComposition
+      ? 0
+      : Number(li.tax_rate ?? li.lineitem_tax_percent ?? li.taxPercent ?? 0) || 0;
+    const taxAmt = isComposition
+      ? 0
+      : rawTaxAmt > 0.001
         ? rawTaxAmt
         : explicitTaxRate > 0 && total > 0
           ? round2(total - total / (1 + explicitTaxRate / 100))
           : 0;
-    const taxable = round2(
-      li.lineitem_taxable_amount != null ? Number(li.lineitem_taxable_amount) : total - taxAmt
-    );
-    const derivedRate = taxable > 0 && taxAmt > 0 ? round2((taxAmt / taxable) * 100) : 0;
-    const taxRate = round2(explicitTaxRate || derivedRate);
+    const cessAmt = isComposition ? 0 : round2(Number(li.lineitem_cess_amount ?? li.cessAmount ?? li.cess ?? 0) || 0);
+    const taxable = isComposition
+      ? total
+      : round2(li.lineitem_taxable_amount != null ? Number(li.lineitem_taxable_amount) : total - taxAmt - cessAmt);
+    const derivedRate = !isComposition && taxable > 0 && taxAmt > 0 ? round2((taxAmt / taxable) * 100) : 0;
+    const taxRate = isComposition ? 0 : round2(explicitTaxRate || derivedRate);
+    const rawUnit = String(li.unit_short_name || li.unit_name || li.unit || '').trim();
+    const unit = normalizePrintUqc(rawUnit);
     return {
       index: idx + 1,
       name: String(li.item_name || li.name || 'Item').trim(),
+      description: String(li.lineitem_description || li.item_description || li.description || '').trim(),
       code: String(li.item_code || li.code || '').trim(),
       hsn: String(li.item_hsn_sac_code || li.hsn_sac_code || li.hsn || '').trim(),
       size: String(li.size || li.variant || '').trim(),
       batch: String(li.lineitem_batch_number || li.batch_number || '').trim(),
+      imageUrl: safeImageUrl(li.item_image_url || li.image_data_url || li.imageUrl || li.thumbnail),
       qty,
-      unit: String(li.unit_short_name || li.unit_name || li.unit || '').trim(),
+      unit,
       mrp,
       rate,
       discountAmt,
@@ -89,15 +125,21 @@ export function buildNormalizedPrintDocument(
       taxRate,
       taxable,
       taxAmt,
+      cessAmt,
       total,
     };
   });
 
-  const hsnMatrix = buildHsnTaxMatrix(items, isInterState);
-  const slabSummary = buildSlabSummary(items, isInterState);
-  const totalTax = hsnMatrix.totalTax || round2(Number(txn.txn_tax_amount) || 0);
+  const hsnMatrix = buildHsnTaxMatrix(items, isInterState, isUtgst);
+  const slabSummary = isComposition ? [] : buildSlabSummary(items, isInterState, isUtgst);
+  const cessTotal = isComposition
+    ? 0
+    : round2(hsnMatrix.totalCess || Number(txn.txn_cess_amount) || 0);
+  const totalTax = isComposition ? 0 : round2(hsnMatrix.totalTax || Number(txn.txn_tax_amount) || 0);
   const grandTotal = round2(Number(txn.txn_total_amount ?? txn.grandTotal ?? items.reduce((s, i) => s + i.total, 0)) || 0);
   const receivedAmount = round2(Number(txn.txn_cash_amount ?? txn.paidAmount ?? txn.receivedAmount ?? 0) || 0);
+  const cashTendered = round2(Number(txn.cash_tendered ?? txn.tenderedAmount ?? receivedAmount) || 0);
+  const changeReturn = round2(Math.max(0, cashTendered - grandTotal));
   const balanceAmount = round2(
     txn.txn_balance_amount != null || txn.balanceDue != null || txn.balanceAmount != null
       ? Number(txn.txn_balance_amount ?? txn.balanceDue ?? txn.balanceAmount ?? 0) || 0
@@ -110,6 +152,16 @@ export function buildNormalizedPrintDocument(
   const txnType = Number(txn.txn_type) || (rawData?.kind === 'purchase' ? 2 : 1);
   const isPurchaseDoc =
     String(rawData?.kind || '').toLowerCase() === 'purchase' || txnType === 2 || txnType === 23;
+
+  const freight = round2(Number(txn.freight_charge ?? txn.freight ?? 0) || 0);
+  const insurance = round2(Number(txn.insurance_charge ?? txn.insurance ?? 0) || 0);
+  const packing = round2(Number(txn.packing_charge ?? txn.packing_forwarding ?? 0) || 0);
+  const extraRawTotal = round2(Number(txn.extra_charges_total ?? txn.additional_charges ?? 0) || 0);
+  const itemizedExtra = round2(freight + insurance + packing);
+  const otherExtra = round2(Math.max(0, extraRawTotal - itemizedExtra));
+  const extraCharges = round2(Math.max(extraRawTotal, itemizedExtra));
+
+  const reverseCharge = Boolean(txn.txn_reverse_charge || txn.reverseCharge);
 
   const paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID' =
     balanceAmount <= 0.01 ? 'PAID' : receivedAmount > 0.01 ? 'PARTIAL' : 'UNPAID';
@@ -126,6 +178,11 @@ export function buildNormalizedPrintDocument(
     opts.mode
   );
 
+  const shipToGstin = String(txn.ship_to_gstin || partyGstin || '').trim();
+  const rawShipToState = String(txn.ship_to_state || partyState || '').trim();
+  const shipToState = normalizeGstState(rawShipToState, shipToGstin) || rawShipToState;
+  const shipToStateCode = resolveIndianStateCode(shipToState, shipToGstin) || partyStateCode;
+
   const flags: PrintToggleFlags = {
     showCompanyName: config?.showCompanyName !== false,
     showCompanyAddress: config?.showCompanyAddress !== false,
@@ -138,7 +195,11 @@ export function buildNormalizedPrintDocument(
     showUnit: config?.thermalShowUnit !== false,
     showTotalQty: config?.thermalShowTotalQty !== false,
     showDecimal: config?.thermalShowDecimal !== false,
-    showTaxBreakup: opts.mode === 'thermal' ? Boolean(config?.thermalShowTax) : Boolean(config?.showTaxBreakup),
+    showTaxBreakup: isComposition
+      ? false
+      : opts.mode === 'thermal'
+        ? Boolean(config?.thermalShowTax)
+        : Boolean(config?.showTaxBreakup),
     showYouSaved: isPurchaseDoc
       ? false
       : opts.mode === 'thermal'
@@ -149,21 +210,50 @@ export function buildNormalizedPrintDocument(
     showUpiQr: Boolean(config?.showUpiQr !== false && (opts.mode !== 'thermal' || (config?.thermalShowUpiQr ?? true))),
     showFooterNote: config?.showFooterNote !== false,
     showGreeting: config?.thermalShowGreeting !== false,
+    showShipTo: config?.showShipTo !== false,
+    showTransportDetails: config?.showTransportDetails !== false,
+    showReverseCharge: Boolean(config?.showReverseCharge || reverseCharge),
+    showIrnBlock: Boolean(config?.showIrnBlock),
+    showAmountInWords: opts.mode === 'thermal' ? Boolean(config?.thermalShowAmountInWords) : config?.showAmountInWords !== false,
+    showTaxInWords: Boolean(config?.showTaxInWords),
+    showPreviousBalance: opts.mode === 'thermal'
+      ? Boolean(config?.thermalShowPrevBalance ?? config?.showPreviousBalance)
+      : Boolean(config?.showPreviousBalance),
+    showExtraCharges: config?.showExtraCharges !== false,
+    showCopyCheckboxes: Boolean(config?.showCopyCheckboxes),
+    showDeclaration: config?.showDeclaration !== false,
+    showCustomerSignature: Boolean(config?.showCustomerSignature),
+    showItemImage: Boolean(config?.showItemImage),
+    showCashTendered: Boolean(config?.showCashTendered),
+    showCess: config?.showCess !== false,
   };
+
+  const docTitle = resolveDynamicDocTitle(txnType, totalTax, isComposition);
 
   return {
     flags,
-    docTitle: resolveDynamicDocTitle(txnType, totalTax),
+    docTitle,
     copyLabel: 'ORIGINAL FOR RECIPIENT',
     invoiceNo: String(txn.txn_ref_number_char || txn.refNumber || txn.txn_id || '').trim(),
     date: String(txn.txn_date || '').slice(0, 10),
     time: String(txn.txn_time || '').trim(),
     dueDate: String(txn.txn_due_date || '').slice(0, 10),
-    placeOfSupply: pos,
+    originalInvoiceNo: String(txn.original_invoice_no || txn.txn_original_invoice_no || txn.ref_invoice_no || '').trim(),
+    originalInvoiceDate: String(txn.original_invoice_date || txn.txn_original_invoice_date || '').slice(0, 10),
+    placeOfSupply,
+    placeOfSupplyCode,
     paymentMode: opts.paymentMode || 'Paid',
     paymentStatus,
-    reverseCharge: Boolean(txn.txn_reverse_charge),
+    reverseCharge,
+    reverseChargeNotice: reverseCharge ? 'Tax payable on Reverse Charge basis by recipient' : '',
+    isComposition,
+    compositionNotice: isComposition
+      ? 'Composition taxable person, not eligible to collect tax on supplies'
+      : '',
     isInterState,
+    isUtgst,
+    stateTaxLabel: isInterState ? 'IGST' : isUtgst ? 'UTGST' : 'SGST',
+    stateTaxFullLabel: isInterState ? 'Integrated Tax' : isUtgst ? 'UT Tax' : 'State Tax',
     isPurchaseDoc,
 
     companyName: String(company?.name || txn.firm_name || 'Your Business').trim(),
@@ -175,7 +265,9 @@ export function buildNormalizedPrintDocument(
     companyGstin,
     companyPan: derivePanFromGstin(companyGstin),
     companyState,
+    companyStateCode,
     companyFssai: String(company?.fssai || '').trim(),
+    companyCin: String(company?.cin || '').trim(),
     companyLogoUrl: safeImageUrl(config?.logoDataUrl || company?.logoDataUrl),
     signatureUrl: safeImageUrl(config?.signatureDataUrl || company?.signatureDataUrl),
 
@@ -186,23 +278,31 @@ export function buildNormalizedPrintDocument(
     partyGstin,
     partyPan: derivePanFromGstin(partyGstin),
     partyPin: String(txn.customer_pincode || '').trim(),
-    partyState: String(txn.customer_state || '').trim(),
+    partyState,
+    partyStateCode,
 
     shipToName: String(txn.ship_to_name || '').trim(),
     shipToAddress: String(txn.ship_to_address || '').trim(),
+    shipToGstin,
     shipToPin: String(txn.ship_to_pin || '').trim(),
+    shipToState,
+    shipToStateCode,
 
     irn: String(txn.txn_irn_number || '').trim(),
     ackNo: String(txn.txn_ack_number || '').trim(),
     ackDate: String(txn.txn_ack_date || '').trim(),
+    eInvoiceQrDataUrl: safeImageUrl(txn.einvoice_qr_data_url || txn.txn_einvoice_qr || rawData?.eInvoiceQrDataUrl),
     ewayBillNo: String(txn.txn_eway_bill_number || '').trim(),
     challanNo: String(txn.challan_no || '').trim(),
     challanDate: String(txn.challan_date || '').trim(),
     orderNo: String(txn.order_no || '').trim(),
     orderDate: String(txn.order_date || '').trim(),
+    supplierRef: String(txn.supplier_ref || '').trim(),
     transportName: String(txn.transport_name || '').trim(),
+    transportId: String(txn.transport_id || '').trim(),
     vehicleNo: String(txn.vehicle_no || '').trim(),
     dispatchDocNo: String(txn.dispatch_doc_no || '').trim(),
+    destination: String(txn.destination || '').trim(),
     deliveryTerms: String(txn.delivery_terms || '').trim(),
 
     bankName: String(company?.bankName || txn.firm_bank_name || '').trim(),
@@ -217,13 +317,21 @@ export function buildNormalizedPrintDocument(
     totalQty: round2(items.reduce((s, i) => s + i.qty, 0)),
     subTotal: round2(items.reduce((s, i) => s + i.taxable, 0)),
     discountTotal: round2(items.reduce((s, i) => s + i.discountAmt, 0) + (Number(txn.txn_discount_amount) || 0)),
-    extraCharges: round2(Number(txn.extra_charges_total) || 0),
+    extraCharges,
+    extraChargesBreakdown: { freight, insurance, packing, other: otherExtra, total: extraCharges },
+    cessTotal,
     roundOff: round2(Number(txn.txn_round_off_amount) || 0),
     grandTotal,
     receivedAmount,
+    cashTendered,
+    changeReturn,
     balanceAmount,
-    previousBalance: round2(Number(txn.previous_balance) || 0),
-    currentBalance: round2(Number(txn.current_balance) || 0),
+    previousBalance: round2(Number(txn.previous_balance ?? txn.party_previous_balance ?? 0) || 0),
+    currentBalance: round2(
+      txn.current_balance != null
+        ? Number(txn.current_balance) || 0
+        : (Number(txn.previous_balance ?? txn.party_previous_balance ?? 0) || 0) + balanceAmount
+    ),
     totalSaved,
 
     hsnMatrix,
@@ -235,7 +343,9 @@ export function buildNormalizedPrintDocument(
     remark: String(txn.txn_notes || '').trim(),
     footerNote,
     greetingText,
-    signatureLabel: String(config?.signatureText || 'Authorised Signatory').trim(),
+    declarationText:
+      'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
+    signatureLabel: String(config?.signatureLabel || config?.signatureText || 'Authorised Signatory').trim(),
     accentColor: getTemplateAccent(templateId, opts.mode, config?.accentColor),
     paperSize: config?.paperSize === 'A5' ? 'A5' : 'A4',
     orientation: config?.orientation === 'landscape' ? 'landscape' : 'portrait',

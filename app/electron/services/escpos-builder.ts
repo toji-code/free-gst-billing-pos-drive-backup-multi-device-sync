@@ -20,14 +20,24 @@ export interface ThermalDocumentData {
   date: string;
   partyName?: string;
   paymentMode?: string;
+  originalInvoiceNo?: string;
+  originalInvoiceDate?: string;
+  isInterState?: boolean;
+  isUtgst?: boolean;
+  isComposition?: boolean;
+  reverseCharge?: boolean;
   lines: ThermalDocumentLine[];
   subtotal?: number;
   discountAmount?: number;
   taxAmount?: number;
+  cessAmount?: number;
   roundOff?: number;
   grandTotal: number;
   paidAmount?: number;
+  cashTendered?: number;
   balanceDue?: number;
+  previousBalance?: number;
+  currentBalance?: number;
   youSaved?: number;
   greetingText?: string;
   footerNote?: string;
@@ -59,6 +69,9 @@ export interface ThermalBuildOptions {
   showTotalQty?: boolean;
   showDecimal?: boolean;
   showTaxBreakup?: boolean;
+  showPreviousBalance?: boolean;
+  showCashTendered?: boolean;
+  showCess?: boolean;
   showFooterNote?: boolean;
   showGreeting?: boolean;
   copies?: number;
@@ -161,6 +174,9 @@ export function buildThermalEscPosBuffer(
   const isAsciiMatrix = theme === 'thermal_ascii_matrix';
   const isSupermarketCard = theme === 'thermal_supermarket_card';
   const isGstProBoxed = theme === 'thermal_gst_pro_boxed';
+  const isBillOfSupply = theme === 'thermal_bill_of_supply';
+  const isComp = Boolean(doc.isComposition || isBillOfSupply);
+  const stateTaxLbl = doc.isInterState ? 'IGST' : doc.isUtgst ? 'UTGST' : 'SGST';
   const chunks: Buffer[] = [];
   const push = (...bytes: number[]) => chunks.push(Buffer.from(bytes));
   const text = (s: string) => chunks.push(Buffer.from(`${sanitizeEscPosAscii(s)}\n`, 'ascii'));
@@ -214,27 +230,48 @@ export function buildThermalEscPosBuffer(
     } else if (!isCompact) {
       divider(isBoldHeader ? '=' : isMinimal ? '.' : '-');
     }
+    if (isComp) {
+      push(ESC, 0x61, 0x01);
+      text('BILL OF SUPPLY');
+      text('Composition taxable person, not eligible');
+      text('to collect tax on supplies');
+      divider('-');
+    }
+    if (doc.reverseCharge) {
+      push(ESC, 0x61, 0x01);
+      text('Tax payable on Reverse Charge basis');
+    }
 
     // Invoice meta
     push(ESC, 0x61, 0x00); // left align
-    if (!isCompact && !isMinimal && doc.title) {
+    if (!isCompact && !isMinimal && !isComp && doc.title) {
       push(ESC, 0x45, 0x01);
       text(sanitizeEscPosAscii(doc.title).toUpperCase());
       push(ESC, 0x45, 0x00);
     }
     text(linePair(`Bill: ${doc.refNumber}`, doc.date, cols));
+    if (doc.originalInvoiceNo) {
+      text(`Orig. Inv: ${sanitizeEscPosAscii(doc.originalInvoiceNo)}${doc.originalInvoiceDate ? ` (${doc.originalInvoiceDate})` : ''}`.slice(0, cols));
+    }
     if (!isMinimal && doc.partyName) text(`Party: ${sanitizeEscPosAscii(doc.partyName)}`.slice(0, cols));
     divider('-');
 
-    // Column headers
+    // Column headers (template-specific structures)
     push(ESC, 0x45, 0x01);
-    if (cols === 32) {
-      text(`${padRight('ITEM', 14)} ${padLeft('QTY', 4)} ${padLeft('AMT', 12)}`);
+    if (isMinimal && cols >= 44) {
+      text(`${padRight('SN', 3)}${padRight('ITEM', 21)}${padLeft('QTY', 5)}${padLeft('PRC', 9)}${padLeft('AMT', 10)}`);
+    } else if (isGstProBoxed) {
+      text('# Items');
+      text(`  ${padRight('Qty', Math.floor(cols / 3))}${padLeft('Price', Math.floor(cols / 3))}${padLeft('Amount', cols - 2 - Math.floor(cols / 3) * 2)}`);
+    } else if (isAsciiMatrix) {
+      text(`${padRight('Items/HSN', cols - 19)}${padLeft('Tax+%', 9)}${padLeft('Total', 10)}`);
+    } else if (isCompact || isBillOfSupply || cols === 32) {
+      text(`${padRight('ITEM', cols - 17)} ${padLeft('QTY', 4)} ${padLeft('AMT', 11)}`);
     } else {
       text(`${padRight('ITEM', 22)} ${padLeft('QTY', 5)} ${padLeft('RATE', 9)} ${padLeft('AMT', 9)}`);
     }
     push(ESC, 0x45, 0x00);
-    if (!isCompact) divider('-');
+    if (!isCompact) divider(isAsciiMatrix ? '=' : '-');
 
     // Line items
     let totalQtySum = 0;
@@ -242,25 +279,40 @@ export function buildThermalEscPosBuffer(
       const li = doc.lines[idx];
       totalQtySum += Number(li.qty) || 0;
       const snoPrefix = opts.showItemSNo === true ? `${idx + 1}. ` : '';
-      const hsnSuffix = (opts.showHsn !== undefined ? opts.showHsn : isDetailedGst) && li.hsn ? ` [${li.hsn}]` : '';
+      const hsnSuffix = !isComp && (opts.showHsn !== undefined ? opts.showHsn : isDetailedGst) && li.hsn ? ` [${li.hsn}]` : '';
       const mrpSuffix = opts.showMrp === true && li.mrp && li.mrp > li.rate ? ` MRP:${fmt(li.mrp)}` : '';
       const discSuffix = opts.showDiscount !== false && li.discount && li.discount > 0 ? ` -${fmt(li.discount)}` : '';
       const qtyStr = opts.showUnit !== false && li.unit ? `${li.qty}${li.unit}` : String(li.qty);
       const cleanName = sanitizeEscPosAscii(`${snoPrefix}${li.name}${hsnSuffix}`);
-      if (cols === 32) {
-        text(
-          `${padRight(cleanName, 14)} ${padLeft(qtyStr, 4)} ${padLeft(fmt(li.amount), 12)}`
-        );
+      if (isGstProBoxed) {
+        text(cleanName.slice(0, cols));
+        const subMeta: string[] = [];
+        if (!isComp && opts.showTaxBreakup !== false && li.taxPercent) subMeta.push(`GST ${li.taxPercent}%`);
+        if (opts.showHsn && li.hsn) subMeta.push(`HSN:${li.hsn}`);
+        if (subMeta.length) text(`  ${sanitizeEscPosAscii(subMeta.join(' '))}`.slice(0, cols));
+        text(`  ${padRight(qtyStr, Math.floor(cols / 3))}${padLeft(fmt(li.rate), Math.floor(cols / 3))}${padLeft(fmt(li.amount), cols - 2 - Math.floor(cols / 3) * 2)}`);
+      } else if (isMinimal && cols >= 44) {
+        const sn = opts.showItemSNo === false ? '  ' : padRight(String(idx + 1), 3);
+        text(`${sn}${padRight(sanitizeEscPosAscii(li.name), 21)}${padLeft(qtyStr, 5)}${padLeft(fmt(li.rate), 9)}${padLeft(fmt(li.amount), 10)}`);
+      } else if (isAsciiMatrix) {
+        const pct = !isComp && opts.showTaxBreakup !== false && li.taxPercent ? `+${li.taxPercent}%` : '';
+        text(`${padRight(cleanName, cols - 19)}${padLeft(pct, 9)}${padLeft(fmt(li.amount), 10)}`);
+      } else if (isCompact || isBillOfSupply || cols === 32) {
+        text(`${padRight(cleanName, cols - 17)} ${padLeft(qtyStr, 4)} ${padLeft(fmt(li.amount), 11)}`);
       } else {
-        text(
-          `${padRight(cleanName, 22)} ${padLeft(qtyStr, 5)} ${padLeft(fmt(li.rate), 9)} ${padLeft(fmt(li.amount), 9)}`
-        );
+        text(`${padRight(cleanName, 22)} ${padLeft(qtyStr, 5)} ${padLeft(fmt(li.rate), 9)} ${padLeft(fmt(li.amount), 9)}`);
       }
-      if (mrpSuffix || discSuffix) {
+      if (!isGstProBoxed && (mrpSuffix || discSuffix)) {
         text(`  ${sanitizeEscPosAscii((mrpSuffix + discSuffix).trim())}`.slice(0, cols));
       }
     }
-    divider('-');
+    if (isAsciiMatrix) {
+      push(ESC, 0x61, 0x01);
+      text('=== SUMMARY ===');
+      push(ESC, 0x61, 0x00);
+    } else {
+      divider('-');
+    }
 
     // Totals
     if (opts.showTotalQty !== false) {
@@ -272,8 +324,12 @@ export function buildThermalEscPosBuffer(
     if (opts.showDiscount !== false && !isMinimal && doc.discountAmount && doc.discountAmount > 0) {
       text(linePair('Discount', `-${fmt(doc.discountAmount)}`, cols));
     }
-    if (opts.showTaxBreakup !== false && !isMinimal && doc.taxAmount && doc.taxAmount > 0) {
-      text(linePair(isDetailedGst ? 'GST (CGST+SGST)' : 'GST Tax', fmt(doc.taxAmount), cols));
+    if (!isComp && opts.showTaxBreakup !== false && !isMinimal && doc.taxAmount && doc.taxAmount > 0) {
+      const taxLbl = doc.isInterState ? 'IGST Tax' : `GST (CGST+${stateTaxLbl})`;
+      text(linePair(taxLbl, fmt(doc.taxAmount), cols));
+      if (opts.showCess !== false && doc.cessAmount && doc.cessAmount > 0.001) {
+        text(linePair('Cess', fmt(doc.cessAmount), cols));
+      }
     }
 
     if (isBoldHeader) divider('=');
@@ -284,7 +340,7 @@ export function buildThermalEscPosBuffer(
     push(ESC, 0x45, 0x00);
     if (isBoldHeader) divider('=');
 
-    // Working You Saved banner (MRP - rate + discounts)
+    // Working You Saved banner (MRP - rate + discounts) — suppressed on purchase docs
     const computedSavings =
       doc.youSaved != null
         ? doc.youSaved
@@ -301,17 +357,33 @@ export function buildThermalEscPosBuffer(
     }
 
     if (doc.paidAmount != null && doc.paidAmount > 0) {
-      text(linePair('Received', fmt(doc.paidAmount), cols));
+      text(linePair(isCompact ? 'Cash :' : 'Received', fmt(doc.paidAmount), cols));
+    }
+    if (opts.showCashTendered === true && (doc.cashTendered ?? 0) > 0) {
+      const tendered = Number(doc.cashTendered) || 0;
+      text(linePair('Cash tendered:', fmt(tendered), cols));
+      if (tendered > doc.grandTotal + 0.01) {
+        text(linePair('Change return:', fmt(tendered - doc.grandTotal), cols));
+      }
     }
     if (doc.balanceDue != null && doc.balanceDue > 0) {
       text(linePair('Balance Due', fmt(doc.balanceDue), cols));
+    }
+    if (opts.showPreviousBalance === true && (doc.previousBalance || doc.currentBalance)) {
+      text(linePair('Previous Balance', fmt(Number(doc.previousBalance) || 0), cols));
+      text(linePair('Current Balance', fmt(Number(doc.currentBalance) || 0), cols));
     }
     if (opts.showPaymentMode !== false && doc.paymentMode) {
       const cleanMode = sanitizeEscPosAscii(doc.paymentMode).trim();
       if (cleanMode) text(`Mode: ${cleanMode}`.slice(0, cols));
     }
+    if (isCompact) {
+      push(ESC, 0x61, 0x02);
+      text('E & O.E');
+      push(ESC, 0x61, 0x00);
+    }
 
-    // Smart Unpaid-Only Native ESC/POS UPI QR code (GS ( k) — enforces all 3 gates
+    // Smart Unpaid-Only Native ESC/POS UPI QR code (GS ( k) — enforces all 3 gates + Purchase suppression
     const computedDue = Math.max(
       0,
       doc.balanceDue !== undefined && doc.balanceDue !== null
@@ -321,7 +393,7 @@ export function buildThermalEscPosBuffer(
     const cleanQr = String(doc.upiQrData || '').trim();
     const cleanUpiId = String(doc.upiId || '').trim();
     const hasValidUpi = cleanQr.startsWith('upi://') && (!cleanUpiId || cleanUpiId.includes('@'));
-    if (opts.showUpiQr === true && computedDue > 0.01 && hasValidUpi) {
+    if (!opts.isPurchaseDoc && opts.showUpiQr === true && computedDue > 0.01 && hasValidUpi) {
       divider('-');
       push(ESC, 0x61, 0x01); // center
       text(`Scan to Pay Rs.${computedDue.toFixed(2)}`);
