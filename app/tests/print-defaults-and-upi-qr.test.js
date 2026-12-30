@@ -22,9 +22,10 @@ const designerSrc = fs.readFileSync(
   'utf8'
 );
 
-test('DEFAULT_PRINT_CONFIG matches exact canonical v4 thermal print defaults', () => {
+test('DEFAULT_PRINT_CONFIG matches exact canonical v5 print defaults', () => {
+  assert.match(printTypesSrc, /regularTheme:\s*'regular_rule7_statutory'/);
   assert.match(printTypesSrc, /thermalTheme:\s*'thermal_gst_pro_boxed'/);
-  assert.match(printTypesSrc, /printDefaultsVersion:\s*4/);
+  assert.match(printTypesSrc, /printDefaultsVersion:\s*5/);
   assert.match(printTypesSrc, /thermalPageSize:\s*'3inch'/);
   assert.match(printTypesSrc, /thermalCustomWidthMm:\s*68/);
   assert.match(printTypesSrc, /thermalCustomChars:\s*48/);
@@ -55,13 +56,15 @@ test('DEFAULT_PRINT_CONFIG matches exact canonical v4 thermal print defaults', (
   assert.match(printTypesSrc, /thermalFooterText:\s*'Note: Keep this bill safe\.'/);
 });
 
-test('print.store.ts implements one-time v3 -> v4 migration preserving custom notes & printer names', () => {
+test('print.store.ts implements one-time v4 -> v5 migration preserving custom notes & printer names', () => {
   assert.match(printStoreSrc, /export function migratePrintConfigToV2/);
   assert.match(printStoreSrc, /thermalPrinterName:\s*raw\.thermalPrinterName \|\| ''/);
   assert.match(printStoreSrc, /defaultRegularPrinter:\s*raw\.defaultRegularPrinter \|\| ''/);
-  assert.match(printStoreSrc, /if \(currentVer >= 4\)/);
-  assert.match(printStoreSrc, /printDefaultsVersion:\s*4/);
-  assert.match(printStoreSrc, /if \(Number\(parsed\.printDefaultsVersion \|\| 0\) < 4\)/);
+  assert.match(printStoreSrc, /if \(currentVer >= 5\)/);
+  assert.match(printStoreSrc, /regularTheme:\s*'regular_rule7_statutory'/);
+  assert.match(printStoreSrc, /thermalTheme:\s*'thermal_gst_pro_boxed'/);
+  assert.match(printStoreSrc, /printDefaultsVersion:\s*5/);
+  assert.match(printStoreSrc, /if \(Number\(parsed\.printDefaultsVersion \|\| 0\) < 5\)/);
   assert.match(printStoreSrc, /OLD_DEFAULT_NOTE_V2/);
   assert.match(printStoreSrc, /NEW_DEFAULT_NOTE_V3/);
 });

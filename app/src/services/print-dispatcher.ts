@@ -573,7 +573,7 @@ export function buildDeterministicPrintHtml(
 
   const doc = mapToThermalDoc(data, config, company);
   const thermalTpl = config.thermalTheme || 'thermal_gst_pro_boxed';
-  const regularTpl = config.regularTheme || 'tally';
+  const regularTpl = config.regularTheme || 'regular_rule7_statutory';
   const printableWidthMm = resolveThermalPrintableWidthMm(
     config.thermalPageSize,
     config.thermalCustomWidthMm

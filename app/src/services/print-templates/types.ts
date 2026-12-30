@@ -138,6 +138,21 @@ const DEFAULT_THERMAL_UNIVERSAL_FLAGS: Record<string, boolean> = {
 
 export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplateId>[] = [
   {
+    id: 'regular_rule7_statutory',
+    name: 'Rule-7 Statutory 15-Col',
+    shortLabel: 'Rule-7 15-Col',
+    description: '4 copy checkboxes, Receiver/Consignee state codes, full 15-col CGST/SGST/UTGST/IGST grid & Freight/Insurance rows.',
+    category: 'Tally / Statutory',
+    structureBadge: '15-Col',
+    defaultAccent: '#4338ca',
+    defaultAccentLabel: 'Royal Indigo',
+    tags: ['Default', 'A4', 'Statutory', 'Full GST'],
+    supportsLogo: true,
+    supportsColor: true,
+    paperHint: 'A4',
+    defaultFlags: { ...DEFAULT_REGULAR_UNIVERSAL_FLAGS },
+  },
+  {
     id: 'regular_corporate_teal',
     name: 'Industrial Corporate',
     shortLabel: 'Corporate Teal',
@@ -207,21 +222,6 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
     defaultAccent: '#0284c7',
     defaultAccentLabel: 'Sky Blue',
     tags: ['A4', 'Executive', 'Ship To'],
-    supportsLogo: true,
-    supportsColor: true,
-    paperHint: 'A4',
-    defaultFlags: { ...DEFAULT_REGULAR_UNIVERSAL_FLAGS },
-  },
-  {
-    id: 'regular_rule7_statutory',
-    name: 'Rule-7 Statutory 15-Col',
-    shortLabel: 'Rule-7 15-Col',
-    description: '4 copy checkboxes, Receiver/Consignee state codes, full 15-col CGST/SGST/UTGST/IGST grid & Freight/Insurance rows.',
-    category: 'Tally / Statutory',
-    structureBadge: '15-Col',
-    defaultAccent: '#4338ca',
-    defaultAccentLabel: 'Royal Indigo',
-    tags: ['A4', 'Statutory', 'Full GST'],
     supportsLogo: true,
     supportsColor: true,
     paperHint: 'A4',
@@ -306,6 +306,20 @@ export const REGULAR_TEMPLATES: PrintTemplateDefinition<CanonicalRegularTemplate
 
 export const THERMAL_TEMPLATES: PrintTemplateDefinition<CanonicalThermalTemplateId>[] = [
   {
+    id: 'thermal_gst_pro_boxed',
+    name: 'GST Tax Invoice Pro',
+    shortLabel: 'Ledger Slip',
+    description: 'Vyapar-grade balanced 4-col slip (# Name | Qty | Price | Amount), mixed GST slabs, Previous/Current Balance & Terms.',
+    category: 'Standard GST',
+    structureBadge: '4-Col Pro',
+    defaultAccent: '#000000',
+    tags: ['Default', 'B2B', 'Prev Balance', 'Terms'],
+    supportsLogo: false,
+    supportsColor: false,
+    paperHint: 'Thermal',
+    defaultFlags: { ...DEFAULT_THERMAL_UNIVERSAL_FLAGS },
+  },
+  {
     id: 'thermal_gst_detailed',
     name: 'Detailed GST Slip',
     shortLabel: 'Detailed GST',
@@ -313,7 +327,7 @@ export const THERMAL_TEMPLATES: PrintTemplateDefinition<CanonicalThermalTemplate
     category: 'Standard GST',
     structureBadge: '4-Col',
     defaultAccent: '#000000',
-    tags: ['Default', 'GST Ready', 'Savings'],
+    tags: ['GST Ready', 'Savings'],
     supportsLogo: false,
     supportsColor: false,
     paperHint: 'Thermal',
@@ -342,20 +356,6 @@ export const THERMAL_TEMPLATES: PrintTemplateDefinition<CanonicalThermalTemplate
     structureBadge: '5-Col',
     defaultAccent: '#0284c7',
     tags: ['Boutique', '5-Col', 'Slabs'],
-    supportsLogo: false,
-    supportsColor: false,
-    paperHint: 'Thermal',
-    defaultFlags: { ...DEFAULT_THERMAL_UNIVERSAL_FLAGS },
-  },
-  {
-    id: 'thermal_gst_pro_boxed',
-    name: 'GST Tax Invoice Pro',
-    shortLabel: 'Ledger Slip',
-    description: '3-line stacked ledger rows (Name / GST+HSN / Qty-Price-Amt), Previous/Current Balance & numbered Terms.',
-    category: 'Standard GST',
-    structureBadge: '3-Line Ledger',
-    defaultAccent: '#000000',
-    tags: ['B2B', 'Prev Balance', 'Terms'],
     supportsLogo: false,
     supportsColor: false,
     paperHint: 'Thermal',
@@ -462,7 +462,7 @@ export function normalizeTemplateId(
   if (kind === 'thermal') {
     return THERMAL_ALIAS_MAP[key] || 'thermal_gst_pro_boxed';
   }
-  return REGULAR_ALIAS_MAP[key] || 'regular_crimson_retail';
+  return REGULAR_ALIAS_MAP[key] || 'regular_rule7_statutory';
 }
 
 export function getTemplateAccent(

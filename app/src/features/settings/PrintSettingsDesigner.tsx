@@ -1073,7 +1073,7 @@ export const PrintSettingsDesigner: React.FC = () => {
         mode={galleryMode || 'thermal'}
         companyName={companyMeta.name}
         selectedTemplateId={
-          galleryMode === 'regular' ? config.regularTheme || 'regular_crimson_retail' : config.thermalTheme || 'thermal_gst_detailed'
+          galleryMode === 'regular' ? config.regularTheme || 'regular_rule7_statutory' : config.thermalTheme || 'thermal_gst_pro_boxed'
         }
         templateColors={config.templateColors || {}}
         onTemplateColorChange={(tplId, hex) => {

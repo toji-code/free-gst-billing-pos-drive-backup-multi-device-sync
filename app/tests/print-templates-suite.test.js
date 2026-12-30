@@ -107,7 +107,11 @@ test('print-templates registry defines 11 Regular & 8 Thermal templates with def
       assert.ok(tpl.structureBadge, `Missing structureBadge on ${id}`);
       assert.ok(tpl.defaultFlags && typeof tpl.defaultFlags === 'object', `Missing defaultFlags on ${id}`);
     }
-    // Legacy aliases resolve cleanly without crashing
+    // Legacy aliases and empty/default fallbacks resolve cleanly without crashing
+    assert.equal(mod.REGULAR_TEMPLATES[0].id, 'regular_rule7_statutory');
+    assert.equal(mod.THERMAL_TEMPLATES[0].id, 'thermal_gst_pro_boxed');
+    assert.equal(mod.normalizeTemplateId('', 'regular'), 'regular_rule7_statutory');
+    assert.equal(mod.normalizeTemplateId('', 'thermal'), 'thermal_gst_pro_boxed');
     assert.equal(mod.normalizeTemplateId('regular_classic_gst', 'regular'), 'regular_crimson_retail');
     assert.equal(mod.normalizeTemplateId('regular_blueprint_grid', 'regular'), 'regular_simple_retail');
     assert.equal(mod.normalizeTemplateId('thermal_bold_header', 'thermal'), 'thermal_gst_pro_boxed');
@@ -471,8 +475,9 @@ test('Runtime HTML structural, GST (UTGST/IGST/Composition/RCM/40%/Cess) & 14-to
   }
 });
 
-test('DEFAULT_PRINT_CONFIG uses v4 defaults with thermal_gst_pro_boxed, Note: Keep this bill safe. & Crimson default', () => {
-  assert.equal(DEFAULT_PRINT_CONFIG.printDefaultsVersion, 4);
+test('DEFAULT_PRINT_CONFIG uses v5 defaults with regular_rule7_statutory, thermal_gst_pro_boxed, Note: Keep this bill safe. & Crimson default', () => {
+  assert.equal(DEFAULT_PRINT_CONFIG.printDefaultsVersion, 5);
+  assert.equal(DEFAULT_PRINT_CONFIG.regularTheme, 'regular_rule7_statutory');
   assert.equal(DEFAULT_PRINT_CONFIG.thermalTheme, 'thermal_gst_pro_boxed');
   assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');
   assert.equal(DEFAULT_PRINT_CONFIG.forceDriverRawCut, false);

@@ -75,16 +75,17 @@ const OLD_DEFAULT_NOTE_V2 =
 const NEW_DEFAULT_NOTE_V3 = 'Note: Keep this bill safe.';
 
 /**
- * One-time versioned migration to canonical v4 print defaults (GST Tax Invoice Pro default + universal toggles).
+ * One-time versioned migration to canonical v5 print defaults
+ * (Rule-7 Statutory 15-Col Regular default + GST Tax Invoice Pro Thermal default + universal toggles).
  * Preserves machine/company hardware settings, printers, routing, UPI ID, logo, signature, templateColors & custom notes.
- * Never overwrites preferences once printDefaultsVersion >= 4.
+ * Never overwrites preferences once printDefaultsVersion >= 5.
  */
 export function migratePrintConfigToV2(
   raw: Partial<PrintConfig> | null | undefined
 ): PrintConfig {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_PRINT_CONFIG };
   const currentVer = Number(raw.printDefaultsVersion || 0);
-  if (currentVer >= 4) {
+  if (currentVer >= 5) {
     return mergeWithDefaults(raw);
   }
   const existingNote = String(raw.thermalFooterText ?? '').trim();
@@ -107,7 +108,6 @@ export function migratePrintConfigToV2(
     paperSize: raw.paperSize || DEFAULT_PRINT_CONFIG.paperSize,
     orientation: raw.orientation || DEFAULT_PRINT_CONFIG.orientation,
     copies: raw.copies ?? DEFAULT_PRINT_CONFIG.copies,
-    regularTheme: raw.regularTheme || DEFAULT_PRINT_CONFIG.regularTheme,
     templateColors: raw.templateColors || {},
     moduleRouting: raw.moduleRouting || DEFAULT_PRINT_CONFIG.moduleRouting,
     upiId: raw.upiId || '',
@@ -116,8 +116,9 @@ export function migratePrintConfigToV2(
     signatureDataUrl: raw.signatureDataUrl || '',
     thermalFooterText: shouldReplaceNote ? NEW_DEFAULT_NOTE_V3 : raw.thermalFooterText || NEW_DEFAULT_NOTE_V3,
     thermalGreetingText: existingGreeting || DEFAULT_PRINT_CONFIG.thermalGreetingText,
+    regularTheme: 'regular_rule7_statutory',
     thermalTheme: 'thermal_gst_pro_boxed',
-    printDefaultsVersion: 4,
+    printDefaultsVersion: 5,
   };
 }
 
@@ -244,7 +245,7 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
               parsed.signatureDataUrl = sigRaw;
             }
             merged = migratePrintConfigToV2(parsed);
-            if (Number(parsed.printDefaultsVersion || 0) < 4) {
+            if (Number(parsed.printDefaultsVersion || 0) < 5) {
               void persistConfig(merged);
             }
           } catch {

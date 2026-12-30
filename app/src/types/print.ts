@@ -317,7 +317,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   defaultMode: 'regular',
   posDefaultPrintMode: 'thermal',
   moduleRouting: { ...DEFAULT_MODULE_ROUTING },
-  regularTheme: 'bgs-standard',
+  regularTheme: 'regular_rule7_statutory',
   paperSize: 'A4',
   orientation: 'portrait',
   marginTopMm: 8,
@@ -427,7 +427,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   showComputerGeneratedNote: false,
 
   thermalTheme: 'thermal_gst_pro_boxed',
-  printDefaultsVersion: 4,
+  printDefaultsVersion: 5,
   thermalMakeDefault: false,
   thermalPageSize: '3inch',
   thermalCustomWidthMm: 68,
