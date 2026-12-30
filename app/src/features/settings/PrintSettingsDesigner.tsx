@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowRight,
   Eye,
   EyeOff,
-  LayoutTemplate,
   Loader2,
   Printer,
   Receipt,
@@ -36,6 +34,7 @@ import {
   getTemplateDisplayName,
   PrintTemplateGalleryModal,
 } from './PrintTemplateGalleryModal';
+import { ActiveTemplateCard } from './ActiveTemplateCard';
 import { ACCENT_PRESETS, getTemplateDefinition, normalizeTemplateId, resolveTemplateAccent } from '../../services/print-templates/types';
 import { Button } from '../../components/ui/button';
 import { ModernSelect } from '../../components/common/ModernSelect';
@@ -467,25 +466,32 @@ export const PrintSettingsDesigner: React.FC = () => {
           <div className="min-w-0 w-full space-y-4">
             {/* Card A: Printer & Paper Setup */}
             <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="min-w-0 space-y-0.5">
-                  <h3 className="text-sm font-bold text-foreground">
-                    {activeTab === 'thermal' ? 'Printer & Paper Setup (Thermal)' : 'Printer & Paper Setup (Regular)'}
-                  </h3>
-                  <div className="inline-flex items-center gap-1.5 rounded-md bg-brand-50 dark:bg-brand-100 border border-brand-200 px-2 py-0.5 text-[10.5px] font-semibold text-brand-700 dark:text-brand-contrast max-w-full">
-                    <LayoutTemplate className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{activeTemplateName}</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGalleryMode(activeTab === 'thermal' ? 'thermal' : 'regular')}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-brand-contrast text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Change Template</span>
-                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              </div>
+              <h3 className="text-sm font-bold text-foreground leading-snug">
+                {activeTab === 'thermal' ? 'Printer & Paper Setup (Thermal)' : 'Printer & Paper Setup (Regular)'}
+              </h3>
+
+              <ActiveTemplateCard
+                mode={activeTab === 'thermal' ? 'thermal' : 'regular'}
+                templateName={activeTemplateName}
+                accentColor={activeTab === 'regular' ? activeRegularColor : undefined}
+                subtitle={(() => {
+                  if (activeTab === 'thermal') {
+                    const tplDef = getTemplateDefinition(config.thermalTheme, 'thermal');
+                    const extra = tplDef.structureBadge && !activeTemplateName.toLowerCase().includes(tplDef.structureBadge.toLowerCase())
+                      ? tplDef.structureBadge
+                      : tplDef.category;
+                    return `${printableMm}mm Roll • ${extra}`;
+                  }
+                  const paper = config.paperSize === 'A5' ? 'A5' : 'A4';
+                  const orient = config.orientation === 'landscape' ? 'Landscape' : 'Portrait';
+                  const extra =
+                    activeRegularDef.structureBadge && !activeTemplateName.toLowerCase().includes(activeRegularDef.structureBadge.toLowerCase())
+                      ? activeRegularDef.structureBadge
+                      : activeRegularDef.category;
+                  return `${paper} • ${orient} • ${extra}`;
+                })()}
+                onOpenGallery={() => setGalleryMode(activeTab === 'thermal' ? 'thermal' : 'regular')}
+              />
 
               {activeTab === 'thermal' ? (
                 <>

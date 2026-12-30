@@ -578,3 +578,18 @@ test('Global Brand Accent Color Palette defaults to Royal Indigo (#4F46E5) via -
   assert.ok(twSrc.includes("600: 'var(--brand-600)'"));
   assert.ok(designerSrc.includes('ResizeObserver'), 'PrintSettingsDesigner must dynamically scale Fit preview');
 });
+
+test('ActiveTemplateCard provides uniform fixed-height 68px selector without nested buttons', () => {
+  const cardSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'ActiveTemplateCard.tsx'), 'utf8');
+  const designerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintSettingsDesigner.tsx'), 'utf8');
+  assert.ok(cardSrc.includes('h-[68px]'));
+  assert.ok(cardSrc.includes('min-h-[68px]'));
+  assert.ok(cardSrc.includes('truncate'));
+  assert.ok(cardSrc.includes('whitespace-nowrap'));
+  assert.ok(cardSrc.includes('Active Template'));
+  assert.ok(cardSrc.includes('Change Template'));
+  const buttonMatches = cardSrc.match(/<button\b/g) || [];
+  assert.equal(buttonMatches.length, 1, 'ActiveTemplateCard must use a single outer button (no nested buttons)');
+  assert.ok(designerSrc.includes('<ActiveTemplateCard'), 'PrintSettingsDesigner must render shared ActiveTemplateCard');
+  assert.ok(designerSrc.includes("mode={activeTab === 'thermal' ? 'thermal' : 'regular'}"));
+});

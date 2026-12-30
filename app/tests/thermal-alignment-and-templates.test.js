@@ -56,7 +56,12 @@ test('PrintSettingsDesigner uses real company profile instead of hardcoded YOUR 
   assert.doesNotMatch(src, /YOUR STORE NAME/);
   assert.doesNotMatch(src, /Main Market Road, City/);
   assert.match(src, /resolveActiveCompanyPrintMeta/);
-  assert.match(src, /Change Template/);
+  assert.match(src, /ActiveTemplateCard/);
+  const cardSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'features', 'settings', 'ActiveTemplateCard.tsx'),
+    'utf8'
+  );
+  assert.match(cardSrc, /Change Template/);
   assert.match(src, /Bill Note \/ Terms/);
   assert.match(src, /Closing Greeting/);
 });
