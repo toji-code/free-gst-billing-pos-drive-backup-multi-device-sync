@@ -587,7 +587,7 @@ test('Print carryover default bill note is shortened cleanly & resolveFallbackUp
   assert.ok(designerSrc.includes('resolveFallbackUpiIdFromApis'));
 
   const storeSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'store', 'print.store.ts'), 'utf8');
-  assert.ok(storeSrc.includes('printDefaultsVersion: 3'));
+  assert.ok(storeSrc.includes('printDefaultsVersion: 4'));
   assert.ok(storeSrc.includes('OLD_DEFAULT_NOTE_V2'));
 });
 

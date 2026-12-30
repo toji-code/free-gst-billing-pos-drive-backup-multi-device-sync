@@ -22,9 +22,9 @@ const designerSrc = fs.readFileSync(
   'utf8'
 );
 
-test('DEFAULT_PRINT_CONFIG matches exact canonical v3 thermal print defaults', () => {
-  assert.match(printTypesSrc, /thermalTheme:\s*'theme2'/);
-  assert.match(printTypesSrc, /printDefaultsVersion:\s*3/);
+test('DEFAULT_PRINT_CONFIG matches exact canonical v4 thermal print defaults', () => {
+  assert.match(printTypesSrc, /thermalTheme:\s*'thermal_gst_pro_boxed'/);
+  assert.match(printTypesSrc, /printDefaultsVersion:\s*4/);
   assert.match(printTypesSrc, /thermalPageSize:\s*'3inch'/);
   assert.match(printTypesSrc, /thermalCustomWidthMm:\s*68/);
   assert.match(printTypesSrc, /thermalCustomChars:\s*48/);
@@ -36,9 +36,9 @@ test('DEFAULT_PRINT_CONFIG matches exact canonical v3 thermal print defaults', (
   assert.match(printTypesSrc, /thermalOpenCashDrawer:\s*false/);
   assert.match(printTypesSrc, /forceDriverRawCut:\s*false/);
   assert.match(printTypesSrc, /thermalShowItemSNo:\s*true/);
-  assert.match(printTypesSrc, /thermalShowHsn:\s*false/);
+  assert.match(printTypesSrc, /thermalShowHsn:\s*true/);
   assert.match(printTypesSrc, /thermalShowMrp:\s*true/);
-  assert.match(printTypesSrc, /thermalShowDiscount:\s*false/);
+  assert.match(printTypesSrc, /thermalShowDiscount:\s*true/);
   assert.match(printTypesSrc, /thermalShowUnit:\s*true/);
   assert.match(printTypesSrc, /thermalShowTotalQty:\s*true/);
   assert.match(printTypesSrc, /thermalShowDecimal:\s*true/);
@@ -55,14 +55,13 @@ test('DEFAULT_PRINT_CONFIG matches exact canonical v3 thermal print defaults', (
   assert.match(printTypesSrc, /thermalFooterText:\s*'Note: Keep this bill safe\.'/);
 });
 
-test('print.store.ts implements one-time v2 -> v3 migration preserving custom notes & printer names', () => {
+test('print.store.ts implements one-time v3 -> v4 migration preserving custom notes & printer names', () => {
   assert.match(printStoreSrc, /export function migratePrintConfigToV2/);
   assert.match(printStoreSrc, /thermalPrinterName:\s*raw\.thermalPrinterName \|\| ''/);
   assert.match(printStoreSrc, /defaultRegularPrinter:\s*raw\.defaultRegularPrinter \|\| ''/);
-  assert.match(printStoreSrc, /if \(currentVer >= 3\)/);
-  assert.match(printStoreSrc, /if \(currentVer === 2\)/);
-  assert.match(printStoreSrc, /printDefaultsVersion:\s*3/);
-  assert.match(printStoreSrc, /if \(Number\(parsed\.printDefaultsVersion \|\| 0\) < 3\)/);
+  assert.match(printStoreSrc, /if \(currentVer >= 4\)/);
+  assert.match(printStoreSrc, /printDefaultsVersion:\s*4/);
+  assert.match(printStoreSrc, /if \(Number\(parsed\.printDefaultsVersion \|\| 0\) < 4\)/);
   assert.match(printStoreSrc, /OLD_DEFAULT_NOTE_V2/);
   assert.match(printStoreSrc, /NEW_DEFAULT_NOTE_V3/);
 });

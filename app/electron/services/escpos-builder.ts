@@ -167,14 +167,14 @@ export function buildThermalEscPosBuffer(
           : 48;
   const copyCount = Math.max(1, Math.min(10, Math.floor(Number(opts.copies || 1))));
   const extraFeed = Math.max(0, Math.min(5, Math.floor(Number(opts.extraLines ?? 0))));
-  const theme = String(opts.thermalTheme || 'thermal_gst_detailed');
+  const theme = String(opts.thermalTheme || 'thermal_gst_pro_boxed');
   const isCompact = theme === 'theme3' || theme === 'thermal_compact';
   const isDetailedGst = theme === 'theme2' || theme === 'thermal_gst_detailed';
-  const isBoldHeader = theme === 'theme4' || theme === 'thermal_bold_header';
   const isMinimal = theme === 'theme1' || theme === 'thermal_minimal';
   const isAsciiMatrix = theme === 'thermal_ascii_matrix';
   const isSupermarketCard = theme === 'thermal_supermarket_card';
-  const isGstProBoxed = theme === 'thermal_gst_pro_boxed';
+  const isGstProBoxed =
+    theme === 'thermal_gst_pro_boxed' || theme === 'thermal_bold_header' || theme === 'theme4';
   const isBillOfSupply = theme === 'thermal_bill_of_supply';
   const isComp = Boolean(doc.isComposition || isBillOfSupply);
   const stateTaxLbl = doc.isInterState ? 'IGST' : doc.isUtgst ? 'UTGST' : 'SGST';
@@ -198,14 +198,7 @@ export function buildThermalEscPosBuffer(
     push(ESC, 0x61, 0x01); // center
     push(ESC, 0x45, 0x01); // bold ON
     if (opts.showCompanyName !== false) {
-      if (isBoldHeader) {
-        // Inverted white-on-black header banner (GS B 1) + immediate GS B 0 reset!
-        push(GS, 0x42, 0x01);
-        push(GS, 0x21, 0x11);
-        text(` ${sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, Math.max(8, Math.floor(cols / 2) - 2))} `);
-        push(GS, 0x21, 0x00);
-        push(GS, 0x42, 0x00); // ALWAYS reset reverse print mode immediately
-      } else if (isSupermarketCard) {
+      if (isSupermarketCard) {
         text(`[ ${(doc.companyName || 'BG').trim().slice(0, 2).toUpperCase()} ]`);
         push(GS, 0x21, 0x01);
         text(sanitizeEscPosAscii(doc.companyName || 'BUSINESS').toUpperCase().slice(0, cols));
@@ -229,7 +222,7 @@ export function buildThermalEscPosBuffer(
       push(ESC, 0x61, 0x01);
       text('=== BILLED TO ===');
     } else if (!isCompact) {
-      divider(isBoldHeader ? '=' : isMinimal ? '.' : '-');
+      divider(isMinimal ? '.' : '-');
     }
     if (isComp) {
       push(ESC, 0x61, 0x01);
@@ -337,21 +330,21 @@ export function buildThermalEscPosBuffer(
       text(linePair('Total GST', fmt(doc.taxAmount + (doc.cessAmount || 0)), cols));
     }
 
-    if (isBoldHeader) divider('=');
     push(ESC, 0x45, 0x01);
     push(GS, 0x21, 0x01); // double height for Grand Total
     text(linePair('TOTAL', `Rs. ${fmt(doc.grandTotal)}`, cols));
     push(GS, 0x21, 0x00);
     push(ESC, 0x45, 0x00);
-    if (isBoldHeader) divider('=');
 
-    // Working You Saved banner (MRP - rate + discounts) — suppressed on purchase docs
+    // Working You Saved banner (tax-inclusive MRP * qty vs tax-inclusive line amount) — suppressed on purchase docs
     const computedSavings =
       doc.youSaved != null
         ? doc.youSaved
         : doc.lines.reduce((sum, li) => {
-            const mrpGain = li.mrp && li.mrp > li.rate ? (li.mrp - li.rate) * li.qty : 0;
-            return sum + mrpGain + (li.discount || 0);
+            if (li.mrp && li.mrp > 0) {
+              return sum + Math.max(0, li.mrp * li.qty - li.amount);
+            }
+            return sum + (li.discount || 0);
           }, 0) + (doc.discountAmount || 0);
     if (!opts.isPurchaseDoc && opts.showYouSaved !== false && computedSavings > 0.01) {
       push(ESC, 0x61, 0x01);

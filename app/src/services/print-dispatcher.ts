@@ -215,22 +215,22 @@ export function resolveActiveCompanyPrintMeta(
 ): ActiveCompanyPrintMeta {
   const s = settings || {};
   const name = String(
-    activeCompany?.name || s.company_name || s.business_name || ''
+    activeCompany?.name || activeCompany?.firm_name || s.company_name || s.business_name || s.firm_name || ''
   ).trim();
   const address = String(
-    activeCompany?.address || s.company_address || s.business_address || ''
+    activeCompany?.address || activeCompany?.firm_address || s.company_address || s.business_address || s.firm_address || ''
   ).trim();
   const phone = String(
-    activeCompany?.phone || s.company_phone || s.business_phone || ''
+    activeCompany?.phone || activeCompany?.firm_phone || s.company_phone || s.business_phone || s.firm_phone || ''
   ).trim();
   const email = String(
-    activeCompany?.email || s.company_email || s.business_email || ''
+    activeCompany?.email || activeCompany?.firm_email || s.company_email || s.business_email || s.firm_email || ''
   ).trim();
   const gstin = String(
-    activeCompany?.gstin || s.company_gstin || s.business_gstin || ''
+    activeCompany?.gstin || activeCompany?.firm_gstin_number || s.company_gstin || s.business_gstin || s.firm_gstin_number || ''
   ).trim();
   const state = String(
-    activeCompany?.state || s.company_state || s.business_state || ''
+    activeCompany?.state || activeCompany?.firm_state || s.company_state || s.business_state || s.firm_state || ''
   ).trim();
   const logoDataUrl = String(
     s.company_logo_data_url || activeCompany?.logoDataUrl || ''
@@ -355,9 +355,9 @@ export function resolveThermalPrintableWidthMm(
   return 68;
 }
 
-/** Computes total customer savings from (MRP - rate) * qty + item discounts + bill discount. */
+/** Computes total customer savings using tax-inclusive MRP vs tax-inclusive line total (never tax-exclusive rate). */
 export function computeInvoiceSavings(
-  lines: Array<{ qty: number; mrp?: number; rate: number; discount?: number }>,
+  lines: Array<{ qty: number; mrp?: number; rate: number; discount?: number; amount?: number }>,
   billDiscount = 0,
   explicitSaved?: number
 ): number {
@@ -365,8 +365,11 @@ export function computeInvoiceSavings(
     return Number(explicitSaved.toFixed(2));
   }
   const lineSavings = lines.reduce((sum, li) => {
-    const mrpGain = li.mrp && li.mrp > li.rate ? (li.mrp - li.rate) * li.qty : 0;
-    return sum + mrpGain + (li.discount || 0);
+    if (li.mrp && li.mrp > 0) {
+      const lineTotal = typeof li.amount === 'number' && li.amount > 0 ? li.amount : li.rate * li.qty;
+      return sum + Math.max(0, li.mrp * li.qty - lineTotal);
+    }
+    return sum + (li.discount || 0);
   }, 0);
   return Number((lineSavings + Math.max(0, billDiscount)).toFixed(2));
 }
@@ -569,7 +572,7 @@ export function buildDeterministicPrintHtml(
   }
 
   const doc = mapToThermalDoc(data, config, company);
-  const thermalTpl = config.thermalTheme || 'theme2';
+  const thermalTpl = config.thermalTheme || 'thermal_gst_pro_boxed';
   const regularTpl = config.regularTheme || 'tally';
   const printableWidthMm = resolveThermalPrintableWidthMm(
     config.thermalPageSize,
@@ -789,7 +792,7 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
         rollWidth,
         customChars: config.thermalCustomChars || 48,
         darkness: config.thermalDarkness || 'dark',
-        thermalTheme: config.thermalTheme || 'theme2',
+        thermalTheme: config.thermalTheme || 'thermal_gst_pro_boxed',
         autoCut: Boolean(config.thermalAutoCut),
         extraLines: Math.max(0, Math.min(5, Number(config.thermalExtraLines ?? 0))),
         openDrawer: Boolean(config.thermalOpenCashDrawer),

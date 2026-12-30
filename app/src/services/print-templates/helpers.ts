@@ -43,9 +43,10 @@ const GST_UQC_ALIASES: Record<string, string> = {
   METERS: 'MTR',
   METRE: 'MTR',
   METRES: 'MTR',
-  SQMTR: 'SQM',
+  'SQM': 'SQM',
   'SQ.M': 'SQM',
-  SQFT: 'SQF',
+  'SQMTR': 'SQM',
+  'SQFT': 'SQF',
   'SQ.FT': 'SQF',
   BOXES: 'BOX',
   BX: 'BOX',
@@ -75,11 +76,28 @@ const GST_UQC_ALIASES: Record<string, string> = {
 };
 
 export function normalizePrintUqc(rawUqc?: string | null): string {
-  const clean = String(rawUqc || '').trim().toUpperCase().replace(/[^A-Z.]/g, '');
+  const clean = String(rawUqc || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
   if (!clean) return '';
   if (GST_UQC_ALIASES[clean]) return GST_UQC_ALIASES[clean];
   if (GST_STANDARD_UQCS.has(clean)) return clean;
   return 'OTH';
+}
+
+const INDIAN_GST_SLABS = [0, 0.25, 3, 5, 12, 18, 28, 40];
+
+export function snapToIndianGstSlab(rawPct: number): number {
+  const n = Number(rawPct) || 0;
+  if (n <= 0.05) return 0;
+  let best = n;
+  let minDiff = Infinity;
+  for (const slab of INDIAN_GST_SLABS) {
+    const diff = Math.abs(n - slab);
+    if (diff < minDiff) {
+      minDiff = diff;
+      best = slab;
+    }
+  }
+  return minDiff <= 0.6 ? best : round2(n);
 }
 
 export interface HsnMatrixRow {

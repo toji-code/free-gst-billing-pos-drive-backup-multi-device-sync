@@ -30,7 +30,6 @@ const THERMAL_IDS = [
   'thermal_minimal',
   'thermal_gst_pro_boxed',
   'thermal_ascii_matrix',
-  'thermal_bold_header',
   'thermal_supermarket_card',
   'thermal_bill_of_supply',
 ];
@@ -92,7 +91,7 @@ test('print-templates registry defines 11 Regular & 8 Thermal templates with def
   const { mod, cleanup } = loadCompiledPrintTemplates();
   try {
     assert.equal(mod.REGULAR_TEMPLATES.length, 11);
-    assert.equal(mod.THERMAL_TEMPLATES.length, 8);
+    assert.equal(mod.THERMAL_TEMPLATES.length, 7);
     for (const id of REGULAR_IDS) {
       const tpl = mod.REGULAR_TEMPLATES.find((t) => t.id === id);
       assert.ok(tpl, `Missing regular template ${id}`);
@@ -111,6 +110,7 @@ test('print-templates registry defines 11 Regular & 8 Thermal templates with def
     // Legacy aliases resolve cleanly without crashing
     assert.equal(mod.normalizeTemplateId('regular_classic_gst', 'regular'), 'regular_crimson_retail');
     assert.equal(mod.normalizeTemplateId('regular_blueprint_grid', 'regular'), 'regular_simple_retail');
+    assert.equal(mod.normalizeTemplateId('thermal_bold_header', 'thermal'), 'thermal_gst_pro_boxed');
   } finally {
     cleanup();
   }
@@ -155,11 +155,7 @@ test('All 8 Thermal templates produce distinct ESC/POS buffers, GS B reset & GST
     assert.ok(Buffer.isBuffer(buf) && buf.length > 40);
     buffers.set(theme, buf.toString('hex'));
   }
-  assert.equal(new Set(buffers.values()).size, THERMAL_IDS.length, 'All 8 thermal ESC/POS templates must differ');
-
-  const boldHex = buffers.get('thermal_bold_header');
-  assert.ok(boldHex.includes('1d4201'), 'thermal_bold_header must enable GS B 1');
-  assert.ok(boldHex.includes('1d4200'), 'thermal_bold_header must reset GS B 0');
+  assert.equal(new Set(buffers.values()).size, THERMAL_IDS.length, 'All 7 thermal ESC/POS templates must differ');
 
   const utTxt = buildThermalEscPosBuffer({ ...payload, isUtgst: true, isInterState: false }, { rollWidth: '3inch', thermalTheme: 'thermal_gst_detailed', showTaxBreakup: true }).toString('latin1');
   assert.ok(utTxt.includes('UTGST'), 'ESC/POS intra-UT bill must emit UTGST');
@@ -475,13 +471,79 @@ test('Runtime HTML structural, GST (UTGST/IGST/Composition/RCM/40%/Cess) & 14-to
   }
 });
 
-test('DEFAULT_PRINT_CONFIG stays pinned at printDefaultsVersion: 3 with Note: Keep this bill safe. & Crimson default', () => {
-  assert.equal(DEFAULT_PRINT_CONFIG.printDefaultsVersion, 3);
+test('DEFAULT_PRINT_CONFIG uses v4 defaults with thermal_gst_pro_boxed, Note: Keep this bill safe. & Crimson default', () => {
+  assert.equal(DEFAULT_PRINT_CONFIG.printDefaultsVersion, 4);
+  assert.equal(DEFAULT_PRINT_CONFIG.thermalTheme, 'thermal_gst_pro_boxed');
   assert.equal(DEFAULT_PRINT_CONFIG.thermalFooterText, 'Note: Keep this bill safe.');
   assert.equal(DEFAULT_PRINT_CONFIG.forceDriverRawCut, false);
   assert.equal(DEFAULT_PRINT_CONFIG.accentColor, '#dc2626');
   assert.equal(DEFAULT_PRINT_CONFIG.showYouSaved, false);
   assert.equal(DEFAULT_PRINT_CONFIG.showBankDetails, false);
+  assert.equal(DEFAULT_PRINT_CONFIG.thermalShowYouSaved, true);
+  assert.equal(DEFAULT_PRINT_CONFIG.thermalShowHsn, true);
+  assert.equal(DEFAULT_PRINT_CONFIG.thermalShowDiscount, true);
+  assert.equal(DEFAULT_PRINT_CONFIG.showReverseCharge, true);
+  assert.equal(DEFAULT_PRINT_CONFIG.showCashTendered, true);
+});
+
+test('Physical receipt bug fixes: Pcs.->PCS UQC, tax-inclusive MRP youSaved, mixed 5%/18% slabs & Rule-7 HSN-above-Signatory', () => {
+  const { mod, cleanup } = loadCompiledPrintTemplates();
+  try {
+    // 1. UQC trailing punctuation bug (2 OTH / 1 OTH fix)
+    assert.equal(mod.normalizePrintUqc('Pcs.'), 'PCS');
+    assert.equal(mod.normalizePrintUqc('No.'), 'NOS');
+    assert.equal(mod.normalizePrintUqc('Kg.'), 'KGS');
+    assert.equal(mod.normalizePrintUqc('Btl.'), 'BTL');
+
+    // 2. Tax-inclusive MRP youSaved math (MRP 70 vs taxable 54.92 vs total 63.68 -> 6.32, NOT 15.08!)
+    //    AND 3. Mixed 5% + 18% GST slab detection even if stale catalog item tax_rate says 18%
+    const mixedBill = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: '14763',
+      txn_date: '2026-12-30',
+      customer_name: '# COUNTER SALE',
+      line_items: [
+        { item_name: 'SUNFEST GLUCOSE RS 10', unit_short_name: 'Pcs.', lineitem_qty: 1, lineitem_mrp: 10, lineitem_price_per_unit: 8.73, lineitem_tax_amount: 0.44, tax_rate: 18, lineitem_total_amount: 9.17 },
+        { item_name: 'RIN BAR 10RS', unit_short_name: 'Pcs.', lineitem_qty: 2, lineitem_mrp: 10, lineitem_price_per_unit: 7.77, lineitem_tax_amount: 2.80, tax_rate: 18, lineitem_total_amount: 18.34 },
+        { item_name: 'VIM BAR RS 5', unit_short_name: 'Pcs.', lineitem_qty: 2, lineitem_mrp: 5, lineitem_price_per_unit: 3.88, lineitem_tax_amount: 1.40, tax_rate: 18, lineitem_total_amount: 9.17 },
+        { item_name: 'TIDE PDR 10RS', unit_short_name: 'Pcs.', lineitem_qty: 1, lineitem_mrp: 10, lineitem_price_per_unit: 7.63, lineitem_tax_amount: 1.37, tax_rate: 18, lineitem_total_amount: 9.00 },
+        { item_name: 'NEO MAT LIQ 2 IN 1 RS 10', unit_short_name: 'Pcs.', lineitem_qty: 2, lineitem_mrp: 10, lineitem_price_per_unit: 7.63, lineitem_tax_amount: 2.75, tax_rate: 18, lineitem_total_amount: 18.00 },
+      ],
+      txn_total_amount: 63.68,
+      txn_cash_amount: 63.68,
+      txn_balance_amount: 0,
+    };
+    const company = {
+      name: 'BAGI GENERAL STORES',
+      firm_address: '1371 BAZAR ROAD HUKKERI',
+      phone: '9448755660',
+      gstin: '29AKTPD1198F1ZT',
+      state: '29-Karnataka',
+    };
+    const tDoc = mod.buildNormalizedPrintDocument(mixedBill, DEFAULT_PRINT_CONFIG, company, { mode: 'thermal', paymentMode: 'Cash', paperWidthMm: 68 });
+    assert.ok(Math.abs(tDoc.totalSaved - 6.32) < 0.05, `Expected youSaved ~6.32, got ${tDoc.totalSaved}`);
+    assert.ok(tDoc.items.every((it) => it.unit === 'PCS'), 'Pcs. must normalize to PCS across all items');
+    assert.equal(tDoc.items[0].taxRate, 5, '5% line must resolve to slab 5%, not stale catalog 18%');
+    assert.equal(tDoc.items[1].taxRate, 18, '18% line must resolve to slab 18%');
+    assert.equal(tDoc.companyAddress, '1371 BAZAR ROAD HUKKERI');
+
+    const tHtml = mod.renderTemplateHtml('thermal', 'thermal_gst_pro_boxed', tDoc);
+    assert.ok(tHtml.includes('1371 BAZAR ROAD HUKKERI'), 'Thermal header must display street address');
+    assert.ok(tHtml.includes('2.5%'), 'Mixed-slab thermal receipt must display 2.5% CGST/SGST');
+    assert.ok(tHtml.includes('9%'), 'Mixed-slab thermal receipt must display 9% CGST/SGST');
+    assert.ok(tHtml.includes('font-size:16.5px;'), 'Upgraded Vyapar-grade store name font size');
+
+    // 4. Rule-7 Statutory 15-Col: HSN matrix BEFORE Authorised Signatory, Note/Greeting inside sheet, NO raw LOGO box
+    const r7Doc = mod.buildNormalizedPrintDocument(mixedBill, { ...DEFAULT_PRINT_CONFIG, regularTheme: 'regular_rule7_statutory' }, company, { mode: 'regular', paymentMode: 'Cash' });
+    const r7Html = mod.renderTemplateHtml('regular', 'regular_rule7_statutory', r7Doc, r7Doc.accentColor);
+    const hsnIdx = r7Html.indexOf('HSN / SAC');
+    const sigIdx = r7Html.indexOf('Authorized Signatory');
+    assert.ok(hsnIdx > 0 && sigIdx > 0 && hsnIdx < sigIdx, 'Rule-7 HSN matrix must render ABOVE Authorized Signatory');
+    assert.ok(!r7Html.includes('>LOGO<'), 'Rule-7 must omit raw empty LOGO placeholder box when no logo is uploaded');
+  } finally {
+    cleanup();
+  }
 });
 
 test('CreateCompanyModal reads importedStats & Tally voucher/bank counts (fixes 0/0/0/0 bug)', () => {

@@ -14,6 +14,7 @@ import {
   resolveIndianStateCode,
   round2,
   safeImageUrl,
+  snapToIndianGstSlab,
 } from './helpers';
 import {
   CanonicalRegularTemplateId,
@@ -103,8 +104,11 @@ export function buildNormalizedPrintDocument(
     const taxable = isComposition
       ? total
       : round2(li.lineitem_taxable_amount != null ? Number(li.lineitem_taxable_amount) : total - taxAmt - cessAmt);
-    const derivedRate = !isComposition && taxable > 0 && taxAmt > 0 ? round2((taxAmt / taxable) * 100) : 0;
-    const taxRate = isComposition ? 0 : round2(explicitTaxRate || derivedRate);
+    const derivedRate = !isComposition && taxable > 0.01 && taxAmt > 0.001 ? snapToIndianGstSlab((taxAmt / taxable) * 100) : 0;
+    // Prefer the tax slab actually charged on the invoice line (taxAmt/taxable) over stale catalog item tax_rate
+    const taxRate = isComposition
+      ? 0
+      : round2(rawTaxAmt > 0.001 && taxable > 0.01 ? derivedRate : explicitTaxRate || derivedRate);
     const rawUnit = String(li.unit_short_name || li.unit_name || li.unit || '').trim();
     const unit = normalizePrintUqc(rawUnit);
     return {
@@ -145,9 +149,14 @@ export function buildNormalizedPrintDocument(
       ? Number(txn.txn_balance_amount ?? txn.balanceDue ?? txn.balanceAmount ?? 0) || 0
       : Math.max(0, grandTotal - receivedAmount)
   );
+  // MRP is tax-inclusive, so compare MRP * qty against the tax-inclusive line total (never tax-exclusive rate!)
   const totalSaved = round2(
-    items.reduce((s, it) => s + (it.mrp > it.rate ? (it.mrp - it.rate) * it.qty : 0) + it.discountAmt, 0) +
-      (Number(txn.txn_discount_amount) || 0)
+    items.reduce((s, it) => {
+      if (it.mrp > 0) {
+        return s + Math.max(0, round2(it.mrp * it.qty - it.total));
+      }
+      return s + it.discountAmt;
+    }, 0) + (Number(txn.txn_discount_amount) || 0)
   );
   const txnType = Number(txn.txn_type) || (rawData?.kind === 'purchase' ? 2 : 1);
   const isPurchaseDoc =
@@ -238,7 +247,7 @@ export function buildNormalizedPrintDocument(
     docTitle,
     copyLabel: 'ORIGINAL FOR RECIPIENT',
     invoiceNo: String(txn.txn_ref_number_char || txn.refNumber || txn.txn_id || '').trim(),
-    date: String(txn.txn_date || '').slice(0, 10),
+    date: String(txn.txn_date || txn.date || '').slice(0, 10),
     time: String(txn.txn_time || '').trim(),
     dueDate: String(txn.txn_due_date || '').slice(0, 10),
     originalInvoiceNo: String(txn.original_invoice_no || txn.txn_original_invoice_no || txn.ref_invoice_no || '').trim(),
@@ -259,11 +268,11 @@ export function buildNormalizedPrintDocument(
     stateTaxFullLabel: isInterState ? 'Integrated Tax' : isUtgst ? 'UT Tax' : 'State Tax',
     isPurchaseDoc,
 
-    companyName: String(company?.name || txn.firm_name || 'Your Business').trim(),
+    companyName: String(company?.name || company?.firm_name || txn.firm_name || 'Your Business').trim(),
     companyTagline: String(company?.tagline || '').trim(),
-    companyAddress: String(company?.address || txn.firm_address || '').trim(),
-    companyPhone: String(company?.phone || txn.firm_phone || '').trim(),
-    companyEmail: String(company?.email || txn.firm_email || '').trim(),
+    companyAddress: String(company?.address || company?.firm_address || txn.firm_address || '').trim(),
+    companyPhone: String(company?.phone || company?.firm_phone || txn.firm_phone || '').trim(),
+    companyEmail: String(company?.email || company?.firm_email || txn.firm_email || '').trim(),
     companyWebsite: String(company?.website || '').trim(),
     companyGstin,
     companyPan: derivePanFromGstin(companyGstin),

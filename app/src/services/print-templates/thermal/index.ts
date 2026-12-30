@@ -21,19 +21,19 @@ function num(doc: NormalizedPrintDocument, n: number): string {
 }
 
 function thermalCss(widthMm: number, font = '"Segoe UI", "Inter", Arial, sans-serif'): string {
-  const scale = widthMm <= 52 ? 0.85 : widthMm >= 80 ? 1.1 : 1;
-  const basePx = (10 * scale).toFixed(1);
+  const scale = widthMm <= 52 ? 0.88 : widthMm >= 80 ? 1.12 : 1;
+  const basePx = (11.5 * scale).toFixed(1);
   return `
     html, body, * {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    @page { size: ${widthMm}mm auto; margin: 1mm; }
+    @page { size: ${widthMm}mm auto; margin: 2mm 2mm 3mm 2mm; }
     body {
       width: ${widthMm}mm;
       margin: 0 auto;
-      padding: 2mm 2mm 4mm;
+      padding: 2mm 2mm 3mm;
       font-family: ${font};
       font-size: ${basePx}px;
       line-height: 1.3;
@@ -42,33 +42,33 @@ function thermalCss(widthMm: number, font = '"Segoe UI", "Inter", Arial, sans-se
       font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: none;
     }
-    table { width: 100%; border-collapse: collapse; }
-    th { font-size: ${(9 * scale).toFixed(1)}px; font-weight: 800; padding: 2px 0; }
-    td { padding: 2px 0; vertical-align: top; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th { font-size: ${(11 * scale).toFixed(1)}px; font-weight: 800; padding: 3px 2px; }
+    td { padding: 3px 2px; vertical-align: top; word-break: break-word; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .ctr { text-align: center; }
-    .dash { border-top: 1px dashed #000000; margin: 4px 0; }
-    .dot { border-top: 1px dotted #000000; margin: 4px 0; }
-    .solid { border-top: 1px solid #000000; margin: 4px 0; }
+    .dash { border-top: 1px dashed #000000; margin: 5px 0; }
+    .dot { border-top: 1px dotted #000000; margin: 5px 0; }
+    .solid { border-top: 1.5px solid #000000; margin: 5px 0; }
   `;
 }
 
 function headerContactHtml(doc: NormalizedPrintDocument, opts?: { includePanEmail?: boolean }): string {
   const lines: string[] = [];
   if (doc.flags.showCompanyAddress && doc.companyAddress) {
-    lines.push(`<div style="font-size:8.5px;">${escapeHtml(doc.companyAddress)}</div>`);
+    lines.push(`<div style="font-size:11px;font-weight:500;line-height:1.28;">${escapeHtml(doc.companyAddress)}</div>`);
   }
   if (doc.flags.showCompanyPhone && doc.companyPhone) {
-    lines.push(`<div style="font-size:8.5px;">Ph: ${escapeHtml(doc.companyPhone)}</div>`);
+    lines.push(`<div style="font-size:11px;font-weight:500;line-height:1.28;">Ph: ${escapeHtml(doc.companyPhone)}</div>`);
   }
   if (doc.flags.showCompanyGstin && doc.companyGstin) {
-    lines.push(`<div style="font-size:8.5px;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>`);
+    lines.push(`<div style="font-size:11px;font-weight:600;line-height:1.28;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>`);
   }
   if (opts?.includePanEmail && doc.flags.showCompanyGstin && doc.companyPan) {
-    lines.push(`<div style="font-size:8px;">PAN Number: ${escapeHtml(doc.companyPan)}</div>`);
+    lines.push(`<div style="font-size:10px;line-height:1.25;">PAN: ${escapeHtml(doc.companyPan)}</div>`);
   }
   if (opts?.includePanEmail && doc.companyEmail) {
-    lines.push(`<div style="font-size:8px;">Email: ${escapeHtml(doc.companyEmail)}</div>`);
+    lines.push(`<div style="font-size:10px;line-height:1.25;">Email: ${escapeHtml(doc.companyEmail)}</div>`);
   }
   return lines.join('');
 }
@@ -112,7 +112,7 @@ function itemSubMeta(
   if (opts?.showGstRate && !doc.isComposition && doc.flags.showTaxBreakup && it.taxRate > 0) {
     parts.push(`GST ${it.taxRate}%`);
   }
-  return parts.length ? `<div style="font-size:7.5px;color:#334155;">${parts.join(' • ')}</div>` : '';
+  return parts.length ? `<div style="font-size:10px;color:#000;font-weight:500;line-height:1.25;">${parts.join(' • ')}</div>` : '';
 }
 
 function thermalCustomerHtml(doc: NormalizedPrintDocument, compact = false): string {
@@ -289,61 +289,82 @@ function renderMinimal(doc: NormalizedPrintDocument): string {
   </body></html>`;
 }
 
-/** 4. Balaji Dry Fruits Reference — 3-Line Stacked Ledger Slip + Previous/Current Balance + Terms */
+/** 4. Vyapar-Grade GST Tax Invoice Pro — Balanced 4-Col (# Name | Qty | Price | Amount) + Clean Totals Stack */
 function renderGstProBoxed(doc: NormalizedPrintDocument): string {
   const showPrev = Boolean(doc.flags.showPreviousBalance);
+  const showCash = Boolean(doc.flags.showCashTendered);
   const termsLines = doc.terms ? doc.terms.split(/\r?\n/).filter(Boolean) : [];
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${thermalCss(doc.paperWidthMm)}</style></head>
   <body data-template="thermal_gst_pro_boxed">
-    <div style="display:flex;justify-content:space-between;font-size:7px;font-weight:700;letter-spacing:0.04em;"><span>${escapeHtml(doc.copyLabel)}</span><span>${escapeHtml(doc.docTitle)}</span></div>
-    <div class="ctr" style="margin:3px 0;">
-      ${doc.flags.showCompanyName ? `<div style="font-size:13.5px;font-weight:900;">${escapeHtml(doc.companyName)}</div>` : ''}
+    <div style="display:flex;justify-content:space-between;font-size:8.5px;font-weight:700;letter-spacing:0.03em;margin-bottom:2px;"><span>${escapeHtml(doc.copyLabel)}</span><span>${escapeHtml(doc.docTitle)}</span></div>
+    <div class="ctr" style="margin:2px 0 4px;">
+      ${doc.flags.showCompanyName ? `<div style="font-size:16.5px;font-weight:900;line-height:1.15;text-transform:uppercase;">${escapeHtml(doc.companyName)}</div>` : ''}
       ${headerContactHtml(doc, { includePanEmail: true })}
     </div>
     ${thermalNoticesHtml(doc)}
     <div class="solid"></div>
-    <div style="display:flex;justify-content:space-between;font-size:8.5px;"><span><b>Invoice No:</b> ${escapeHtml(doc.invoiceNo)}</span><span>${escapeHtml(doc.date)}${doc.time ? ` ${escapeHtml(doc.time)}` : ''}</span></div>
-    <div style="font-size:8.5px;margin:3px 0;line-height:1.35;">
-      ${doc.flags.showCustomerDetails ? `<div><b>BILL TO:</b> ${escapeHtml(doc.partyName)}</div>
-      ${doc.partyAddress ? `<div>Address: ${escapeHtml(doc.partyAddress)}</div>` : ''}
-      ${doc.partyPhone ? `<div>Ph: ${escapeHtml(doc.partyPhone)}</div>` : ''}
-      ${doc.partyGstin ? `<div>GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}
-      ${doc.placeOfSupply ? `<div>Place of Supply: ${escapeHtml(doc.placeOfSupply)}</div>` : ''}` : ''}
-      ${doc.flags.showPaymentMode && doc.paymentMode ? `<div>Mode: <b>${escapeHtml(doc.paymentMode)}</b></div>` : ''}
+    <div style="display:flex;justify-content:space-between;gap:6px;font-size:11px;line-height:1.3;">
+      <div style="flex:1;min-width:0;">
+        ${doc.flags.showCustomerDetails ? `<div style="font-weight:800;">Bill To: ${escapeHtml(doc.partyName)}</div>
+        ${doc.partyAddress ? `<div>${escapeHtml(doc.partyAddress)}</div>` : ''}
+        ${doc.partyPhone ? `<div>Ph: ${escapeHtml(doc.partyPhone)}</div>` : ''}
+        ${doc.partyGstin ? `<div>GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}
+        ${doc.placeOfSupply ? `<div>PoS: ${escapeHtml(doc.placeOfSupply)}</div>` : ''}` : ''}
+      </div>
+      <div style="text-align:right;white-space:nowrap;">
+        <div><b>Inv No:</b> ${escapeHtml(doc.invoiceNo)}</div>
+        <div><b>Date:</b> ${escapeHtml(doc.date)}</div>
+        ${doc.time ? `<div><b>Time:</b> ${escapeHtml(doc.time)}</div>` : ''}
+        ${doc.flags.showPaymentMode && doc.paymentMode ? `<div><b>Mode:</b> ${escapeHtml(doc.paymentMode)}</div>` : ''}
+      </div>
     </div>
     <div class="solid"></div>
-    <div style="font-size:8.2px;font-weight:800;border-bottom:1px solid #000;padding-bottom:2px;">
-      <div>${doc.flags.showItemSNo ? '#  ' : ''}Items</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;padding-left:10px;"><span>Qty</span><span class="num">Price</span><span class="num">Amount</span></div>
-    </div>
-    <div style="border-bottom:1px solid #000;padding:2px 0;">
-      ${doc.items
-        .map(
-          (it) => `<div style="padding:2px 0;">
-            <div style="font-weight:800;font-size:8.6px;">${itemLabel(doc, it)}</div>
-            ${itemSubMeta(doc, it, { showGstRate: true })}
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;padding-left:10px;font-size:8.4px;">
-              <span>${qtyWithUnit(doc, it)}</span>
-              <span class="num">${money(doc, it.rate)}</span>
-              <span class="num"><b>${money(doc, it.total)}</b></span>
-            </div>
-          </div>`
-        )
-        .join('')}
-    </div>
-    <div style="font-size:8.8px;margin-top:2px;">
+    <table style="font-size:11.5px;">
+      <colgroup>
+        <col style="width:44%;" />
+        <col style="width:15%;" />
+        <col style="width:20%;" />
+        <col style="width:21%;" />
+      </colgroup>
+      <thead>
+        <tr style="border-bottom:1.5px solid #000;">
+          <th style="text-align:left;">${doc.flags.showItemSNo ? '# ' : ''}Name</th>
+          <th class="ctr">Qty</th>
+          <th class="num">Price</th>
+          <th class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${doc.items
+          .map(
+            (it) => `<tr style="border-bottom:0.5px dashed #000;">
+              <td>
+                <div style="font-weight:700;font-size:11.5px;line-height:1.25;">${itemLabel(doc, it)}</div>
+                ${itemSubMeta(doc, it, { showGstRate: true })}
+              </td>
+              <td class="ctr" style="font-weight:600;white-space:nowrap;">${qtyWithUnit(doc, it)}</td>
+              <td class="num" style="font-weight:600;">${num(doc, it.rate)}</td>
+              <td class="num" style="font-weight:800;">${num(doc, it.total)}</td>
+            </tr>`
+          )
+          .join('')}
+      </tbody>
+    </table>
+    <div style="font-size:11.5px;margin-top:4px;line-height:1.38;">
       ${totalQtyRow(doc)}
-      <div style="display:flex;justify-content:space-between;font-weight:700;"><span>Sub Total</span><span>${money(doc, doc.grandTotal)}</span></div>
-      ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-${money(doc, doc.discountTotal)}</span></div>` : ''}
-      ${!doc.isComposition && doc.flags.showTaxBreakup ? `<div style="display:flex;justify-content:space-between;"><span>Taxable Amount</span><span>${money(doc, doc.hsnMatrix.totalTaxable)}</span></div>${taxBreakupRows(doc, 'font-size:8.2px;', ' @ ')}` : ''}
-      <div style="display:flex;justify-content:space-between;font-weight:900;font-size:11px;border-top:1px solid #000;border-bottom:1px solid #000;padding:2px 0;margin-top:2px;"><span>Total Amount</span><span>${money(doc, doc.grandTotal)}</span></div>
-      <div style="display:flex;justify-content:space-between;"><span>Received Amount</span><span>${money(doc, doc.receivedAmount)}</span></div>
-      <div style="display:flex;justify-content:space-between;font-weight:700;"><span>Balance</span><span>${money(doc, doc.balanceAmount)}</span></div>
-      ${showPrev ? `<div style="display:flex;justify-content:space-between;"><span>Previous Balance</span><span>${money(doc, doc.previousBalance)}</span></div>
-      <div style="display:flex;justify-content:space-between;font-weight:800;"><span>Current Balance</span><span>${money(doc, doc.currentBalance)}</span></div>` : ''}
+      <div style="display:flex;justify-content:space-between;font-weight:700;"><span>Sub Total</span><span class="num">${money(doc, doc.hsnMatrix.totalTaxable || doc.subTotal)}</span></div>
+      ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span class="num">-${money(doc, doc.discountTotal)}</span></div>` : ''}
+      ${!doc.isComposition && doc.flags.showTaxBreakup ? `${taxBreakupRows(doc, 'font-size:11px;', ' @ ')}` : ''}
+      ${doc.roundOff ? `<div style="display:flex;justify-content:space-between;"><span>Round Off</span><span class="num">${money(doc, doc.roundOff)}</span></div>` : ''}
+      <div style="display:flex;justify-content:space-between;font-weight:900;font-size:15px;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:3px 0;margin:3px 0;"><span>Total Amount</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
+      <div style="display:flex;justify-content:space-between;"><span>Received Amount</span><span class="num">${money(doc, doc.receivedAmount)}</span></div>
+      ${showCash && doc.cashTendered > 0.01 ? `<div style="display:flex;justify-content:space-between;"><span>Cash Tendered</span><span class="num">${money(doc, doc.cashTendered)}</span></div>${doc.changeReturn > 0.01 ? `<div style="display:flex;justify-content:space-between;"><span>Change Return</span><span class="num">${money(doc, doc.changeReturn)}</span></div>` : ''}` : ''}
+      <div style="display:flex;justify-content:space-between;font-weight:700;"><span>Balance</span><span class="num">${money(doc, doc.balanceAmount)}</span></div>
+      ${showPrev ? `<div style="display:flex;justify-content:space-between;"><span>Previous Balance</span><span class="num">${money(doc, doc.previousBalance)}</span></div>
+      <div style="display:flex;justify-content:space-between;font-weight:800;"><span>Current Balance</span><span class="num">${money(doc, doc.currentBalance)}</span></div>` : ''}
     </div>
     ${youSavedHtml(doc, 'dashed')}
-    ${termsLines.length ? `<div style="font-size:7.8px;margin-top:4px;border-top:1px dashed #000;padding-top:3px;"><b>Terms &amp; Conditions</b>${termsLines.map((ln, idx) => `<div>${idx + 1}. ${escapeHtml(ln)}</div>`).join('')}</div>` : ''}
+    ${termsLines.length ? `<div style="font-size:9.5px;margin-top:5px;border-top:1px dashed #000;padding-top:3px;"><b>Terms &amp; Conditions</b>${termsLines.map((ln, idx) => `<div>${idx + 1}. ${escapeHtml(ln)}</div>`).join('')}</div>` : ''}
     ${footerBlock(doc)}
   </body></html>`;
 }
@@ -403,86 +424,64 @@ function renderAsciiMatrix(doc: NormalizedPrintDocument): string {
   </body></html>`;
 }
 
-/** 6. Bold Storefront — Inverted Black Header Banner + Bill # Pill + Double-Rule Grand Total */
-function renderBoldHeader(doc: NormalizedPrintDocument): string {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${thermalCss(doc.paperWidthMm)}</style></head>
-  <body data-template="thermal_bold_header">
-    <div style="background:#000;color:#fff;text-align:center;padding:5px 4px;">
-      ${doc.flags.showCompanyName ? `<div style="font-size:14px;font-weight:900;">${escapeHtml(doc.companyName)}</div>` : ''}
-      ${doc.flags.showCompanyAddress && doc.companyAddress ? `<div style="font-size:8px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
-      ${doc.flags.showCompanyPhone && doc.companyPhone ? `<div style="font-size:8.5px;">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
-      ${doc.flags.showCompanyGstin && doc.companyGstin ? `<div style="font-size:8px;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
-    </div>
-    ${thermalNoticesHtml(doc)}
-    <div class="ctr" style="margin:4px 0;"><span style="border:1.5px solid #000;border-radius:10px;padding:1px 8px;font-weight:900;font-size:10px;">BILL #${escapeHtml(doc.invoiceNo)}</span></div>
-    <div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>${escapeHtml(doc.date)}</span>${paymentModeRow(doc)}</div>
-    ${thermalCustomerHtml(doc)}
-    <div style="border-top:2px solid #000;border-bottom:2px solid #000;margin:4px 0;padding:2px 0;">
-      <table><tbody>${doc.items.map((it) => `<tr><td><b>${itemLabel(doc, it)}</b>${itemSubMeta(doc, it, { showRate: true, showGstRate: true })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num"><b>${num(doc, it.total)}</b></td></tr>`).join('')}</tbody></table>
-    </div>
-    ${totalQtyRow(doc)}
-    ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>Discount</span><span>-${num(doc, doc.discountTotal)}</span></div>` : ''}
-    ${taxBreakupRows(doc)}
-    <div style="border:2px solid #000;padding:4px 6px;display:flex;justify-content:space-between;font-size:13px;font-weight:900;"><span>GRAND TOTAL</span><span>${money(doc, doc.grandTotal)}</span></div>
-    ${youSavedHtml(doc, 'solid')}
-    ${footerBlock(doc)}
-  </body></html>`;
-}
-
-/** 7. Supermarket Card Pro — Logo/Monogram Badge + Boxed Meta Card + Strikethrough MRP */
+/** 6. Supermarket Card Pro — Logo/Monogram Badge + Boxed Meta Card + Strikethrough MRP */
 function renderSupermarketCard(doc: NormalizedPrintDocument): string {
   const monogram = (doc.companyName || 'BG').trim().slice(0, 2).toUpperCase();
   const logoBadge = doc.companyLogoUrl
-    ? `<img src="${escapeHtml(doc.companyLogoUrl)}" alt="Logo" style="width:40px;height:40px;object-fit:contain;border-radius:6px;margin:0 auto;display:block;" />`
-    : `<div style="width:40px;height:40px;border:2px solid #000;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;">${escapeHtml(monogram)}</div>`;
+    ? `<img src="${escapeHtml(doc.companyLogoUrl)}" alt="Logo" style="width:44px;height:44px;object-fit:contain;border-radius:6px;margin:0 auto;display:block;" />`
+    : `<div style="width:44px;height:44px;border:2px solid #000;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;">${escapeHtml(monogram)}</div>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${thermalCss(doc.paperWidthMm)}</style></head>
   <body data-template="thermal_supermarket_card">
     <div class="ctr">
       ${logoBadge}
-      ${doc.flags.showCompanyName ? `<div style="font-size:13px;font-weight:900;margin-top:2px;">${escapeHtml(doc.companyName)}</div>` : ''}
+      ${doc.flags.showCompanyName ? `<div style="font-size:16px;font-weight:900;margin-top:3px;line-height:1.15;">${escapeHtml(doc.companyName)}</div>` : ''}
       ${headerContactHtml(doc)}
     </div>
     ${thermalNoticesHtml(doc)}
-    <div style="border:1px solid #000;border-radius:4px;padding:3px 5px;margin:4px 0;font-size:8.5px;">
+    <div style="border:1px solid #000;border-radius:4px;padding:4px 6px;margin:4px 0;font-size:10.5px;">
       <div style="display:flex;justify-content:space-between;"><span>Bill #: <b>${escapeHtml(doc.invoiceNo)}</b></span><span>${escapeHtml(doc.date)}</span></div>
       <div style="display:flex;justify-content:space-between;">${paymentModeRow(doc) || '<span></span>'}<span>Status: <b>${doc.paymentStatus}</b></span></div>
     </div>
-    ${doc.flags.showCustomerDetails ? `<div style="background:#f1f5f9;border-radius:4px;padding:3px 5px;font-size:8.5px;margin-bottom:4px;"><b>Billing To:</b> ${escapeHtml(doc.partyName)}${doc.partyPhone ? ` • Ph: ${escapeHtml(doc.partyPhone)}` : ''}${doc.partyGstin ? ` • GSTIN: ${escapeHtml(doc.partyGstin)}` : ''}</div>` : ''}
-    <table><thead><tr style="background:#e2e8f0;"><th style="text-align:left;padding:2px;">Item</th><th class="ctr">Qty</th><th class="num">Amt</th></tr></thead>
-      <tbody>${doc.items.map((it) => `<tr><td style="padding:2px;"><b>${itemLabel(doc, it)}</b>${itemSubMeta(doc, it, { showRate: true, showGstRate: true })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num"><b>${num(doc, it.total)}</b></td></tr>`).join('')}</tbody>
+    ${doc.flags.showCustomerDetails ? `<div style="background:#f1f5f9;border-radius:4px;padding:4px 6px;font-size:10.5px;margin-bottom:4px;"><b>Billing To:</b> ${escapeHtml(doc.partyName)}${doc.partyPhone ? ` • Ph: ${escapeHtml(doc.partyPhone)}` : ''}${doc.partyGstin ? ` • GSTIN: ${escapeHtml(doc.partyGstin)}` : ''}</div>` : ''}
+    <table style="font-size:11.5px;">
+      <colgroup><col style="width:52%;" /><col style="width:22%;" /><col style="width:26%;" /></colgroup>
+      <thead><tr style="background:#e2e8f0;"><th style="text-align:left;padding:3px 2px;">Item</th><th class="ctr">Qty</th><th class="num">Amt</th></tr></thead>
+      <tbody>${doc.items.map((it) => `<tr><td style="padding:3px 2px;"><b>${itemLabel(doc, it)}</b>${itemSubMeta(doc, it, { showRate: true, showGstRate: true })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num"><b>${num(doc, it.total)}</b></td></tr>`).join('')}</tbody>
     </table>
     ${totalQtyRow(doc)}
-    ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>Discount</span><span>-${num(doc, doc.discountTotal)}</span></div>` : ''}
-    ${taxBreakupRows(doc)}
-    <div style="border-top:1.5px solid #000;margin-top:3px;padding-top:3px;display:flex;justify-content:space-between;font-weight:900;font-size:12px;"><span>Total</span><span>${money(doc, doc.grandTotal)}</span></div>
+    ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:11px;"><span>Discount</span><span>-${num(doc, doc.discountTotal)}</span></div>` : ''}
+    ${taxBreakupRows(doc, 'font-size:10.5px;')}
+    <div style="border-top:1.5px solid #000;margin-top:3px;padding-top:3px;display:flex;justify-content:space-between;font-weight:900;font-size:14.5px;"><span>Total</span><span>${money(doc, doc.grandTotal)}</span></div>
     ${youSavedHtml(doc, 'card')}
     ${footerBlock(doc)}
   </body></html>`;
 }
 
-/** 8. Bill of Supply Simple — Clean Zero-Tax Slip for Composition Dealers & Unregistered Shops */
+/** 7. Bill of Supply Simple — Clean Zero-Tax Slip for Composition Dealers & Unregistered Shops */
 function renderBillOfSupply(doc: NormalizedPrintDocument): string {
   const notice = doc.compositionNotice || 'Composition taxable person, not eligible to collect tax on supplies';
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${thermalCss(doc.paperWidthMm)}</style></head>
   <body data-template="thermal_bill_of_supply">
     <div class="ctr">
-      <div style="font-size:9px;font-weight:800;letter-spacing:0.06em;">BILL OF SUPPLY</div>
-      ${doc.flags.showCompanyName ? `<div style="font-size:13px;font-weight:900;">${escapeHtml(doc.companyName)}</div>` : ''}
+      <div style="font-size:10.5px;font-weight:800;letter-spacing:0.06em;">BILL OF SUPPLY</div>
+      ${doc.flags.showCompanyName ? `<div style="font-size:16px;font-weight:900;line-height:1.15;">${escapeHtml(doc.companyName)}</div>` : ''}
       ${headerContactHtml(doc)}
     </div>
-    <div data-testid="bill-of-supply-notice" style="font-size:7.4px;text-align:center;border:1px dashed #000;padding:2px;margin:3px 0;">${escapeHtml(notice)}</div>
-    <div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>Bill: ${escapeHtml(doc.invoiceNo)}</span><span>${escapeHtml(doc.date)}</span></div>
-    <div style="display:flex;justify-content:space-between;font-size:8.5px;">${thermalCustomerHtml(doc, true) || '<span></span>'}${paymentModeRow(doc)}</div>
+    <div data-testid="bill-of-supply-notice" style="font-size:9px;text-align:center;border:1px dashed #000;padding:2px 4px;margin:4px 0;">${escapeHtml(notice)}</div>
+    <div style="display:flex;justify-content:space-between;font-size:10.5px;"><span>Bill: ${escapeHtml(doc.invoiceNo)}</span><span>${escapeHtml(doc.date)}</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:10.5px;">${thermalCustomerHtml(doc, true) || '<span></span>'}${paymentModeRow(doc)}</div>
     <div class="dash"></div>
-    <table><thead><tr style="border-bottom:1px solid #000;"><th style="text-align:left;">Item</th><th class="ctr">Qty</th><th class="num">Amount</th></tr></thead>
+    <table style="font-size:11.5px;">
+      <colgroup><col style="width:52%;" /><col style="width:22%;" /><col style="width:26%;" /></colgroup>
+      <thead><tr style="border-bottom:1.5px solid #000;"><th style="text-align:left;">Item</th><th class="ctr">Qty</th><th class="num">Amount</th></tr></thead>
       <tbody>${doc.items.map((it) => `<tr><td>${itemLabel(doc, it)}${itemSubMeta(doc, it, { showRate: true, showGstRate: false })}</td><td class="ctr">${qtyWithUnit(doc, it)}</td><td class="num">${num(doc, it.total)}</td></tr>`).join('')}</tbody>
     </table>
     <div class="dash"></div>
     ${totalQtyRow(doc)}
-    <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:900;border-top:1px solid #000;padding-top:2px;"><span>TOTAL</span><span>${money(doc, doc.grandTotal)}</span></div>
-    <div style="display:flex;justify-content:space-between;font-size:8.5px;"><span>Received: ${money(doc, doc.receivedAmount)}</span><span>Due: ${money(doc, doc.balanceAmount)}</span></div>
-    ${taxBreakupRows(doc)}
+    <div style="display:flex;justify-content:space-between;font-size:14.5px;font-weight:900;border-top:1.5px solid #000;padding-top:3px;"><span>TOTAL</span><span>${money(doc, doc.grandTotal)}</span></div>
+    <div style="display:flex;justify-content:space-between;font-size:10.5px;"><span>Received: ${money(doc, doc.receivedAmount)}</span><span>Due: ${money(doc, doc.balanceAmount)}</span></div>
+    ${taxBreakupRows(doc, 'font-size:10.5px;')}
     ${youSavedHtml(doc, 'dashed')}
     ${footerBlock(doc)}
   </body></html>`;
@@ -494,13 +493,12 @@ export function renderThermalTemplate(
 ): string {
   switch (id) {
     case 'thermal_compact': return renderCompact(doc);
-    case 'thermal_bold_header': return renderBoldHeader(doc);
     case 'thermal_minimal': return renderMinimal(doc);
     case 'thermal_ascii_matrix': return renderAsciiMatrix(doc);
     case 'thermal_supermarket_card': return renderSupermarketCard(doc);
-    case 'thermal_gst_pro_boxed': return renderGstProBoxed(doc);
+    case 'thermal_gst_detailed': return renderDetailedGst(doc);
     case 'thermal_bill_of_supply': return renderBillOfSupply(doc);
-    case 'thermal_gst_detailed':
-    default: return renderDetailedGst(doc);
+    case 'thermal_gst_pro_boxed':
+    default: return renderGstProBoxed(doc);
   }
 }

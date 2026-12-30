@@ -425,7 +425,7 @@ export class PrintService {
           options.paperSize === '4inch'
       );
 
-      // Measure exact rendered content height for thermal roll so Windows drivers don't waste blank tail paper
+      // Measure exact rendered content height for thermal roll so Windows drivers leave ~2 lines top gap and zero blank tail
       if (isThermal && !options.thermalHeightMm) {
         try {
           const measuredPx = await printWindow.webContents.executeJavaScript(
@@ -434,8 +434,8 @@ export class PrintService {
           if (typeof measuredPx === 'number' && measuredPx > 20) {
             const widthMm = resolveThermalWidthMm(options.paperSize);
             const heightMicrons = Math.max(
-              35_000,
-              Math.min(2_000_000, Math.round(measuredPx * 264.583 + 2_000))
+              30_000,
+              Math.min(2_000_000, Math.round(measuredPx * 264.583 + 1_500))
             );
             pageSize = { width: Math.round(widthMm * 1000), height: heightMicrons };
           }
@@ -446,7 +446,13 @@ export class PrintService {
 
       const mmToMicrons = (mm: number) => Math.max(0, Math.round(mm * 1000));
       const margins = isThermal
-        ? { marginType: 'none' as const }
+        ? {
+            marginType: 'custom' as const,
+            top: mmToMicrons(2),
+            bottom: mmToMicrons(2),
+            left: mmToMicrons(0),
+            right: mmToMicrons(0),
+          }
         : {
             marginType: 'custom' as const,
             top: mmToMicrons(options.marginTopMm ?? 6),

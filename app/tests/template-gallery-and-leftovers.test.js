@@ -16,7 +16,7 @@ test('PrintTemplateGalleryModal provides original brand-free Thermal & Regular t
   assert.match(modalSrc, /ORIGINAL_THERMAL_TEMPLATES/);
   assert.match(registrySrc, /Detailed GST Slip/);
   assert.match(registrySrc, /Express POS Slip/);
-  assert.match(registrySrc, /Bold Storefront/);
+  assert.doesNotMatch(registrySrc, /Bold Storefront/);
   assert.match(registrySrc, /Sleek Minimal/);
   assert.match(registrySrc, /Dot-Matrix Classic/);
   assert.match(registrySrc, /Supermarket Card Pro/);

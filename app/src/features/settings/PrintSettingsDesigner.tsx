@@ -60,8 +60,32 @@ const THERMAL_SIZES: Array<{ id: PaperSizeThermal; label: string; meta: string }
 const SAMPLE_PREVIEW_BILL = {
   title: 'TAX INVOICE',
   refNumber: 'INV-0042',
+  txn_ref_number_char: 'INV-0042',
   date: new Date().toISOString().slice(0, 10),
+  txn_date: new Date().toISOString().slice(0, 10),
+  txn_time: '02:23 PM',
   partyName: 'Walk-in Customer',
+  customer_name: 'Walk-in Customer',
+  customer_address: 'Market Road, Hukkeri',
+  customer_phone: '9988776655',
+  customer_gstin: '29AABCU9603R1ZM',
+  customer_state: '29-Karnataka',
+  ship_to_name: 'Kiran Depot',
+  ship_to_address: 'Industrial Area, Hubballi',
+  transport_name: 'VRL Logistics',
+  vehicle_no: 'KA22AB1234',
+  txn_eway_bill_number: '78456378',
+  challan_no: 'CH-104',
+  txn_irn_number: 'fef1df90406b928db26a62f816debc9bb5256d9375e6',
+  txn_ack_number: '112010036563310',
+  txn_ack_date: new Date().toISOString().slice(0, 10),
+  freight_charge: 40,
+  insurance_charge: 15,
+  packing_charge: 20,
+  previous_balance: 500,
+  current_balance: 500,
+  cash_tendered: 1500,
+  txn_terms: 'Goods once sold will not be taken back.',
   paymentMode: 'Cash',
   lines: [
     { name: 'Basmati Rice 5kg', hsn: '1006', qty: 2, unit: 'BAG', mrp: 650, rate: 580, discount: 40, taxPercent: 5, amount: 1120 },
@@ -70,7 +94,8 @@ const SAMPLE_PREVIEW_BILL = {
   ],
   subtotal: 1535,
   discountAmount: 50,
-  taxAmount: 91.25,
+  taxAmount: 91.7,
+  cessAmount: 10,
   grandTotal: 1485,
   paidAmount: 1485,
   balanceDue: 0,
@@ -100,6 +125,7 @@ export const PrintSettingsDesigner: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [testing, setTesting] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [galleryMode, setGalleryMode] = useState<'thermal' | 'regular' | null>(null);
   const [showPreviewMobile, setShowPreviewMobile] = useState(true);
   const [previewZoom, setPreviewZoom] = useState<'fit' | '100' | '115'>('fit');
@@ -288,6 +314,7 @@ export const PrintSettingsDesigner: React.FC = () => {
   const handleTest = async (mode: 'thermal' | 'normal') => {
     setTesting(true);
     setErrorBanner(null);
+    setSuccessBanner(null);
     try {
       const res = await dispatchPrint({
         module: mode === 'thermal' ? 'pos' : 'reports',
@@ -297,8 +324,13 @@ export const PrintSettingsDesigner: React.FC = () => {
         data: SAMPLE_PREVIEW_BILL,
       });
       if (!res.success) {
-        setErrorBanner(res.error || 'Test print failed.');
+        setErrorBanner(res.error || 'Test print failed. Check printer connection & Settings → Print.');
+      } else {
+        setSuccessBanner(`Sent ${mode === 'thermal' ? 'Test Thermal' : 'Test Regular'} to ${res.printerUsed || 'default printer'}.`);
+        window.setTimeout(() => setSuccessBanner(null), 4000);
       }
+    } catch (err: any) {
+      setErrorBanner(err?.message || 'Test print failed.');
     } finally {
       setTesting(false);
     }
@@ -405,6 +437,12 @@ export const PrintSettingsDesigner: React.FC = () => {
         <div className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorBanner}</span>
+        </div>
+      )}
+      {successBanner && (
+        <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300">
+          <Printer className="w-4 h-4 shrink-0" />
+          <span>{successBanner}</span>
         </div>
       )}
 

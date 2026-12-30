@@ -71,28 +71,6 @@ function shortCoName(name?: string): string {
 const ThermalMiniPreview: React.FC<{ id: string; coName: string }> = ({ id, coName }) => {
   const canonical = normalizeTemplateId(id, 'thermal');
 
-  if (canonical === 'thermal_bold_header') {
-    return (
-      <div data-preview-template="thermal_bold_header" className="mx-auto w-32 rounded-md border border-slate-300 bg-white overflow-hidden text-[6.5px] leading-tight text-black shadow-xs">
-        <div className="bg-black text-white text-center py-1.5 px-1">
-          <div className="font-black text-[7.5px] tracking-wide truncate">{coName}</div>
-          <div className="text-[5px] opacity-80">Ph: 9876543210</div>
-        </div>
-        <div className="p-1.5 space-y-1">
-          <div className="text-center"><span className="border border-black rounded-full px-2 py-0.5 font-black text-[5.5px]">BILL #INV-042</span></div>
-          <div className="border-y-2 border-black py-0.5 space-y-0.5 font-semibold">
-            <div className="flex justify-between"><span>Rice 5kg</span><span>1,120</span></div>
-            <div className="flex justify-between"><span>Oil 1L</span><span>165</span></div>
-          </div>
-          <div className="border-2 border-black px-1 py-0.5 flex justify-between font-black text-[7px]">
-            <span>TOTAL</span><span>₹1,285</span>
-          </div>
-          <div className="bg-black text-white text-center font-bold text-[5.5px] py-0.5">YOU SAVED ₹160</div>
-        </div>
-      </div>
-    );
-  }
-
   if (canonical === 'thermal_compact') {
     return (
       <div data-preview-template="thermal_compact" className="mx-auto w-32 rounded-md border border-slate-300 bg-white p-2 text-[6px] leading-tight text-black shadow-xs">

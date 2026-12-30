@@ -41,7 +41,8 @@ test('buildThermalEscPosBuffer produces distinct output for compact, detailed GS
   // Explicit OFF: minimal hides GSTIN and Party cleanly
   assert.doesNotMatch(minimalOff, /GSTIN:/);
   assert.doesNotMatch(minimalOff, /Party:/);
-  assert.match(bold, /={10,}/);
+  // theme4 (legacy Bold Storefront) now maps cleanly to GST Tax Invoice Pro
+  assert.match(bold, /ORIGINAL FOR RECIPIENT/);
   assert.notEqual(compact, gst);
   assert.notEqual(bold, minimal);
 });

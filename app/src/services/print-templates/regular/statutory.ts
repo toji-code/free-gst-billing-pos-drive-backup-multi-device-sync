@@ -606,8 +606,8 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
 
   return wrapRegularDoc('regular_rule7_statutory', doc, `
     <div style="border:1.5px solid ${borderCol};font-family:Arial,'Segoe UI',sans-serif;width:100%;max-width:100%;display:flex;flex-direction:column;flex:1 0 auto;">
-      <div style="display:grid;grid-template-columns:86px minmax(0,1fr) auto;border-bottom:1.5px solid ${borderCol};">
-        <div style="border-right:1px solid ${borderCol};padding:5px;display:flex;align-items:center;justify-content:center;">${logoHtml(doc, 46) || '<span style="font-size:7.5px;color:#64748b;font-weight:700;">LOGO</span>'}</div>
+      <div style="display:grid;grid-template-columns:${doc.companyLogoUrl ? '86px minmax(0,1fr) auto' : 'minmax(0,1fr) auto'};border-bottom:1.5px solid ${borderCol};">
+        ${doc.companyLogoUrl ? `<div style="border-right:1px solid ${borderCol};padding:5px;display:flex;align-items:center;justify-content:center;">${logoHtml(doc, 46)}</div>` : ''}
         <div style="padding:5px 8px;text-align:center;min-width:0;overflow-wrap:anywhere;">
           ${f.showCompanyName ? `<div style="font-size:${isLandscape ? '16px' : '14px'};font-weight:900;color:${escapeHtml(accent)};line-height:1.15;">${escapeHtml(doc.companyName)}</div>` : ''}
           ${f.showCompanyAddress && doc.companyAddress ? `<div style="font-size:8px;font-weight:700;margin-top:1px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
@@ -714,7 +714,9 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
       </table>
       </div>
 
-      <div class="sheet-footer no-break" style="display:grid;grid-template-columns:1.25fr 1fr;font-size:8px;">
+      <div class="sheet-footer no-break" style="display:flex;flex-direction:column;">
+        ${renderHsnMatrixHtml(doc, accent, softTint, { borderColor: borderCol })}
+        <div style="display:grid;grid-template-columns:1.25fr 1fr;font-size:8px;border-top:1px solid ${borderCol};margin-top:4px;">
         <div style="border-right:1px solid ${borderCol};">
           <div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:2px;">Total Invoice amount in words</div>
           <div style="padding:5px 6px;min-height:42px;border-bottom:1px solid ${borderCol};overflow-wrap:anywhere;">
@@ -743,10 +745,10 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
             <div style="flex:1;">${sigHtml(doc, { center: true })}</div>
           </div>
         </div>
+        </div>
+        ${doc.companyAddress || doc.companyCin ? `<div style="border-top:1px solid ${borderCol};text-align:center;font-size:7.4px;padding:3px 6px;">${doc.companyAddress ? `Head Office : ${escapeHtml(doc.companyAddress)}` : ''}${doc.companyCin ? ` | CIN NO : ${escapeHtml(doc.companyCin)}` : ''}</div>` : ''}
+        <div style="padding:4px 8px 8px;border-top:1px solid #cbd5e1;">${footerNoteAndGreetingHtml(doc, accent)}</div>
       </div>
-      ${doc.companyAddress || doc.companyCin ? `<div style="border-top:1px solid ${borderCol};text-align:center;font-size:7.4px;padding:3px 6px;">${doc.companyAddress ? `Head Office : ${escapeHtml(doc.companyAddress)}` : ''}${doc.companyCin ? ` | CIN NO : ${escapeHtml(doc.companyCin)}` : ''}</div>` : ''}
     </div>
-    ${renderHsnMatrixHtml(doc, accent, softTint, { borderColor: borderCol })}
-    ${footerNoteAndGreetingHtml(doc, accent)}
   `, 'A4', 'padding:0;');
 }

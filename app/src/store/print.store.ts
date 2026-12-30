@@ -75,39 +75,49 @@ const OLD_DEFAULT_NOTE_V2 =
 const NEW_DEFAULT_NOTE_V3 = 'Note: Keep this bill safe.';
 
 /**
- * One-time versioned migration to canonical v3 thermal print defaults.
- * - From < 2: applies v2 layout defaults (preserving printers, routing, UPI, logo, signature) + v3 note.
- * - From 2 -> 3: shortens footer note ONLY if empty or equal to the old verbatim v2 default (preserves custom notes).
- * Never overwrites preferences once printDefaultsVersion >= 3.
+ * One-time versioned migration to canonical v4 print defaults (GST Tax Invoice Pro default + universal toggles).
+ * Preserves machine/company hardware settings, printers, routing, UPI ID, logo, signature, templateColors & custom notes.
+ * Never overwrites preferences once printDefaultsVersion >= 4.
  */
 export function migratePrintConfigToV2(
   raw: Partial<PrintConfig> | null | undefined
 ): PrintConfig {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_PRINT_CONFIG };
   const currentVer = Number(raw.printDefaultsVersion || 0);
-  if (currentVer >= 3) {
+  if (currentVer >= 4) {
     return mergeWithDefaults(raw);
   }
-  if (currentVer === 2) {
-    const existingNote = String(raw.thermalFooterText ?? '').trim();
-    const shouldReplaceNote = !existingNote || existingNote === OLD_DEFAULT_NOTE_V2;
-    return mergeWithDefaults({
-      ...raw,
-      thermalFooterText: shouldReplaceNote ? NEW_DEFAULT_NOTE_V3 : raw.thermalFooterText,
-      printDefaultsVersion: 3,
-    });
-  }
+  const existingNote = String(raw.thermalFooterText ?? '').trim();
+  const shouldReplaceNote = !existingNote || existingNote === OLD_DEFAULT_NOTE_V2;
+  const existingGreeting = String(raw.thermalGreetingText ?? '').trim();
   return {
     ...DEFAULT_PRINT_CONFIG,
-    // Preserve machine/company-specific selections
+    // Preserve machine/company-specific selections & customizations
     thermalPrinterName: raw.thermalPrinterName || '',
     defaultRegularPrinter: raw.defaultRegularPrinter || '',
+    thermalPageSize: raw.thermalPageSize || DEFAULT_PRINT_CONFIG.thermalPageSize,
+    thermalCustomWidthMm: raw.thermalCustomWidthMm ?? DEFAULT_PRINT_CONFIG.thermalCustomWidthMm,
+    thermalCustomChars: raw.thermalCustomChars ?? DEFAULT_PRINT_CONFIG.thermalCustomChars,
+    thermalEngine: raw.thermalEngine || DEFAULT_PRINT_CONFIG.thermalEngine,
+    thermalDarkness: raw.thermalDarkness || DEFAULT_PRINT_CONFIG.thermalDarkness,
+    thermalExtraLines: raw.thermalExtraLines ?? DEFAULT_PRINT_CONFIG.thermalExtraLines,
+    thermalCopies: raw.thermalCopies ?? DEFAULT_PRINT_CONFIG.thermalCopies,
+    thermalAutoCut: raw.thermalAutoCut ?? DEFAULT_PRINT_CONFIG.thermalAutoCut,
+    thermalOpenCashDrawer: raw.thermalOpenCashDrawer ?? DEFAULT_PRINT_CONFIG.thermalOpenCashDrawer,
+    paperSize: raw.paperSize || DEFAULT_PRINT_CONFIG.paperSize,
+    orientation: raw.orientation || DEFAULT_PRINT_CONFIG.orientation,
+    copies: raw.copies ?? DEFAULT_PRINT_CONFIG.copies,
+    regularTheme: raw.regularTheme || DEFAULT_PRINT_CONFIG.regularTheme,
+    templateColors: raw.templateColors || {},
     moduleRouting: raw.moduleRouting || DEFAULT_PRINT_CONFIG.moduleRouting,
     upiId: raw.upiId || '',
     upiPayeeName: raw.upiPayeeName || '',
     logoDataUrl: raw.logoDataUrl || '',
     signatureDataUrl: raw.signatureDataUrl || '',
-    printDefaultsVersion: 3,
+    thermalFooterText: shouldReplaceNote ? NEW_DEFAULT_NOTE_V3 : raw.thermalFooterText || NEW_DEFAULT_NOTE_V3,
+    thermalGreetingText: existingGreeting || DEFAULT_PRINT_CONFIG.thermalGreetingText,
+    thermalTheme: 'thermal_gst_pro_boxed',
+    printDefaultsVersion: 4,
   };
 }
 
@@ -234,7 +244,7 @@ export const usePrintStore = create<PrintStoreState>((set, get) => ({
               parsed.signatureDataUrl = sigRaw;
             }
             merged = migratePrintConfigToV2(parsed);
-            if (Number(parsed.printDefaultsVersion || 0) < 3) {
+            if (Number(parsed.printDefaultsVersion || 0) < 4) {
               void persistConfig(merged);
             }
           } catch {
