@@ -60,10 +60,16 @@ import {
   TXN_TYPE_PURCHASE_RETURN,
 } from '../../types/purchase';
 import { CreateLineItemInput } from '../../types/transaction';
-import { GST_STATE_MAP, Party } from '../../types/party';
+import { Party } from '../../types/party';
+import {
+  GST_STATES,
+  normalizeGstState,
+  resolveBillPlaceOfSupply,
+} from '../../utils/gst-states';
 import {
   calculateInvoice,
   isInterStateGstSupply,
+  isUtgstSupply,
   LineItemInput,
   round2,
 } from '../../utils/gst-calculator';
@@ -209,7 +215,12 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       supplierGstin: '',
       supplierInvoiceNumber: '', // Starts completely blank as per requirement
       supplierInvoiceDate: new Date().toISOString().split('T')[0],
-      placeOfSupply: activeCompany?.state || '29-Karnataka',
+      placeOfSupply: resolveBillPlaceOfSupply({
+        defaultPlaceOfSupply: useAppSettingsStore.getState().settings.default_place_of_supply,
+        companyGstin: activeCompany?.gstin,
+        companyState: activeCompany?.state,
+        autoDetectFromGstin: useAppSettingsStore.getState().settings.auto_detect_state_from_gstin !== '0',
+      }),
       storeId: defaultStoreId,
       txnDate: new Date().toISOString().split('T')[0],
       dueDate: new Date().toISOString().split('T')[0],
@@ -503,7 +514,14 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       supplierGstin: editingTxn.supplier_gstin || '',
       supplierInvoiceNumber: editingTxn.supplier_invoice_number || '',
       supplierInvoiceDate: editingTxn.supplier_invoice_date || editingTxn.txn_date || new Date().toISOString().split('T')[0],
-      placeOfSupply: editingTxn.txn_place_of_supply || activeCompany?.state || '29-Karnataka',
+      placeOfSupply: resolveBillPlaceOfSupply({
+        partyGstin: editingTxn.supplier_gstin,
+        partyState: editingTxn.txn_place_of_supply,
+        defaultPlaceOfSupply: appSettings.default_place_of_supply,
+        companyGstin: activeCompany?.gstin,
+        companyState: activeCompany?.state,
+        autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+      }),
       storeId: editingTxn.store_id || 1,
       txnDate: editingTxn.txn_date || new Date().toISOString().split('T')[0],
       dueDate: editingTxn.txn_due_date || editingTxn.txn_date || new Date().toISOString().split('T')[0],
@@ -601,7 +619,12 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       supplierGstin: '',
       supplierInvoiceNumber: '', // Starts completely blank
       supplierInvoiceDate: new Date().toISOString().split('T')[0],
-      placeOfSupply: activeCompany?.state || '29-Karnataka',
+      placeOfSupply: resolveBillPlaceOfSupply({
+        defaultPlaceOfSupply: useAppSettingsStore.getState().settings.default_place_of_supply,
+        companyGstin: activeCompany?.gstin,
+        companyState: activeCompany?.state,
+        autoDetectFromGstin: useAppSettingsStore.getState().settings.auto_detect_state_from_gstin !== '0',
+      }),
       storeId: defaultStoreId,
       txnDate: new Date().toISOString().split('T')[0],
       dueDate: new Date().toISOString().split('T')[0],
@@ -765,7 +788,14 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       supplierPhone: party.phone_number || '',
       supplierAddress: party.address || '',
       supplierGstin: party.name_gstin_number || '',
-      placeOfSupply: party.name_state || prev.placeOfSupply,
+      placeOfSupply: resolveBillPlaceOfSupply({
+        partyGstin: party.name_gstin_number,
+        partyState: party.name_state,
+        defaultPlaceOfSupply: appSettings.default_place_of_supply,
+        companyGstin: activeCompany?.gstin,
+        companyState: activeCompany?.state,
+        autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+      }),
       tabTitle: party.full_name.length > 14 ? `${party.full_name.slice(0, 12)}...` : party.full_name,
     }));
     setPartySearchQuery(party.full_name);
@@ -1157,8 +1187,13 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
     setTimeout(() => setCopiedSummary(false), 2000);
   };
 
-  const companyState = activeCompany?.state || '29-Karnataka';
-  const isInterState = isInterStateGstSupply(companyState, activeDraft.placeOfSupply);
+  const companyState = resolveBillPlaceOfSupply({
+    companyGstin: activeCompany?.gstin,
+    companyState: activeCompany?.state,
+    autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+  });
+  const isInterState = isInterStateGstSupply(companyState, activeDraft.placeOfSupply, activeDraft.supplierGstin);
+  const isUtgst = isUtgstSupply(companyState, activeDraft.placeOfSupply, activeDraft.supplierGstin);
 
   // Dynamic GST calculations
   const calculationResult = useMemo(() => {
@@ -1172,6 +1207,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
       cessPercent: li.cess_percent,
       cessPerUnit: li.cess_per_unit,
       isInterState,
+      isUtgst,
     }));
 
     const result = calculateInvoice({
@@ -1707,13 +1743,21 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500 text-xs font-semibold shrink-0">State of Supply</span>
                 <ModernSelect
-                  value={activeDraft.placeOfSupply}
+                  value={
+                    normalizeGstState(activeDraft.placeOfSupply, activeDraft.supplierGstin) ||
+                    resolveBillPlaceOfSupply({
+                      defaultPlaceOfSupply: appSettings.default_place_of_supply,
+                      companyGstin: activeCompany?.gstin,
+                      companyState: activeCompany?.state,
+                      autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+                    })
+                  }
                   onChange={(e) => updateActiveDraft((prev) => ({ ...prev, placeOfSupply: e.target.value }))}
                   className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
                 >
-                  {Object.entries(GST_STATE_MAP).map(([code, name]) => (
-                    <option key={code} value={name}>
-                      {name}
+                  {GST_STATES.map((st) => (
+                    <option key={st.code} value={st.label}>
+                      {st.label}
                     </option>
                   ))}
                 </ModernSelect>

@@ -4,6 +4,11 @@
  * Implements 100% calculation parity with Indian GST laws and BGS Billing specifications.
  */
 
+import {
+  isUtgstState,
+  resolveIndianStateCode as resolveCanonicalIndianStateCode,
+} from './gst-states';
+
 export const TAX_EXCLUSIVE = 1;
 export const TAX_INCLUSIVE = 2;
 
@@ -22,6 +27,7 @@ export interface LineItemInput {
   cessPercent?: number;     // e.g., 12%
   cessPerUnit?: number;     // e.g., ₹1.5 per unit
   isInterState?: boolean;   // true if Place of Supply !== Business State
+  isUtgst?: boolean;        // true for intra-UT supplies in UTs without legislature (04,26,31,35,38)
 }
 
 export interface LineItemResult {
@@ -31,7 +37,9 @@ export interface LineItemResult {
   taxAmount: number;
   cgst: number;
   sgst: number;
+  utgst?: number;
   igst: number;
+  isUtgst?: boolean;
   cessAmount: number;
   lineTotal: number;
   effectiveTaxRate: number;
@@ -61,6 +69,7 @@ export interface InvoiceCalculationInput {
   autoRoundOff?: boolean;
   amountReceived?: number;
   isInterState?: boolean;
+  isUtgst?: boolean;
 }
 
 export interface InvoiceCalculationResult {
@@ -69,7 +78,9 @@ export interface InvoiceCalculationResult {
   totalTax: number;
   totalCgst: number;
   totalSgst: number;
+  totalUtgst?: number;
   totalIgst: number;
+  isUtgst?: boolean;
   totalCess: number;
   additionalCharges: AdditionalChargeResult[];
   additionalChargesTotal: number;
@@ -88,69 +99,24 @@ export function round2(val: number): number {
   return Math.round((val + Number.EPSILON) * 100) / 100;
 }
 
-const INDIAN_STATE_NAME_TO_CODE: Record<string, string> = {
-  'jammu and kashmir': '01',
-  'himachal pradesh': '02',
-  'punjab': '03',
-  'chandigarh': '04',
-  'uttarakhand': '05',
-  'uttaranchal': '05',
-  'haryana': '06',
-  'delhi': '07',
-  'new delhi': '07',
-  'rajasthan': '08',
-  'uttar pradesh': '09',
-  'bihar': '10',
-  'sikkim': '11',
-  'arunachal pradesh': '12',
-  'nagaland': '13',
-  'manipur': '14',
-  'mizoram': '15',
-  'tripura': '16',
-  'meghalaya': '17',
-  'assam': '18',
-  'west bengal': '19',
-  'jharkhand': '20',
-  'odisha': '21',
-  'orissa': '21',
-  'chhattisgarh': '22',
-  'madhya pradesh': '23',
-  'gujarat': '24',
-  'daman and diu': '25',
-  'dadra and nagar haveli': '26',
-  'dadra and nagar haveli and daman and diu': '26',
-  'maharashtra': '27',
-  'andhra pradesh': '37',
-  'karnataka': '29',
-  'goa': '30',
-  'lakshadweep': '31',
-  'kerala': '32',
-  'tamil nadu': '33',
-  'puducherry': '34',
-  'pondicherry': '34',
-  'andaman and nicobar islands': '35',
-  'telangana': '36',
-  'ladakh': '38',
-  'other territory': '97',
-};
-
 /**
  * Extracts a canonical 2-digit Indian GST state code (e.g. "29-Karnataka" or "Karnataka" -> "29"),
  * falling back to GSTIN prefix when present. Returns "" if no code can be inferred.
  */
 export function resolveIndianStateCode(stateStr?: string | null, gstin?: string | null): string {
-  const s = String(stateStr || '').trim();
-  const codeMatch = s.match(/^(\d{2})\b/);
-  if (codeMatch) return codeMatch[1];
+  return resolveCanonicalIndianStateCode(stateStr, gstin);
+}
 
-  const cleanName = s.replace(/^\d{1,2}\s*[-–—]\s*/, '').trim().toLowerCase();
-  if (cleanName && INDIAN_STATE_NAME_TO_CODE[cleanName]) {
-    return INDIAN_STATE_NAME_TO_CODE[cleanName];
-  }
-
-  const g = String(gstin || '').trim();
-  if (/^\d{2}/.test(g)) return g.slice(0, 2);
-  return '';
+/**
+ * Returns true if an intra-UT supply falls under UTGST (5 UTs without legislature: 04, 26, 31, 35, 38).
+ */
+export function isUtgstSupply(
+  companyState?: string | null,
+  placeOfSupply?: string | null,
+  partyGstin?: string | null
+): boolean {
+  if (isInterStateGstSupply(companyState, placeOfSupply, partyGstin)) return false;
+  return isUtgstState(placeOfSupply, partyGstin) || isUtgstState(companyState);
 }
 
 /**
@@ -221,9 +187,11 @@ export function calculateLineItem(item: LineItemInput): LineItemResult {
     netLine = round2(taxable + tax);
   }
 
-  // CGST, SGST, IGST split
+  // CGST, SGST/UTGST, IGST split
+  const applyUtgst = !isInter && Boolean(item.isUtgst);
   let cgst = 0;
   let sgst = 0;
+  let utgst = 0;
   let igst = 0;
 
   if (isInter) {
@@ -231,6 +199,9 @@ export function calculateLineItem(item: LineItemInput): LineItemResult {
   } else {
     cgst = round2(tax / 2);
     sgst = round2(tax - cgst); // Ensure sum(cgst, sgst) === tax exactly
+    if (applyUtgst) {
+      utgst = sgst;
+    }
   }
 
   // CESS calculation
@@ -248,6 +219,7 @@ export function calculateLineItem(item: LineItemInput): LineItemResult {
     taxAmount: tax,
     cgst,
     sgst,
+    ...(applyUtgst ? { utgst, isUtgst: true } : {}),
     igst,
     cessAmount: totalCess,
     lineTotal,
@@ -261,12 +233,14 @@ export function calculateLineItem(item: LineItemInput): LineItemResult {
  */
 export function calculateInvoice(input: InvoiceCalculationInput): InvoiceCalculationResult {
   const isInter = Boolean(input.isInterState);
+  const isUtgst = !isInter && Boolean(input.isUtgst);
 
   // 1. Calculate each line item
   const lines = (input.lineItems || []).map((line) =>
     calculateLineItem({
       ...line,
       isInterState: isInter,
+      isUtgst: line.isUtgst ?? isUtgst,
     })
   );
 
@@ -274,6 +248,7 @@ export function calculateInvoice(input: InvoiceCalculationInput): InvoiceCalcula
   let totalTax = 0;
   let totalCgst = 0;
   let totalSgst = 0;
+  let totalUtgst = 0;
   let totalIgst = 0;
   let totalCess = 0;
 
@@ -282,6 +257,7 @@ export function calculateInvoice(input: InvoiceCalculationInput): InvoiceCalcula
     totalTax = round2(totalTax + l.taxAmount);
     totalCgst = round2(totalCgst + l.cgst);
     totalSgst = round2(totalSgst + l.sgst);
+    if (l.utgst) totalUtgst = round2(totalUtgst + l.utgst);
     totalIgst = round2(totalIgst + l.igst);
     totalCess = round2(totalCess + l.cessAmount);
   }
@@ -348,6 +324,7 @@ export function calculateInvoice(input: InvoiceCalculationInput): InvoiceCalcula
     totalTax,
     totalCgst,
     totalSgst,
+    ...(isUtgst ? { totalUtgst, isUtgst: true } : {}),
     totalIgst,
     totalCess,
     additionalCharges,

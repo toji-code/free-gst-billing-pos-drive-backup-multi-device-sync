@@ -17,6 +17,8 @@ import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
 import { Button } from '../../components/ui/button';
 import { CompanyProfile } from '../../types/company';
+import { ModernSelect } from '../../components/common/ModernSelect';
+import { GST_STATES, normalizeGstState, stateLabelFromGstin } from '../../utils/gst-states';
 
 export const CompanyProfileModal: React.FC = () => {
   const { isCompanyProfileModalOpen, setCompanyProfileModalOpen } = useUIStore();
@@ -55,7 +57,10 @@ export const CompanyProfileModal: React.FC = () => {
             ...res.profile,
             firm_name: res.profile?.firm_name || activeCompany?.name || '',
             firm_gstin_number: res.profile?.firm_gstin_number || activeCompany?.gstin || '',
-            firm_state: res.profile?.firm_state || activeCompany?.state || '29-Karnataka',
+            firm_state: normalizeGstState(
+              res.profile?.firm_state || activeCompany?.state,
+              res.profile?.firm_gstin_number || activeCompany?.gstin
+            ) || '29-Karnataka',
             firm_phone: res.profile?.firm_phone || activeCompany?.phone || '',
           }));
         } else if (activeCompany) {
@@ -63,7 +68,7 @@ export const CompanyProfileModal: React.FC = () => {
             ...prev,
             firm_name: activeCompany.name,
             firm_gstin_number: activeCompany.gstin || '',
-            firm_state: activeCompany.state,
+            firm_state: normalizeGstState(activeCompany.state, activeCompany.gstin) || '29-Karnataka',
             firm_phone: activeCompany.phone || '',
           }));
         }
@@ -188,9 +193,15 @@ export const CompanyProfileModal: React.FC = () => {
                 type="text"
                 maxLength={15}
                 value={formData.firm_gstin_number || ''}
-                onChange={(e) =>
-                  setFormData({ ...formData, firm_gstin_number: e.target.value.toUpperCase() })
-                }
+                onChange={(e) => {
+                  const nextGstin = e.target.value.toUpperCase().trim();
+                  const detectedState = stateLabelFromGstin(nextGstin);
+                  setFormData((prev) => ({
+                    ...prev,
+                    firm_gstin_number: nextGstin,
+                    firm_state: detectedState || prev.firm_state,
+                  }));
+                }}
                 placeholder="e.g. 29ABCDE1234F1Z5"
                 className="w-full h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs font-mono uppercase focus:border-primary outline-none"
               />
@@ -247,13 +258,17 @@ export const CompanyProfileModal: React.FC = () => {
 
           <div>
             <label className="font-semibold text-foreground block mb-1">State of Supply</label>
-            <input
-              type="text"
-              value={formData.firm_state}
+            <ModernSelect
+              value={normalizeGstState(formData.firm_state, formData.firm_gstin_number) || '29-Karnataka'}
               onChange={(e) => setFormData({ ...formData, firm_state: e.target.value })}
-              placeholder="e.g. 29-Karnataka"
               className="w-full h-9 px-3 rounded-lg border border-border bg-background text-foreground text-xs focus:border-primary outline-none"
-            />
+            >
+              {GST_STATES.map((st) => (
+                <option key={st.code} value={st.label}>
+                  {st.label}
+                </option>
+              ))}
+            </ModernSelect>
           </div>
 
           {/* Branding: Logo & Signature Uploads (Point 23) */}

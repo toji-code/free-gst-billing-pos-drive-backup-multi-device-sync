@@ -17,41 +17,7 @@ import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
 import { CompanyProfile, CompanyProfileSchema } from '../../types/company';
 import { ModernSelect } from '../../components/common/ModernSelect';
-
-const GST_STATE_CODES: Record<string, string> = {
-  '01': '01-Jammu & Kashmir',
-  '02': '02-Himachal Pradesh',
-  '03': '03-Punjab',
-  '04': '04-Chandigarh',
-  '05': '05-Uttarakhand',
-  '06': '06-Haryana',
-  '07': '07-Delhi',
-  '08': '08-Rajasthan',
-  '09': '09-Uttar Pradesh',
-  '10': '10-Bihar',
-  '11': '11-Sikkim',
-  '12': '12-Arunachal Pradesh',
-  '13': '13-Nagaland',
-  '14': '14-Manipur',
-  '15': '15-Mizoram',
-  '16': '16-Tripura',
-  '17': '17-Meghalaya',
-  '18': '18-Assam',
-  '19': '19-West Bengal',
-  '20': '20-Jharkhand',
-  '21': '21-Odisha',
-  '22': '22-Chhattisgarh',
-  '23': '23-Madhya Pradesh',
-  '24': '24-Gujarat',
-  '27': '27-Maharashtra',
-  '29': '29-Karnataka',
-  '30': '30-Goa',
-  '32': '32-Kerala',
-  '33': '33-Tamil Nadu',
-  '36': '36-Telangana',
-  '37': '37-Andhra Pradesh',
-  '38': '38-Ladakh',
-};
+import { GST_STATES, normalizeGstState, stateLabelFromGstin } from '../../utils/gst-states';
 
 type CreateModalMode =
   | 'blank'
@@ -216,7 +182,7 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
 
   const handleGstinChange = (gstin: string) => {
     const cleanGstin = gstin.toUpperCase().trim();
-    const detectedState = GST_STATE_CODES[cleanGstin.substring(0, 2)];
+    const detectedState = stateLabelFromGstin(cleanGstin);
     setFormData((prev) => ({
       ...prev,
       firm_gstin_number: cleanGstin,
@@ -226,7 +192,7 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
 
   const handleImportGstinChange = (gstin: string) => {
     const clean = gstin.toUpperCase().trim();
-    const detected = GST_STATE_CODES[clean.substring(0, 2)];
+    const detected = stateLabelFromGstin(clean);
     setImportGstin(clean);
     if (detected) setImportState(detected);
   };
@@ -496,12 +462,12 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
               <label className="text-xs font-medium text-foreground">Place of Supply / State *</label>
               <ModernSelect
                 className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                value={formData.firm_state}
+                value={normalizeGstState(formData.firm_state, formData.firm_gstin_number) || '29-Karnataka'}
                 onChange={(e) => setFormData({ ...formData, firm_state: e.target.value })}
               >
-                {Object.entries(GST_STATE_CODES).map(([code, name]) => (
-                  <option key={code} value={name}>
-                    {name}
+                {GST_STATES.map((st) => (
+                  <option key={st.code} value={st.label}>
+                    {st.label}
                   </option>
                 ))}
               </ModernSelect>
@@ -701,12 +667,12 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
               <label className="text-xs font-medium text-foreground">Place of Supply / State *</label>
               <ModernSelect
                 className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground"
-                value={importState}
+                value={normalizeGstState(importState, importGstin) || '29-Karnataka'}
                 onChange={(e) => setImportState(e.target.value)}
               >
-                {Object.entries(GST_STATE_CODES).map(([code, name]) => (
-                  <option key={code} value={name}>
-                    {name}
+                {GST_STATES.map((st) => (
+                  <option key={st.code} value={st.label}>
+                    {st.label}
                   </option>
                 ))}
               </ModernSelect>

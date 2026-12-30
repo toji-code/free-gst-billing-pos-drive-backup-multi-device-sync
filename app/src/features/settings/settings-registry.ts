@@ -334,6 +334,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
 
   // Taxes & GST
   { key: 'taxes', category: 'taxes', section: 'GST', title: 'Firm GST Registration & GST Tax Slabs', description: 'Manage GST slabs (0%, 5%, 12%, 18%, 28%, custom) and jump to Firm GSTIN settings', keywords: 'gst tax slab cess igst cgst sgst gstin registration' },
+  { key: 'default_place_of_supply', category: 'taxes', section: 'Place of Supply', title: 'Default Place of Supply & GSTIN State Auto-Detection', description: 'Choose Auto (Company State) or a fixed default state for new bills and toggle GSTIN-to-state auto-sync', keywords: 'place of supply state bihar karnataka default bill state gstin auto detect utgst igst cgst sgst' },
 
   // Transaction Messages
   { key: 'txn_msg_master_enabled', category: 'message', section: 'Master Control', title: 'Transaction Messaging Master Switch', description: 'Globally enable or mute post-transaction WhatsApp & Email dispatch prompts', keywords: 'message master switch whatsapp email mute' },

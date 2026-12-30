@@ -117,9 +117,10 @@ export class GstComplianceRepository {
   private getFirmDetails(): { gstin: string; name: string; state: string; stateCode: number; address: string; pincode: number } {
     const firm = this.getConn().prepare(`SELECT * FROM kb_firms WHERE firm_id = 1`).get() as any;
     const gstin = firm?.firm_gstin_number || firm?.firm_gstin || '29AAAAA0000A1Z5';
-    const state = firm?.firm_state || '29-Karnataka';
-    const resolvedCode = resolveIndianStateCode(state, gstin);
+    const rawState = firm?.firm_state || '';
+    const resolvedCode = resolveIndianStateCode(rawState, gstin);
     const stateCode = parseInt(resolvedCode, 10) || parseInt(String(gstin).substring(0, 2), 10) || 29;
+    const state = rawState || '29-Karnataka';
     return {
       gstin,
       name: firm?.firm_name || 'My Business',
@@ -335,7 +336,7 @@ export class GstComplianceRepository {
             sgst,
             cess,
           });
-        } else if (isInter && Number(inv.invoice_value || 0) > 250000) {
+        } else if (isInter && Number(inv.invoice_value || 0) > 100000) {
           invCategory = 'B2CL';
           b2cl.push({
             txnId: Number(inv.txn_id),

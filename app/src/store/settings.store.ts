@@ -174,6 +174,8 @@ export const DEFAULT_SETTINGS_MAP: SettingsMap = {
   tax_composition_scheme: '0',
   tax_default_item_tax_type: '1', // '1' = Exclusive, '2' = Inclusive
   tax_place_of_supply: '1',
+  default_place_of_supply: 'auto', // 'auto' (Use Company State) | canonical e.g. '29-Karnataka'
+  auto_detect_state_from_gstin: '1', // '1' = ON (default), '0' = OFF
   tax_enable_hsn: '1',
   tax_hsn_min_digits: '4', // '4' | '6' | '8'
   tax_reverse_charge: '0',

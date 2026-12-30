@@ -34,6 +34,7 @@ import {
 } from './SettingsPrimitives';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol } from '../../utils/currency';
+import { GST_STATES, normalizeGstState } from '../../utils/gst-states';
 import type { SettingsCategoryId } from './settings-registry';
 
 export { SettingToggleRow };
@@ -607,6 +608,16 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = () => {
   const { setCurrentRoute } = useUIStore();
   const { activeCompany } = useCompanyStore();
   const { taxCodes, createCustomSlab, toggleSlabStatus } = useTaxStore();
+  const { settings, setSetting } = useAppSettingsStore();
+
+  const defaultPosSetting = settings.default_place_of_supply || 'auto';
+  const normalizedDefaultPos =
+    defaultPosSetting === 'auto'
+      ? 'auto'
+      : normalizeGstState(defaultPosSetting) || 'auto';
+  const autoDetectGstin = settings.auto_detect_state_from_gstin !== '0';
+  const resolvedHomeState =
+    normalizeGstState(activeCompany?.state, activeCompany?.gstin) || 'Not set';
 
   const [showAddSlab, setShowAddSlab] = useState(false);
   const [slabName, setSlabName] = useState('');
@@ -677,9 +688,46 @@ export const TaxesGstSettingsTab: React.FC<CoreTabsProps> = () => {
               Home State &amp; Supply Code
             </div>
             <div className="text-[13.5px] font-semibold text-slate-900 dark:text-foreground mt-0.5 truncate">
-              {activeCompany?.state || 'Not set'}
+              {resolvedHomeState}
             </div>
           </div>
+        </div>
+      </SettingsSectionCard>
+
+      {/* Place of Supply & GSTIN Auto-Detection */}
+      <SettingsSectionCard
+        icon={<Sliders className="w-4 h-4" />}
+        title="Place of Supply & GSTIN Auto-Detection"
+        description="Prevent bills from defaulting to the wrong state and keep CGST+SGST / UTGST / IGST synced to GSTIN prefixes"
+      >
+        <div className="space-y-1">
+          <SettingRow
+            label="Default Place of Supply (Bill State)"
+            description="Used for new Sales, POS & Purchase bills when the customer has no GSTIN or state set. Priority: Customer GSTIN → Party State → This Default → Company State."
+          >
+            <ModernSelect
+              value={normalizedDefaultPos}
+              onChange={(e) => void setSetting('default_place_of_supply', e.target.value)}
+              className={`${SETTINGS_SELECT_CLASS} min-w-[240px]`}
+            >
+              <option value="auto">
+                Auto (Use Company State{resolvedHomeState !== 'Not set' ? `: ${resolvedHomeState}` : ''})
+              </option>
+              {GST_STATES.map((st) => (
+                <option key={st.code} value={st.label}>
+                  {st.label}{st.isUtgst ? ' (UTGST)' : ''}
+                </option>
+              ))}
+            </ModernSelect>
+          </SettingRow>
+          <SettingToggleRow
+            label="Auto-detect State from GSTIN"
+            description="Automatically derive state from the first 2 digits of a Company or Customer GSTIN (e.g., 29→Karnataka, 27→Maharashtra) and switch CGST+SGST/UTGST vs IGST live."
+            checked={autoDetectGstin}
+            onChange={(checked) =>
+              void setSetting('auto_detect_state_from_gstin', checked ? '1' : '0')
+            }
+          />
         </div>
       </SettingsSectionCard>
 

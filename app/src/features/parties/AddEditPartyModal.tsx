@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePartyStore } from '../../store/party.store';
-import { GST_STATE_MAP, PartyInput, PartySchema } from '../../types/party';
+import { PartyInput, PartySchema } from '../../types/party';
+import { GST_STATES, normalizeGstState, stateLabelFromGstin } from '../../utils/gst-states';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
@@ -48,7 +49,7 @@ export const AddEditPartyModal: React.FC = () => {
         name_type: editingParty.name_type || 1,
         gst_type: editingParty.gst_type || 'Unregistered',
         name_gstin_number: editingParty.name_gstin_number || '',
-        name_state: editingParty.name_state || '29-Karnataka',
+        name_state: normalizeGstState(editingParty.name_state, editingParty.name_gstin_number) || '29-Karnataka',
         address: editingParty.address || '',
         pincode: editingParty.pincode || '',
         name_shipping_address: editingParty.name_shipping_address || '',
@@ -89,8 +90,7 @@ export const AddEditPartyModal: React.FC = () => {
 
   const handleGstinChange = (gstin: string) => {
     const cleanGstin = gstin.toUpperCase().trim();
-    const prefix = cleanGstin.substring(0, 2);
-    const detectedState = GST_STATE_MAP[prefix];
+    const detectedState = stateLabelFromGstin(cleanGstin);
 
     setFormData((prev) => ({
       ...prev,
@@ -221,13 +221,13 @@ export const AddEditPartyModal: React.FC = () => {
               State (for GST determination) *
             </label>
             <ModernSelect
-              value={formData.name_state}
+              value={normalizeGstState(formData.name_state, formData.name_gstin_number) || '29-Karnataka'}
               onChange={(e) => setFormData({ ...formData, name_state: e.target.value })}
               className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
             >
-              {Object.entries(GST_STATE_MAP).map(([code, name]) => (
-                <option key={code} value={name}>
-                  {name}
+              {GST_STATES.map((st) => (
+                <option key={st.code} value={st.label}>
+                  {st.label}
                 </option>
               ))}
             </ModernSelect>

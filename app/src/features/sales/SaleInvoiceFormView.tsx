@@ -67,7 +67,12 @@ import {
   TXN_TYPE_SALE_ORDER,
   TXN_TYPE_SALE_RETURN,
 } from '../../types/transaction';
-import { GST_STATE_MAP, Party } from '../../types/party';
+import { Party } from '../../types/party';
+import {
+  GST_STATES,
+  normalizeGstState,
+  resolveBillPlaceOfSupply,
+} from '../../utils/gst-states';
 import {
   calculateInvoice,
   isInterStateGstSupply,
@@ -246,7 +251,12 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       customerPhone: '',
       customerAddress: '',
       customerGstin: '',
-      placeOfSupply: activeCompany?.state || '29-Karnataka',
+      placeOfSupply: resolveBillPlaceOfSupply({
+        defaultPlaceOfSupply: appSettings.default_place_of_supply,
+        companyGstin: activeCompany?.gstin,
+        companyState: activeCompany?.state,
+        autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+      }),
       storeId: initialSettingDefaults.storeId,
       salesmanId: null,
       voucherNumber: '',
@@ -499,7 +509,14 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       customerPhone: editingTxn.customer_phone || '',
       customerAddress: editingTxn.customer_address || '',
       customerGstin: editingTxn.customer_gstin || '',
-      placeOfSupply: editingTxn.txn_place_of_supply || activeCompany?.state || '29-Karnataka',
+      placeOfSupply: resolveBillPlaceOfSupply({
+        partyGstin: editingTxn.customer_gstin,
+        partyState: editingTxn.txn_place_of_supply,
+        defaultPlaceOfSupply: appSettings.default_place_of_supply,
+        companyGstin: activeCompany?.gstin,
+        companyState: activeCompany?.state,
+        autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+      }),
       storeId: editingTxn.store_id || 1,
       salesmanId: editingTxn.salesman_id ?? null,
       voucherNumber: editingTxn.txn_ref_number_char || '',
@@ -610,7 +627,14 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
               customerPhone: defParty.phone_number || '',
               customerAddress: defParty.address || '',
               customerGstin: defParty.name_gstin_number || '',
-              placeOfSupply: defParty.name_state || d.placeOfSupply,
+              placeOfSupply: resolveBillPlaceOfSupply({
+                partyGstin: defParty.name_gstin_number,
+                partyState: defParty.name_state,
+                defaultPlaceOfSupply: appSettings.default_place_of_supply,
+                companyGstin: activeCompany?.gstin,
+                companyState: activeCompany?.state,
+                autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+              }),
               tabTitle: defParty.full_name,
             }
           : d
@@ -638,7 +662,14 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
         customerPhone: defParty?.phone_number || '',
         customerAddress: defParty?.address || '',
         customerGstin: defParty?.name_gstin_number || '',
-        placeOfSupply: activeCompany?.state || '29-Karnataka',
+        placeOfSupply: resolveBillPlaceOfSupply({
+          partyGstin: defParty?.name_gstin_number,
+          partyState: defParty?.name_state,
+          defaultPlaceOfSupply: appSettings.default_place_of_supply,
+          companyGstin: activeCompany?.gstin,
+          companyState: activeCompany?.state,
+          autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+        }),
         storeId: d.storeId || stores.find((s) => s.is_default)?.store_id || stores[0]?.store_id || 1,
         salesmanId: null,
         voucherNumber: res.refNumber,
@@ -800,7 +831,14 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       customerPhone: party.phone_number || '',
       customerAddress: party.address || '',
       customerGstin: party.name_gstin_number || '',
-      placeOfSupply: party.name_state || prev.placeOfSupply,
+      placeOfSupply: resolveBillPlaceOfSupply({
+        partyGstin: party.name_gstin_number,
+        partyState: party.name_state,
+        defaultPlaceOfSupply: appSettings.default_place_of_supply,
+        companyGstin: activeCompany?.gstin,
+        companyState: activeCompany?.state,
+        autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+      }),
       tabTitle: party.full_name.length > 14 ? `${party.full_name.slice(0, 12)}...` : party.full_name,
     }));
     setPartySearchQuery(party.full_name);
@@ -1254,8 +1292,12 @@ Thank you for your business!`;
     }
   };
 
-  const companyState = activeCompany?.state || '29-Karnataka';
-  const isInterState = isInterStateGstSupply(companyState, activeDraft.placeOfSupply);
+  const companyState = resolveBillPlaceOfSupply({
+    companyGstin: activeCompany?.gstin,
+    companyState: activeCompany?.state,
+    autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+  });
+  const isInterState = isInterStateGstSupply(companyState, activeDraft.placeOfSupply, activeDraft.customerGstin);
 
   // Dynamic GST calculations
   const calculationResult = useMemo(() => {
@@ -1871,13 +1913,21 @@ Thank you for your business!`;
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500 text-xs font-semibold shrink-0">State of Supply</span>
                 <ModernSelect
-                  value={activeDraft.placeOfSupply}
+                  value={
+                    normalizeGstState(activeDraft.placeOfSupply, activeDraft.customerGstin) ||
+                    resolveBillPlaceOfSupply({
+                      defaultPlaceOfSupply: appSettings.default_place_of_supply,
+                      companyGstin: activeCompany?.gstin,
+                      companyState: activeCompany?.state,
+                      autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+                    })
+                  }
                   onChange={(e) => updateActiveDraft((prev) => ({ ...prev, placeOfSupply: e.target.value }))}
                   className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
                 >
-                  {Object.entries(GST_STATE_MAP).map(([code, name]) => (
-                    <option key={code} value={name}>
-                      {name}
+                  {GST_STATES.map((st) => (
+                    <option key={st.code} value={st.label}>
+                      {st.label}
                     </option>
                   ))}
                 </ModernSelect>
