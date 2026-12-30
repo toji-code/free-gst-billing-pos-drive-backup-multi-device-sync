@@ -379,5 +379,13 @@ export async function openDatabase(dbFilePath: string): Promise<SQLiteConnection
   } catch {
     // non-fatal during initial boot before migrations
   }
+  if (!activeDbConnection.isReadOnly()) {
+    try {
+      const { repairCanonicalInvoiceNumbers } = require('./repositories/anomalies.repo');
+      repairCanonicalInvoiceNumbers(activeDbConnection);
+    } catch {
+      // non-fatal during initial boot before migrations
+    }
+  }
   return activeDbConnection;
 }

@@ -512,7 +512,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       supplierPhone: editingTxn.supplier_phone || '',
       supplierAddress: editingTxn.supplier_address || '',
       supplierGstin: editingTxn.supplier_gstin || '',
-      supplierInvoiceNumber: editingTxn.supplier_invoice_number || '',
+      supplierInvoiceNumber: editingTxn.supplier_invoice_number || editingTxn.txn_ref_number_char || '',
       supplierInvoiceDate: editingTxn.supplier_invoice_date || editingTxn.txn_date || new Date().toISOString().split('T')[0],
       placeOfSupply: resolveBillPlaceOfSupply({
         partyGstin: editingTxn.supplier_gstin,

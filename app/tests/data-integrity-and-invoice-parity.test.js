@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { SQLiteConnection } = require('../dist-electron/electron/db/connection');
+const { SQLiteConnection, openDatabase, closeActiveDatabaseAsync } = require('../dist-electron/electron/db/connection');
 const { MigrationRunner } = require('../dist-electron/electron/db/migrations/runner');
 const { PurchaseRepository } = require('../dist-electron/electron/db/repositories/purchase.repo');
 const { GstComplianceRepository } = require('../dist-electron/electron/db/repositories/gst-compliance.repo');
@@ -80,7 +80,7 @@ test('Unified Invoice/Bill # parity, legacy backfill, payment KPI reconciliation
     // GSTR-2 must exclude deleted & estimate rows
     const gstRepo = new GstComplianceRepository(conn);
     const g2 = gstRepo.getGSTR2Report('2026-12-01', '2026-12-31');
-    assert.ok(g2.b2bPurchases.every((r) => r.invoiceNumber !== 'DEL-PUR' && r.invoiceNumber !== 'EST-1'));
+    assert.ok(g2.b2bPurchases.every((r) => r.billNumber !== 'DEL-PUR' && r.billNumber !== 'EST-1'));
 
     // Diagnostics report clean state
     const diag = getDataIntegrityDiagnostics(conn);
@@ -145,4 +145,46 @@ test('PurchasesListView uses ONE unified Bill / Inv # column (no redundant Suppl
   assert.ok(src.includes('label="Bill / Inv #"'));
   assert.equal(src.includes('label="Supplier Inv #"'), false);
   assert.equal(src.includes('label="Reference ID"'), false);
+});
+
+test('openDatabase() auto-runs repairCanonicalInvoiceNumbers() and GSTR-2 coalesces supplier_invoice_number on readonly connections', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-open-heal-'));
+  const dbPath = path.join(tmpDir, 'heal.sqlite');
+  try {
+    const conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    conn.exec(`
+      INSERT OR IGNORE INTO kb_firms (firm_id, firm_name, firm_state, firm_gstin_number)
+      VALUES (1, 'Auto Heal Stores', '29-Karnataka', '29AKTPD1198F1ZT');
+      INSERT INTO kb_names (name_id, full_name, name_type, name_gstin_number, name_state, is_deleted)
+      VALUES (10, 'Heal Supplier', 2, '29ABCDE1234F1Z5', '29-Karnataka', 0);
+      INSERT INTO kb_transactions (
+        txn_name_id, txn_firm_id, txn_type, txn_date, txn_ref_number_char, supplier_invoice_number,
+        txn_total_amount, txn_cash_amount, txn_balance_amount, txn_tax_amount, txn_status, txn_place_of_supply, is_deleted
+      ) VALUES (10, 1, 2, '2026-12-10', '', 'AUTO-HEAL-77', 1180, 0, 1180, 180, 1, '29-Karnataka', 0);
+    `);
+    conn.close();
+
+    // First verify GSTR-2 coalesces even on a strictly read-only connection BEFORE healing
+    const roConn = await SQLiteConnection.open(dbPath, { readonly: true });
+    try {
+      const g2Ro = new GstComplianceRepository(roConn).getGSTR2Report('2026-12-01', '2026-12-31');
+      assert.ok(
+        g2Ro.b2bPurchases.some((r) => r.billNumber === 'AUTO-HEAL-77'),
+        'GSTR-2 must coalesce supplier_invoice_number on readonly connections'
+      );
+    } finally {
+      roConn.close();
+    }
+
+    // Now verify openDatabase() heals txn_ref_number_char automatically
+    const opened = await openDatabase(dbPath);
+    const healedRow = opened
+      .prepare("SELECT txn_ref_number_char FROM kb_transactions WHERE supplier_invoice_number = 'AUTO-HEAL-77'")
+      .get();
+    assert.equal(healedRow.txn_ref_number_char, 'AUTO-HEAL-77');
+  } finally {
+    await closeActiveDatabaseAsync();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

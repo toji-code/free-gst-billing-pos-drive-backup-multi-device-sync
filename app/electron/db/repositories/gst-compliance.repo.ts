@@ -646,13 +646,24 @@ export class GstComplianceRepository {
     const sDate = startDate ? cleanYMD(startDate) : '1970-01-01';
     const eDate = endDate ? cleanYMD(endDate) : '2099-12-31';
     const firm = this.getFirmDetails();
+    const conn = this.getConn();
+    let hasSupplierInvCol = false;
+    try {
+      const cols = conn.prepare('PRAGMA table_info(kb_transactions)').all() as Array<{ name: string }>;
+      hasSupplierInvCol = cols.some((c) => c.name === 'supplier_invoice_number');
+    } catch {
+      hasSupplierInvCol = false;
+    }
+    const billNumberExpr = hasSupplierInvCol
+      ? "COALESCE(NULLIF(TRIM(t.txn_ref_number_char), ''), NULLIF(TRIM(t.supplier_invoice_number), ''))"
+      : 't.txn_ref_number_char';
 
-    const purchaseBills = this.getConn()
+    const purchaseBills = conn
       .prepare(`
         SELECT 
           t.txn_id,
           t.txn_type,
-          t.txn_ref_number_char as bill_number,
+          ${billNumberExpr} as bill_number,
           SUBSTR(t.txn_date, 1, 10) as bill_date,
           (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (t.txn_cash_amount + t.txn_balance_amount) END) as bill_value,
           COALESCE(t.txn_tax_amount, 0.0) as txn_tax_amount,
