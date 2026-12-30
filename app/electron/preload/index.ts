@@ -256,6 +256,7 @@ contextBridge.exposeInMainWorld('api', {
   getGSTR1Report: (filter?: any) => ipcRenderer.invoke('gst:getGSTR1', filter),
   getGSTR2Report: (filter?: any) => ipcRenderer.invoke('gst:getGSTR2', filter),
   getGSTR3BSummary: (filter?: any) => ipcRenderer.invoke('gst:getGSTR3B', filter),
+  getGSTR4Summary: (filter?: any) => ipcRenderer.invoke('gst:getGSTR4', filter),
   generateEWayBillJson: (txnId: number) => ipcRenderer.invoke('gst:generateEWayBillJson', txnId),
   generateEInvoicePayload: (txnId: number) => ipcRenderer.invoke('gst:generateEInvoicePayload', txnId),
   updateEWayBill: (payload: any) => ipcRenderer.invoke('gst:updateEWayBill', payload),

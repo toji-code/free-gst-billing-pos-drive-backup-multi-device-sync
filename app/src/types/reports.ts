@@ -536,6 +536,35 @@ export interface GSTR3BSummary {
   };
 }
 
+export interface GSTR4Summary {
+  startDate: string;
+  endDate: string;
+  outwardTurnover: number;
+  exemptTurnover: number;
+  taxableTurnover: number;
+  compositionTaxRate: number;
+  compositionTaxPayable: {
+    cgst: number;
+    sgst: number;
+    total: number;
+  };
+  inwardRcm: {
+    taxableValue: number;
+    igst: number;
+    cgst: number;
+    sgst: number;
+    cess: number;
+  };
+  totalCashPayable: {
+    igst: number;
+    cgst: number;
+    sgst: number;
+    cess: number;
+    total: number;
+  };
+  inwardB2bPurchases: GSTR2Report;
+}
+
 export interface EWayBillPayload {
   supplyType: string;
   subSupplyType: string;

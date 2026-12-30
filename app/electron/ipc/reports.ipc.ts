@@ -194,6 +194,23 @@ export function registerReportsIPC(db?: SQLiteConnection): void {
     }
   });
 
+  ipcMain.handle(
+    'gst:getGSTR4',
+    async (_event, filter?: { startDate?: string; endDate?: string; compositionRatePercent?: number }) => {
+      try {
+        const data = gstRepo.getGSTR4Summary(
+          filter?.startDate,
+          filter?.endDate,
+          filter?.compositionRatePercent
+        );
+        return { success: true, data };
+      } catch (err: any) {
+        console.error('[IPC] gst:getGSTR4 error:', err);
+        return { success: false, error: err.message };
+      }
+    }
+  );
+
   ipcMain.handle('gst:generateEWayBillJson', async (_event, txnId: number) => {
     try {
       const data = gstRepo.generateEWayBillJson(txnId);

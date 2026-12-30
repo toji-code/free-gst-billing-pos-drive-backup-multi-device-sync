@@ -1,6 +1,7 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { cleanYMD, round2 } from './ledger-posting';
 import { isInterStateGstSupply, resolveIndianStateCode } from '../../../src/utils/gst-calculator';
+import { normalizeGstState } from '../../../src/utils/gst-states';
 import { roundMoney } from '../../../src/utils/money';
 import {
   GSTR1Report,
@@ -13,9 +14,17 @@ import {
   GSTR2Report,
   Gstr2B2bItem,
   GSTR3BSummary,
+  GSTR4Summary,
   EWayBillPayload,
   EInvoicePayload,
 } from '../../../src/types/reports';
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+function isValidGstin(gstin: string | null | undefined): boolean {
+  const clean = String(gstin || '').replace(/\s+/g, '').toUpperCase();
+  return GSTIN_REGEX.test(clean);
+}
 
 const GST_STANDARD_UQCS = new Set([
   'BAG', 'BAL', 'BDL', 'BKL', 'BOU', 'BOX', 'BTL', 'BUN', 'CAN', 'CBM', 'CCM',
@@ -116,11 +125,11 @@ export class GstComplianceRepository {
   // Helper to get firm state code and name
   private getFirmDetails(): { gstin: string; name: string; state: string; stateCode: number; address: string; pincode: number } {
     const firm = this.getConn().prepare(`SELECT * FROM kb_firms WHERE firm_id = 1`).get() as any;
-    const gstin = firm?.firm_gstin_number || firm?.firm_gstin || '29AAAAA0000A1Z5';
+    const gstin = String(firm?.firm_gstin_number || firm?.firm_gstin || '').replace(/\s+/g, '').toUpperCase();
     const rawState = firm?.firm_state || '';
     const resolvedCode = resolveIndianStateCode(rawState, gstin);
     const stateCode = parseInt(resolvedCode, 10) || parseInt(String(gstin).substring(0, 2), 10) || 29;
-    const state = rawState || '29-Karnataka';
+    const state = normalizeGstState(rawState, gstin) || rawState || '29-Karnataka';
     return {
       gstin,
       name: firm?.firm_name || 'My Business',
@@ -351,10 +360,11 @@ export class GstComplianceRepository {
             cess,
           });
         } else {
-          const key = `${inv.place_of_supply}_${taxRate}`;
+          const normPos = normalizeGstState(inv.place_of_supply, gstinClean) || String(inv.place_of_supply || firm.state).trim();
+          const key = `${normPos}_${taxRate}`;
           if (!b2csMap.has(key)) {
             b2csMap.set(key, {
-              placeOfSupply: inv.place_of_supply,
+              placeOfSupply: normPos,
               taxRate,
               taxableValue: 0.0,
               igst: 0.0,
@@ -405,7 +415,7 @@ export class GstComplianceRepository {
     const returns = this.getConn()
       .prepare(`
         SELECT 
-          t.txn_id,
+          t.*,
           t.txn_ref_number_char as note_number,
           SUBSTR(t.txn_date, 1, 10) as note_date,
           (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (t.txn_cash_amount + t.txn_balance_amount) END) as note_value,
@@ -445,7 +455,8 @@ export class GstComplianceRepository {
                   Number(r.txn_round_off_amount || 0)
               )
             );
-      const gstinClean = String(r.gstin || '').trim().toUpperCase();
+      const gstinClean = String(r.gstin || '').replace(/\s+/g, '').toUpperCase();
+      const hasRegisteredGstin = gstinClean.length === 15;
       const isInter = this.isInterStateSupply(r.place_of_supply, gstinClean, firm.state, firm.stateCode);
       const { igst, cgst, sgst } = this.splitTaxBreakdown(
         Number(r.txn_tax_amount || 0),
@@ -464,22 +475,64 @@ export class GstComplianceRepository {
       totalSgst -= sgst;
       totalCess -= cess;
 
-      cdnr.push({
-        gstin: gstinClean,
-        partyName: r.party_name,
-        noteType: 'C',
-        noteNumber: r.note_number || `CR-${r.txn_id}`,
-        noteDate: r.note_date,
-        origInvoiceNumber: '',
-        origInvoiceDate: '',
-        noteValue: noteVal,
-        taxableValue: taxableVal,
-        igst,
-        cgst,
-        sgst,
-        cess,
-      });
+      if (hasRegisteredGstin) {
+        // Table 9B CDNR is strictly for registered B2B recipients (valid 15-char GSTIN)
+        const origNo = String(r.txn_original_invoice_no || r.orig_invoice_number || '').trim();
+        const origDt = r.txn_original_invoice_date
+          ? cleanYMD(String(r.txn_original_invoice_date))
+          : r.orig_invoice_date
+          ? cleanYMD(String(r.orig_invoice_date))
+          : '';
+        cdnr.push({
+          gstin: gstinClean,
+          partyName: r.party_name,
+          noteType: 'C',
+          noteNumber: r.note_number || `CR-${r.txn_id}`,
+          noteDate: r.note_date,
+          origInvoiceNumber: origNo,
+          origInvoiceDate: origDt,
+          noteValue: noteVal,
+          taxableValue: taxableVal,
+          igst,
+          cgst,
+          sgst,
+          cess,
+        });
+      } else {
+        // Unregistered B2CS credit notes net into B2CS (never pollute CDNR)
+        const normPos = normalizeGstState(r.place_of_supply, gstinClean) || String(r.place_of_supply || firm.state).trim();
+        const taxSum = round2(igst + cgst + sgst);
+        let inferredRate = 0;
+        if (taxSum > 0.01 && taxableVal > 0) {
+          const pct = (taxSum / taxableVal) * 100;
+          const standardSlabs = [0.25, 3, 5, 12, 18, 28, 40];
+          const nearest = standardSlabs.find((s) => Math.abs(pct - s) <= 0.75);
+          inferredRate = nearest !== undefined ? nearest : Math.round(pct * 10) / 10;
+        }
+        const b2csKey = `${normPos}_${inferredRate}`;
+        if (b2csMap.has(b2csKey)) {
+          const bucket = b2csMap.get(b2csKey)!;
+          bucket.taxableValue = Math.max(0, bucket.taxableValue - taxableVal);
+          bucket.igst = Math.max(0, bucket.igst - igst);
+          bucket.cgst = Math.max(0, bucket.cgst - cgst);
+          bucket.sgst = Math.max(0, bucket.sgst - sgst);
+          bucket.cess = Math.max(0, bucket.cess - cess);
+        }
+      }
     }
+
+    // Recompute b2cs after netting unregistered B2CS credit notes
+    const b2csFinal: Gstr1B2csItem[] = Array.from(b2csMap.values()).map((b) => ({
+      placeOfSupply: b.placeOfSupply,
+      taxRate: b.taxRate,
+      taxableValue: round2(Math.max(0, b.taxableValue)),
+      igst: round2(Math.max(0, b.igst)),
+      cgst: round2(Math.max(0, b.cgst)),
+      sgst: round2(Math.max(0, b.sgst)),
+      cess: round2(Math.max(0, b.cess)),
+    }));
+    b2cs.length = 0;
+    b2cs.push(...b2csFinal);
 
     // Table 12: HSN Summary (per-line computation supporting legacy rows, inter-state, non-master items & sale returns)
     const rawHsnLines = this.getConn()
@@ -716,9 +769,27 @@ export class GstComplianceRepository {
     const gstr1 = this.getGSTR1Report(sDate, eDate);
     const firm = this.getFirmDetails();
 
-    // Table 3.1: Outward Supplies (net of Credit Notes & excluding outward RCM)
+    // Table 3.1: Separate 0% Nil-Rated / Exempt supplies (Table 3.1(c)) from taxable outward (Table 3.1(a))
+    let nilExemptTaxable = 0.0;
+    for (const r of gstr1.b2b) {
+      if (Number(r.taxRate || 0) === 0 && r.igst === 0 && r.cgst === 0 && r.sgst === 0 && r.cess === 0) {
+        nilExemptTaxable += Number(r.taxableValue || 0);
+      }
+    }
+    for (const r of gstr1.b2cl) {
+      if (Number(r.taxRate || 0) === 0 && r.igst === 0 && r.cess === 0) {
+        nilExemptTaxable += Number(r.taxableValue || 0);
+      }
+    }
+    for (const r of gstr1.b2cs) {
+      if (Number(r.taxRate || 0) === 0 && r.igst === 0 && r.cgst === 0 && r.sgst === 0 && r.cess === 0) {
+        nilExemptTaxable += Number(r.taxableValue || 0);
+      }
+    }
+    const nilRatedExempt = { taxableValue: round2(Math.max(0, nilExemptTaxable)) };
+
     const taxableOutward = {
-      taxableValue: gstr1.summary.totalTaxableValue,
+      taxableValue: round2(Math.max(0, gstr1.summary.totalTaxableValue - nilRatedExempt.taxableValue)),
       igst: gstr1.summary.totalIgst,
       cgst: gstr1.summary.totalCgst,
       sgst: gstr1.summary.totalSgst,
@@ -726,7 +797,6 @@ export class GstComplianceRepository {
     };
 
     const zeroRated = { taxableValue: 0.0, igst: 0.0, cess: 0.0 };
-    const nilRatedExempt = { taxableValue: 0.0 };
 
     // Query Inward Purchases (2), Debit Notes (23), and Expenses (7) for RCM & Ineligible split
     const inwardRows = this.getConn()
@@ -846,7 +916,71 @@ export class GstComplianceRepository {
       cess: round2(allOtherItc.cess + inwardRcmItc.cess),
     };
 
-    // Table 6.1: Outward + Inward RCM Tax Payable vs Net ITC
+    // Table 6.1: Statutory Rule 88A / CGST Section 49(4)/(5) ITC Set-Off
+    // 1. RCM liability MUST be paid 100% in Cash (never offset via ITC).
+    // 2. Forward-charge outward tax is offset strictly in Rule 88A order:
+    //    a) Exhaust IGST ITC first: IGST -> CGST -> SGST
+    //    b) Exhaust CGST ITC: CGST -> IGST (NEVER SGST)
+    //    c) Exhaust SGST ITC: SGST -> IGST (NEVER CGST)
+    //    d) Cess ITC -> Cess only
+    let remLiabIgst = round2(Math.max(0, taxableOutward.igst));
+    let remLiabCgst = round2(Math.max(0, taxableOutward.cgst));
+    let remLiabSgst = round2(Math.max(0, taxableOutward.sgst));
+    let remLiabCess = round2(Math.max(0, taxableOutward.cess));
+
+    let remItcIgst = round2(Math.max(0, netItcAvailable.igst));
+    let remItcCgst = round2(Math.max(0, netItcAvailable.cgst));
+    let remItcSgst = round2(Math.max(0, netItcAvailable.sgst));
+    let remItcCess = round2(Math.max(0, netItcAvailable.cess));
+
+    let usedItcIgst = 0;
+    let usedItcCgst = 0;
+    let usedItcSgst = 0;
+    let usedItcCess = 0;
+
+    // Step A: IGST ITC -> IGST -> CGST -> SGST
+    const igstOnIgst = Math.min(remLiabIgst, remItcIgst);
+    remLiabIgst = round2(remLiabIgst - igstOnIgst);
+    remItcIgst = round2(remItcIgst - igstOnIgst);
+    usedItcIgst = round2(usedItcIgst + igstOnIgst);
+
+    const igstOnCgst = Math.min(remLiabCgst, remItcIgst);
+    remLiabCgst = round2(remLiabCgst - igstOnCgst);
+    remItcIgst = round2(remItcIgst - igstOnCgst);
+    usedItcCgst = round2(usedItcCgst + igstOnCgst);
+
+    const igstOnSgst = Math.min(remLiabSgst, remItcIgst);
+    remLiabSgst = round2(remLiabSgst - igstOnSgst);
+    remItcIgst = round2(remItcIgst - igstOnSgst);
+    usedItcSgst = round2(usedItcSgst + igstOnSgst);
+
+    // Step B: CGST ITC -> CGST -> IGST (NEVER SGST)
+    const cgstOnCgst = Math.min(remLiabCgst, remItcCgst);
+    remLiabCgst = round2(remLiabCgst - cgstOnCgst);
+    remItcCgst = round2(remItcCgst - cgstOnCgst);
+    usedItcCgst = round2(usedItcCgst + cgstOnCgst);
+
+    const cgstOnIgst = Math.min(remLiabIgst, remItcCgst);
+    remLiabIgst = round2(remLiabIgst - cgstOnIgst);
+    remItcCgst = round2(remItcCgst - cgstOnIgst);
+    usedItcIgst = round2(usedItcIgst + cgstOnIgst);
+
+    // Step C: SGST ITC -> SGST -> IGST (NEVER CGST)
+    const sgstOnSgst = Math.min(remLiabSgst, remItcSgst);
+    remLiabSgst = round2(remLiabSgst - sgstOnSgst);
+    remItcSgst = round2(remItcSgst - sgstOnSgst);
+    usedItcSgst = round2(usedItcSgst + sgstOnSgst);
+
+    const sgstOnIgst = Math.min(remLiabIgst, remItcSgst);
+    remLiabIgst = round2(remLiabIgst - sgstOnIgst);
+    remItcSgst = round2(remItcSgst - sgstOnIgst);
+    usedItcIgst = round2(usedItcIgst + sgstOnIgst);
+
+    // Step D: Cess ITC -> Cess
+    const cessOnCess = Math.min(remLiabCess, remItcCess);
+    remLiabCess = round2(remLiabCess - cessOnCess);
+    usedItcCess = round2(usedItcCess + cessOnCess);
+
     const totalTaxPayable = {
       igst: round2(taxableOutward.igst + inwardRcm.igst),
       cgst: round2(taxableOutward.cgst + inwardRcm.cgst),
@@ -855,17 +989,17 @@ export class GstComplianceRepository {
     };
 
     const paidThroughItc = {
-      igst: round2(Math.min(totalTaxPayable.igst, netItcAvailable.igst)),
-      cgst: round2(Math.min(totalTaxPayable.cgst, netItcAvailable.cgst)),
-      sgst: round2(Math.min(totalTaxPayable.sgst, netItcAvailable.sgst)),
-      cess: round2(Math.min(totalTaxPayable.cess, netItcAvailable.cess)),
+      igst: usedItcIgst,
+      cgst: usedItcCgst,
+      sgst: usedItcSgst,
+      cess: usedItcCess,
     };
 
     const taxPayableInCash = {
-      igst: round2(Math.max(0, totalTaxPayable.igst - paidThroughItc.igst)),
-      cgst: round2(Math.max(0, totalTaxPayable.cgst - paidThroughItc.cgst)),
-      sgst: round2(Math.max(0, totalTaxPayable.sgst - paidThroughItc.sgst)),
-      cess: round2(Math.max(0, totalTaxPayable.cess - paidThroughItc.cess)),
+      igst: round2(remLiabIgst + inwardRcm.igst),
+      cgst: round2(remLiabCgst + inwardRcm.cgst),
+      sgst: round2(remLiabSgst + inwardRcm.sgst),
+      cess: round2(remLiabCess + inwardRcm.cess),
     };
 
     return {
@@ -894,6 +1028,75 @@ export class GstComplianceRepository {
   }
 
   // -------------------------------------------------------------
+  // 3B. GSTR-4 / CMP-08 COMPOSITION SCHEME SUMMARY
+  // -------------------------------------------------------------
+
+  public getGSTR4Summary(
+    startDate?: string,
+    endDate?: string,
+    compositionRatePercent?: number
+  ): GSTR4Summary {
+    const sDate = startDate ? cleanYMD(startDate) : '1970-01-01';
+    const eDate = endDate ? cleanYMD(endDate) : '2099-12-31';
+
+    let rate = compositionRatePercent;
+    if (rate === undefined || !Number.isFinite(rate)) {
+      try {
+        const settingRow = this.getConn()
+          .prepare(
+            `SELECT setting_value FROM kb_settings WHERE setting_key IN ('tax_composition_rate', 'composition_tax_rate') LIMIT 1`
+          )
+          .get() as { setting_value?: string } | undefined;
+        const parsed = parseFloat(String(settingRow?.setting_value || ''));
+        rate = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+      } catch {
+        rate = 1;
+      }
+    }
+
+    const gstr1 = this.getGSTR1Report(sDate, eDate);
+    const gstr2 = this.getGSTR2Report(sDate, eDate);
+    const gstr3b = this.getGSTR3BSummary(sDate, eDate);
+
+    const outwardTurnover = round2(Math.max(0, gstr1.summary.totalTaxableValue));
+    const exemptTurnover = round2(Math.max(0, gstr3b.table31_outwardSupplies.nilRatedExempt.taxableValue));
+    const taxableTurnover = round2(Math.max(0, outwardTurnover - exemptTurnover));
+
+    const compTotal = round2(taxableTurnover * (rate / 100));
+    const compCgst = round2(compTotal / 2);
+    const compSgst = round2(compTotal - compCgst);
+
+    const inwardRcm = gstr3b.table31_outwardSupplies.inwardRcm;
+    const totalCashIgst = round2(inwardRcm.igst);
+    const totalCashCgst = round2(compCgst + inwardRcm.cgst);
+    const totalCashSgst = round2(compSgst + inwardRcm.sgst);
+    const totalCashCess = round2(inwardRcm.cess);
+
+    return {
+      startDate: sDate,
+      endDate: eDate,
+      outwardTurnover,
+      exemptTurnover,
+      taxableTurnover,
+      compositionTaxRate: rate,
+      compositionTaxPayable: {
+        cgst: compCgst,
+        sgst: compSgst,
+        total: compTotal,
+      },
+      inwardRcm,
+      totalCashPayable: {
+        igst: totalCashIgst,
+        cgst: totalCashCgst,
+        sgst: totalCashSgst,
+        cess: totalCashCess,
+        total: round2(totalCashIgst + totalCashCgst + totalCashSgst + totalCashCess),
+      },
+      inwardB2bPurchases: gstr2,
+    };
+  }
+
+  // -------------------------------------------------------------
   // 4. NIC E-WAY BILL & E-INVOICE PAYLOAD GENERATION
   // -------------------------------------------------------------
 
@@ -906,7 +1109,7 @@ export class GstComplianceRepository {
           COALESCE(n.name_gstin_number, '') as party_gstin,
           COALESCE(n.address, '') as party_address,
           COALESCE(n.pincode, '560001') as party_pincode,
-          COALESCE(t.txn_place_of_supply, 'Karnataka') as place_of_supply
+          COALESCE(NULLIF(TRIM(t.txn_place_of_supply), ''), NULLIF(TRIM(n.name_state), ''), '29-Karnataka') as place_of_supply
         FROM kb_transactions t
         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
         WHERE t.txn_id = ? AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
@@ -918,9 +1121,17 @@ export class GstComplianceRepository {
     }
 
     const firm = this.getFirmDetails();
-    const toGstin = txn.party_gstin || 'URP';
-    const toStateCode = parseInt(toGstin.substring(0, 2), 10) || firm.stateCode;
-    const invInter = this.isInterStateSupply(txn.place_of_supply, toGstin, firm.state, firm.stateCode);
+    if (!isValidGstin(firm.gstin)) {
+      throw new Error(
+        `Valid 15-character Seller GSTIN is required for E-Way Bill generation (got "${firm.gstin || 'empty'}"). Update it under My Company.`
+      );
+    }
+
+    const rawPartyGstin = String(txn.party_gstin || '').replace(/\s+/g, '').toUpperCase();
+    const toGstin = isValidGstin(rawPartyGstin) ? rawPartyGstin : 'URP';
+    const resolvedToState = resolveIndianStateCode(txn.place_of_supply, toGstin === 'URP' ? '' : toGstin);
+    const toStateCode = parseInt(resolvedToState, 10) || firm.stateCode;
+    const invInter = this.isInterStateSupply(txn.place_of_supply, toGstin === 'URP' ? '' : toGstin, firm.state, firm.stateCode);
 
     const lineitems = this.getConn()
       .prepare(`
@@ -972,7 +1183,7 @@ export class GstComplianceRepository {
         productDesc: line.item_name,
         hsnCode: parseInt(line.item_hsn, 10) || 9999,
         quantity: line.quantity,
-        qtyUnit: line.unit_name,
+        qtyUnit: normalizeGstUqc(line.unit_name),
         taxableAmount: round2(line.lineitem_taxable_amount),
         cgstRate: !isInter ? rate / 2 : 0,
         sgstRate: !isInter ? rate / 2 : 0,
@@ -1025,7 +1236,7 @@ export class GstComplianceRepository {
           COALESCE(n.name_gstin_number, '') as party_gstin,
           COALESCE(n.address, '') as party_address,
           COALESCE(n.pincode, '560001') as party_pincode,
-          COALESCE(t.txn_place_of_supply, 'Karnataka') as place_of_supply
+          COALESCE(NULLIF(TRIM(t.txn_place_of_supply), ''), NULLIF(TRIM(n.name_state), ''), '29-Karnataka') as place_of_supply
         FROM kb_transactions t
         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
         WHERE t.txn_id = ? AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
@@ -1037,8 +1248,22 @@ export class GstComplianceRepository {
     }
 
     const firm = this.getFirmDetails();
-    const toGstin = txn.party_gstin || '29BBBBB0000B1Z6';
-    const toStateCodeStr = toGstin.substring(0, 2);
+    if (!isValidGstin(firm.gstin)) {
+      throw new Error(
+        `Valid 15-character Seller GSTIN is required for E-Invoice IRN generation (got "${firm.gstin || 'empty'}"). Update it under My Company.`
+      );
+    }
+
+    const toGstin = String(txn.party_gstin || '').replace(/\s+/g, '').toUpperCase();
+    if (!isValidGstin(toGstin)) {
+      throw new Error(
+        `Valid 15-character Buyer GSTIN is required for B2B E-Invoice IRN generation (got "${toGstin || 'empty'}").`
+      );
+    }
+
+    const resolvedPosCode = resolveIndianStateCode(txn.place_of_supply, toGstin);
+    const toStateCodeStr = (resolvedPosCode || toGstin.substring(0, 2)).padStart(2, '0');
+    const buyerStateCodeStr = toGstin.substring(0, 2);
     const invInter = this.isInterStateSupply(txn.place_of_supply, toGstin, firm.state, firm.stateCode);
 
     const lineitems = this.getConn()
@@ -1091,7 +1316,7 @@ export class GstComplianceRepository {
         IsServc: 'N',
         HsnCd: line.item_hsn,
         Qty: line.quantity,
-        Unit: line.unit_name,
+        Unit: normalizeGstUqc(line.unit_name),
         UnitPrice: line.priceperunit,
         TotAmt: line.total_amount,
         Discount: line.lineitem_discount_amount || 0,
@@ -1136,7 +1361,7 @@ export class GstComplianceRepository {
         Addr1: txn.party_address || txn.place_of_supply,
         Loc: txn.place_of_supply,
         Pin: parseInt(txn.party_pincode, 10) || firm.pincode,
-        Stcd: toStateCodeStr,
+        Stcd: buyerStateCodeStr,
       },
       ValDtls: {
         AssVal: roundMoney(assVal),
