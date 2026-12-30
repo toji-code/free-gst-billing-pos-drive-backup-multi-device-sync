@@ -38,6 +38,7 @@ import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol }
 import { getInitialRouteSnapshot, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { toTitleCase } from '../../utils/text-format';
+import { TableSkeleton, TopProgressBar, useDeferredLoading } from '../../components/ui/DataLoader';
 
 export const PartiesView: React.FC = () => {
   useActiveCurrencySymbol();
@@ -73,8 +74,11 @@ export const PartiesView: React.FC = () => {
   const [txnError, setTxnError] = useState<string | null>(null);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [visibleCount, setVisibleCount] = useState(100);
+  const [visibleTxnCount, setVisibleTxnCount] = useState(100);
   const [searchInput, setSearchInput] = useState(() => String(initialSnapFilters?.search || ''));
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const partyTxnReqSeqRef = useRef(0);
+  const showDeferredTxnLoader = useDeferredLoading(isLoadingTxns, 120);
 
   useEffect(() => {
     setVisibleCount(100);
@@ -178,12 +182,16 @@ export const PartiesView: React.FC = () => {
 
   useEffect(() => {
     const fetchStatement = () => {
+      const reqSeq = ++partyTxnReqSeqRef.current;
       if (selectedParty && selectedParty.name_id && window.api) {
+        setVisibleTxnCount(100);
         setIsLoadingTxns(true);
         setTxnError(null);
         window.api
           .getPartyStatement({ partyId: selectedParty.name_id })
-          .then((res) => {
+          .then((res: any) => {
+            if (reqSeq !== partyTxnReqSeqRef.current) return;
+            if (res?.superseded) return;
             if (res.success && res.data) {
               setPartyTransactions(res.data.transactions || []);
             } else {
@@ -193,6 +201,7 @@ export const PartiesView: React.FC = () => {
             setIsLoadingTxns(false);
           })
           .catch((err: any) => {
+            if (reqSeq !== partyTxnReqSeqRef.current) return;
             setPartyTransactions([]);
             setTxnError(err?.message || 'Failed to load party ledger.');
             setIsLoadingTxns(false);
@@ -200,6 +209,7 @@ export const PartiesView: React.FC = () => {
       } else {
         setPartyTransactions([]);
         setTxnError(null);
+        setIsLoadingTxns(false);
       }
     };
 
@@ -209,7 +219,10 @@ export const PartiesView: React.FC = () => {
       fetchStatement();
     };
     window.addEventListener('bgs:data-changed', handleRefresh);
-    return () => window.removeEventListener('bgs:data-changed', handleRefresh);
+    return () => {
+      partyTxnReqSeqRef.current++;
+      window.removeEventListener('bgs:data-changed', handleRefresh);
+    };
   }, [selectedParty, loadParties]);
 
   const partyRowRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -932,11 +945,12 @@ export const PartiesView: React.FC = () => {
                   </span>
                 </div>
 
+                <TopProgressBar active={showDeferredTxnLoader} />
                 <div className="min-w-0">
-                  {isLoadingTxns ? (
-                    <div className="py-12 text-center text-xs text-muted-foreground">
-                      Loading transaction history...
-                    </div>
+                  {isLoadingTxns && showDeferredTxnLoader && partyTransactions.length === 0 ? (
+                    <TableSkeleton rows={8} cols={7} label="Loading transaction history..." />
+                  ) : isLoadingTxns && partyTransactions.length === 0 ? (
+                    <div className="h-[220px]" />
                   ) : txnError ? (
                     <div className="m-4 p-6 text-center border border-rose-500/30 bg-rose-500/5 rounded-xl space-y-2">
                       <AlertCircle className="w-7 h-7 text-rose-500 mx-auto" />
@@ -968,7 +982,7 @@ export const PartiesView: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                          {partyTransactions.map((tx, idx) => {
+                          {partyTransactions.slice(0, visibleTxnCount).map((tx, idx) => {
                             const isClickable = !!tx.txn_id;
                             const cleanDesc = tx.description
                               ? toTitleCase(tx.description.replace(/^(Customer|Supplier|Party)\s*:\s*/i, ''))
@@ -1013,6 +1027,23 @@ export const PartiesView: React.FC = () => {
                           })}
                         </tbody>
                       </table>
+                      {partyTransactions.length > visibleTxnCount && (
+                        <div className="flex items-center justify-between px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-xs">
+                          <span className="text-muted-foreground tabular-nums">
+                            Showing {Math.min(visibleTxnCount, partyTransactions.length).toLocaleString()} of{' '}
+                            {partyTransactions.length.toLocaleString()} entries
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setVisibleTxnCount((c) => c + 100)}
+                            className="h-7 text-xs font-semibold"
+                          >
+                            Load 100 More
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

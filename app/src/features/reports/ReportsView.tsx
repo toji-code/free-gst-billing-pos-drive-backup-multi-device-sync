@@ -61,6 +61,7 @@ import {
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { TableSkeleton, TopProgressBar, useDeferredLoading } from '../../components/ui/DataLoader';
 
 const inr = (n: number): string =>
   `${getActiveCurrencySymbol()}${(Number(n) || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -196,6 +197,8 @@ export const ReportsView: React.FC = () => {
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
   const [isCategorySidebarCollapsed, setIsCategorySidebarCollapsed] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const [visibleReportRows, setVisibleReportRows] = useState<number>(200);
+  const showDeferredReportLoader = useDeferredLoading(loading, 120);
   const [anomalyCount, setAnomalyCount] = useState<number>(0);
   const [anomalyBannerDismissed, setAnomalyBannerDismissed] = useState<boolean>(false);
   const [pendingExportModal, setPendingExportModal] = useState<{
@@ -203,6 +206,10 @@ export const ReportsView: React.FC = () => {
     action: () => void;
   } | null>(null);
   const skipNextSearchResetRef = useRef(false);
+
+  useEffect(() => {
+    setVisibleReportRows(200);
+  }, [report, startDate, endDate, tableSearch, voucherTypeFilter, paymentModeFilter, statusFilter]);
 
   const fetchAnomalyCount = async (): Promise<number> => {
     try {
@@ -985,6 +992,7 @@ export const ReportsView: React.FC = () => {
         </div>
 
         {/* Report Body Content */}
+        <TopProgressBar active={showDeferredReportLoader} />
         <div id="reports-printable-area" className="p-6 space-y-5">
           {error && (
             <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-xs rounded-xl flex items-center gap-2">
@@ -1260,8 +1268,12 @@ export const ReportsView: React.FC = () => {
                   <tbody className="divide-y divide-border/60">
                     {loading && tableSort.sortedItems.length === 0 ? (
                       <tr>
-                        <td colSpan={activeResult.columns.length + 1} className="py-12 text-center text-muted-foreground">
-                          Querying SQLite database...
+                        <td colSpan={activeResult.columns.length + 1} className="p-0">
+                          {showDeferredReportLoader ? (
+                            <TableSkeleton rows={8} cols={Math.min(7, activeResult.columns.length)} label="Loading report..." />
+                          ) : (
+                            <div className="h-[220px]" />
+                          )}
                         </td>
                       </tr>
                     ) : tableSort.sortedItems.length === 0 ? (
@@ -1271,7 +1283,7 @@ export const ReportsView: React.FC = () => {
                         </td>
                       </tr>
                     ) : (
-                      tableSort.sortedItems.map((row, rIdx) => {
+                      tableSort.sortedItems.slice(0, visibleReportRows).map((row, rIdx) => {
                         const isInteractive = Boolean(row.txnId && row.txnType);
                         return (
                           <tr
@@ -1394,6 +1406,23 @@ export const ReportsView: React.FC = () => {
                     </tfoot>
                   )}
                 </table>
+                {tableSort.sortedItems.length > visibleReportRows && (
+                  <div className="no-print flex items-center justify-between px-4 py-2.5 border-t border-border bg-secondary/40 text-xs">
+                    <span className="text-muted-foreground tabular-nums">
+                      Showing {Math.min(visibleReportRows, tableSort.sortedItems.length).toLocaleString()} of{' '}
+                      {tableSort.sortedItems.length.toLocaleString()} rows (Exports include all rows)
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setVisibleReportRows((c) => c + 200)}
+                      className="h-7 text-xs font-semibold"
+                    >
+                      Show 200 More
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {/* Optional NIC E-Way Bill & E-Invoice JSON Inspector for eway_bill */}

@@ -3,7 +3,8 @@ import { SQLiteConnection } from '../db/connection';
 import { ReportsRepository } from '../db/repositories/reports.repo';
 import { GstComplianceRepository } from '../db/repositories/gst-compliance.repo';
 import { GstTaxReportExportService } from '../services/gst-tax-report-export.service';
-import { getDatabaseConnection } from '../db/connection';
+import { getActiveDatabasePath, getDatabaseConnection } from '../db/connection';
+import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import {
   getNegativePartyBalanceAnomalies,
   getNegativeStockAnomalies,
@@ -15,149 +16,116 @@ export function registerReportsIPC(db?: SQLiteConnection): void {
   const reportsRepo = new ReportsRepository(db);
   const gstRepo = new GstComplianceRepository(db);
 
+  async function runHeavyRead<T>(
+    op: string,
+    payload: any,
+    channel: string | undefined,
+    fallback: () => T
+  ): Promise<{ success: true; data: T } | { success: false; superseded?: boolean; error: string }> {
+    try {
+      const dbPath = !db ? getActiveDatabasePath() : null;
+      if (dbPath && readWorkerClient.isAvailable(dbPath)) {
+        const data = await readWorkerClient.run<T>(dbPath, op, payload, { channel });
+        return { success: true, data };
+      }
+      const data = fallback();
+      return { success: true, data };
+    } catch (err: any) {
+      if (isSupersededTaskError(err)) {
+        return { success: false, superseded: true, error: err.message };
+      }
+      console.error(`[IPC] ${op} error:`, err);
+      return { success: false, error: err?.message || String(err) };
+    }
+  }
+
   // -------------------------------------------------------------
   // UNIFIED PHASE 21 REPORTS SUITE & FINANCIAL ANALYTICS
   // -------------------------------------------------------------
 
   ipcMain.handle('reports:runReport', async (_event, payload: { reportId: any; params?: any }) => {
-    try {
-      const data = reportsRepo.runReport(payload.reportId, payload.params || {});
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:runReport error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:runReport', payload, 'report-view', () =>
+      reportsRepo.runReport(payload.reportId, payload.params || {})
+    );
   });
 
   ipcMain.handle('reports:getProfitAndLoss', async (_event, filter?: { startDate?: string; endDate?: string }) => {
-    try {
-      const data = reportsRepo.getProfitAndLoss(filter?.startDate, filter?.endDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getProfitAndLoss error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getProfitAndLoss', filter, 'report-view', () =>
+      reportsRepo.getProfitAndLoss(filter?.startDate, filter?.endDate)
+    );
   });
 
   ipcMain.handle('reports:getBalanceSheet', async (_event, asOfDate?: string) => {
-    try {
-      const data = reportsRepo.getBalanceSheet(asOfDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getBalanceSheet error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getBalanceSheet', { asOfDate }, 'report-view', () =>
+      reportsRepo.getBalanceSheet(asOfDate)
+    );
   });
 
   ipcMain.handle('reports:getCashFlowStatement', async (_event, filter?: { startDate?: string; endDate?: string }) => {
-    try {
-      const data = reportsRepo.getCashFlowStatement(filter?.startDate, filter?.endDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getCashFlowStatement error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getCashFlowStatement', filter, 'report-view', () =>
+      reportsRepo.getCashFlowStatement(filter?.startDate, filter?.endDate)
+    );
   });
 
   ipcMain.handle('reports:getBillWiseProfit', async (_event, filter?: { startDate?: string; endDate?: string }) => {
-    try {
-      const data = reportsRepo.getBillWiseProfit(filter?.startDate, filter?.endDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getBillWiseProfit error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getBillWiseProfit', filter, 'report-view', () =>
+      reportsRepo.getBillWiseProfit(filter?.startDate, filter?.endDate)
+    );
   });
 
   ipcMain.handle('reports:getStockSummary', async (_event, filter?: { startDate?: string; endDate?: string; categoryId?: number }) => {
-    try {
-      const data = reportsRepo.getStockSummaryReport(filter?.startDate, filter?.endDate, filter?.categoryId);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getStockSummary error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getStockSummary', filter, 'report-view', () =>
+      reportsRepo.getStockSummaryReport(filter?.startDate, filter?.endDate, filter?.categoryId)
+    );
   });
 
   ipcMain.handle('reports:getItemStockDetailLedger', async (_event, payload: { itemId: number; startDate?: string; endDate?: string }) => {
-    try {
-      const data = reportsRepo.getItemStockDetailLedger(payload.itemId, payload.startDate, payload.endDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getItemStockDetailLedger error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getItemStockDetailLedger', payload, 'item-ledger', () =>
+      reportsRepo.getItemStockDetailLedger(payload.itemId, payload.startDate, payload.endDate)
+    );
   });
 
   ipcMain.handle('reports:getPartyStatement', async (_event, payload: { partyId: number; startDate?: string; endDate?: string }) => {
-    try {
-      const data = reportsRepo.getPartyStatement(payload.partyId, payload.startDate, payload.endDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getPartyStatement error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getPartyStatement', payload, 'party-statement', () =>
+      reportsRepo.getPartyStatement(payload.partyId, payload.startDate, payload.endDate)
+    );
   });
 
   ipcMain.handle('reports:getPartyAging', async (_event, payload: { type: 'RECEIVABLE' | 'PAYABLE'; asOfDate?: string }) => {
-    try {
-      const data = reportsRepo.getPartyAgingReport(payload.type, payload.asOfDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getPartyAging error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getPartyAging', payload, 'report-view', () =>
+      reportsRepo.getPartyAgingReport(payload.type, payload.asOfDate)
+    );
   });
 
   ipcMain.handle('reports:getDashboardMetrics', async () => {
-    try {
-      const data = reportsRepo.getDashboardMetrics();
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getDashboardMetrics error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getDashboardMetrics', undefined, 'dashboard-metrics', () =>
+      reportsRepo.getDashboardMetrics()
+    );
   });
 
   ipcMain.handle('reports:getSalesGraphData', async (_event, payload?: { period?: any }) => {
-    try {
-      const period = payload?.period || 'this_month';
-      const data = reportsRepo.getSalesGraphData(period);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getSalesGraphData error:', err);
-      return { success: false, error: err.message };
-    }
+    const period = payload?.period || 'this_month';
+    return runHeavyRead('reports:getSalesGraphData', { period }, 'dashboard-graph', () =>
+      reportsRepo.getSalesGraphData(period)
+    );
   });
 
   ipcMain.handle('reports:getDeepBusinessAnalytics', async (_event, filter?: { startDate?: string; endDate?: string; mode?: 'sales' | 'purchase' }) => {
-    try {
-      const data = reportsRepo.getDeepBusinessAnalytics(filter?.startDate, filter?.endDate, filter?.mode);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getDeepBusinessAnalytics error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getDeepBusinessAnalytics', filter, 'analytics-view', () =>
+      reportsRepo.getDeepBusinessAnalytics(filter?.startDate, filter?.endDate, filter?.mode)
+    );
   });
 
   ipcMain.handle('reports:getAnalyticsDrilldown', async (_event, req: any) => {
-    try {
-      const data = reportsRepo.getAnalyticsDrilldown(req);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getAnalyticsDrilldown error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getAnalyticsDrilldown', req, 'analytics-drilldown', () =>
+      reportsRepo.getAnalyticsDrilldown(req)
+    );
   });
 
   ipcMain.handle('reports:getContextAnalytics', async (_event, input: { module: any; dateFrom?: string; dateTo?: string; statusFilter?: string }) => {
-    try {
-      const data = reportsRepo.getContextAnalytics(input);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] reports:getContextAnalytics error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('reports:getContextAnalytics', input, 'context-analytics', () =>
+      reportsRepo.getContextAnalytics(input)
+    );
   });
 
   // -------------------------------------------------------------
@@ -165,49 +133,33 @@ export function registerReportsIPC(db?: SQLiteConnection): void {
   // -------------------------------------------------------------
 
   ipcMain.handle('gst:getGSTR1', async (_event, filter?: { startDate?: string; endDate?: string }) => {
-    try {
-      const data = gstRepo.getGSTR1Report(filter?.startDate, filter?.endDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] gst:getGSTR1 error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('gst:getGSTR1', filter, 'gst-report', () =>
+      gstRepo.getGSTR1Report(filter?.startDate, filter?.endDate)
+    );
   });
 
   ipcMain.handle('gst:getGSTR2', async (_event, filter?: { startDate?: string; endDate?: string }) => {
-    try {
-      const data = gstRepo.getGSTR2Report(filter?.startDate, filter?.endDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] gst:getGSTR2 error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('gst:getGSTR2', filter, 'gst-report', () =>
+      gstRepo.getGSTR2Report(filter?.startDate, filter?.endDate)
+    );
   });
 
   ipcMain.handle('gst:getGSTR3B', async (_event, filter?: { startDate?: string; endDate?: string }) => {
-    try {
-      const data = gstRepo.getGSTR3BSummary(filter?.startDate, filter?.endDate);
-      return { success: true, data };
-    } catch (err: any) {
-      console.error('[IPC] gst:getGSTR3B error:', err);
-      return { success: false, error: err.message };
-    }
+    return runHeavyRead('gst:getGSTR3B', filter, 'gst-report', () =>
+      gstRepo.getGSTR3BSummary(filter?.startDate, filter?.endDate)
+    );
   });
 
   ipcMain.handle(
     'gst:getGSTR4',
     async (_event, filter?: { startDate?: string; endDate?: string; compositionRatePercent?: number }) => {
-      try {
-        const data = gstRepo.getGSTR4Summary(
+      return runHeavyRead('gst:getGSTR4', filter, 'gst-report', () =>
+        gstRepo.getGSTR4Summary(
           filter?.startDate,
           filter?.endDate,
           filter?.compositionRatePercent
-        );
-        return { success: true, data };
-      } catch (err: any) {
-        console.error('[IPC] gst:getGSTR4 error:', err);
-        return { success: false, error: err.message };
-      }
+        )
+      );
     }
   );
 

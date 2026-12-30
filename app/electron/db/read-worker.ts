@@ -1,0 +1,111 @@
+import { parentPort, workerData } from 'worker_threads';
+import { SQLiteConnection } from './connection';
+import { ReportsRepository } from './repositories/reports.repo';
+import { GstComplianceRepository } from './repositories/gst-compliance.repo';
+
+type WorkerRequest =
+  | { type: 'run'; id: number; op: string; payload?: any }
+  | { type: 'close' };
+
+let conn: SQLiteConnection | null = null;
+let reportsRepo: ReportsRepository | null = null;
+let gstRepo: GstComplianceRepository | null = null;
+
+async function ensureOpen(): Promise<void> {
+  if (conn && conn.isOpen()) return;
+  const dbPath = String(workerData?.dbPath || '').trim();
+  if (!dbPath) {
+    throw new Error('Read worker started without a database path.');
+  }
+  conn = await SQLiteConnection.open(dbPath, { readonly: true });
+  reportsRepo = new ReportsRepository(conn);
+  gstRepo = new GstComplianceRepository(conn);
+}
+
+function executeOp(op: string, payload: any): any {
+  if (!reportsRepo || !gstRepo) {
+    throw new Error('Read worker repositories are not initialized.');
+  }
+  switch (op) {
+    case 'reports:runReport':
+      return reportsRepo.runReport(payload?.reportId, payload?.params || {});
+    case 'reports:getProfitAndLoss':
+      return reportsRepo.getProfitAndLoss(payload?.startDate, payload?.endDate);
+    case 'reports:getBalanceSheet':
+      return reportsRepo.getBalanceSheet(payload?.asOfDate);
+    case 'reports:getCashFlowStatement':
+      return reportsRepo.getCashFlowStatement(payload?.startDate, payload?.endDate);
+    case 'reports:getBillWiseProfit':
+      return reportsRepo.getBillWiseProfit(payload?.startDate, payload?.endDate);
+    case 'reports:getStockSummary':
+      return reportsRepo.getStockSummaryReport(payload?.startDate, payload?.endDate, payload?.categoryId);
+    case 'reports:getItemStockDetailLedger':
+      return reportsRepo.getItemStockDetailLedger(payload?.itemId, payload?.startDate, payload?.endDate);
+    case 'reports:getPartyStatement':
+      return reportsRepo.getPartyStatement(payload?.partyId, payload?.startDate, payload?.endDate);
+    case 'reports:getPartyAging':
+      return reportsRepo.getPartyAgingReport(payload?.type, payload?.asOfDate);
+    case 'reports:getDashboardMetrics':
+      return reportsRepo.getDashboardMetrics();
+    case 'reports:getSalesGraphData':
+      return reportsRepo.getSalesGraphData(payload?.period || 'this_month');
+    case 'reports:getDeepBusinessAnalytics':
+      return reportsRepo.getDeepBusinessAnalytics(payload?.startDate, payload?.endDate, payload?.mode);
+    case 'reports:getAnalyticsDrilldown':
+      return reportsRepo.getAnalyticsDrilldown(payload);
+    case 'reports:getContextAnalytics':
+      return reportsRepo.getContextAnalytics(payload);
+    case 'gst:getGSTR1':
+      return gstRepo.getGSTR1Report(payload?.startDate, payload?.endDate);
+    case 'gst:getGSTR2':
+      return gstRepo.getGSTR2Report(payload?.startDate, payload?.endDate);
+    case 'gst:getGSTR3B':
+      return gstRepo.getGSTR3BSummary(payload?.startDate, payload?.endDate);
+    case 'gst:getGSTR4':
+      return gstRepo.getGSTR4Summary(
+        payload?.startDate,
+        payload?.endDate,
+        payload?.compositionRatePercent
+      );
+    default:
+      throw new Error(`Unsupported read-worker operation: ${op}`);
+  }
+}
+
+function closeConnection(): void {
+  if (conn) {
+    try {
+      conn.close();
+    } catch {
+      // ignore close errors during teardown
+    }
+    conn = null;
+    reportsRepo = null;
+    gstRepo = null;
+  }
+}
+
+if (parentPort) {
+  parentPort.on('message', async (msg: WorkerRequest) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'close') {
+      closeConnection();
+      parentPort?.postMessage({ type: 'closed' });
+      return;
+    }
+    if (msg.type === 'run') {
+      try {
+        await ensureOpen();
+        const data = executeOp(msg.op, msg.payload);
+        parentPort?.postMessage({ type: 'result', id: msg.id, ok: true, data });
+      } catch (err: any) {
+        parentPort?.postMessage({
+          type: 'result',
+          id: msg.id,
+          ok: false,
+          error: err?.message || String(err),
+        });
+      }
+    }
+  });
+}

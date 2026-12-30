@@ -4,6 +4,7 @@ import path from 'path';
 import { CompanyManager } from './company-manager';
 import { applyPendingFactoryResetIfPresent, performLocalDataWipe } from './factory-reset';
 import { closeActiveDatabase } from '../db/connection';
+import { closeReadWorker } from '../db/read-worker-client';
 import { isMaintenanceActive } from '../services/maintenance-lock';
 import { registerCompanyIPC } from '../ipc/company.ipc';
 import { registerSettingsIPC } from '../ipc/settings.ipc';
@@ -641,6 +642,7 @@ app.on('before-quit', async (event) => {
   StoreOrderSyncService.stopBackgroundPolling();
   AutoWhatsAppSchedulerService.stop();
   void WhatsAppService.shutdownAll().catch(() => undefined);
+  void closeReadWorker().catch(() => undefined);
   LanSyncService.disconnectClient();
   LanSyncService.stopLanDiscoveryListener();
   void LanSyncService.stopHost().catch(() => undefined);

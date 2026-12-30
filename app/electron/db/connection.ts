@@ -304,7 +304,18 @@ export function hasActiveDatabaseConnection(): boolean {
   return Boolean(activeDbConnection && activeDbConnection.isOpen());
 }
 
+export function getActiveDatabasePath(): string | null {
+  if (!activeDbConnection || !activeDbConnection.isOpen()) return null;
+  return activeDbConnection.getPath();
+}
+
 export function closeActiveDatabase(): void {
+  try {
+    const { closeReadWorker } = require('./read-worker-client');
+    void closeReadWorker();
+  } catch {
+    // ignore teardown errors
+  }
   if (activeDbConnection) {
     try {
       activeDbConnection.close();
@@ -323,11 +334,24 @@ export function getDatabaseConnection(): SQLiteConnection {
 }
 
 export async function openDatabase(dbFilePath: string): Promise<SQLiteConnection> {
+  // Windows file-lock safety: cleanly terminate the read-only worker BEFORE switching/closing the DB handle
+  try {
+    const { closeReadWorker } = require('./read-worker-client');
+    await closeReadWorker();
+  } catch {
+    // ignore teardown errors
+  }
   if (activeDbConnection) {
     activeDbConnection.close();
     activeDbConnection = null;
   }
   activeDbConnection = await SQLiteConnection.open(dbFilePath);
+  try {
+    const { ensurePerformanceIndexes } = require('./perf-indexes');
+    ensurePerformanceIndexes(activeDbConnection);
+  } catch {
+    // non-fatal during initial boot before migrations
+  }
   try {
     const { ensureSearchIndexes } = require('../services/search.service');
     ensureSearchIndexes(activeDbConnection);
