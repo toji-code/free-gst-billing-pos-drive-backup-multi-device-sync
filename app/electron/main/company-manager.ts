@@ -375,7 +375,7 @@ export class CompanyManager {
       console.warn('[CompanyManager] No valid SQLite databases found on disk — falling back to Welcome onboarding.');
       this.registry.activeCompanyId = null;
       this.saveRegistry();
-      closeActiveDatabase();
+      await closeActiveDatabaseAsync();
       return null;
     }
 
@@ -427,7 +427,7 @@ export class CompanyManager {
       return active;
     } catch (openErr) {
       console.error('[CompanyManager] Failed opening startup company DB — falling back cleanly to Company Selector:', openErr);
-      closeActiveDatabase();
+      await closeActiveDatabaseAsync();
       this.startupCompanyPicked = false;
       return null;
     }

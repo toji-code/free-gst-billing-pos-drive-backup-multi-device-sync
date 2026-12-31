@@ -428,7 +428,32 @@ test('Vyapar v112 forensic parity: txn_payment_mapping, txn_current_balance, txn
     assert.equal(isWorkspaceGuardedChannel('migration:inspectVyp'), false, 'migration:inspectVyp must be allowed with 0 companies');
     assert.equal(isWorkspaceGuardedChannel('migration:openFileDialog'), false, 'migration:openFileDialog must be allowed with 0 companies');
 
-    console.log('[VypV112Parity] ALL 7 forensic assertions PASSED (zero double-counting: bank out=14399, bank in=11000, cust bal=0, GST rollup, NULL FKs, kb_address, 0-company guard)!');
+    // 8. P0 #1: Vyapar Purchase txn_itc_applicable = 0 (or NULL) MUST import as Eligible ITC (1)
+    const purItc = targetConn.prepare('SELECT txn_id, txn_itc_applicable FROM kb_transactions WHERE txn_type = 2 ORDER BY txn_id').all();
+    assert.ok(purItc.length >= 2, 'Expected imported purchase bills');
+    for (const p of purItc) {
+      assert.equal(p.txn_itc_applicable, 1, `Purchase txn ${p.txn_id} must import with txn_itc_applicable=1 (Eligible), got ${p.txn_itc_applicable}`);
+    }
+
+    // 9. P0 #2: kb_item_units collision — source unit_id=22 'Pcs.' must NEVER resolve to BGS pre-seeded unit_id=22 'Hur'
+    const li1Unit = targetConn
+      .prepare('SELECT u.unit_id, u.unit_name, u.unit_short_name FROM kb_lineitems l JOIN kb_item_units u ON u.unit_id = l.lineitem_unit_id WHERE l.lineitem_id = 1')
+      .get();
+    assert.ok(li1Unit, 'Line item 1 unit must exist');
+    assert.notEqual(String(li1Unit.unit_short_name).toLowerCase(), 'hur', `Line item 1 unit must NOT collide with Hur! Got ${JSON.stringify(li1Unit)}`);
+    assert.ok(String(li1Unit.unit_short_name).toLowerCase().startsWith('pcs'), `Line item 1 unit must resolve to Pcs/Pcs., got ${JSON.stringify(li1Unit)}`);
+
+    // 10. P1 #1: PRAGMA foreign_key_check MUST return 0 violations
+    const fkViolations = targetConn.prepare('PRAGMA foreign_key_check').all();
+    assert.equal(fkViolations.length, 0, `Expected 0 foreign_key_check violations, got ${fkViolations.length}: ${JSON.stringify(fkViolations.slice(0, 3))}`);
+
+    // 11. P1 #3: Vyapar CASH payment type must merge into canonical Cash-in-Hand (account_id=1) with opening balance 5000 (no duplicate Cash account)
+    const cashAccs = targetConn.prepare('SELECT account_id, account_display_name, opening_balance FROM kb_bank_accounts WHERE account_type = 2').all();
+    assert.equal(cashAccs.length, 1, `Expected single canonical Cash account, got ${JSON.stringify(cashAccs)}`);
+    assert.equal(cashAccs[0].account_id, 1, 'Canonical Cash account must be account_id=1');
+    assert.equal(cashAccs[0].opening_balance, 5000, `Canonical Cash opening_balance must be 5000, got ${cashAccs[0].opening_balance}`);
+
+    console.log('[VypV112Parity] ALL 11 forensic assertions PASSED (zero double-counting, ITC=1, unit Pcs!=Hur, FK=0, canonical Cash=5000, GST rollup, NULL FKs, kb_address, 0-company guard)!');
   } finally {
     await closeActiveDatabaseAsync();
     if (targetConn) targetConn.close();

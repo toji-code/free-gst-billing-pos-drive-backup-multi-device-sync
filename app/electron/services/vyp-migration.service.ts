@@ -627,6 +627,48 @@ export class VypMigrationService {
                         sourceFirm.firm_description || '',
                         existingFirm.firm_id
                       );
+                  } else if (!existingFirm) {
+                    targetConn
+                      .prepare(`
+                        INSERT INTO kb_firms (
+                          firm_id, firm_name, firm_gstin_number, firm_state, firm_phone,
+                          firm_phone_secondary, firm_email, firm_address, firm_pincode,
+                          firm_dispatch_address, firm_dispatch_pincode, firm_invoice_prefix,
+                          firm_invoice_number, firm_tax_invoice_prefix, firm_tax_invoice_number,
+                          firm_estimate_prefix, firm_estimate_number, firm_cash_in_prefix,
+                          firm_delivery_challan_prefix, firm_bank_name, firm_bank_account_number,
+                          firm_bank_ifsc_code, firm_upi_bank_account_number, firm_upi_bank_ifsc_code,
+                          firm_business_category, firm_description
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      `)
+                      .run(
+                        1,
+                        targetCompanyName || sourceFirm.firm_name || 'My Business',
+                        sourceFirm.firm_gstin_number || '',
+                        sourceFirm.firm_state || '',
+                        sourceFirm.firm_phone || '',
+                        sourceFirm.firm_phone_secondary || '',
+                        sourceFirm.firm_email || '',
+                        sourceFirm.firm_address || '',
+                        sourceFirm.firm_pincode || '',
+                        sourceFirm.firm_dispatch_address || '',
+                        sourceFirm.firm_dispatch_pincode || '',
+                        sourceFirm.firm_invoice_prefix || 'INV',
+                        Number(sourceFirm.firm_invoice_number) || 1,
+                        sourceFirm.firm_tax_invoice_prefix || 'TAX',
+                        Number(sourceFirm.firm_tax_invoice_number) || 1,
+                        sourceFirm.firm_estimate_prefix || 'EST',
+                        Number(sourceFirm.firm_estimate_number) || 1,
+                        sourceFirm.firm_cash_in_prefix || 'REC',
+                        sourceFirm.firm_delivery_challan_prefix || 'DC',
+                        sourceFirm.firm_bank_name || '',
+                        sourceFirm.firm_bank_account_number || '',
+                        sourceFirm.firm_bank_ifsc_code || '',
+                        sourceFirm.firm_upi_bank_account_number || '',
+                        sourceFirm.firm_upi_bank_ifsc_code || '',
+                        sourceFirm.firm_business_category || '',
+                        sourceFirm.firm_description || ''
+                      );
                   }
 
                   if (tableExists(sourceDb, 'kb_prefix')) {
@@ -700,27 +742,41 @@ export class VypMigrationService {
                     const units = getAll(sourceDb, 'SELECT * FROM kb_item_units');
                     for (const u of units) {
                       const uName = String(u.unit_name || 'Unit').trim();
+                      const uShort = String(u.unit_short_name || uName).trim();
+                      // Match strictly by normalized unit_name OR unit_short_name (never by colliding raw unit_id,
+                      // e.g. Vyapar unit_id=22 'Pcs.' must NEVER collide with BGS pre-seeded unit_id=22 'Hur'!)
                       const exists = targetConn
-                        .prepare('SELECT unit_id FROM kb_item_units WHERE LOWER(TRIM(unit_name)) = LOWER(TRIM(?)) LIMIT 1')
-                        .get(uName) as { unit_id: number } | undefined;
+                        .prepare(
+                          `SELECT unit_id FROM kb_item_units
+                           WHERE LOWER(TRIM(unit_name)) = LOWER(TRIM(?))
+                              OR LOWER(TRIM(unit_short_name)) = LOWER(TRIM(?))
+                              OR LOWER(TRIM(unit_name)) = LOWER(TRIM(?))
+                           LIMIT 1`
+                        )
+                        .get(uName, uShort, uShort) as { unit_id: number } | undefined;
                       if (exists) {
                         if (u.unit_id != null) unitIdMap.set(Number(u.unit_id), Number(exists.unit_id));
                       } else {
+                        const idTaken =
+                          u.unit_id != null
+                            ? (targetConn
+                                .prepare('SELECT unit_id FROM kb_item_units WHERE unit_id = ? LIMIT 1')
+                                .get(Number(u.unit_id)) as { unit_id: number } | undefined)
+                            : undefined;
+                        const requestedId = isCleanCompany && u.unit_id != null && !idTaken ? Number(u.unit_id) : null;
                         const insUnit = targetConn
                           .prepare(`
-                            INSERT OR IGNORE INTO kb_item_units (unit_id, unit_name, unit_short_name, unit_full_name_editable, unit_deletable)
+                            INSERT INTO kb_item_units (unit_id, unit_name, unit_short_name, unit_full_name_editable, unit_deletable)
                             VALUES (?, ?, ?, ?, ?)
                           `)
                           .run(
-                            isCleanCompany ? u.unit_id : null,
+                            requestedId,
                             uName,
-                            u.unit_short_name || uName,
+                            uShort,
                             u.unit_full_name_editable ?? 0,
                             u.unit_deletable ?? 1
                           );
-                        const mappedUnitId = isCleanCompany
-                          ? Number(u.unit_id ?? insUnit.lastInsertRowid)
-                          : Number(insUnit.lastInsertRowid) || 1;
+                        const mappedUnitId = requestedId ?? (Number(insUnit.lastInsertRowid) || 1);
                         if (u.unit_id != null) unitIdMap.set(Number(u.unit_id), mappedUnitId);
                         stats.units++;
                       }
@@ -1251,9 +1307,16 @@ export class VypMigrationService {
                       if (ptUpi && !firstImportedUpi) firstImportedUpi = ptUpi;
                       if (ptUpi && isPreferredCollect) preferredDefaultUpi = ptUpi;
 
-                      const exists = targetConn
-                        .prepare('SELECT account_id FROM kb_bank_accounts WHERE LOWER(TRIM(account_display_name)) = LOWER(TRIM(?)) LIMIT 1')
-                        .get(ptName) as { account_id: number } | undefined;
+                      // Merge Vyapar's CASH payment type directly onto BGS's canonical Cash-in-Hand drawer (account_id=1)
+                      // so opening balance and cash transactions never split across two duplicate cash accounts.
+                      const exists =
+                        accountType === 2
+                          ? (targetConn
+                              .prepare('SELECT account_id FROM kb_bank_accounts WHERE account_id = 1 OR account_type = 2 ORDER BY account_id ASC LIMIT 1')
+                              .get() as { account_id: number } | undefined)
+                          : (targetConn
+                              .prepare('SELECT account_id FROM kb_bank_accounts WHERE LOWER(TRIM(account_display_name)) = LOWER(TRIM(?)) LIMIT 1')
+                              .get(ptName) as { account_id: number } | undefined);
 
                       let mappedTargetBankId: number;
                       if (exists) {
@@ -1659,7 +1722,17 @@ export class VypMigrationService {
                         t.txn_reverse_charge ?? 0,
                         t.txn_place_of_supply || null,
                         round2(Number(t.txn_round_off_amount) || 0),
-                        t.txn_itc_applicable ?? 1,
+                        (() => {
+                          const tTypeNum = Number(t.txn_type ?? 1);
+                          const rawItc = t.txn_itc_applicable;
+                          if (tTypeNum === 2 || tTypeNum === 23) {
+                            // In Vyapar v112, 100% of active Purchase bills store txn_itc_applicable = 0
+                            // meaning Default / Eligible Inputs. Only explicit blocked/ineligible enum codes (3, 4) map to 0.
+                            const itcNum = rawItc === null || rawItc === undefined ? 0 : Number(rawItc);
+                            return itcNum === 3 || itcNum === 4 ? 0 : 1;
+                          }
+                          return rawItc ?? 1;
+                        })(),
                         t.txn_eway_bill_number || null,
                         t.txn_irn_number || null,
                         t.txn_einvoice_qr || null,

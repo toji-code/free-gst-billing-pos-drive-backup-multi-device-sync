@@ -21,7 +21,7 @@ import { registerBgsResources } from './resources';
 import { registerBgsPrompts } from './prompts';
 
 export const BGS_MCP_SERVER_NAME = 'bgs-billing-mcp';
-export const BGS_MCP_SERVER_VERSION = '1.0.13';
+export const BGS_MCP_SERVER_VERSION = '1.0.14';
 
 /**
  * Creates a configured McpServer instance backed by a read-only SQLiteConnection.
