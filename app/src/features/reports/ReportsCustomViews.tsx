@@ -511,19 +511,64 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
           }],
         }],
       })),
+      nil: {
+        inv: (gstr1.exemp || []).map((e) => ({
+          sply_ty:
+            e.description.includes('Inter-State') && e.description.includes('unregistered')
+              ? 'INTERB2C'
+              : e.description.includes('Inter-State')
+                ? 'INTERB2B'
+                : e.description.includes('unregistered')
+                  ? 'INTRAB2C'
+                  : 'INTRAB2B',
+          nil_amt: e.nilRated,
+          expt_amt: e.exempted,
+          ngsup_amt: e.nonGst,
+        })),
+      },
       hsn: {
-        data: gstr1.hsnSummary.map((h, i) => ({
+        hsn_b2b: (gstr1.hsnB2b || []).map((h, i) => ({
           num: i + 1,
           hsn_sc: h.hsnCode,
           desc: h.description,
-          uqc: h.uqc,
+          uqc: String(h.uqc || 'OTH-OTHERS').split('-')[0],
           qty: h.totalQty,
+          rt: h.rate ?? 0,
           val: h.totalValue,
           txval: h.taxableValue,
           iamt: h.igst,
           camt: h.cgst,
           samt: h.sgst,
           csamt: h.cess || 0,
+        })),
+        hsn_b2c: (gstr1.hsnB2c || []).map((h, i) => ({
+          num: i + 1,
+          hsn_sc: h.hsnCode,
+          desc: h.description,
+          uqc: String(h.uqc || 'OTH-OTHERS').split('-')[0],
+          qty: h.totalQty,
+          rt: h.rate ?? 0,
+          val: h.totalValue,
+          txval: h.taxableValue,
+          iamt: h.igst,
+          camt: h.cgst,
+          samt: h.sgst,
+          csamt: h.cess || 0,
+        })),
+      },
+      doc_issue: {
+        doc_det: (gstr1.docs || []).map((d, i) => ({
+          doc_num: i + 1,
+          docs: [
+            {
+              num: 1,
+              from: d.srNoFrom,
+              to: d.srNoTo,
+              totnum: d.totalNumber,
+              cancel: d.cancelled,
+              net_issue: d.netIssued,
+            },
+          ],
         })),
       },
     };

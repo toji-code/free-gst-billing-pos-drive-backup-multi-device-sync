@@ -555,8 +555,8 @@ test('GSTR-1 prevents non-zero tax on 0% B2CS slab, normalizes UQCs, and reconci
     assert.equal(rep.b2cs[0].taxRate, 5, 'Line with 5% tax attached to 0% tax_code must infer 5% slab');
 
     const uqcs = rep.hsnSummary.map((h) => h.uqc);
-    assert.ok(uqcs.includes('BTL'), 'BOTTEL must normalize to BTL');
-    assert.ok(uqcs.includes('OTH'), 'Hur must normalize to OTH');
+    assert.ok(uqcs.includes('BTL-BOTTLES'), 'BOTTEL must normalize to BTL-BOTTLES');
+    assert.ok(uqcs.includes('OTH-OTHERS'), 'Hur must normalize to OTH-OTHERS');
 
     const hsnTaxable = rep.hsnSummary.reduce((a, b) => a + b.taxableValue, 0);
     const b2Taxable = rep.b2b.reduce((a, b) => a + b.taxableValue, 0) + rep.b2cs.reduce((a, b) => a + b.taxableValue, 0);

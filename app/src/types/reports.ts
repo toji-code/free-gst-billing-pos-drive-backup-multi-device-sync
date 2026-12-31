@@ -430,6 +430,7 @@ export interface Gstr1HsnItem {
   hsnCode: string;
   description: string;
   uqc: string;
+  rate?: number;
   totalQty: number;
   totalValue: number;
   taxableValue: number;
@@ -457,9 +458,34 @@ export interface Gstr1InvoiceItem {
   invoiceValue: number;
 }
 
+export interface Gstr1ExempItem {
+  description: string;
+  nilRated: number;
+  exempted: number;
+  nonGst: number;
+}
+
+export interface Gstr1DocIssuedItem {
+  natureOfDocument: string;
+  srNoFrom: string;
+  srNoTo: string;
+  totalNumber: number;
+  cancelled: number;
+  netIssued: number;
+}
+
+export interface Gstr1ValidationWarning {
+  severity: 'error' | 'warning';
+  code: string;
+  message: string;
+  reference?: string;
+}
+
 export interface GSTR1Report {
   startDate: string;
   endDate: string;
+  sellerGstin?: string;
+  sellerLegalName?: string;
   summary: {
     totalInvoices: number;
     totalTaxableValue: number;
@@ -475,7 +501,14 @@ export interface GSTR1Report {
   b2cl: Gstr1B2clItem[];
   b2cs: Gstr1B2csItem[];
   cdnr: Gstr1CdnrItem[];
+  cdnur?: Gstr1CdnrItem[];
+  exemp?: Gstr1ExempItem[];
+  hsnB2b?: Gstr1HsnItem[];
+  hsnB2c?: Gstr1HsnItem[];
   hsnSummary: Gstr1HsnItem[];
+  itemSummary?: Gstr1HsnItem[];
+  docs?: Gstr1DocIssuedItem[];
+  validationWarnings?: Gstr1ValidationWarning[];
 }
 
 export interface Gstr2B2bItem {

@@ -38,6 +38,7 @@ import {
   ReportType,
 } from '../../types/reports';
 import { PrintableReportData, PrintPreviewTarget } from '../../types/print';
+import { exportGstr1GstnExcel } from '../../utils/gstr1-gstn-export';
 import { Button } from '../../components/ui/button';
 import { DateRangePickers } from '../../components/common/CalendarDatePicker';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
@@ -535,33 +536,7 @@ export const ReportsView: React.FC = () => {
         },
       ]);
     } else if (report === 'gstr1' && gstr1) {
-      exportReportToExcel(fileBase, [
-        {
-          name: 'B2B',
-          headers: ['gstin', 'partyName', 'invoiceNumber', 'invoiceDate', 'invoiceValue', 'placeOfSupply', 'reverseCharge', 'taxRate', 'taxableValue', 'igst', 'cgst', 'sgst', 'cess'],
-          data: gstr1.b2b,
-        },
-        {
-          name: 'B2CL',
-          headers: ['invoiceNumber', 'invoiceDate', 'invoiceValue', 'placeOfSupply', 'taxRate', 'taxableValue', 'igst', 'cess'],
-          data: gstr1.b2cl,
-        },
-        {
-          name: 'B2CS',
-          headers: ['placeOfSupply', 'taxRate', 'taxableValue', 'igst', 'cgst', 'sgst', 'cess'],
-          data: gstr1.b2cs,
-        },
-        {
-          name: 'CDNR',
-          headers: ['gstin', 'partyName', 'noteType', 'noteNumber', 'noteDate', 'origInvoiceNumber', 'origInvoiceDate', 'noteValue', 'taxableValue', 'igst', 'cgst', 'sgst', 'cess'],
-          data: gstr1.cdnr,
-        },
-        {
-          name: 'HSN Summary',
-          headers: ['hsnCode', 'description', 'uqc', 'totalQty', 'totalValue', 'taxableValue', 'igst', 'cgst', 'sgst', 'cess'],
-          data: gstr1.hsnSummary,
-        },
-      ]);
+      exportGstr1GstnExcel(gstr1, fileBase);
     } else if (report === 'gstr2' && gstr2) {
       exportReportToExcel(fileBase, [{ name: 'GSTR-2 Inward', data: gstr2.b2bPurchases }]);
     } else if (report === 'gstr3b' && gstr3b) {

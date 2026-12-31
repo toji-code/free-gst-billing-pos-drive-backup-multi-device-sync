@@ -9,8 +9,11 @@ import {
   Gstr1B2clItem,
   Gstr1B2csItem,
   Gstr1CdnrItem,
+  Gstr1DocIssuedItem,
+  Gstr1ExempItem,
   Gstr1HsnItem,
   Gstr1InvoiceItem,
+  Gstr1ValidationWarning,
   GSTR2Report,
   Gstr2B2bItem,
   GSTR3BSummary,
@@ -103,6 +106,97 @@ const GST_UQC_ALIASES: Record<string, string> = {
   MTQ: 'OTH',
 };
 
+const GST_UQC_DESCRIPTIONS: Record<string, string> = {
+  BAG: 'BAG-BAGS',
+  BAL: 'BAL-BALE',
+  BDL: 'BDL-BUNDLES',
+  BKL: 'BKL-BUCKLES',
+  BOU: 'BOU-BILLIONS OF UNITS',
+  BOX: 'BOX-BOXES',
+  BTL: 'BTL-BOTTLES',
+  BUN: 'BUN-BUNCHES',
+  CAN: 'CAN-CANS',
+  CBM: 'CBM-CUBIC METER',
+  CCM: 'CCM-CUBIC CENTIMETER',
+  CMS: 'CMS-CENTIMETER',
+  CTN: 'CTN-CARTONS',
+  DOZ: 'DOZ-DOZENS',
+  DRM: 'DRM-DRUM',
+  GGK: 'GGK-GREAT GROSS',
+  GMS: 'GMS-GRAMS',
+  GRS: 'GRS-GROSS',
+  GYD: 'GYD-GROSS YARDS',
+  KGS: 'KGS-KILOGRAMS',
+  KLR: 'KLR-KILOLITER',
+  KME: 'KME-KILOMETRE',
+  LTR: 'LTR-LITRES',
+  MLT: 'MLT-MILILITRE',
+  MTR: 'MTR-METERS',
+  MTS: 'MTS-METRIC TONS',
+  NOS: 'NOS-NUMBERS',
+  OTH: 'OTH-OTHERS',
+  PAC: 'PAC-PACKS',
+  PCS: 'PCS-PIECES',
+  PRS: 'PRS-PAIRS',
+  QTL: 'QTL-QUINTAL',
+  ROL: 'ROL-ROLLS',
+  SET: 'SET-SETS',
+  SQF: 'SQF-SQUARE FEET',
+  SQM: 'SQM-SQUARE METERS',
+  SQY: 'SQY-SQUARE YARDS',
+  TBS: 'TBS-TABLETS',
+  TGM: 'TGM-TEN GROSS',
+  THD: 'THD-THOUSANDS',
+  TON: 'TON-TONNES',
+  TUB: 'TUB-TUBES',
+  UGS: 'UGS-US GALLONS',
+  UNT: 'UNT-UNITS',
+  YDS: 'YDS-YARDS',
+};
+
+export function formatGstUqcWithDesc(rawUqc: string | null | undefined): string {
+  const code = normalizeGstUqc(rawUqc);
+  return GST_UQC_DESCRIPTIONS[code] || 'OTH-OTHERS';
+}
+
+const VALID_GST_SLABS = [0, 0.25, 3, 5, 12, 18, 28, 40];
+
+/**
+ * Defense-in-depth effective GST slab resolver.
+ * Never blindly trusts kb_tax_code.tax_rate when actual charged line tax ratio
+ * clearly matches a different statutory Indian GST slab (e.g., 5% vs 18% collision).
+ */
+export function resolveEffectiveGstRate(
+  lineTaxAmt: number,
+  taxableVal: number,
+  catalogTaxRate: number | null | undefined
+): number {
+  const tax = Math.abs(Number(lineTaxAmt) || 0);
+  const taxable = Math.abs(Number(taxableVal) || 0);
+  const catRate = Number(catalogTaxRate) || 0;
+
+  if (tax < 0.005) {
+    return 0;
+  }
+  if (taxable > 0.01) {
+    const impliedPct = (tax / taxable) * 100;
+    let bestSlab = VALID_GST_SLABS[0];
+    let bestDiff = Infinity;
+    for (const slab of VALID_GST_SLABS) {
+      if (slab === 0) continue;
+      const diff = Math.abs(impliedPct - slab);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestSlab = slab;
+      }
+    }
+    if (bestDiff <= 0.75) {
+      return bestSlab;
+    }
+  }
+  return catRate > 0 ? catRate : 0;
+}
+
 export function normalizeGstUqc(rawUqc: string | null | undefined): string {
   const clean = String(rawUqc || '').trim().toUpperCase().replace(/[^A-Z.]/g, '');
   if (!clean) return 'OTH';
@@ -183,6 +277,11 @@ export class GstComplianceRepository {
     const sDate = startDate ? cleanYMD(startDate) : '1970-01-01';
     const eDate = endDate ? cleanYMD(endDate) : '2099-12-31';
     const firm = this.getFirmDetails();
+    const validationWarnings: Gstr1ValidationWarning[] = [];
+    let nullTaxIdLineCount = 0;
+    let blankPosInvCount = 0;
+    const missingHsnItems = new Set<string>();
+    const invalidLenHsnItems = new Map<string, string>();
 
     // Fetch all non-deleted, non-cancelled sales (Sale Invoice 1 & POS 101)
     const salesInvoices = this.getConn()
@@ -193,6 +292,8 @@ export class GstComplianceRepository {
           t.txn_ref_number_char as invoice_number,
           SUBSTR(t.txn_date, 1, 10) as invoice_date,
           (CASE WHEN t.txn_total_amount > 0 THEN t.txn_total_amount ELSE (t.txn_cash_amount + t.txn_balance_amount) END) as invoice_value,
+          TRIM(COALESCE(t.txn_place_of_supply, '')) as raw_txn_pos,
+          TRIM(COALESCE(n.name_state, '')) as raw_party_state,
           COALESCE(NULLIF(TRIM(t.txn_place_of_supply), ''), NULLIF(TRIM(n.name_state), ''), ?) as place_of_supply,
           COALESCE(t.txn_reverse_charge, 0) as reverse_charge,
           COALESCE(t.txn_tax_amount, 0.0) as txn_tax_amount,
@@ -215,6 +316,7 @@ export class GstComplianceRepository {
 
     const lineitemsStmt = this.getConn().prepare(`
       SELECT 
+        l.lineitem_tax_id,
         tc.tax_rate as joined_tax_rate,
         COALESCE(l.lineitem_taxable_amount, (l.quantity * l.priceperunit)) as taxable_amount,
         COALESCE(l.lineitem_tax_amount, 0.0) as tax_amount,
@@ -227,10 +329,26 @@ export class GstComplianceRepository {
       WHERE l.lineitem_txn_id = ? AND COALESCE(l.is_deleted, 0) = 0
     `);
 
-    const b2b: Gstr1B2bItem[] = [];
-    const b2cl: Gstr1B2clItem[] = [];
-    const b2csMap = new Map<string, Gstr1B2csItem>();
+    const b2bGroupMap = new Map<string, Gstr1B2bItem & { _rawTax: number; _isInter: boolean }>();
+    const b2clGroupMap = new Map<string, Gstr1B2clItem & { _rawTax: number }>();
+    const b2csMap = new Map<string, Gstr1B2csItem & { _rawTax: number; _isInter: boolean }>();
     const invoices: Gstr1InvoiceItem[] = [];
+
+    // Table 8 exemp buckets (4 statutory rows)
+    const exempBuckets = {
+      interReg: { nil: 0, ex: 0, nonGst: 0 },
+      intraReg: { nil: 0, ex: 0, nonGst: 0 },
+      interUnreg: { nil: 0, ex: 0, nonGst: 0 },
+      intraUnreg: { nil: 0, ex: 0, nonGst: 0 },
+    };
+
+    const addExemp = (isInter: boolean, isReg: boolean, amount: number) => {
+      if (Math.abs(amount) < 0.001) return;
+      const bucket = isInter
+        ? (isReg ? exempBuckets.interReg : exempBuckets.interUnreg)
+        : (isReg ? exempBuckets.intraReg : exempBuckets.intraUnreg);
+      bucket.nil += amount;
+    };
 
     let totalTaxableValue = 0.0;
     let totalIgst = 0.0;
@@ -241,10 +359,12 @@ export class GstComplianceRepository {
 
     for (const inv of salesInvoices) {
       totalInvoiceValue += Number(inv.invoice_value || 0);
+      if (!inv.raw_txn_pos && !inv.raw_party_state) blankPosInvCount++;
       const gstinClean = String(inv.gstin || '').replace(/\s+/g, '').toUpperCase();
-      const hasGstin = gstinClean.length === 15;
+      const hasGstin = isValidGstin(gstinClean);
       const isRcm = Number(inv.reverse_charge || 0) === 1;
-      const isInterState = this.isInterStateSupply(inv.place_of_supply, gstinClean, firm.state, firm.stateCode);
+      const normPos = normalizeGstState(inv.place_of_supply, gstinClean) || firm.state;
+      const isInterState = this.isInterStateSupply(normPos, gstinClean, firm.state, firm.stateCode);
       const lines = lineitemsStmt.all(inv.txn_id) as any[];
 
       const fallbackTaxable = round2(
@@ -256,16 +376,18 @@ export class GstComplianceRepository {
             Number(inv.txn_round_off_amount || 0)
         )
       );
-      const inferredRate =
-        Number(inv.txn_tax_amount || 0) > 0 && fallbackTaxable > 0
-          ? Math.round((Number(inv.txn_tax_amount) / fallbackTaxable) * 1000) / 10
-          : 0;
+      const inferredRate = resolveEffectiveGstRate(
+        Number(inv.txn_tax_amount || 0),
+        fallbackTaxable,
+        0
+      );
 
       const lineRows =
         lines.length > 0
           ? lines
           : [
               {
+                lineitem_tax_id: null,
                 joined_tax_rate: inferredRate,
                 taxable_amount: fallbackTaxable,
                 tax_amount: Number(inv.txn_tax_amount || 0),
@@ -277,93 +399,98 @@ export class GstComplianceRepository {
             ];
 
       let invTaxable = 0.0;
-      let invCgst = 0.0;
-      let invSgst = 0.0;
-      let invIgst = 0.0;
+      let invTaxSum = 0.0;
       let invCess = 0.0;
       let invPrimaryRate = 0;
       let invCategory: 'B2B' | 'B2CL' | 'B2CS' = hasGstin ? 'B2B' : 'B2CS';
 
       for (const line of lineRows) {
-        const taxable = round2(line.taxable_amount);
-        const taxAmt = round2(line.tax_amount);
+        if (lines.length > 0 && (line.lineitem_tax_id === null || line.lineitem_tax_id === undefined)) {
+          nullTaxIdLineCount++;
+        }
+        const taxable = Number(line.taxable_amount || 0);
+        const explicitSum =
+          Number(line.lineitem_igst_amount || 0) +
+          Number(line.lineitem_cgst_amount || 0) +
+          Number(line.lineitem_sgst_amount || 0);
+        const lineTaxAmt = Number(line.tax_amount || 0) > 0.001 ? Number(line.tax_amount) : explicitSum;
         const isInter = Number(line.lineitem_igst_amount || 0) > 0 || isInterState;
-        const split = this.splitTaxBreakdown(
-          taxAmt,
-          line.lineitem_igst_amount,
-          line.lineitem_cgst_amount,
-          line.lineitem_sgst_amount,
-          isInter
-        );
-        let { igst, cgst, sgst } = split;
-        const lineTaxSum = round2(igst + cgst + sgst);
-        let taxRate =
-          line.joined_tax_rate !== null && line.joined_tax_rate !== undefined
-            ? Number(line.joined_tax_rate)
-            : 0;
-        if (taxRate <= 0 && lineTaxSum > 0.01 && taxable > 0) {
-          const pct = (lineTaxSum / taxable) * 100;
-          const standardSlabs = [0.25, 3, 5, 12, 18, 28, 40];
-          const nearest = standardSlabs.find((s) => Math.abs(pct - s) <= 0.75);
-          taxRate = nearest !== undefined ? nearest : Math.round(pct * 10) / 10;
-        }
-        if (taxRate <= 0 && lineTaxSum <= 0.01) {
-          igst = 0;
-          cgst = 0;
-          sgst = 0;
-        }
-        const cess = round2(line.cess_amount);
+        const taxRate = resolveEffectiveGstRate(lineTaxAmt, taxable, line.joined_tax_rate);
+        const cess = Number(line.cess_amount || 0);
 
         invTaxable += taxable;
-        invIgst += igst;
-        invCgst += cgst;
-        invSgst += sgst;
+        invTaxSum += lineTaxAmt;
         invCess += cess;
         if (taxRate >= invPrimaryRate) invPrimaryRate = taxRate;
 
         totalTaxableValue += taxable;
         if (!isRcm) {
-          totalIgst += igst;
-          totalCgst += cgst;
-          totalSgst += sgst;
+          if (isInter) {
+            totalIgst += lineTaxAmt;
+          } else {
+            totalCgst += lineTaxAmt / 2;
+            totalSgst += lineTaxAmt / 2;
+          }
           totalCess += cess;
+        }
+
+        // Route 0% / Nil-Rated lines strictly to Table 8 (exemp) — NEVER B2B or B2CS!
+        if (taxRate <= 0 && Math.abs(lineTaxAmt) < 0.005) {
+          addExemp(isInter, hasGstin, taxable);
+          continue;
         }
 
         if (hasGstin) {
           invCategory = 'B2B';
-          b2b.push({
-            txnId: Number(inv.txn_id),
-            txnType: Number(inv.txn_type || 1),
-            gstin: gstinClean,
-            partyName: inv.party_name,
-            invoiceNumber: inv.invoice_number || `INV-${inv.txn_id}`,
-            invoiceDate: inv.invoice_date,
-            invoiceValue: round2(inv.invoice_value),
-            placeOfSupply: inv.place_of_supply,
-            reverseCharge: isRcm,
-            taxRate,
-            taxableValue: taxable,
-            igst,
-            cgst,
-            sgst,
-            cess,
-          });
+          const key = `${inv.txn_id}_${taxRate}`;
+          if (!b2bGroupMap.has(key)) {
+            b2bGroupMap.set(key, {
+              txnId: Number(inv.txn_id),
+              txnType: Number(inv.txn_type || 1),
+              gstin: gstinClean,
+              partyName: inv.party_name,
+              invoiceNumber: inv.invoice_number || `INV-${inv.txn_id}`,
+              invoiceDate: inv.invoice_date,
+              invoiceValue: round2(inv.invoice_value),
+              placeOfSupply: normPos,
+              reverseCharge: isRcm,
+              taxRate,
+              taxableValue: 0,
+              igst: 0,
+              cgst: 0,
+              sgst: 0,
+              cess: 0,
+              _rawTax: 0,
+              _isInter: isInter,
+            });
+          }
+          const g = b2bGroupMap.get(key)!;
+          g.taxableValue += taxable;
+          g._rawTax += lineTaxAmt;
+          g.cess += cess;
         } else if (isInter && Number(inv.invoice_value || 0) > 100000) {
           invCategory = 'B2CL';
-          b2cl.push({
-            txnId: Number(inv.txn_id),
-            txnType: Number(inv.txn_type || 1),
-            invoiceNumber: inv.invoice_number || `INV-${inv.txn_id}`,
-            invoiceDate: inv.invoice_date,
-            invoiceValue: round2(inv.invoice_value),
-            placeOfSupply: inv.place_of_supply,
-            taxRate,
-            taxableValue: taxable,
-            igst,
-            cess,
-          });
+          const key = `${inv.txn_id}_${taxRate}`;
+          if (!b2clGroupMap.has(key)) {
+            b2clGroupMap.set(key, {
+              txnId: Number(inv.txn_id),
+              txnType: Number(inv.txn_type || 1),
+              invoiceNumber: inv.invoice_number || `INV-${inv.txn_id}`,
+              invoiceDate: inv.invoice_date,
+              invoiceValue: round2(inv.invoice_value),
+              placeOfSupply: normPos,
+              taxRate,
+              taxableValue: 0,
+              igst: 0,
+              cess: 0,
+              _rawTax: 0,
+            });
+          }
+          const g = b2clGroupMap.get(key)!;
+          g.taxableValue += taxable;
+          g._rawTax += lineTaxAmt;
+          g.cess += cess;
         } else {
-          const normPos = normalizeGstState(inv.place_of_supply, gstinClean) || String(inv.place_of_supply || firm.state).trim();
           const key = `${normPos}_${taxRate}`;
           if (!b2csMap.has(key)) {
             b2csMap.set(key, {
@@ -374,16 +501,20 @@ export class GstComplianceRepository {
               cgst: 0.0,
               sgst: 0.0,
               cess: 0.0,
+              _rawTax: 0,
+              _isInter: isInter,
             });
           }
           const item = b2csMap.get(key)!;
           item.taxableValue += taxable;
-          item.igst += igst;
-          item.cgst += cgst;
-          item.sgst += sgst;
+          item._rawTax += lineTaxAmt;
           item.cess += cess;
         }
       }
+
+      const invCgst = isInterState ? 0 : round2(invTaxSum / 2);
+      const invSgst = isInterState ? 0 : invCgst;
+      const invIgst = isInterState ? round2(invTaxSum) : 0;
 
       invoices.push({
         txnId: Number(inv.txn_id),
@@ -392,26 +523,51 @@ export class GstComplianceRepository {
         invoiceDate: inv.invoice_date,
         partyName: inv.party_name || 'Walk-in',
         gstin: gstinClean,
-        placeOfSupply: inv.place_of_supply,
+        placeOfSupply: normPos,
         category: invCategory,
         taxRate: invPrimaryRate,
         taxableValue: round2(invTaxable),
-        cgst: round2(invCgst),
-        sgst: round2(invSgst),
-        igst: round2(invIgst),
+        cgst: invCgst,
+        sgst: invSgst,
+        igst: invIgst,
         cess: round2(invCess),
         invoiceValue: round2(inv.invoice_value),
       });
     }
 
-    const b2cs: Gstr1B2csItem[] = Array.from(b2csMap.values()).map((b) => ({
-      placeOfSupply: b.placeOfSupply,
-      taxRate: b.taxRate,
-      taxableValue: round2(b.taxableValue),
-      igst: round2(b.igst),
-      cgst: round2(b.cgst),
-      sgst: round2(b.sgst),
-      cess: round2(b.cess),
+    // Finalize B2B & B2CL with exact CGST === SGST symmetry
+    const b2b: Gstr1B2bItem[] = Array.from(b2bGroupMap.values()).map((g) => {
+      const half = g._isInter ? 0 : round2(g._rawTax / 2);
+      return {
+        txnId: g.txnId,
+        txnType: g.txnType,
+        gstin: g.gstin,
+        partyName: g.partyName,
+        invoiceNumber: g.invoiceNumber,
+        invoiceDate: g.invoiceDate,
+        invoiceValue: g.invoiceValue,
+        placeOfSupply: g.placeOfSupply,
+        reverseCharge: g.reverseCharge,
+        taxRate: g.taxRate,
+        taxableValue: round2(g.taxableValue),
+        igst: g._isInter ? round2(g._rawTax) : 0,
+        cgst: half,
+        sgst: half,
+        cess: round2(g.cess),
+      };
+    });
+
+    const b2cl: Gstr1B2clItem[] = Array.from(b2clGroupMap.values()).map((g) => ({
+      txnId: g.txnId,
+      txnType: g.txnType,
+      invoiceNumber: g.invoiceNumber,
+      invoiceDate: g.invoiceDate,
+      invoiceValue: g.invoiceValue,
+      placeOfSupply: g.placeOfSupply,
+      taxRate: g.taxRate,
+      taxableValue: round2(g.taxableValue),
+      igst: round2(g._rawTax),
+      cess: round2(g.cess),
     }));
 
     // Credit / Debit Notes (txn_type = 21 for Sale Returns / Credit Notes)
@@ -443,6 +599,7 @@ export class GstComplianceRepository {
       .all(firm.state, sDate, eDate) as any[];
 
     const cdnr: Gstr1CdnrItem[] = [];
+    const cdnur: Gstr1CdnrItem[] = [];
     for (const r of returns) {
       const noteVal = round2(r.note_value);
       const linesTaxable = round2(r.lines_taxable_sum);
@@ -459,18 +616,16 @@ export class GstComplianceRepository {
               )
             );
       const gstinClean = String(r.gstin || '').replace(/\s+/g, '').toUpperCase();
-      const hasRegisteredGstin = gstinClean.length === 15;
-      const isInter = this.isInterStateSupply(r.place_of_supply, gstinClean, firm.state, firm.stateCode);
-      const { igst, cgst, sgst } = this.splitTaxBreakdown(
-        Number(r.txn_tax_amount || 0),
-        Number(r.txn_igst_amount || 0),
-        Number(r.txn_cgst_amount || 0),
-        Number(r.txn_sgst_amount || 0),
-        isInter
-      );
+      const hasRegisteredGstin = isValidGstin(gstinClean);
+      const normPos = normalizeGstState(r.place_of_supply, gstinClean) || firm.state;
+      const isInter = this.isInterStateSupply(normPos, gstinClean, firm.state, firm.stateCode);
+      const taxTot = Number(r.txn_tax_amount || 0) || (Number(r.txn_igst_amount || 0) + Number(r.txn_cgst_amount || 0) + Number(r.txn_sgst_amount || 0));
+      const halfTax = isInter ? 0 : round2(taxTot / 2);
+      const igst = isInter ? round2(taxTot) : 0;
+      const cgst = halfTax;
+      const sgst = halfTax;
       const cess = round2(r.txn_cess_amount);
 
-      // Subtract Credit Notes from net Outward GSTR-1 summary totals
       totalInvoiceValue -= noteVal;
       totalTaxableValue -= taxableVal;
       totalIgst -= igst;
@@ -478,14 +633,14 @@ export class GstComplianceRepository {
       totalSgst -= sgst;
       totalCess -= cess;
 
-      if (hasRegisteredGstin) {
-        // Table 9B CDNR is strictly for registered B2B recipients (valid 15-char GSTIN)
-        const origNo = String(r.txn_original_invoice_no || r.orig_invoice_number || '').trim();
-        const origDt = r.txn_original_invoice_date
-          ? cleanYMD(String(r.txn_original_invoice_date))
-          : r.orig_invoice_date
+      const origNo = String(r.txn_original_invoice_no || r.orig_invoice_number || '').trim();
+      const origDt = r.txn_original_invoice_date
+        ? cleanYMD(String(r.txn_original_invoice_date))
+        : r.orig_invoice_date
           ? cleanYMD(String(r.orig_invoice_date))
           : '';
+
+      if (hasRegisteredGstin) {
         cdnr.push({
           gstin: gstinClean,
           partyName: r.party_name,
@@ -501,50 +656,91 @@ export class GstComplianceRepository {
           sgst,
           cess,
         });
+      } else if (isInter && noteVal > 100000) {
+        cdnur.push({
+          gstin: '',
+          partyName: r.party_name,
+          noteType: 'C',
+          noteNumber: r.note_number || `CR-${r.txn_id}`,
+          noteDate: r.note_date,
+          origInvoiceNumber: origNo,
+          origInvoiceDate: origDt,
+          noteValue: noteVal,
+          taxableValue: taxableVal,
+          igst,
+          cgst: 0,
+          sgst: 0,
+          cess,
+        });
       } else {
-        // Unregistered B2CS credit notes net into B2CS (never pollute CDNR)
-        const normPos = normalizeGstState(r.place_of_supply, gstinClean) || String(r.place_of_supply || firm.state).trim();
-        const taxSum = round2(igst + cgst + sgst);
-        let inferredRate = 0;
-        if (taxSum > 0.01 && taxableVal > 0) {
-          const pct = (taxSum / taxableVal) * 100;
-          const standardSlabs = [0.25, 3, 5, 12, 18, 28, 40];
-          const nearest = standardSlabs.find((s) => Math.abs(pct - s) <= 0.75);
-          inferredRate = nearest !== undefined ? nearest : Math.round(pct * 10) / 10;
-        }
-        const b2csKey = `${normPos}_${inferredRate}`;
-        if (b2csMap.has(b2csKey)) {
-          const bucket = b2csMap.get(b2csKey)!;
-          bucket.taxableValue = Math.max(0, bucket.taxableValue - taxableVal);
-          bucket.igst = Math.max(0, bucket.igst - igst);
-          bucket.cgst = Math.max(0, bucket.cgst - cgst);
-          bucket.sgst = Math.max(0, bucket.sgst - sgst);
-          bucket.cess = Math.max(0, bucket.cess - cess);
+        const inferredRate = resolveEffectiveGstRate(taxTot, taxableVal, 0);
+        if (inferredRate <= 0) {
+          addExemp(isInter, false, -taxableVal);
+        } else {
+          const b2csKey = `${normPos}_${inferredRate}`;
+          if (b2csMap.has(b2csKey)) {
+            const bucket = b2csMap.get(b2csKey)!;
+            bucket.taxableValue = Math.max(0, bucket.taxableValue - taxableVal);
+            bucket._rawTax = Math.max(0, bucket._rawTax - taxTot);
+            bucket.cess = Math.max(0, bucket.cess - cess);
+          }
         }
       }
     }
 
-    // Recompute b2cs after netting unregistered B2CS credit notes
-    const b2csFinal: Gstr1B2csItem[] = Array.from(b2csMap.values()).map((b) => ({
-      placeOfSupply: b.placeOfSupply,
-      taxRate: b.taxRate,
-      taxableValue: round2(Math.max(0, b.taxableValue)),
-      igst: round2(Math.max(0, b.igst)),
-      cgst: round2(Math.max(0, b.cgst)),
-      sgst: round2(Math.max(0, b.sgst)),
-      cess: round2(Math.max(0, b.cess)),
-    }));
-    b2cs.length = 0;
-    b2cs.push(...b2csFinal);
+    // Finalize B2CS strictly sorted by (PoS, rate) with exact CGST === SGST symmetry
+    const b2cs: Gstr1B2csItem[] = Array.from(b2csMap.values())
+      .map((b) => {
+        const half = b._isInter ? 0 : round2(b._rawTax / 2);
+        return {
+          placeOfSupply: b.placeOfSupply,
+          taxRate: b.taxRate,
+          taxableValue: round2(Math.max(0, b.taxableValue)),
+          igst: b._isInter ? round2(Math.max(0, b._rawTax)) : 0,
+          cgst: half,
+          sgst: half,
+          cess: round2(Math.max(0, b.cess)),
+        };
+      })
+      .sort((a, b) => a.placeOfSupply.localeCompare(b.placeOfSupply) || a.taxRate - b.taxRate);
 
-    // Table 12: HSN Summary (per-line computation supporting legacy rows, inter-state, non-master items & sale returns)
+    // Table 8 exemp (4 statutory rows)
+    const exemp: Gstr1ExempItem[] = [
+      {
+        description: 'Inter-State supplies to registered persons',
+        nilRated: round2(Math.max(0, exempBuckets.interReg.nil)),
+        exempted: round2(exempBuckets.interReg.ex),
+        nonGst: round2(exempBuckets.interReg.nonGst),
+      },
+      {
+        description: 'Intra-State supplies to registered persons',
+        nilRated: round2(Math.max(0, exempBuckets.intraReg.nil)),
+        exempted: round2(exempBuckets.intraReg.ex),
+        nonGst: round2(exempBuckets.intraReg.nonGst),
+      },
+      {
+        description: 'Inter-State supplies to unregistered persons',
+        nilRated: round2(Math.max(0, exempBuckets.interUnreg.nil)),
+        exempted: round2(exempBuckets.interUnreg.ex),
+        nonGst: round2(exempBuckets.interUnreg.nonGst),
+      },
+      {
+        description: 'Intra-State supplies to unregistered persons',
+        nilRated: round2(Math.max(0, exempBuckets.intraUnreg.nil)),
+        exempted: round2(exempBuckets.intraUnreg.ex),
+        nonGst: round2(exempBuckets.intraUnreg.nonGst),
+      },
+    ];
+
+    // Table 12: Split hsn(b2b) & hsn(b2c) grouped by (HSN, UQC, Rate) + itemSummary (CA sheet)
     const rawHsnLines = this.getConn()
       .prepare(`
         SELECT 
           t.txn_type,
-          COALESCE(NULLIF(TRIM(l.lineitem_hsn_sac_code), ''), NULLIF(TRIM(i.item_hsn_sac_code), ''), '9999') as hsn_code,
+          COALESCE(NULLIF(TRIM(l.lineitem_hsn_sac_code), ''), NULLIF(TRIM(i.item_hsn_sac_code), ''), '') as hsn_code,
           COALESCE(i.item_name, l.item_name, 'Item') as description,
           COALESCE(u.unit_short_name, 'PCS') as uqc,
+          tc.tax_rate as joined_tax_rate,
           COALESCE(l.quantity, 0.0) as qty,
           COALESCE(l.total_amount, 0.0) as line_total,
           COALESCE(l.lineitem_taxable_amount, l.quantity * l.priceperunit, 0.0) as taxable_val,
@@ -559,6 +755,7 @@ export class GstComplianceRepository {
         JOIN kb_transactions t ON l.lineitem_txn_id = t.txn_id
         LEFT JOIN kb_items i ON l.item_id = i.item_id
         LEFT JOIN kb_item_units u ON COALESCE(l.lineitem_unit_id, i.base_unit_id) = u.unit_id
+        LEFT JOIN kb_tax_code tc ON l.lineitem_tax_id = tc.tax_code_id
         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
         WHERE t.txn_type IN (1, 101, 21)
           AND t.txn_status != 4
@@ -568,26 +765,33 @@ export class GstComplianceRepository {
       `)
       .all(firm.state, sDate, eDate) as any[];
 
-    const hsnMap = new Map<string, Gstr1HsnItem>();
-    for (const h of rawHsnLines) {
-      const sign = h.txn_type === 21 ? -1 : 1;
-      const isInter =
-        Number(h.igst || 0) > 0 ||
-        this.isInterStateSupply(h.place_of_supply, h.party_gstin, firm.state, firm.stateCode);
-      const { igst, cgst, sgst } = this.splitTaxBreakdown(
-        Number(h.tax_amount || 0),
-        Number(h.igst || 0),
-        Number(h.cgst || 0),
-        Number(h.sgst || 0),
-        isInter
-      );
-      const normalizedUqc = normalizeGstUqc(h.uqc);
-      const key = `${h.hsn_code}||${h.description}||${normalizedUqc}`;
-      if (!hsnMap.has(key)) {
-        hsnMap.set(key, {
-          hsnCode: h.hsn_code,
-          description: h.description,
-          uqc: normalizedUqc,
+    type HsnAcc = Gstr1HsnItem & { _rawIntraTax: number; _rawInterTax: number };
+    const hsnB2bMap = new Map<string, HsnAcc>();
+    const hsnB2cMap = new Map<string, HsnAcc>();
+    const hsnAllMap = new Map<string, HsnAcc>();
+    const itemMap = new Map<string, HsnAcc>();
+
+    const accumulateHsn = (
+      map: Map<string, HsnAcc>,
+      key: string,
+      hsnCode: string,
+      description: string,
+      uqcDesc: string,
+      rate: number,
+      sign: number,
+      qty: number,
+      lineTotal: number,
+      taxableVal: number,
+      lineTaxAmt: number,
+      isInter: boolean,
+      cess: number
+    ) => {
+      if (!map.has(key)) {
+        map.set(key, {
+          hsnCode,
+          description,
+          uqc: uqcDesc,
+          rate,
           totalQty: 0,
           totalValue: 0,
           taxableValue: 0,
@@ -595,20 +799,179 @@ export class GstComplianceRepository {
           cgst: 0,
           sgst: 0,
           cess: 0,
+          _rawIntraTax: 0,
+          _rawInterTax: 0,
         });
       }
-      const bucket = hsnMap.get(key)!;
-      bucket.totalQty = round2(bucket.totalQty + sign * Number(h.qty || 0));
-      bucket.totalValue = round2(bucket.totalValue + sign * Number(h.line_total || 0));
-      bucket.taxableValue = round2(bucket.taxableValue + sign * Number(h.taxable_val || 0));
-      bucket.igst = round2(bucket.igst + sign * igst);
-      bucket.cgst = round2(bucket.cgst + sign * cgst);
-      bucket.sgst = round2(bucket.sgst + sign * sgst);
-      bucket.cess = round2(bucket.cess + sign * Number(h.cess || 0));
+      const b = map.get(key)!;
+      b.totalQty += sign * qty;
+      b.totalValue += sign * lineTotal;
+      b.taxableValue += sign * taxableVal;
+      if (isInter) b._rawInterTax += sign * lineTaxAmt;
+      else b._rawIntraTax += sign * lineTaxAmt;
+      b.cess += sign * cess;
+    };
+
+    for (const h of rawHsnLines) {
+      const sign = h.txn_type === 21 ? -1 : 1;
+      const hsnCode = String(h.hsn_code || '').trim();
+      const desc = String(h.description || 'Item').trim();
+      if (!hsnCode) {
+        missingHsnItems.add(desc);
+      } else if (![4, 6, 8].includes(hsnCode.replace(/[^0-9]/g, '').length)) {
+        invalidLenHsnItems.set(desc, hsnCode);
+      }
+
+      const gstinClean = String(h.party_gstin || '').replace(/\s+/g, '').toUpperCase();
+      const isB2b = isValidGstin(gstinClean);
+      const isInter =
+        Number(h.igst || 0) > 0 ||
+        this.isInterStateSupply(h.place_of_supply, gstinClean, firm.state, firm.stateCode);
+      const explicitSum = Number(h.igst || 0) + Number(h.cgst || 0) + Number(h.sgst || 0);
+      const lineTaxAmt = Number(h.tax_amount || 0) > 0.001 ? Number(h.tax_amount) : explicitSum;
+      const taxableVal = Number(h.taxable_val || 0);
+      const effRate = resolveEffectiveGstRate(lineTaxAmt, taxableVal, h.joined_tax_rate);
+      const uqcDesc = formatGstUqcWithDesc(h.uqc);
+      const qty = Number(h.qty || 0);
+      const lineTotal = Number(h.line_total || 0);
+      const cess = Number(h.cess || 0);
+
+      const hsnGroupKey = `${hsnCode}||${uqcDesc}||${effRate}`;
+      accumulateHsn(
+        isB2b ? hsnB2bMap : hsnB2cMap,
+        hsnGroupKey,
+        hsnCode,
+        '',
+        uqcDesc,
+        effRate,
+        sign,
+        qty,
+        lineTotal,
+        taxableVal,
+        lineTaxAmt,
+        isInter,
+        cess
+      );
+      accumulateHsn(
+        hsnAllMap,
+        hsnGroupKey,
+        hsnCode,
+        desc,
+        uqcDesc,
+        effRate,
+        sign,
+        qty,
+        lineTotal,
+        taxableVal,
+        lineTaxAmt,
+        isInter,
+        cess
+      );
+      const itemKey = `${hsnCode}||${desc}||${uqcDesc}||${effRate}`;
+      accumulateHsn(
+        itemMap,
+        itemKey,
+        hsnCode,
+        desc,
+        uqcDesc,
+        effRate,
+        sign,
+        qty,
+        lineTotal,
+        taxableVal,
+        lineTaxAmt,
+        isInter,
+        cess
+      );
     }
-    const hsnSummary: Gstr1HsnItem[] = Array.from(hsnMap.values()).sort((a, b) =>
-      a.hsnCode.localeCompare(b.hsnCode)
-    );
+
+    const finalizeHsn = (map: Map<string, HsnAcc>): Gstr1HsnItem[] =>
+      Array.from(map.values())
+        .map((b) => {
+          const halfIntra = round2(b._rawIntraTax / 2);
+          return {
+            hsnCode: b.hsnCode,
+            description: b.description,
+            uqc: b.uqc,
+            rate: b.rate,
+            totalQty: round2(b.totalQty),
+            totalValue: round2(b.totalValue),
+            taxableValue: round2(b.taxableValue),
+            igst: round2(b._rawInterTax),
+            cgst: halfIntra,
+            sgst: halfIntra,
+            cess: round2(b.cess),
+          };
+        })
+        .sort((a, b) => a.hsnCode.localeCompare(b.hsnCode) || (a.rate || 0) - (b.rate || 0));
+
+    const hsnB2b = finalizeHsn(hsnB2bMap);
+    const hsnB2c = finalizeHsn(hsnB2cMap);
+    const hsnSummary = finalizeHsn(hsnAllMap);
+    const itemSummary = finalizeHsn(itemMap);
+
+    // Table 13: Documents Issued Summary
+    const buildDocRow = (natureOfDocument: string, txnTypeSql: string): Gstr1DocIssuedItem | null => {
+      const rows = this.getConn()
+        .prepare(
+          `SELECT txn_ref_number_char AS ref_no, txn_status
+           FROM kb_transactions
+           WHERE txn_type IN (${txnTypeSql})
+             AND COALESCE(is_deleted, 0) = 0
+             AND DATE(SUBSTR(txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
+           ORDER BY txn_id ASC`
+        )
+        .all(sDate, eDate) as Array<{ ref_no: string; txn_status: number }>;
+      if (rows.length === 0) return null;
+      const refs = rows.map((r) => String(r.ref_no || '').trim()).filter(Boolean);
+      const cancelled = rows.filter((r) => Number(r.txn_status) === 4).length;
+      return {
+        natureOfDocument,
+        srNoFrom: refs[0] || '',
+        srNoTo: refs[refs.length - 1] || '',
+        totalNumber: rows.length,
+        cancelled,
+        netIssued: rows.length - cancelled,
+      };
+    };
+
+    const docs: Gstr1DocIssuedItem[] = [
+      buildDocRow('Invoices for outward supply', '1, 101'),
+      buildDocRow('Credit Note', '21'),
+      buildDocRow('Debit Note', '23'),
+    ].filter((d): d is Gstr1DocIssuedItem => d !== null);
+
+    // Pre-flight validation warnings (non-blocking audit aid)
+    if (nullTaxIdLineCount > 0) {
+      validationWarnings.push({
+        severity: 'warning',
+        code: 'NULL_TAX_ID',
+        message: `${nullTaxIdLineCount} line item(s) had no tax slab assigned and were classified as Nil Rated in Table 8 (exemp).`,
+      });
+    }
+    if (blankPosInvCount > 0) {
+      validationWarnings.push({
+        severity: 'warning',
+        code: 'BLANK_POS_DEFAULTED',
+        message: `${blankPosInvCount} invoice(s) had blank Place of Supply and defaulted to seller state (${firm.state}).`,
+      });
+    }
+    for (const itemName of missingHsnItems) {
+      validationWarnings.push({
+        severity: 'warning',
+        code: 'MISSING_HSN',
+        message: `Item "${itemName}" has no HSN/SAC code (left blank — never fabricated as 9999).`,
+        reference: itemName,
+      });
+    }
+    for (const [itemName, hsn] of invalidLenHsnItems.entries()) {
+      validationWarnings.push({
+        severity: 'warning',
+        code: 'INVALID_HSN_LENGTH',
+        message: `Item "${itemName}" has HSN "${hsn}" (expected 4, 6, or 8 digits).`,
+        reference: hsn,
+      });
+    }
 
     const netIgst = round2(Math.max(0, totalIgst));
     const netCgst = round2(Math.max(0, totalCgst));
@@ -619,6 +982,8 @@ export class GstComplianceRepository {
     return {
       startDate: sDate,
       endDate: eDate,
+      sellerGstin: firm.gstin,
+      sellerLegalName: firm.name,
       summary: {
         totalInvoices: salesInvoices.length,
         totalTaxableValue: round2(Math.max(0, totalTaxableValue)),
@@ -634,7 +999,14 @@ export class GstComplianceRepository {
       b2cl,
       b2cs,
       cdnr,
+      cdnur,
+      exemp,
+      hsnB2b,
+      hsnB2c,
       hsnSummary,
+      itemSummary,
+      docs,
+      validationWarnings,
     };
   }
 
@@ -785,6 +1157,9 @@ export class GstComplianceRepository {
 
     // Table 3.1: Separate 0% Nil-Rated / Exempt supplies (Table 3.1(c)) from taxable outward (Table 3.1(a))
     let nilExemptTaxable = 0.0;
+    for (const e of gstr1.exemp || []) {
+      nilExemptTaxable += Number(e.nilRated || 0) + Number(e.exempted || 0);
+    }
     for (const r of gstr1.b2b) {
       if (Number(r.taxRate || 0) === 0 && r.igst === 0 && r.cgst === 0 && r.sgst === 0 && r.cess === 0) {
         nilExemptTaxable += Number(r.taxableValue || 0);
@@ -1074,7 +1449,8 @@ export class GstComplianceRepository {
 
     const outwardTurnover = round2(Math.max(0, gstr1.summary.totalTaxableValue));
     const exemptTurnover = round2(Math.max(0, gstr3b.table31_outwardSupplies.nilRatedExempt.taxableValue));
-    const taxableTurnover = round2(Math.max(0, outwardTurnover - exemptTurnover));
+    // Composition Scheme (GSTR-4 / CMP-08): Bills of Supply charge 0% GST, so aggregate outward turnover is taxable
+    const taxableTurnover = outwardTurnover;
 
     const compTotal = round2(taxableTurnover * (rate / 100));
     const compCgst = round2(compTotal / 2);

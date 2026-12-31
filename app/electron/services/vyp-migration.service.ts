@@ -760,34 +760,60 @@ export class VypMigrationService {
                     const taxes = getAll(sourceDb, 'SELECT * FROM kb_tax_code');
                     for (const t of taxes) {
                       const tRate = Number(t.tax_rate) || 0;
-                      const existsById = targetConn
-                        .prepare('SELECT tax_code_id FROM kb_tax_code WHERE tax_code_id = ?')
-                        .get(t.tax_code_id) as { tax_code_id: number } | undefined;
-                      const existsByRate = !existsById && t.tax_code_name
+                      const tName = String(t.tax_code_name || '').trim();
+                      const srcId = t.tax_code_id != null ? Number(t.tax_code_id) : null;
+
+                      // CRITICAL: Never match target kb_tax_code by raw ID alone!
+                      // Vyapar IDs (e.g. 16 = GST@5%, 20 = GST@12%) collide with BGS's seeded IDs (18%, 28%).
+                      // Match strictly by (normalized name + rate), then (rate + type).
+                      const existsByNameAndRate = tName
                         ? (targetConn
-                            .prepare('SELECT tax_code_id FROM kb_tax_code WHERE LOWER(TRIM(tax_code_name)) = LOWER(TRIM(?)) AND ABS(tax_rate - ?) < 0.05 LIMIT 1')
-                            .get(t.tax_code_name, tRate) as { tax_code_id: number } | undefined)
+                            .prepare(
+                              `SELECT tax_code_id FROM kb_tax_code
+                               WHERE LOWER(TRIM(tax_code_name)) = LOWER(TRIM(?))
+                                 AND ABS(tax_rate - ?) < 0.05
+                               LIMIT 1`
+                            )
+                            .get(tName, tRate) as { tax_code_id: number } | undefined)
                         : undefined;
-                      const existingTax = isCleanCompany ? existsById : (existsByRate || existsById);
-                      if (existingTax) {
-                        if (t.tax_code_id != null) taxIdMap.set(Number(t.tax_code_id), Number(existingTax.tax_code_id));
-                      } else if (t.tax_code_name) {
+                      const existsByRateAndType = !existsByNameAndRate
+                        ? (targetConn
+                            .prepare(
+                              `SELECT tax_code_id FROM kb_tax_code
+                               WHERE ABS(tax_rate - ?) < 0.05
+                                 AND COALESCE(tax_code_type, 0) = COALESCE(?, 0)
+                                 AND LOWER(TRIM(COALESCE(tax_code_name, ''))) LIKE ?
+                               LIMIT 1`
+                            )
+                            .get(
+                              tRate,
+                              t.tax_code_type ?? 0,
+                              tName.toUpperCase().includes('IGST') ? '%igst%' : '%'
+                            ) as { tax_code_id: number } | undefined)
+                        : undefined;
+
+                      const matchedTax = existsByNameAndRate || existsByRateAndType;
+                      if (matchedTax) {
+                        if (srcId != null) taxIdMap.set(srcId, Number(matchedTax.tax_code_id));
+                      } else if (tName) {
+                        // Insert with source ID only if that ID is completely free in target; otherwise auto-assign!
+                        const idTaken = srcId != null
+                          ? Boolean(targetConn.prepare('SELECT 1 FROM kb_tax_code WHERE tax_code_id = ?').get(srcId))
+                          : true;
                         const insTax = targetConn
-                          .prepare(`
-                            INSERT OR IGNORE INTO kb_tax_code (tax_code_id, tax_code_name, tax_rate, tax_code_type, tax_rate_type, is_active)
-                            VALUES (?, ?, ?, ?, ?, 1)
-                          `)
+                          .prepare(
+                            `INSERT INTO kb_tax_code (tax_code_id, tax_code_name, tax_rate, tax_code_type, tax_rate_type, is_active)
+                             VALUES (?, ?, ?, ?, ?, 1)`
+                          )
                           .run(
-                            isCleanCompany ? t.tax_code_id : null,
-                            t.tax_code_name,
+                            !idTaken && srcId != null ? srcId : null,
+                            tName,
                             tRate,
                             t.tax_code_type ?? 0,
                             t.tax_rate_type ?? null
                           );
-                        const mappedTaxId = isCleanCompany
-                          ? Number(t.tax_code_id ?? insTax.lastInsertRowid)
-                          : Number(insTax.lastInsertRowid) || 1;
-                        if (t.tax_code_id != null) taxIdMap.set(Number(t.tax_code_id), mappedTaxId);
+                        const mappedTaxId = Number(insTax.lastInsertRowid) || 1;
+                        if (srcId != null) taxIdMap.set(srcId, mappedTaxId);
                       }
                     }
                   }
