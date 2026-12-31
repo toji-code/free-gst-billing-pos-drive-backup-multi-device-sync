@@ -5,6 +5,7 @@ import { CompanyRepository } from '../db/repositories/company.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { syncEventBus } from '../services/sync-engine.service';
 import { DriveDeltaSyncService, emitCloudProgress } from '../services/drive-delta-sync.service';
+import { readWorkerClient } from '../db/read-worker-client';
 import { canRoleManageCompanies } from '../../src/utils/role-permissions';
 
 export function registerCompanyIPC(companyManager: CompanyManager): void {
@@ -93,12 +94,24 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
       emitCloudProgress('LAUNCH', 40, 'Opening local SQLite snapshot...');
       const company = await companyManager.switchCompany(companyId);
       emitCloudProgress('LAUNCH', 70, 'Validating ledger tables & foreign keys...');
+      let dashboardSnapshot: { metrics: any; salesGraphData: any } | undefined;
+      if (company?.dbPath && readWorkerClient.isAvailable(company.dbPath)) {
+        try {
+          const warmed = await readWorkerClient.warmForCompany(company.dbPath);
+          dashboardSnapshot = {
+            metrics: warmed.dashboardMetrics,
+            salesGraphData: warmed.salesGraphData,
+          };
+        } catch (warmErr) {
+          console.warn('[IPC] company:pickStartupCompany warm-up skipped:', warmErr);
+        }
+      }
       const { applySyncRuntimeFromConfig } = require('./sync.ipc');
       emitCloudProgress('LAUNCH', 90, 'Mounting workspace & loading dashboard...');
       await applySyncRuntimeFromConfig().catch(() => undefined);
       syncEventBus.emit('status-changed');
       emitCloudProgress('LAUNCH', 100, 'Ready');
-      return { success: true, company };
+      return { success: true, company, dashboardSnapshot };
     } catch (err: any) {
       return { success: false, error: err.message || String(err) };
     }
@@ -111,6 +124,18 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
         return { success: false, error: 'Only the Master Owner can switch active companies.' };
       }
       const company = await companyManager.switchCompany(companyId);
+      let dashboardSnapshot: { metrics: any; salesGraphData: any } | undefined;
+      if (company?.dbPath && readWorkerClient.isAvailable(company.dbPath)) {
+        try {
+          const warmed = await readWorkerClient.warmForCompany(company.dbPath);
+          dashboardSnapshot = {
+            metrics: warmed.dashboardMetrics,
+            salesGraphData: warmed.salesGraphData,
+          };
+        } catch (warmErr) {
+          console.warn('[IPC] company:switch warm-up skipped:', warmErr);
+        }
+      }
       const { applySyncRuntimeFromConfig } = require('./sync.ipc');
       await applySyncRuntimeFromConfig().catch(() => undefined);
       syncEventBus.emit('status-changed');
@@ -121,7 +146,7 @@ export function registerCompanyIPC(companyManager: CompanyManager): void {
         entityType: 'company',
         entityId: company.id,
       });
-      return { success: true, company };
+      return { success: true, company, dashboardSnapshot };
     } catch (err: any) {
       console.error('[IPC] company:switch error:', err);
       return { success: false, error: err.message || String(err) };

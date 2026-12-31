@@ -674,10 +674,10 @@ export class ReportsRepository {
     const salesRow = conn
       .prepare(`
         SELECT 
-          COALESCE(SUM(txn_cash_amount + txn_balance_amount), 0.0) as total_sales,
+          COALESCE(SUM(COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0))), 0.0) as total_sales,
           COUNT(*) as sales_cnt,
           COALESCE(SUM(txn_tax_amount), 0.0) as sales_tax,
-          COALESCE(SUM(CASE WHEN SUBSTR(txn_date, 1, 10) = ? THEN (txn_cash_amount + txn_balance_amount) ELSE 0 END), 0.0) as today_sales,
+          COALESCE(SUM(CASE WHEN SUBSTR(txn_date, 1, 10) = ? THEN COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) ELSE 0 END), 0.0) as today_sales,
           COUNT(CASE WHEN SUBSTR(txn_date, 1, 10) = ? THEN 1 END) as today_cnt
         FROM kb_transactions
         WHERE txn_type IN (1, 101) AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
@@ -692,7 +692,7 @@ export class ReportsRepository {
     const purchaseRow = conn
       .prepare(`
         SELECT 
-          COALESCE(SUM(txn_cash_amount + txn_balance_amount), 0.0) as total_purchases,
+          COALESCE(SUM(COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0))), 0.0) as total_purchases,
           COUNT(*) as purch_cnt,
           COALESCE(SUM(txn_tax_amount), 0.0) as purch_tax
         FROM kb_transactions
@@ -719,12 +719,12 @@ export class ReportsRepository {
     const returnsRow = conn
       .prepare(`
         SELECT
-          COALESCE(SUM(CASE WHEN txn_type = 21 THEN (txn_cash_amount + txn_balance_amount) ELSE 0 END), 0.0) as sale_returns,
+          COALESCE(SUM(CASE WHEN txn_type = 21 THEN COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) ELSE 0 END), 0.0) as sale_returns,
           COALESCE(SUM(CASE WHEN txn_type = 21 THEN txn_tax_amount ELSE 0 END), 0.0) as sale_returns_tax,
-          COALESCE(SUM(CASE WHEN txn_type = 23 THEN (txn_cash_amount + txn_balance_amount) ELSE 0 END), 0.0) as purchase_returns,
+          COALESCE(SUM(CASE WHEN txn_type = 23 THEN COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) ELSE 0 END), 0.0) as purchase_returns,
           COALESCE(SUM(CASE WHEN txn_type = 23 THEN txn_tax_amount ELSE 0 END), 0.0) as purchase_returns_tax,
-          COALESCE(SUM(CASE WHEN txn_type = 3 THEN (txn_cash_amount + txn_balance_amount) ELSE 0 END), 0.0) as payment_in,
-          COALESCE(SUM(CASE WHEN txn_type = 4 THEN (txn_cash_amount + txn_balance_amount) ELSE 0 END), 0.0) as payment_out
+          COALESCE(SUM(CASE WHEN txn_type = 3 THEN COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) ELSE 0 END), 0.0) as payment_in,
+          COALESCE(SUM(CASE WHEN txn_type = 4 THEN COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) ELSE 0 END), 0.0) as payment_out
         FROM kb_transactions
         WHERE txn_type IN (21, 23, 3, 4) AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
@@ -813,7 +813,7 @@ export class ReportsRepository {
     // Open Orders, Estimates, POs, Challans & Pending Cheques
     const openOrdersRow = conn
       .prepare(`
-        SELECT COUNT(*) as cnt, COALESCE(SUM(txn_cash_amount + txn_balance_amount), 0.0) as val
+        SELECT COUNT(*) as cnt, COALESCE(SUM(COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0))), 0.0) as val
         FROM kb_transactions
         WHERE txn_type = 24 AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
@@ -823,7 +823,7 @@ export class ReportsRepository {
 
     const openChallansRow = conn
       .prepare(`
-        SELECT COUNT(*) as cnt, COALESCE(SUM(txn_cash_amount + txn_balance_amount), 0.0) as val
+        SELECT COUNT(*) as cnt, COALESCE(SUM(COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0))), 0.0) as val
         FROM kb_transactions
         WHERE txn_type = 30 AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
@@ -833,7 +833,7 @@ export class ReportsRepository {
 
     const openEstimatesRow = conn
       .prepare(`
-        SELECT COUNT(*) as cnt, COALESCE(SUM(txn_cash_amount + txn_balance_amount), 0.0) as val
+        SELECT COUNT(*) as cnt, COALESCE(SUM(COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0))), 0.0) as val
         FROM kb_transactions
         WHERE txn_type IN (27, 83) AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
@@ -843,7 +843,7 @@ export class ReportsRepository {
 
     const openPORow = conn
       .prepare(`
-        SELECT COUNT(*) as cnt, COALESCE(SUM(txn_cash_amount + txn_balance_amount), 0.0) as val
+        SELECT COUNT(*) as cnt, COALESCE(SUM(COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0))), 0.0) as val
         FROM kb_transactions
         WHERE txn_type = 28 AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
       `)
@@ -866,8 +866,8 @@ export class ReportsRepository {
       .prepare(`
         SELECT 
           SUBSTR(txn_date, 1, 7) as month,
-          COALESCE(SUM(CASE WHEN txn_type IN (1, 101) THEN (txn_cash_amount + txn_balance_amount) ELSE 0 END), 0.0) as sales,
-          COALESCE(SUM(CASE WHEN txn_type = 2 THEN (txn_cash_amount + txn_balance_amount) ELSE 0 END), 0.0) as purchases
+          COALESCE(SUM(CASE WHEN txn_type IN (1, 101) THEN COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) ELSE 0 END), 0.0) as sales,
+          COALESCE(SUM(CASE WHEN txn_type = 2 THEN COALESCE(NULLIF(txn_total_amount, 0), COALESCE(txn_cash_amount, 0) + COALESCE(txn_balance_amount, 0)) ELSE 0 END), 0.0) as purchases
         FROM kb_transactions
         WHERE txn_type IN (1, 101, 2) AND txn_status != 4 AND COALESCE(is_deleted, 0) = 0
         GROUP BY SUBSTR(txn_date, 1, 7)

@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/card';
+import { ImportProgressConsole } from '../../components/common/ImportProgressConsole';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
@@ -563,33 +564,15 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
       {/* STEP 4: LIVE PROGRESS & DEDICATED COMPLETION SCREEN */}
       {step === 4 && isMigrating && (
         <Card className="border-border/80">
-          <CardContent className="p-8 space-y-6">
-            <div className="flex flex-col items-center text-center space-y-2">
-              <div className="h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-                <Loader2 className="w-6 h-6 animate-spin" />
-              </div>
-              <h2 className="text-lg font-extrabold text-foreground">Importing Vyapar Backup...</h2>
-              <p className="text-xs text-muted-foreground max-w-md">
-                {progress.detail || 'Migrating records into an isolated SQLite WAL database.'}
-              </p>
-            </div>
-
-            <div className="max-w-xl mx-auto space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="capitalize text-foreground">{progress.stage}</span>
-                <span className="font-mono tabular-nums text-primary">{progress.percent}%</span>
-              </div>
-              <div className="h-3 w-full rounded-full bg-secondary overflow-hidden border border-border/60">
-                <div
-                  className="h-full bg-gradient-to-r from-primary to-emerald-500 transition-all duration-300 ease-out"
-                  style={{ width: `${Math.max(4, progress.percent)}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Please keep the app open until WAL checkpoint completes.</span>
-                <span className="font-mono tabular-nums">Elapsed: {elapsedSec}s</span>
-              </div>
-            </div>
+          <CardContent className="p-6">
+            <ImportProgressConsole
+              percent={progress.percent}
+              stage={progress.stage}
+              detail={progress.detail}
+              elapsedSec={elapsedSec}
+              title="Importing & Optimizing Vyapar Backup..."
+              warningText="Please keep the app open until WAL checkpoint & search indexing complete so your company opens with 100% live data."
+            />
           </CardContent>
         </Card>
       )}

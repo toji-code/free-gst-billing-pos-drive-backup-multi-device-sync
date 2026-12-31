@@ -174,7 +174,12 @@ export interface ElectronAPI {
   updateCompanyProfile: (profile: CompanyProfile) => Promise<{ success: boolean; profile?: CompanyProfile; error?: string }>;
   createCompany: (profile: CompanyProfile) => Promise<{ success: boolean; company: CompanyMeta; error?: string }>;
   pickStartupCompany: (companyId: string) => Promise<{ success: boolean; company?: CompanyMeta; error?: string }>;
-  switchCompany: (companyId: string) => Promise<{ success: boolean; company: CompanyMeta; error?: string }>;
+  switchCompany: (companyId: string) => Promise<{
+    success: boolean;
+    company: CompanyMeta;
+    dashboardSnapshot?: { metrics: any; salesGraphData: any };
+    error?: string;
+  }>;
   backupCompany: (companyId?: string) => Promise<{ success: boolean; backupPath: string; error?: string }>;
   closeFiscalYearAndRollover: (input: CloseFiscalYearInput) => Promise<CloseFiscalYearResult>;
   renameFiscalYear: (companyId: string, newLabel: string) => Promise<{ success: boolean; company?: CompanyMeta; error?: string }>;

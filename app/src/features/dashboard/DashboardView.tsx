@@ -109,7 +109,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400',
     titleColorClass: 'text-indigo-700 dark:text-indigo-300',
     icon: Boxes,
-    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.stockValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.stockValue || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
   },
   {
     key: 'purchases',
@@ -123,7 +123,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-amber-100 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400',
     titleColorClass: 'text-amber-700 dark:text-amber-300',
     icon: ShoppingCart,
-    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalPurchases || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalPurchases || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     getSubtext: (m) => `${m?.purchaseBillsCount || 0} bills recorded`,
   },
   {
@@ -138,7 +138,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-rose-100 text-rose-500 dark:bg-rose-950/70 dark:text-rose-400',
     titleColorClass: 'text-rose-700 dark:text-rose-300',
     icon: FileText,
-    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalExpenses || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.totalExpenses || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     getSubtext: (m) => `${m?.expensesCount || 0} expense vouchers`,
   },
   {
@@ -153,7 +153,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-teal-100 text-teal-600 dark:bg-teal-950/70 dark:text-teal-400',
     titleColorClass: 'text-teal-700 dark:text-teal-300',
     icon: Wallet,
-    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.cashInHand || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.cashInHand || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
   },
   {
     key: 'lowStock',
@@ -182,7 +182,7 @@ const WIDGET_CATALOG: WidgetDef[] = [
     iconBgClass: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-950/70 dark:text-cyan-400',
     titleColorClass: 'text-cyan-700 dark:text-cyan-300',
     icon: Landmark,
-    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.bankBalances || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}`,
+    getValue: (m) => `${getActiveCurrencySymbol()} ${(m?.bankBalances || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
   },
   {
     key: 'onlineOrders',

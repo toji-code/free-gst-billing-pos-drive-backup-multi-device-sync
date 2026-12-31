@@ -15,6 +15,7 @@ import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
+import { ImportProgressConsole } from '../../components/common/ImportProgressConsole';
 import { CompanyProfile, CompanyProfileSchema } from '../../types/company';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { GST_STATES, normalizeGstState, stateLabelFromGstin } from '../../utils/gst-states';
@@ -705,27 +706,18 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
       )}
 
       {isLocked && (
-        <div className="space-y-4 py-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-foreground">{progress.stage}</span>
-            <span className="font-mono text-muted-foreground">
-              {progress.percent}% • {formatElapsed(elapsedSec)}
-            </span>
-          </div>
-          <div className="w-full h-3 rounded-full bg-secondary overflow-hidden">
-            <div
-              className="h-full bg-primary transition-all duration-300"
-              style={{ width: `${Math.max(5, progress.percent)}%` }}
-            />
-          </div>
-          {progress.detail && (
-            <div className="text-[11px] text-muted-foreground truncate">{progress.detail}</div>
-          )}
-          <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 flex items-center gap-2.5 text-xs text-amber-700 dark:text-amber-300">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>Do not close the app while importing. Closing mid-import may leave an incomplete transfer.</span>
-          </div>
-        </div>
+        <ImportProgressConsole
+          percent={progress.percent}
+          stage={progress.stage}
+          detail={progress.detail}
+          elapsedSec={elapsedSec}
+          title={
+            mode === 'tally_importing'
+              ? 'Importing Tally XML Company...'
+              : 'Importing & Optimizing Vyapar Backup...'
+          }
+          warningText="Do not close the app while importing. All indexes & search caches are being built so your Dashboard opens instantly."
+        />
       )}
 
       {(mode === 'vyapar_done' || mode === 'tally_done') && completedInfo && (

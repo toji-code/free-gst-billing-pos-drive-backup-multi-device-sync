@@ -7,7 +7,10 @@ import {
   CompanyProfile,
 } from '../types/company';
 
-async function resetCompanyScopedCaches(): Promise<void> {
+async function resetCompanyScopedCaches(dashboardSnapshot?: {
+  metrics: any;
+  salesGraphData: any;
+}): Promise<void> {
   try {
     const [
       { usePartyStore },
@@ -16,6 +19,9 @@ async function resetCompanyScopedCaches(): Promise<void> {
       { useInventoryStore },
       { useSalesStore },
       { usePurchaseStore },
+      { useDashboardStore },
+      { useBankingStore },
+      { useReportsStore },
     ] = await Promise.all([
       import('./party.store'),
       import('./item.store'),
@@ -23,6 +29,9 @@ async function resetCompanyScopedCaches(): Promise<void> {
       import('./inventory.store'),
       import('./sales.store'),
       import('./purchase.store'),
+      import('./dashboard.store'),
+      import('./banking.store'),
+      import('./reports.store'),
     ]);
     usePartyStore.setState({ parties: [], selectedParty: null });
     useItemStore.setState({ items: [], selectedItem: null });
@@ -30,6 +39,34 @@ async function resetCompanyScopedCaches(): Promise<void> {
     useInventoryStore.setState({ stores: [] });
     useSalesStore.setState({ paymentTypes: [], transactions: [] });
     usePurchaseStore.setState({ paymentTypes: [], transactions: [] });
+    useBankingStore.setState({ accounts: [], cashSummary: null });
+    useReportsStore.setState({
+      activeResult: null,
+      pnl: null,
+      balanceSheet: null,
+      cashFlow: null,
+      gstr1: null,
+      gstr2: null,
+      gstr3b: null,
+      error: undefined,
+    });
+    if (dashboardSnapshot?.metrics) {
+      useDashboardStore.setState({
+        metrics: dashboardSnapshot.metrics,
+        salesGraphData: dashboardSnapshot.salesGraphData || null,
+        loading: false,
+        graphLoading: false,
+        error: undefined,
+      });
+    } else {
+      useDashboardStore.setState({
+        metrics: null,
+        salesGraphData: null,
+        loading: false,
+        graphLoading: false,
+        error: undefined,
+      });
+    }
   } catch (err) {
     console.warn('[CompanyStore] Failed to reset company-scoped caches:', err);
   }
@@ -38,6 +75,7 @@ async function resetCompanyScopedCaches(): Promise<void> {
 interface CompanyState {
   companies: CompanyMeta[];
   activeCompany: CompanyMeta | null;
+  workspaceEpoch: number;
   isLoading: boolean;
   isCreateModalOpen: boolean;
   isFiscalYearModalOpen: boolean;
@@ -76,6 +114,7 @@ interface CompanyState {
 export const useCompanyStore = create<CompanyState>((set, get) => ({
   companies: [],
   activeCompany: null,
+  workspaceEpoch: 0,
   isLoading: false,
   isCreateModalOpen: false,
   isFiscalYearModalOpen: false,
@@ -141,10 +180,14 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
       if (window.api) {
         const res = await window.api.switchCompany(companyId);
         if (res.success && res.company) {
-          await resetCompanyScopedCaches();
+          await resetCompanyScopedCaches(res.dashboardSnapshot);
           await get().fetchCompanies();
+          set((s) => ({
+            activeCompany: res.company,
+            workspaceEpoch: s.workspaceEpoch + 1,
+            isLoading: false,
+          }));
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
-          set({ isLoading: false });
           return true;
         } else {
           set({ error: res.error || 'Failed to switch company', isLoading: false });

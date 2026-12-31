@@ -1862,7 +1862,7 @@ export class VypMigrationService {
                   }
 
                   // Linked transactions: support both BGS (kb_linked_transactions) and real Vyapar (kb_txn_links)
-                  onProgress?.('payments', 90, 'Importing payment links...');
+                  onProgress?.('payments', 80, 'Importing payment links...');
                   const linkedBgs = tableExists(sourceDb, 'kb_linked_transactions')
                     ? getAll(sourceDb, 'SELECT * FROM kb_linked_transactions')
                     : [];
@@ -1909,7 +1909,7 @@ export class VypMigrationService {
                 }
 
                 // 6B. Secondary Business Tables (idempotent, zero stock double-counting)
-                onProgress?.('secondary', 92, 'Importing unit mappings, party rates, charges & metadata...');
+                onProgress?.('secondary', 84, 'Importing unit mappings, party rates, charges & metadata...');
 
                 // 6B.1 Unit conversion mappings
                 if (tableExists(sourceDb, 'kb_item_units_mapping') && tableExists(targetConn, 'kb_item_units_mapping')) {
@@ -2283,7 +2283,7 @@ export class VypMigrationService {
 
                 // 7. Reconcile multi-warehouse stock parity, payment status, ANALYZE & audit log
                 if (selections.items) {
-                  onProgress?.('reconciling', 95, 'Reconciling stock & balances...');
+                  onProgress?.('reconciling', 88, 'Reconciling stock & balances...');
                   reconcileAllWarehouseStock(targetConn);
                 }
 
@@ -2375,25 +2375,29 @@ export class VypMigrationService {
               targetConn.exec('PRAGMA foreign_keys = ON;');
             }
 
-            onProgress?.('finalizing', 97, 'Finalizing indexes & optimizing company database...');
+            onProgress?.('indexes', 89, 'Building composite SQLite indexes for instant queries...');
             try {
               const { ensurePerformanceIndexes } = require('../db/perf-indexes');
               ensurePerformanceIndexes(targetConn);
             } catch {
               // non-fatal
             }
+            onProgress?.('reconciling', 92, 'Reconciling canonical bill numbers & GST ITC...');
             try {
               const { repairCanonicalInvoiceNumbers } = require('../db/repositories/anomalies.repo');
               repairCanonicalInvoiceNumbers(targetConn);
             } catch {
               // non-fatal
             }
+            onProgress?.('indexes', 94, 'Building FTS5 instant search index...');
             try {
               ensureSearchIndexes(targetConn);
             } catch {
               // non-fatal
             }
+            onProgress?.('finalizing', 97, 'Running ANALYZE, query optimizer & WAL checkpoint...');
             try {
+              targetConn.exec('ANALYZE;');
               targetConn.exec('PRAGMA optimize;');
               targetConn.exec('PRAGMA wal_checkpoint(TRUNCATE);');
             } catch {

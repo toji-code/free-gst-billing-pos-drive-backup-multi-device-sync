@@ -49,6 +49,7 @@ import { OnlineStoreView } from './features/marketing/OnlineStoreView';
 import { MyCompanyView } from './features/company/MyCompanyView';
 import { useUIStore, AppRoute } from './store/ui.store';
 import { useAuthStore } from './store/auth.store';
+import { useCompanyStore } from './store/company.store';
 import { useAppSettingsStore } from './store/settings.store';
 import { purgeOversizedLegacyLocalStorageBlobs } from './store/print.store';
 import { useBaseCurrency } from './utils/currency';
@@ -61,6 +62,8 @@ export const App: React.FC = () => {
   useBaseCurrency();
   const settingsLoaded = useAppSettingsStore((s) => s.loaded);
   const startupPageSetting = useAppSettingsStore((s) => s.settings.app_startup_page);
+  const activeCompanyId = useCompanyStore((s) => s.activeCompany?.id || 'none');
+  const workspaceEpoch = useCompanyStore((s) => s.workspaceEpoch);
   const startupAppliedRef = useRef(false);
 
   useEffect(() => {
@@ -163,7 +166,7 @@ export const App: React.FC = () => {
     }
     switch (currentRoute) {
       case 'dashboard':
-        return <DashboardView />;
+        return <DashboardView key={`${activeCompanyId}:${workspaceEpoch}`} />;
       case 'sales-analytics':
         return <SalesAnalyticsView />;
       case 'page-analytics':
@@ -296,7 +299,7 @@ export const App: React.FC = () => {
       case 'settings':
         return <SettingsView />;
       default:
-        return <DashboardView />;
+        return <DashboardView key={`${activeCompanyId}:${workspaceEpoch}`} />;
     }
   };
 
