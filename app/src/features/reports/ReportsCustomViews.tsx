@@ -419,7 +419,8 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
 }) => {
   useActiveCurrencySymbol();
   const { openEditableTransaction } = useUIStore();
-  const [tab, setTab] = useState<'all' | 'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'hsn' | 'docs'>('all');
+  const [tab, setTab] = useState<'all' | 'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'exemp' | 'hsn' | 'docs'>('all');
+  const [hsnScope, setHsnScope] = useState<'all' | 'b2b' | 'b2c'>('all');
   const [b2csFilter, setB2csFilter] = useState<{ placeOfSupply: string; taxRate: number } | null>(null);
   const q = query.trim().toLowerCase();
   const match = (...vals: any[]) => !q || vals.some((v) => String(v ?? '').toLowerCase().includes(q));
@@ -615,6 +616,26 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
         </div>
       </div>
 
+      {(gstr1.validationWarnings || []).length > 0 && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+          <div className="font-bold">
+            Pre-Filing Validation Warnings ({(gstr1.validationWarnings || []).length})
+          </div>
+          <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+            {(gstr1.validationWarnings || []).slice(0, 5).map((w, idx) => (
+              <li key={idx}>
+                <span className="font-mono font-semibold">[{w.code}]</span> {w.message}
+              </li>
+            ))}
+            {(gstr1.validationWarnings || []).length > 5 && (
+              <li className="italic">
+                + {(gstr1.validationWarnings || []).length - 5} more warning(s) included in the exported Excel <code>Validation Warnings</code> tab.
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+
       <div className="no-print flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1.5 bg-secondary/50 p-1 rounded-xl border border-border w-fit">
           {(
@@ -624,8 +645,9 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
               { id: 'b2cl', label: `B2CL (${b2cl.length})` },
               { id: 'b2cs', label: `B2CS (${b2cs.length})` },
               { id: 'cdnr', label: `CDNR Notes (${cdnr.length})` },
-              { id: 'hsn', label: `HSN Summary (${hsn.length})` },
-              { id: 'docs', label: 'Doc Summary' },
+              { id: 'exemp', label: `Nil/Exempt (${(gstr1.exemp || []).length})` },
+              { id: 'hsn', label: `HSN (${hsnScope === 'b2b' ? (gstr1.hsnB2b || []).length : hsnScope === 'b2c' ? (gstr1.hsnB2c || []).length : hsn.length})` },
+              { id: 'docs', label: `Doc Summary (${(gstr1.docs || []).length})` },
             ] as const
           ).map((t) => (
             <button
@@ -866,66 +888,112 @@ export const Gstr1View: React.FC<{ gstr1: GSTR1Report; query?: string; companyGs
           </table>
         )}
 
-        {tab === 'hsn' && (
+        {tab === 'exemp' && (
           <table className="w-full text-xs text-left border-collapse">
             <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] font-semibold border-b border-border">
               <tr>
-                <th className="p-2.5">HSN</th>
-                <th className="p-2.5">Description</th>
-                <th className="p-2.5">UQC</th>
-                <th className="p-2.5 text-right">Qty</th>
-                <th className="p-2.5 text-right">Taxable ({getActiveCurrencySymbol()})</th>
-                <th className="p-2.5 text-right">CGST ({getActiveCurrencySymbol()})</th>
-                <th className="p-2.5 text-right">SGST ({getActiveCurrencySymbol()})</th>
-                <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
-                <th className="p-2.5 text-right">Total Value ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5">Description (Table 8)</th>
+                <th className="p-2.5 text-right">Nil Rated ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">Exempted ({getActiveCurrencySymbol()})</th>
+                <th className="p-2.5 text-right">Non-GST ({getActiveCurrencySymbol()})</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
-              {hsn.length === 0 ? (
-                <tr><td colSpan={9} className="p-6 text-center text-muted-foreground">No HSN outward summary entries.</td></tr>
-              ) : (
-                hsn.map((h, i) => (
-                  <tr key={i} className="hover:bg-secondary/30">
-                    <td className="p-2.5 font-mono font-bold text-primary">{h.hsnCode}</td>
-                    <td className="p-2.5">{h.description}</td>
-                    <td className="p-2.5">{h.uqc}</td>
-                    <td className="p-2.5 font-mono text-right">{h.totalQty}</td>
-                    <td className="p-2.5 font-mono text-right">{h.taxableValue.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{h.cgst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{h.sgst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right">{h.igst.toFixed(2)}</td>
-                    <td className="p-2.5 font-mono text-right font-bold">{h.totalValue.toFixed(2)}</td>
-                  </tr>
-                ))
-              )}
+              {(gstr1.exemp || []).map((e, i) => (
+                <tr key={i} className="hover:bg-secondary/30">
+                  <td className="p-2.5 font-medium">{e.description}</td>
+                  <td className="p-2.5 font-mono text-right">{e.nilRated.toFixed(2)}</td>
+                  <td className="p-2.5 font-mono text-right">{e.exempted.toFixed(2)}</td>
+                  <td className="p-2.5 font-mono text-right">{e.nonGst.toFixed(2)}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
+        )}
+
+        {tab === 'hsn' && (
+          <div>
+            <div className="no-print flex items-center gap-1.5 px-3 py-2 border-b border-border bg-secondary/30 text-[11px]">
+              <span className="text-muted-foreground font-semibold mr-1">Table 12 Split:</span>
+              {(['all', 'b2b', 'b2c'] as const).map((sc) => (
+                <button
+                  key={sc}
+                  type="button"
+                  onClick={() => setHsnScope(sc)}
+                  className={`px-2 py-0.5 rounded font-semibold uppercase ${
+                    hsnScope === sc ? 'bg-primary text-primary-foreground' : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {sc === 'all' ? `Combined (${hsn.length})` : sc === 'b2b' ? `HSN B2B (${(gstr1.hsnB2b || []).length})` : `HSN B2C (${(gstr1.hsnB2c || []).length})`}
+                </button>
+              ))}
+            </div>
+            <table className="w-full text-xs text-left border-collapse">
+              <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] font-semibold border-b border-border">
+                <tr>
+                  <th className="p-2.5">HSN</th>
+                  <th className="p-2.5">Description</th>
+                  <th className="p-2.5">UQC</th>
+                  <th className="p-2.5 text-right">Rate %</th>
+                  <th className="p-2.5 text-right">Qty</th>
+                  <th className="p-2.5 text-right">Taxable ({getActiveCurrencySymbol()})</th>
+                  <th className="p-2.5 text-right">CGST ({getActiveCurrencySymbol()})</th>
+                  <th className="p-2.5 text-right">SGST ({getActiveCurrencySymbol()})</th>
+                  <th className="p-2.5 text-right">IGST ({getActiveCurrencySymbol()})</th>
+                  <th className="p-2.5 text-right">Total Value ({getActiveCurrencySymbol()})</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {(hsnScope === 'b2b' ? (gstr1.hsnB2b || []) : hsnScope === 'b2c' ? (gstr1.hsnB2c || []) : hsn).length === 0 ? (
+                  <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">No HSN outward summary entries.</td></tr>
+                ) : (
+                  (hsnScope === 'b2b' ? (gstr1.hsnB2b || []) : hsnScope === 'b2c' ? (gstr1.hsnB2c || []) : hsn).map((h, i) => (
+                    <tr key={i} className="hover:bg-secondary/30">
+                      <td className="p-2.5 font-mono font-bold text-primary">{h.hsnCode || '—'}</td>
+                      <td className="p-2.5">{h.description || '—'}</td>
+                      <td className="p-2.5 font-mono">{h.uqc}</td>
+                      <td className="p-2.5 font-mono text-right">{h.rate ?? 0}%</td>
+                      <td className="p-2.5 font-mono text-right">{h.totalQty}</td>
+                      <td className="p-2.5 font-mono text-right">{h.taxableValue.toFixed(2)}</td>
+                      <td className="p-2.5 font-mono text-right">{h.cgst.toFixed(2)}</td>
+                      <td className="p-2.5 font-mono text-right">{h.sgst.toFixed(2)}</td>
+                      <td className="p-2.5 font-mono text-right">{h.igst.toFixed(2)}</td>
+                      <td className="p-2.5 font-mono text-right font-bold">{h.totalValue.toFixed(2)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {tab === 'docs' && (
           <table className="w-full text-xs text-left border-collapse">
             <thead className="bg-secondary/60 text-muted-foreground uppercase text-[10px] font-semibold border-b border-border">
               <tr>
-                <th className="p-2.5">Document Nature (Table 13)</th>
-                <th className="p-2.5 text-right">Total Issued</th>
+                <th className="p-2.5">Nature of Document (Table 13)</th>
+                <th className="p-2.5">Sr. No. From</th>
+                <th className="p-2.5">Sr. No. To</th>
+                <th className="p-2.5 text-right">Total Number</th>
                 <th className="p-2.5 text-right">Cancelled</th>
                 <th className="p-2.5 text-right">Net Issued</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
-              <tr className="hover:bg-secondary/30">
-                <td className="p-2.5 font-medium">Invoices for Outward Supply (B2B + B2C)</td>
-                <td className="p-2.5 font-mono text-right">{gstr1.summary.totalInvoices}</td>
-                <td className="p-2.5 font-mono text-right">0</td>
-                <td className="p-2.5 font-mono text-right font-bold">{gstr1.summary.totalInvoices}</td>
-              </tr>
-              <tr className="hover:bg-secondary/30">
-                <td className="p-2.5 font-medium">Credit Notes Issued (Sale Returns)</td>
-                <td className="p-2.5 font-mono text-right">{gstr1.cdnr.length}</td>
-                <td className="p-2.5 font-mono text-right">0</td>
-                <td className="p-2.5 font-mono text-right font-bold">{gstr1.cdnr.length}</td>
-              </tr>
+              {(gstr1.docs || []).length === 0 ? (
+                <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No documents issued in this period.</td></tr>
+              ) : (
+                (gstr1.docs || []).map((d, idx) => (
+                  <tr key={idx} className="hover:bg-secondary/30">
+                    <td className="p-2.5 font-medium">{d.natureOfDocument}</td>
+                    <td className="p-2.5 font-mono">{d.srNoFrom}</td>
+                    <td className="p-2.5 font-mono">{d.srNoTo}</td>
+                    <td className="p-2.5 font-mono text-right">{d.totalNumber}</td>
+                    <td className="p-2.5 font-mono text-right">{d.cancelled}</td>
+                    <td className="p-2.5 font-mono text-right font-bold">{d.netIssued}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         )}

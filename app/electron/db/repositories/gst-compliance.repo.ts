@@ -1080,13 +1080,16 @@ export class GstComplianceRepository {
         linesTaxable > 0
           ? linesTaxable
           : round2(Math.max(0, billVal - tax - cess - Number(b.txn_round_off_amount || 0)));
-      const { igst, cgst, sgst } = this.splitTaxBreakdown(
-        tax,
-        Number(b.txn_igst_amount || 0),
-        Number(b.txn_cgst_amount || 0),
-        Number(b.txn_sgst_amount || 0),
-        isInter
-      );
+      const totTax =
+        tax > 0.001
+          ? tax
+          : Number(b.txn_igst_amount || 0) + Number(b.txn_cgst_amount || 0) + Number(b.txn_sgst_amount || 0);
+      const effRate = resolveEffectiveGstRate(totTax, taxableVal, 0);
+      const normalizedTotTax = effRate <= 0 && totTax < 0.005 ? 0 : totTax;
+      const halfIntra = isInter ? 0 : round2(normalizedTotTax / 2);
+      const igst = isInter ? round2(normalizedTotTax) : 0;
+      const cgst = halfIntra;
+      const sgst = halfIntra;
       const isEligible = Number(b.txn_itc_applicable) === 1;
 
       totalBillValue += sign * billVal;

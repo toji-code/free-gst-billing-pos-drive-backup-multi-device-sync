@@ -166,7 +166,19 @@ test('GSTR-1 forensic GSTN parity: effective-rate snapping, B2B/B2CS 0% -> exemp
       .get();
     assert.equal(Number(importedItem.tax_rate), 5, `Imported Vyapar item tax_code_id=16 (GST@5%) MUST map to 5%, NOT collided 18% (got ${importedItem.tax_rate})`);
 
-    console.log('[Gstr1Forensic] ALL 8 GSTN parity & tax-collision assertions PASSED (5/12/18/40 slabs, exemp, hsn b2b/b2c, CGST===SGST, docs, warnings, taxIdMap)!');
+    // 9. Verify GSTR-2 odd-paisa intra-state purchase maintains exact CGST === SGST symmetry
+    conn.exec(`
+      PRAGMA foreign_keys = OFF;
+      INSERT INTO kb_transactions (txn_id, txn_name_id, txn_type, txn_date, txn_ref_number_char, txn_total_amount, txn_cash_amount, txn_balance_amount, txn_tax_amount, txn_cgst_amount, txn_sgst_amount, txn_place_of_supply, txn_status, is_deleted)
+      VALUES (19999, 10, 2, '2026-12-22', 'PUR-ODD', 119.29, 119.29, 0, 19.29, 9.64, 9.65, '29-Karnataka', 3, 0);
+      PRAGMA foreign_keys = ON;
+    `);
+    const gstr2 = new GstComplianceRepository(conn).getGSTR2Report('2026-12-01', '2026-12-31');
+    const oddPur = gstr2.b2bPurchases.find((p) => p.billNumber === 'PUR-ODD');
+    assert.ok(oddPur, 'GSTR-2 must include PUR-ODD');
+    assert.equal(oddPur.cgst, oddPur.sgst, `GSTR-2 CGST !== SGST: ${oddPur.cgst} vs ${oddPur.sgst}`);
+
+    console.log('[Gstr1Forensic] ALL 9 GSTN parity, GSTR-2 symmetry & tax-collision assertions PASSED!');
   } finally {
     await closeActiveDatabaseAsync();
     if (conn) conn.close();
