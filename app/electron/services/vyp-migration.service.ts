@@ -2185,8 +2185,27 @@ export class VypMigrationService {
               targetConn.exec('PRAGMA foreign_keys = ON;');
             }
 
+            onProgress?.('finalizing', 97, 'Finalizing indexes & optimizing company database...');
+            try {
+              const { ensurePerformanceIndexes } = require('../db/perf-indexes');
+              ensurePerformanceIndexes(targetConn);
+            } catch {
+              // non-fatal
+            }
+            try {
+              const { repairCanonicalInvoiceNumbers } = require('../db/repositories/anomalies.repo');
+              repairCanonicalInvoiceNumbers(targetConn);
+            } catch {
+              // non-fatal
+            }
             try {
               ensureSearchIndexes(targetConn);
+            } catch {
+              // non-fatal
+            }
+            try {
+              targetConn.exec('PRAGMA optimize;');
+              targetConn.exec('PRAGMA wal_checkpoint(TRUNCATE);');
             } catch {
               // non-fatal
             }

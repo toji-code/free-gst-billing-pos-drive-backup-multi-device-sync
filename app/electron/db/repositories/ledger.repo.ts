@@ -31,7 +31,7 @@ import {
   TXN_TYPE_SALE_RETURN,
 } from '../../../src/types/transaction';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { recordJournalGraphLazy, recordSyncMutationLazy } from './sync-hook';
 import { SettingsRepository } from './settings.repo';
 import { BankingRepository } from './banking.repo';
 import { isInterStateGstSupply } from '../../../src/utils/gst-calculator';
@@ -288,7 +288,7 @@ export class LedgerRepository {
       };
 
       this.logAudit('ACCOUNT', newId, row.account_code, 'CREATED', null, created);
-      SyncEngineService.recordSyncMutation({ tableName: 'chart_of_accounts', pkValue: newId, operation: 'UPSERT' }, conn);
+      recordSyncMutationLazy({ tableName: 'chart_of_accounts', pkValue: newId, operation: 'UPSERT' }, conn);
       return created;
     });
   }
@@ -320,7 +320,7 @@ export class LedgerRepository {
 
       const after = conn.prepare('SELECT * FROM chart_of_accounts WHERE account_id = ?').get(accountId) as any;
       this.logAudit('ACCOUNT', accountId, after.account_code, 'EDITED', before, after);
-      SyncEngineService.recordSyncMutation({ tableName: 'chart_of_accounts', pkValue: accountId, operation: 'UPSERT' }, conn);
+      recordSyncMutationLazy({ tableName: 'chart_of_accounts', pkValue: accountId, operation: 'UPSERT' }, conn);
       return {
         account_id: after.account_id,
         account_code: after.account_code,
@@ -442,7 +442,7 @@ export class LedgerRepository {
 
       const saved = this.getJournalEntryById(entryId)!;
       this.logAudit('VOUCHER', entryId, saved.entry_number, 'CREATED', null, saved);
-      SyncEngineService.recordJournalGraph(entryId, conn, 'UPSERT');
+      recordJournalGraphLazy(entryId, conn, 'UPSERT');
       return saved;
     });
   }
@@ -512,7 +512,7 @@ export class LedgerRepository {
 
       const after = this.getJournalEntryById(entryId)!;
       this.logAudit('VOUCHER', entryId, after.entry_number, 'EDITED', before, after);
-      SyncEngineService.recordJournalGraph(entryId, conn, 'UPSERT');
+      recordJournalGraphLazy(entryId, conn, 'UPSERT');
       return after;
     });
   }
@@ -536,7 +536,7 @@ export class LedgerRepository {
       conn.prepare('DELETE FROM journal_entry_lines WHERE entry_id = ?').run(entryId);
       conn.prepare('DELETE FROM journal_entries WHERE entry_id = ?').run(entryId);
       if (jvRow?.sync_uuid) {
-        SyncEngineService.recordSyncMutation(
+        recordSyncMutationLazy(
           { tableName: 'journal_entries', recordUuid: jvRow.sync_uuid, operation: 'DELETE' },
           conn
         );

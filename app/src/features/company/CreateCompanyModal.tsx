@@ -113,6 +113,7 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
     detail: '',
   });
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [openingCompany, setOpeningCompany] = useState(false);
   const [completedInfo, setCompletedInfo] = useState<{
     source: 'vyapar' | 'tally';
     companyId?: string;
@@ -377,17 +378,23 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
   };
 
   const handleOpenImportedCompany = async () => {
-    const targetId = completedInfo?.companyId;
-    await fetchCompanies();
-    if (targetId) {
-      await switchCompany(targetId);
-    }
-    resetState();
-    if (onCompanyReady) {
-      await onCompanyReady(targetId);
-    } else {
-      setCreateModalOpen(false);
-      setCurrentRoute('dashboard');
+    if (openingCompany) return;
+    setOpeningCompany(true);
+    try {
+      const targetId = completedInfo?.companyId;
+      await fetchCompanies();
+      if (targetId) {
+        await switchCompany(targetId);
+      }
+      resetState();
+      if (onCompanyReady) {
+        await onCompanyReady(targetId);
+      } else {
+        setCreateModalOpen(false);
+        setCurrentRoute('dashboard');
+      }
+    } finally {
+      setOpeningCompany(false);
     }
   };
 
@@ -765,9 +772,18 @@ export const CreateCompanyModal: React.FC<CreateCompanyModalProps> = ({
           </div>
 
           <div className="flex justify-end pt-3 border-t border-border">
-            <Button type="button" onClick={handleOpenImportedCompany} className="gap-1.5">
-              <span>Open Imported Company</span>
-              <ArrowRight className="w-4 h-4" />
+            <Button type="button" onClick={handleOpenImportedCompany} disabled={openingCompany} className="gap-1.5">
+              {openingCompany ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Opening company...</span>
+                </>
+              ) : (
+                <>
+                  <span>Open Imported Company</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </Button>
           </div>
         </div>

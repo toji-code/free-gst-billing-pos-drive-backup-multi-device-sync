@@ -6,6 +6,8 @@ import { BankingRepository } from './repositories/banking.repo';
 import { SalesRepository } from './repositories/sales.repo';
 import { PurchaseRepository } from './repositories/purchase.repo';
 import { PaymentRepository } from './repositories/payment.repo';
+import { PartyRepository } from './repositories/party.repo';
+import { ItemRepository } from './repositories/item.repo';
 
 type WorkerRequest =
   | { type: 'run'; id: number; op: string; payload?: any }
@@ -18,6 +20,8 @@ let bankingRepo: BankingRepository | null = null;
 let salesRepo: SalesRepository | null = null;
 let purchaseRepo: PurchaseRepository | null = null;
 let paymentRepo: PaymentRepository | null = null;
+let partyRepo: PartyRepository | null = null;
+let itemRepo: ItemRepository | null = null;
 
 async function ensureOpen(): Promise<void> {
   if (conn && conn.isOpen()) return;
@@ -32,10 +36,12 @@ async function ensureOpen(): Promise<void> {
   salesRepo = new SalesRepository(conn);
   purchaseRepo = new PurchaseRepository(conn);
   paymentRepo = new PaymentRepository(conn);
+  partyRepo = new PartyRepository(conn);
+  itemRepo = new ItemRepository(conn);
 }
 
 function executeOp(op: string, payload: any): any {
-  if (!reportsRepo || !gstRepo || !bankingRepo || !salesRepo || !purchaseRepo || !paymentRepo) {
+  if (!reportsRepo || !gstRepo || !bankingRepo || !salesRepo || !purchaseRepo || !paymentRepo || !partyRepo || !itemRepo) {
     throw new Error('Read worker repositories are not initialized.');
   }
   switch (op) {
@@ -91,6 +97,10 @@ function executeOp(op: string, payload: any): any {
       return paymentRepo.listPayments(payload?.filter);
     case 'payment:list-expenses':
       return paymentRepo.listExpenses(payload?.filter);
+    case 'party:list':
+      return partyRepo.listParties(payload?.filter);
+    case 'item:list':
+      return itemRepo.listItems(payload?.filter);
     default:
       throw new Error(`Unsupported read-worker operation: ${op}`);
   }
@@ -110,6 +120,8 @@ function closeConnection(): void {
     salesRepo = null;
     purchaseRepo = null;
     paymentRepo = null;
+    partyRepo = null;
+    itemRepo = null;
   }
 }
 

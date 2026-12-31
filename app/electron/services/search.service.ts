@@ -136,9 +136,9 @@ export function ensureSearchIndexes(db: SQLiteConnection): void {
           VALUES (new.item_id, COALESCE(new.item_name, ''), COALESCE(new.item_code, ''), COALESCE(new.item_hsn_sac_code, ''));
         END;
       `);
-      const itemCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_items').get() as any)?.c || 0;
-      const ftsItemCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_items').get() as any)?.c || 0;
-      if (itemCount > 0 && ftsItemCount === 0) {
+      const hasItem = Boolean(db.prepare('SELECT 1 FROM kb_items LIMIT 1').get());
+      const hasFtsItem = Boolean(db.prepare('SELECT 1 FROM fts_items LIMIT 1').get());
+      if (hasItem && !hasFtsItem) {
         db.exec(`INSERT INTO fts_items(fts_items) VALUES('rebuild');`);
       }
     }
@@ -172,9 +172,9 @@ export function ensureSearchIndexes(db: SQLiteConnection): void {
           VALUES (new.name_id, COALESCE(new.full_name, ''), COALESCE(new.phone_number, ''), COALESCE(new.email, ''), COALESCE(new.${gstCol}, ''));
         END;
       `);
-      const nameCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_names').get() as any)?.c || 0;
-      const ftsNameCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_names').get() as any)?.c || 0;
-      if (nameCount > 0 && ftsNameCount === 0) {
+      const hasName = Boolean(db.prepare('SELECT 1 FROM kb_names LIMIT 1').get());
+      const hasFtsName = Boolean(db.prepare('SELECT 1 FROM fts_names LIMIT 1').get());
+      if (hasName && !hasFtsName) {
         db.exec(`INSERT INTO fts_names(fts_names) VALUES('rebuild');`);
       }
     }
@@ -205,9 +205,9 @@ export function ensureSearchIndexes(db: SQLiteConnection): void {
           VALUES (new.txn_id, COALESCE(new.txn_ref_number_char, ''), COALESCE(new.txn_description, ''));
         END;
       `);
-      const txnCount = (db.prepare('SELECT COUNT(*) AS c FROM kb_transactions').get() as any)?.c || 0;
-      const ftsTxnCount = (db.prepare('SELECT COUNT(*) AS c FROM fts_transactions').get() as any)?.c || 0;
-      if (txnCount > 0 && ftsTxnCount === 0) {
+      const hasTxn = Boolean(db.prepare('SELECT 1 FROM kb_transactions LIMIT 1').get());
+      const hasFtsTxn = Boolean(db.prepare('SELECT 1 FROM fts_transactions LIMIT 1').get());
+      if (hasTxn && !hasFtsTxn) {
         db.exec(`INSERT INTO fts_transactions(fts_transactions) VALUES('rebuild');`);
       }
     }

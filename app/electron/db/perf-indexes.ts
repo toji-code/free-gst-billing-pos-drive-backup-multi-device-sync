@@ -40,8 +40,28 @@ export const PERFORMANCE_INDEX_SQLS: Array<{ name: string; sql: string }> = [
 ];
 
 export function ensurePerformanceIndexes(conn: SQLiteConnection): number {
+  let existing = new Set<string>();
+  try {
+    const rows = conn.prepare("SELECT name FROM sqlite_master WHERE type='index'").all() as Array<{ name?: string }>;
+    existing = new Set(rows.map((r) => String(r?.name || '')));
+  } catch {
+    // fall through to individual creation attempts
+  }
+
+  let missing = false;
+  for (const idx of PERFORMANCE_INDEX_SQLS) {
+    if (!existing.has(idx.name)) {
+      missing = true;
+      break;
+    }
+  }
+  if (!missing) {
+    return 0;
+  }
+
   let created = 0;
   for (const idx of PERFORMANCE_INDEX_SQLS) {
+    if (existing.has(idx.name)) continue;
     try {
       conn.exec(idx.sql);
       created++;

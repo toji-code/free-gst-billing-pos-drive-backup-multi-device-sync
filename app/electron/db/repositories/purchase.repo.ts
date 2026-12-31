@@ -22,7 +22,7 @@ import { SettingsRepository } from './settings.repo';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { logVoucherAudit } from '../audit-log';
 import { assertPeriodNotLocked } from '../period-lock';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { recordTransactionGraphLazy } from './sync-hook';
 import { ensureVoucherSequenceCurrent, resolveUniqueVoucherNumber } from './voucher-number';
 import {
   deleteJournalsByTxnId,
@@ -336,7 +336,7 @@ export class PurchaseRepository {
         refNumber
       );
 
-      SyncEngineService.recordTransactionGraph(txnId, conn, false);
+      recordTransactionGraphLazy(txnId, conn, false);
       const created = this.getPurchaseTransactionById(txnId)!;
       ActivityLoggerService.log(
         {
@@ -931,7 +931,7 @@ export class PurchaseRepository {
         refNumber
       );
 
-      SyncEngineService.recordTransactionGraph(txnId, conn, false);
+      recordTransactionGraphLazy(txnId, conn, false);
       const updated = this.getPurchaseTransactionById(txnId)!;
       ActivityLoggerService.log(
         {
@@ -973,7 +973,7 @@ export class PurchaseRepository {
         .prepare('UPDATE kb_transactions SET txn_status = ? WHERE txn_id = ?')
         .run(TXN_STATUS_CANCELLED, txnId);
 
-      SyncEngineService.recordTransactionGraph(txnId, conn, true);
+      recordTransactionGraphLazy(txnId, conn, true);
       ActivityLoggerService.log(
         {
           actionType: 'DELETE',

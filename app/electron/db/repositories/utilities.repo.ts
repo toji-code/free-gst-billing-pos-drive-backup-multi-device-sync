@@ -26,7 +26,7 @@ import { GstComplianceRepository } from './gst-compliance.repo';
 import { BankingRepository } from './banking.repo';
 import { withResolvedVyaparSqlite } from '../migration-vyp/vyb-archive';
 import { SettingsRepository } from './settings.repo';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { recordTransactionGraphLazy } from './sync-hook';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { getOrCreateCoaAccount, postBalancedJournal, resolveStandardCoaId, round2 as round2Ledger } from './ledger-posting';
 
@@ -341,7 +341,7 @@ export class UtilitiesRepository {
           });
         }
 
-        SyncEngineService.recordTransactionGraph(id, conn, false);
+        recordTransactionGraphLazy(id, conn, false);
         ActivityLoggerService.log(
           {
             actionType: 'UPDATE',

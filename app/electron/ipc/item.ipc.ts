@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron';
+import { getActiveDatabasePath } from '../db/connection';
+import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import { ItemRepository } from '../db/repositories/item.repo';
 import { PartyRateRepository, BulkUpdateItemPayload } from '../db/repositories/party_rate.repo';
 import { ItemFilter, ItemInput, ItemSchema, StockAdjustmentInput, StockAdjustmentSchema } from '../../src/types/item';
@@ -9,6 +11,15 @@ export function registerItemIPC(): void {
 
   ipcMain.handle('item:list', async (_, filter?: ItemFilter) => {
     try {
+      const dbPath = getActiveDatabasePath();
+      if (readWorkerClient.isAvailable(dbPath)) {
+        try {
+          return await readWorkerClient.run(dbPath!, 'item:list', { filter }, { channel: 'item:list' });
+        } catch (workerErr) {
+          if (isSupersededTaskError(workerErr)) return [];
+          console.warn('[IPC] item:list worker fallback:', (workerErr as any)?.message || workerErr);
+        }
+      }
       return repo.listItems(filter);
     } catch (err: any) {
       console.error('[IPC] item:list error:', err);

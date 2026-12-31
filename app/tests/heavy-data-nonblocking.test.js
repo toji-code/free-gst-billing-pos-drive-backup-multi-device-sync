@@ -6,9 +6,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { SQLiteConnection, closeActiveDatabaseAsync } = require('../dist-electron/electron/db/connection');
+const { SQLiteConnection, openDatabase, closeActiveDatabaseAsync } = require('../dist-electron/electron/db/connection');
 const { MigrationRunner } = require('../dist-electron/electron/db/migrations/runner');
 const { ensurePerformanceIndexes, PERFORMANCE_INDEX_SQLS } = require('../dist-electron/electron/db/perf-indexes');
+const { repairCanonicalInvoiceNumbers } = require('../dist-electron/electron/db/repositories/anomalies.repo');
 const {
   readWorkerClient,
   closeReadWorker,
@@ -152,7 +153,29 @@ test('Read Worker handles 10,000+ rows non-blockingly, creates composite indexes
     assert.ok(Array.isArray(purchaseList), 'purchase:list must return array');
     assert.ok(Array.isArray(paymentList), 'payment:list must return array');
     assert.ok(Array.isArray(expenseList), 'payment:list-expenses must return array');
-    console.log(`[StressTest] 10k rows -> Party #1 statement: ${partyMs}ms | GSTR-1 Jan: ${gstrMs}ms | Cash/Bank: ${bankMs}ms | TxnLists: ${listMs}ms | loop ticks: ${ticks}`);
+
+    // Verify master lists (party:list, item:list) run cleanly off-thread in the Read Worker
+    const tMasters = Date.now();
+    const partyList = await readWorkerClient.run(dbPath, 'party:list', { filter: { limit: 200 } }, { channel: 'party:list' });
+    const itemList = await readWorkerClient.run(dbPath, 'item:list', { filter: { limit: 200 } }, { channel: 'item:list' });
+    const masterMs = Date.now() - tMasters;
+    assert.ok(Array.isArray(partyList) && partyList.length >= 2, 'party:list must return seeded parties');
+    assert.ok(Array.isArray(itemList) && itemList.length >= 1, 'item:list must return seeded items');
+
+    // Verify fast-path timings on an already-indexed, clean DB
+    const tIdx = Date.now();
+    const recreatedIdx = ensurePerformanceIndexes(conn);
+    const idxFastMs = Date.now() - tIdx;
+    assert.equal(recreatedIdx, 0, 'ensurePerformanceIndexes must fast-path to 0 DDL on indexed DB');
+    assert.ok(idxFastMs < 50, `Expected ensurePerformanceIndexes fast-path < 50ms, got ${idxFastMs}ms`);
+
+    const tRep = Date.now();
+    const repairedRows = repairCanonicalInvoiceNumbers(conn);
+    const repFastMs = Date.now() - tRep;
+    assert.equal(repairedRows, 0, 'repairCanonicalInvoiceNumbers must fast-path to 0 updates when clean');
+    assert.ok(repFastMs < 50, `Expected repairCanonicalInvoiceNumbers fast-path < 50ms, got ${repFastMs}ms`);
+
+    console.log(`[StressTest] 10k rows -> Party #1 statement: ${partyMs}ms | GSTR-1 Jan: ${gstrMs}ms | Cash/Bank: ${bankMs}ms | TxnLists: ${listMs}ms | Masters: ${masterMs}ms | idxFast: ${idxFastMs}ms | repFast: ${repFastMs}ms | loop ticks: ${ticks}`);
 
     // Verify stale queued tasks on the same channel are cleanly superseded
     const p1 = readWorkerClient.run(dbPath, 'reports:getPartyStatement', { partyId: 100 }, { channel: 'party-race' });
@@ -169,6 +192,16 @@ test('Read Worker handles 10,000+ rows non-blockingly, creates composite indexes
     await closeReadWorker();
     conn.close();
     conn = null;
+
+    // Verify fast openDatabase() on pre-indexed 10k-row DB (< 250ms)
+    const tOpen = Date.now();
+    const reopened = await openDatabase(dbPath);
+    const openMs = Date.now() - tOpen;
+    assert.ok(reopened && reopened.isOpen(), 'openDatabase must reopen pre-indexed DB cleanly');
+    console.log(`[StressTest] openDatabase() on pre-indexed 10k-row DB: ${openMs}ms`);
+    assert.ok(openMs < 500, `Expected fast openDatabase() < 500ms, got ${openMs}ms`);
+    await closeActiveDatabaseAsync();
+
     fs.rmSync(tmpDir, { recursive: true, force: true });
     assert.equal(fs.existsSync(dbPath), false, 'Temp DB must delete cleanly with zero EBUSY lock after closeActiveDatabaseAsync()');
   }

@@ -6,18 +6,20 @@ import { SecurityQuestionEntry } from '../../src/types/user';
 import { LanRole, SyncDeviceConfig, SyncMode } from '../../src/types/sync';
 import { DeviceIdentityService } from '../main/device-identity';
 
-// Dynamically resolve Electron primitives so services also run in pure Node tests
-let electronApp: any = null;
-let electronSafeStorage: any = null;
-try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const electron = require('electron');
-  electronApp = electron?.app || null;
-  electronSafeStorage = electron?.safeStorage || null;
-} catch {
-  electronApp = null;
-  electronSafeStorage = null;
+function tryLoadElectron(): typeof import('electron') | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const mod = require('electron');
+    return mod && typeof mod === 'object' ? mod : null;
+  } catch {
+    return null;
+  }
 }
+
+// Dynamically resolve Electron primitives so services also run in pure Node tests / workers
+const electronMod = tryLoadElectron();
+const electronApp: any = electronMod?.app || null;
+const electronSafeStorage: any = electronMod?.safeStorage || null;
 
 export const DEFAULT_GOOGLE_DESKTOP_CLIENT_ID =
   '655126991651-5ji978obov5ff9ds3qh3tcjiv4ldkc11.apps.googleusercontent.com';
@@ -143,7 +145,14 @@ export class SecureVaultService {
 
   private static getVaultDir(): string {
     if (this.customVaultDir) return this.customVaultDir;
-    const userData = electronApp?.getPath ? electronApp.getPath('userData') : path.join(process.cwd(), '.data');
+    let userData: string;
+    try {
+      userData = electronApp?.getPath
+        ? electronApp.getPath('userData')
+        : path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'BGS-Billing');
+    } catch {
+      userData = path.join(os.homedir() || os.tmpdir(), '.bgs-billing');
+    }
     const dir = path.join(userData, 'BillingApp');
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });

@@ -19,7 +19,7 @@ import {
   recomputeItemGlobalStockFromWarehouses,
 } from './stock-sync';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { recordItemGraphLazy, recordSyncMutationLazy } from './sync-hook';
 import { syncOpeningBalanceJournals } from './ledger-posting';
 
 export class ItemRepository {
@@ -354,7 +354,7 @@ export class ItemRepository {
       }
 
       syncOpeningBalanceJournals(conn);
-      SyncEngineService.recordItemGraph(itemId, conn);
+      recordItemGraphLazy(itemId, conn);
       const created = this.getItemById(itemId)!;
       ActivityLoggerService.log(
         {
@@ -459,7 +459,7 @@ export class ItemRepository {
         conn.prepare('DELETE FROM kb_item_units_mapping WHERE item_id = ?').run(id);
       }
 
-      SyncEngineService.recordItemGraph(id, conn);
+      recordItemGraphLazy(id, conn);
       const updated = this.getItemById(id)!;
       ActivityLoggerService.log(
         {
@@ -480,7 +480,7 @@ export class ItemRepository {
     const item = this.getItemById(id);
     const res = conn.prepare('UPDATE kb_items SET item_is_active = 0, item_date_modified = CURRENT_TIMESTAMP WHERE item_id = ?').run(id);
     if (res.changes > 0) {
-      SyncEngineService.recordSyncMutation({ tableName: 'kb_items', pkValue: id, operation: 'DELETE' }, conn);
+      recordSyncMutationLazy({ tableName: 'kb_items', pkValue: id, operation: 'DELETE' }, conn);
       ActivityLoggerService.log(
         {
           actionType: 'DELETE',
@@ -559,7 +559,7 @@ export class ItemRepository {
       const updatedItem = this.getItemById(data.item_id)!;
       const adjustmentRecord = conn.prepare('SELECT * FROM kb_item_adjustments WHERE adjustment_id = ?').get(adjRes.lastInsertRowid) as StockAdjustment;
 
-      SyncEngineService.recordItemGraph(data.item_id, conn);
+      recordItemGraphLazy(data.item_id, conn);
       ActivityLoggerService.log(
         {
           actionType: 'UPDATE',

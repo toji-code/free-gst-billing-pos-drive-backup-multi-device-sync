@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron';
+import { getActiveDatabasePath } from '../db/connection';
+import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import { PartyRepository } from '../db/repositories/party.repo';
 import { PartyFilter, PartyInput, PartySchema } from '../../src/types/party';
 
@@ -7,6 +9,15 @@ export function registerPartyIPC(): void {
 
   ipcMain.handle('party:list', async (_, filter?: PartyFilter) => {
     try {
+      const dbPath = getActiveDatabasePath();
+      if (readWorkerClient.isAvailable(dbPath)) {
+        try {
+          return await readWorkerClient.run(dbPath!, 'party:list', { filter }, { channel: 'party:list' });
+        } catch (workerErr) {
+          if (isSupersededTaskError(workerErr)) return [];
+          console.warn('[IPC] party:list worker fallback:', (workerErr as any)?.message || workerErr);
+        }
+      }
       return repo.listParties(filter);
     } catch (err: any) {
       console.error('[IPC] party:list error:', err);

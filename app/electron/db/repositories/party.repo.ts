@@ -3,7 +3,7 @@ import { scoreSearchMatch } from '../../services/search-tokenizer';
 import { toTitleCase } from '../../../src/utils/text-format';
 import { Party, PartyFilter, PartyGroup, PartyInput, PartySummaryStats } from '../../../src/types/party';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { recordSyncMutationLazy } from './sync-hook';
 import { syncOpeningBalanceJournals } from './ledger-posting';
 
 export class PartyRepository {
@@ -110,7 +110,7 @@ export class PartyRepository {
 
     const insertedId = res.lastInsertRowid;
     syncOpeningBalanceJournals(conn);
-    SyncEngineService.recordSyncMutation({ tableName: 'kb_names', pkValue: insertedId, operation: 'UPSERT' }, conn);
+    recordSyncMutationLazy({ tableName: 'kb_names', pkValue: insertedId, operation: 'UPSERT' }, conn);
     const created = this.getPartyById(insertedId)!;
     ActivityLoggerService.log(
       {
@@ -163,7 +163,7 @@ export class PartyRepository {
       id
     );
 
-    SyncEngineService.recordSyncMutation({ tableName: 'kb_names', pkValue: id, operation: 'UPSERT' }, conn);
+    recordSyncMutationLazy({ tableName: 'kb_names', pkValue: id, operation: 'UPSERT' }, conn);
     const updated = this.getPartyById(id)!;
     ActivityLoggerService.log(
       {
@@ -183,7 +183,7 @@ export class PartyRepository {
     const party = this.getPartyById(id);
     const res = conn.prepare('UPDATE kb_names SET name_is_active = 0, name_date_modified = CURRENT_TIMESTAMP WHERE name_id = ?').run(id);
     if (res.changes > 0) {
-      SyncEngineService.recordSyncMutation({ tableName: 'kb_names', pkValue: id, operation: 'DELETE' }, conn);
+      recordSyncMutationLazy({ tableName: 'kb_names', pkValue: id, operation: 'DELETE' }, conn);
       ActivityLoggerService.log(
         {
           actionType: 'DELETE',

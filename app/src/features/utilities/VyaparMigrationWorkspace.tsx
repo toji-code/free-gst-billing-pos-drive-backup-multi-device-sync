@@ -68,6 +68,7 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
   const [targetCompanyName, setTargetCompanyName] = useState('');
 
   const [isMigrating, setIsMigrating] = useState(false);
+  const [openingCompany, setOpeningCompany] = useState(false);
   const [progress, setProgress] = useState<{ percent: number; stage: string; detail: string }>({
     percent: 0,
     stage: 'Preparing...',
@@ -635,13 +636,29 @@ export const VyaparMigrationWorkspace: React.FC<Props> = ({
                   <Button
                     type="button"
                     size="sm"
+                    disabled={openingCompany}
                     className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
                     onClick={async () => {
-                      await switchCompany(result.companyId);
-                      setCurrentRoute('dashboard');
+                      if (openingCompany) return;
+                      setOpeningCompany(true);
+                      try {
+                        await switchCompany(result.companyId);
+                        setCurrentRoute('dashboard');
+                      } finally {
+                        setOpeningCompany(false);
+                      }
                     }}
                   >
-                    Open Imported Company <ArrowRight className="w-3.5 h-3.5" />
+                    {openingCompany ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Opening company...
+                      </>
+                    ) : (
+                      <>
+                        Open Imported Company <ArrowRight className="w-3.5 h-3.5" />
+                      </>
+                    )}
                   </Button>
                 )}
                 <Button

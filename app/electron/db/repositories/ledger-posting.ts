@@ -1,5 +1,5 @@
 import { SQLiteConnection } from '../connection';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { recordJournalGraphLazy } from './sync-hook';
 
 export function round2(val: number): number {
   return Math.round((Number(val || 0) + Number.EPSILON) * 100) / 100;
@@ -265,7 +265,7 @@ export function postBalancedJournal(conn: SQLiteConnection, input: PostBalancedJ
     recalculateCoaCurrentBalance(conn, accId);
   }
 
-  SyncEngineService.recordJournalGraph(entryId, conn, 'UPSERT');
+  recordJournalGraphLazy(entryId, conn, 'UPSERT');
   return entryId;
 }
 
@@ -288,7 +288,7 @@ export function deleteJournalEntriesWhere(
     for (const la of lineAccs) {
       touchedAccounts.add(Number(la.account_id));
     }
-    SyncEngineService.recordJournalGraph(e.entry_id, conn, 'DELETE');
+    recordJournalGraphLazy(e.entry_id, conn, 'DELETE');
     conn.prepare('DELETE FROM journal_entry_lines WHERE entry_id = ?').run(e.entry_id);
     conn.prepare('DELETE FROM journal_entries WHERE entry_id = ?').run(e.entry_id);
   }
@@ -329,7 +329,7 @@ export function upsertOpeningBalanceJournal(
       .prepare('SELECT DISTINCT account_id FROM journal_entry_lines WHERE entry_id = ?')
       .all(e.entry_id) as Array<{ account_id: number }>;
     for (const r of accRows) touched.add(Number(r.account_id));
-    SyncEngineService.recordJournalGraph(e.entry_id, conn, 'DELETE');
+    recordJournalGraphLazy(e.entry_id, conn, 'DELETE');
     conn.prepare('DELETE FROM journal_entry_lines WHERE entry_id = ?').run(e.entry_id);
     conn.prepare('DELETE FROM journal_entries WHERE entry_id = ?').run(e.entry_id);
   }

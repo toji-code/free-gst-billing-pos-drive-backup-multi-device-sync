@@ -76,6 +76,7 @@ class ReadWorkerClient {
     });
 
     worker.on('error', (err) => {
+      console.error('[ReadWorker] Worker thread error:', err?.message || err);
       if (this.worker === worker) {
         this.worker = null;
         this.workerDbPath = null;

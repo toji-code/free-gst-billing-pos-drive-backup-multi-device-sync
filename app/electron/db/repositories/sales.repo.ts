@@ -26,7 +26,7 @@ import { SettingsRepository } from './settings.repo';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { logVoucherAudit } from '../audit-log';
 import { assertPeriodNotLocked } from '../period-lock';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { getTerminalVoucherPrefixLazy, recordTransactionGraphLazy } from './sync-hook';
 import { ensureVoucherSequenceCurrent, resolveUniqueVoucherNumber } from './voucher-number';
 import {
   deleteJournalsByTxnId,
@@ -89,7 +89,7 @@ export class SalesRepository {
     const padLen = prefixRow.padLen > 0 ? prefixRow.padLen : 5;
     const padded = String(seq).padStart(padLen, '0');
     const baseRef = prefixRow.prefix_val ? `${prefixRow.prefix_val}${padded}` : padded;
-    const terminalPrefix = SyncEngineService.getTerminalVoucherPrefix();
+    const terminalPrefix = getTerminalVoucherPrefixLazy();
     const rawCandidate =
       terminalPrefix && !baseRef.startsWith(terminalPrefix) ? `${terminalPrefix}${baseRef}` : baseRef;
     const resolved = resolveUniqueVoucherNumber(conn, {
@@ -295,7 +295,7 @@ export class SalesRepository {
         refNumber
       );
 
-      SyncEngineService.recordTransactionGraph(txnId, conn, false);
+      recordTransactionGraphLazy(txnId, conn, false);
       const created = this.getSalesTransactionById(txnId)!;
       ActivityLoggerService.log(
         {
@@ -746,7 +746,7 @@ export class SalesRepository {
         refNumber
       );
 
-      SyncEngineService.recordTransactionGraph(txnId, conn, false);
+      recordTransactionGraphLazy(txnId, conn, false);
       const updated = this.getSalesTransactionById(txnId)!;
       ActivityLoggerService.log(
         {
@@ -789,7 +789,7 @@ export class SalesRepository {
         .prepare('UPDATE kb_transactions SET txn_status = ?, txn_date_modified = CURRENT_TIMESTAMP WHERE txn_id = ?')
         .run(TXN_STATUS_CANCELLED, txnId);
 
-      SyncEngineService.recordTransactionGraph(txnId, conn, true);
+      recordTransactionGraphLazy(txnId, conn, true);
       ActivityLoggerService.log(
         {
           actionType: 'DELETE',

@@ -2,7 +2,15 @@ import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { app } from 'electron';
+function tryLoadElectron(): typeof import('electron') | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const mod = require('electron');
+    return mod && typeof mod === 'object' ? mod : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface PersistentDeviceIdentity {
   deviceUuid: string;
@@ -29,11 +37,14 @@ function computeMachineFingerprint(): string {
 }
 
 function getIdentityFilePath(): string {
-  let userDataDir = process.cwd();
+  let userDataDir = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'BGS-Billing');
   try {
-    userDataDir = app.getPath('userData');
+    const electron = tryLoadElectron();
+    if (electron?.app?.getPath) {
+      userDataDir = electron.app.getPath('userData');
+    }
   } catch {
-    userDataDir = path.join(process.cwd(), '.data');
+    userDataDir = path.join(os.homedir() || os.tmpdir(), '.bgs-billing');
   }
   return path.join(userDataDir, 'device_identity.json');
 }

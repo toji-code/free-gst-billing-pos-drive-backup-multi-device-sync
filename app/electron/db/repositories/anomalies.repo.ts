@@ -223,6 +223,18 @@ export function repairCanonicalInvoiceNumbers(conn: SQLiteConnection): number {
   const isRo = typeof (conn as any).isReadOnly === 'function' ? Boolean((conn as any).isReadOnly()) : false;
   if (isRo) return 0;
   try {
+    const needsRepair = conn
+      .prepare(
+        `SELECT 1 FROM kb_transactions
+         WHERE COALESCE(is_deleted, 0) = 0
+           AND (txn_ref_number_char IS NULL OR TRIM(txn_ref_number_char) = '')
+           AND supplier_invoice_number IS NOT NULL
+           AND TRIM(supplier_invoice_number) != ''
+         LIMIT 1`
+      )
+      .get();
+    if (!needsRepair) return 0;
+
     const res = conn
       .prepare(
         `UPDATE kb_transactions

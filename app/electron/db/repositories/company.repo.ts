@@ -1,6 +1,6 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { CompanyProfile } from '../../../src/types/company';
-import { SyncEngineService } from '../../services/sync-engine.service';
+import { recordSyncMutationLazy } from './sync-hook';
 
 export interface CompanyExtendedMetadata {
   legal_name?: string;
@@ -68,7 +68,7 @@ export class CompanyRepository {
         .prepare('SELECT setting_id FROM kb_settings WHERE setting_key = ?')
         .get(settingKey) as { setting_id: number } | undefined;
       if (settingRow?.setting_id && !settingKey.endsWith('_data_url')) {
-        SyncEngineService.recordSyncMutation(
+        recordSyncMutationLazy(
           {
             tableName: 'kb_settings',
             pkValue: settingRow.setting_id,
@@ -172,7 +172,7 @@ export class CompanyRepository {
       this.saveExtendedMetadata(profile.extended);
     }
 
-    SyncEngineService.recordSyncMutation(
+    recordSyncMutationLazy(
       {
         tableName: 'kb_firms',
         pkValue: savedFirmId,

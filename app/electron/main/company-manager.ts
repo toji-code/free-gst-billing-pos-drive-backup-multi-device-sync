@@ -1275,12 +1275,7 @@ export class CompanyManager {
     const conn = await openDatabase(meta.dbPath);
     const runner = new MigrationRunner(conn);
     runner.runMigrations();
-    try {
-      const { ensureSearchIndexes } = require('../services/search.service');
-      ensureSearchIndexes(conn);
-    } catch {
-      // non-fatal
-    }
+    // Remove redundant ensureSearchIndexes call — openDatabase() already fast-paths it.
 
     // Boot-time revocation trap: verify this device hasn't been revoked in company_security_policy
     try {
