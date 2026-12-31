@@ -1265,7 +1265,7 @@ export class SalesRepository {
     const query = `
       SELECT 
         COALESCE(SUM(txn_total_amount), 0) AS total_sales,
-        COALESCE(SUM(txn_cash_amount), 0) AS total_received,
+        COALESCE(SUM(MAX(COALESCE(txn_cash_amount, 0), MAX(0, COALESCE(txn_total_amount, 0) - COALESCE(txn_balance_amount, 0)))), 0) AS total_received,
         COALESCE(SUM(txn_balance_amount), 0) AS total_balance,
         COUNT(txn_id) AS total_count,
         SUM(CASE WHEN txn_status = ${TXN_STATUS_PAID} THEN 1 ELSE 0 END) AS paid_count,

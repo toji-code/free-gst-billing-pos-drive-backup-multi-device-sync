@@ -1511,13 +1511,15 @@ export class VypMigrationService {
 
                     // Vyapar v112: txn_balance_amount is ORIGINAL credit at bill creation;
                     // txn_current_balance is the ACTUAL remaining unpaid balance after kb_txn_links.
+                    // CRITICAL: Keep txn_cash_amount STRICTLY equal to source t.txn_cash_amount (cash/bank paid
+                    // AT BILLING TIME) so linked Payment-In/Payment-Out vouchers never double-count Cash/Bank
+                    // or Party Ledger balances! Display/KPI layers derive paid = MAX(cash, total - balance).
                     const hasCurrentBalance = t.txn_current_balance !== undefined && t.txn_current_balance !== null;
                     let balAmt = originalBalAmt;
-                    let cashAmt = rawCashAmt;
+                    const cashAmt = rawCashAmt;
                     if (isInvoiceBillType && hasCurrentBalance) {
                       const currBal = round2(Number(t.txn_current_balance) || 0);
                       balAmt = Math.max(0, Math.min(totalAmt, currBal));
-                      cashAmt = round2(Math.max(0, totalAmt - balAmt));
                     }
 
                     const { dateOnly, dateTime } = resolveBillDateTime(t.txn_date, t.txn_time, t.txn_date_created);

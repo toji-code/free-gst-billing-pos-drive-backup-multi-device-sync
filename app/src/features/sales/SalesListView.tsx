@@ -294,7 +294,7 @@ export const SalesListView: React.FC = () => {
       t.customer_phone || '',
       t.customer_gstin || '',
       t.txn_total_amount.toFixed(2),
-      t.txn_cash_amount.toFixed(2),
+      Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))).toFixed(2),
       t.txn_balance_amount.toFixed(2),
       t.txn_status === 1 ? 'Paid' : t.txn_status === 2 ? 'Partial' : 'Unpaid',
     ]);
@@ -344,7 +344,7 @@ export const SalesListView: React.FC = () => {
       defaultPartyId: txn.txn_name_id || null,
       defaultPartyName: txn.customer_name || 'Customer',
       defaultPhone: txn.customer_phone || '',
-      defaultMessage: `Hello ${txn.customer_name || 'Customer'},\n\nHere are your ${docLabel.toLowerCase()} details from ${activeCompany?.name || 'our store'}:\n• Document #: ${txn.txn_ref_number_char}\n• Date: ${txn.txn_date}\n• Total Amount: ${getActiveCurrencySymbol()}${Number(txn.txn_total_amount || 0).toFixed(2)}\n• Amount Received: ${getActiveCurrencySymbol()}${Number(txn.txn_cash_amount || 0).toFixed(2)}\n• Balance Due: ${getActiveCurrencySymbol()}${Number(txn.txn_balance_amount || 0).toFixed(2)}\n\nThank you for your business!`,
+      defaultMessage: `Hello ${txn.customer_name || 'Customer'},\n\nHere are your ${docLabel.toLowerCase()} details from ${activeCompany?.name || 'our store'}:\n• Document #: ${txn.txn_ref_number_char}\n• Date: ${txn.txn_date}\n• Total Amount: ${getActiveCurrencySymbol()}${Number(txn.txn_total_amount || 0).toFixed(2)}\n• Amount Received: ${getActiveCurrencySymbol()}${Math.max(Number(txn.txn_cash_amount || 0), Math.max(0, Number(txn.txn_total_amount || 0) - Number(txn.txn_balance_amount || 0))).toFixed(2)}\n• Balance Due: ${getActiveCurrencySymbol()}${Number(txn.txn_balance_amount || 0).toFixed(2)}\n\nThank you for your business!`,
       pdfHtmlBuilder: async () => {
         const full = (await window.api.getSalesTransaction(txn.txn_id)) || txn;
         return buildInvoiceAttachmentHtml({
@@ -445,7 +445,7 @@ export const SalesListView: React.FC = () => {
     date: (t) => (t.txn_date || '').slice(0, 10),
     customer: (t) => t.customer_name || 'Walk-in Customer',
     total: (t) => t.txn_total_amount || 0,
-    received: (t) => t.txn_cash_amount || 0,
+    received: (t) => Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))),
     balance: (t) => t.txn_balance_amount || 0,
     status: (t) => t.txn_status || 0,
   });
@@ -495,7 +495,7 @@ export const SalesListView: React.FC = () => {
   // Dynamic KPI Cards Synced to Active Filter (Point 8 & 9)
   const dynamicKpis = useMemo(() => {
     const totalAmount = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_total_amount || 0), 0);
-    const receivedAmount = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_cash_amount || 0), 0);
+    const receivedAmount = sortedAndFilteredTxns.reduce((sum, t) => sum + Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))), 0);
     const balanceDue = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_balance_amount || 0), 0);
     const count = sortedAndFilteredTxns.length;
     return { totalAmount, receivedAmount, balanceDue, count };
@@ -840,7 +840,7 @@ export const SalesListView: React.FC = () => {
                       ref: t.txn_ref_number_char,
                       customer: t.customer_name || 'Walk-in Cash',
                       total: `${getActiveCurrencySymbol()}${(t.txn_total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                      received: `${getActiveCurrencySymbol()}${(t.txn_cash_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      received: `${getActiveCurrencySymbol()}${Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                       balance: `${getActiveCurrencySymbol()}${(t.txn_balance_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                     })),
                     totalsRow: {
@@ -849,7 +849,7 @@ export const SalesListView: React.FC = () => {
                         .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
                         .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                       received: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                        .reduce((s, t) => s + (t.txn_cash_amount || 0), 0)
+                        .reduce((s, t) => s + Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))), 0)
                         .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                       balance: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
                         .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
@@ -917,7 +917,10 @@ export const SalesListView: React.FC = () => {
                   const isKbActive = kbRowIdx === rowIdx;
                   const fxMeta = resolveTransactionCurrencyMeta(txn, appSettings);
                   const totalDisp = getDualCurrencyCellDisplay(txn.txn_total_amount, fxMeta, txn.txn_foreign_total);
-                  const recDisp = getDualCurrencyCellDisplay(txn.txn_cash_amount, fxMeta);
+                  const recDisp = getDualCurrencyCellDisplay(
+                    Math.max(txn.txn_cash_amount || 0, Math.max(0, (txn.txn_total_amount || 0) - (txn.txn_balance_amount || 0))),
+                    fxMeta
+                  );
                   const balDisp = getDualCurrencyCellDisplay(txn.txn_balance_amount, fxMeta);
 
                   return (

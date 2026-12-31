@@ -10,6 +10,11 @@ const Database = require('better-sqlite3');
 const { SQLiteConnection, closeActiveDatabaseAsync } = require('../dist-electron/electron/db/connection');
 const { MigrationRunner } = require('../dist-electron/electron/db/migrations/runner');
 const { VypMigrationService } = require('../dist-electron/electron/services/vyp-migration.service');
+const { PurchaseRepository } = require('../dist-electron/electron/db/repositories/purchase.repo');
+const { SalesRepository } = require('../dist-electron/electron/db/repositories/sales.repo');
+const { BankingRepository } = require('../dist-electron/electron/db/repositories/banking.repo');
+const { ReportsRepository } = require('../dist-electron/electron/db/repositories/reports.repo');
+const { isWorkspaceGuardedChannel } = require('../dist-electron/electron/ipc/workspace-guard');
 
 /** Minimal pure-Node ZIP builder (STORE method, compatible with vyb-archive.ts) */
 function createZipWithSingleEntry(entryName, dataBuf) {
@@ -248,6 +253,28 @@ function buildMiniatureVyaparV112Db(sqlitePath) {
       NULL, '29-Karnataka'
     );
 
+    -- Txn 5: Settled Credit Sale ₹10,000 (origCash=0, origBal=10000, currentBal=0, status=3)
+    INSERT INTO kb_transactions (
+      txn_id, txn_date_created, txn_name_id, txn_cash_amount, txn_balance_amount, txn_current_balance,
+      txn_total_amount, txn_type, txn_date, txn_tax_amount, txn_ref_number_char, txn_status, txn_payment_status,
+      txn_payment_type_id, txn_place_of_supply
+    ) VALUES (
+      5, '2026-12-27 10:00:00', 2, 0, 10000, 0,
+      10000, 1, '2026-12-27', 0, 'INV-102', 1, 3,
+      NULL, '29-Karnataka'
+    );
+
+    -- Txn 6: Linked Payment-In ₹10,000 settling Sale #5 via YES BANK C A (id=3)
+    INSERT INTO kb_transactions (
+      txn_id, txn_date_created, txn_name_id, txn_cash_amount, txn_balance_amount, txn_current_balance,
+      txn_total_amount, txn_type, txn_date, txn_tax_amount, txn_ref_number_char, txn_status, txn_payment_status,
+      txn_payment_type_id, txn_place_of_supply
+    ) VALUES (
+      6, '2026-12-29 12:00:00', 2, 10000, 0, 0,
+      10000, 3, '2026-12-29', 0, 'PI-401', 1, 3,
+      NULL, '29-Karnataka'
+    );
+
     CREATE TABLE txn_payment_mapping (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       txn_id INTEGER,
@@ -258,7 +285,8 @@ function buildMiniatureVyaparV112Db(sqlitePath) {
     INSERT INTO txn_payment_mapping (txn_id, payment_id, amount, payment_reference) VALUES
       (1, 3, 1000, 'UTR-YES-101'),
       (3, 3, 14399, 'UTR-YES-301'),
-      (4, 1, 150, '');
+      (4, 1, 150, ''),
+      (6, 3, 10000, 'UTR-YES-401');
 
     CREATE TABLE kb_txn_links (
       txn_links_id INTEGER PRIMARY KEY,
@@ -267,7 +295,9 @@ function buildMiniatureVyaparV112Db(sqlitePath) {
       txn_links_amount REAL
     );
     INSERT INTO kb_txn_links (txn_links_id, txn_links_txn_1_id, txn_links_txn_2_id, txn_links_amount)
-    VALUES (1, 3, 2, 14399);
+    VALUES
+      (1, 3, 2, 14399),
+      (2, 6, 5, 10000);
 
     CREATE TABLE kb_lineitems (
       lineitem_id INTEGER PRIMARY KEY,
@@ -345,12 +375,42 @@ test('Vyapar v112 forensic parity: txn_payment_mapping, txn_current_balance, txn
     const liCount = targetConn.prepare('SELECT COUNT(*) AS c FROM kb_lineitems WHERE lineitem_txn_id = 1').get().c;
     assert.equal(liCount, 4, 'All 4 line items (including NULL tax/unit/ist FKs) must be imported');
 
-    // 4. Settled Purchase Bill ₹14,399 (original txn_balance_amount=14399, txn_current_balance=0)
+    // 4. Settled Purchase Bill ₹14,399 (origCash=0, original txn_balance_amount=14399, txn_current_balance=0)
+    // CRITICAL: txn_cash_amount MUST stay 0 so linked Payment-Out #3 never double-counts Cash/Bank!
     const purPaid = targetConn.prepare('SELECT txn_total_amount, txn_balance_amount, txn_cash_amount, txn_status FROM kb_transactions WHERE txn_id = 2').get();
     assert.equal(purPaid.txn_total_amount, 14399, 'Settled purchase total must stay 14399');
     assert.equal(purPaid.txn_balance_amount, 0, 'Settled purchase balance due must be 0 (from txn_current_balance)');
-    assert.equal(purPaid.txn_cash_amount, 14399, 'Settled purchase amount paid must be 14399');
+    assert.equal(purPaid.txn_cash_amount, 0, 'Settled credit purchase MUST keep orig txn_cash_amount = 0 (no double-counting)');
     assert.equal(purPaid.txn_status, 3, 'Settled purchase status must be Paid (3)');
+
+    // Verify Purchase KPI derives paid = MAX(cash, total - balance) = 14399 + 150 = 14549
+    const purStats = new PurchaseRepository(targetConn).getPurchaseSummaryStats();
+    assert.equal(purStats.totalPaidAmount, 14549, `Purchase summary totalPaidAmount must be 14549, got ${purStats.totalPaidAmount}`);
+    assert.equal(purStats.totalBalanceDue, 37394, `Purchase summary totalBalanceDue must be 37394, got ${purStats.totalBalanceDue}`);
+
+    // Verify Sales KPI derives received = MAX(cash, total - balance) = 1000 (INV-101) + 10000 (INV-102) = 11000
+    const saleSettled = targetConn.prepare('SELECT txn_total_amount, txn_balance_amount, txn_cash_amount, txn_status FROM kb_transactions WHERE txn_id = 5').get();
+    assert.equal(saleSettled.txn_cash_amount, 0, 'Settled credit sale MUST keep orig txn_cash_amount = 0 (no double-counting)');
+    assert.equal(saleSettled.txn_balance_amount, 0, 'Settled credit sale balance due must be 0');
+    assert.equal(saleSettled.txn_status, 3, 'Settled credit sale status must be Paid (3)');
+    const salesStats = new SalesRepository(targetConn).getSalesSummaryStats();
+    assert.equal(salesStats.totalReceivedAmount, 11000, `Sales summary totalReceivedAmount must be 11000, got ${salesStats.totalReceivedAmount}`);
+    assert.equal(salesStats.totalBalanceDue, 0, `Sales summary totalBalanceDue must be 0, got ${salesStats.totalBalanceDue}`);
+
+    // Verify Bank statement for YES BANK C A deducts ONLY 14399 (NOT 28798) and deposits ONLY 11000 (NOT 21000)!
+    const yesBankAcc = targetConn.prepare("SELECT account_id FROM kb_bank_accounts WHERE account_display_name = 'YES BANK C A'").get();
+    const stmt = new BankingRepository(targetConn).getAccountStatement(yesBankAcc.account_id, {
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      limit: 100,
+      offset: 0,
+    });
+    assert.equal(stmt.totalWithdrawals, 14399, `Bank withdrawals must be EXACTLY 14399 (no double-count), got ${stmt.totalWithdrawals}`);
+    assert.equal(stmt.totalDeposits, 11000, `Bank deposits must be EXACTLY 11000 (no double-count), got ${stmt.totalDeposits}`);
+
+    // Verify Party #2 (Suresh Customer) closing balance is 0 (NOT -10000 overpaid!)
+    const custStmt = new ReportsRepository(targetConn).getPartyStatement(2);
+    assert.equal(custStmt.closing_balance, 0, `Customer closing_balance must be EXACTLY 0 (no double-credit), got ${custStmt.closing_balance}`);
 
     // 5. Partial Purchase Bill ₹37,544 (cash=150, current_balance=37394, status=2)
     const purPartial = targetConn.prepare('SELECT txn_total_amount, txn_balance_amount, txn_cash_amount, txn_status FROM kb_transactions WHERE txn_id = 4').get();
@@ -364,7 +424,11 @@ test('Vyapar v112 forensic parity: txn_payment_mapping, txn_current_balance, txn
     assert.ok(String(supplier.address || '').includes('APMC Yard Shop 12'), `Expected kb_address enrichment, got: ${supplier.address}`);
     assert.equal(supplier.pincode, '580020', 'Expected pincode enriched from kb_address');
 
-    console.log('[VypV112Parity] ALL 6 forensic assertions PASSED (bank routing, settled/partial balances, GST rollup, NULL FKs, kb_address, .vyb (1).zip)!');
+    // 7. Fresh 0-company login-screen IPC guard check
+    assert.equal(isWorkspaceGuardedChannel('migration:inspectVyp'), false, 'migration:inspectVyp must be allowed with 0 companies');
+    assert.equal(isWorkspaceGuardedChannel('migration:openFileDialog'), false, 'migration:openFileDialog must be allowed with 0 companies');
+
+    console.log('[VypV112Parity] ALL 7 forensic assertions PASSED (zero double-counting: bank out=14399, bank in=11000, cust bal=0, GST rollup, NULL FKs, kb_address, 0-company guard)!');
   } finally {
     await closeActiveDatabaseAsync();
     if (targetConn) targetConn.close();

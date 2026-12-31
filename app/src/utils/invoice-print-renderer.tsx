@@ -128,7 +128,14 @@ export async function renderProfessionalInvoicePdfHtml(
     txn_date: rawTxn.txn_date || new Date().toISOString().slice(0, 10),
     txn_ref_number_char: rawTxn.txn_ref_number_char || 'Document',
     txn_total_amount: Number(rawTxn.txn_total_amount ?? rawTxn.total_amount ?? 0),
-    txn_cash_amount: Number(rawTxn.txn_cash_amount ?? rawTxn.received_amount ?? 0),
+    txn_cash_amount: Math.max(
+      Number(rawTxn.txn_cash_amount ?? rawTxn.received_amount ?? 0),
+      Math.max(
+        0,
+        Number(rawTxn.txn_total_amount ?? rawTxn.total_amount ?? 0) -
+          Number(rawTxn.txn_balance_amount ?? rawTxn.balance_due ?? 0)
+      )
+    ),
     txn_balance_amount: Number(rawTxn.txn_balance_amount ?? rawTxn.balance_due ?? 0),
     txn_tax_amount: Number(rawTxn.txn_tax_amount ?? 0),
     txn_discount_amount: Number(rawTxn.txn_discount_amount ?? 0),

@@ -90,11 +90,12 @@ export function resolvePaymentModeLabel(txn: any): string {
   }
 
   const grandTotal = Number(txn.txn_total_amount ?? txn.grandTotal ?? txn.totalAmount ?? 0) || 0;
-  const paidAmount = Number(txn.txn_cash_amount ?? txn.paidAmount ?? txn.receivedAmount ?? 0) || 0;
+  const rawPaid = Number(txn.txn_cash_amount ?? txn.paidAmount ?? txn.receivedAmount ?? 0) || 0;
   const balanceDue =
     txn.txn_balance_amount != null || txn.balanceDue != null || txn.balanceAmount != null
       ? Number(txn.txn_balance_amount ?? txn.balanceDue ?? txn.balanceAmount ?? 0) || 0
-      : Math.max(0, grandTotal - paidAmount);
+      : Math.max(0, grandTotal - rawPaid);
+  const paidAmount = Math.max(rawPaid, Math.max(0, grandTotal - balanceDue));
 
   const rawMode = String(
     txn.payment_type_name ||
@@ -400,9 +401,10 @@ export function mapToThermalDoc(
       : [];
 
   const grandTotal = Number(txn.txn_total_amount ?? txn.txn_cash_amount ?? txn.grandTotal ?? 0) || 0;
-  const paidAmount = Number(txn.txn_cash_amount ?? txn.paidAmount ?? 0) || 0;
+  const rawPaid = Number(txn.txn_cash_amount ?? txn.paidAmount ?? 0) || 0;
   const balanceDue =
-    Number(txn.txn_balance_amount ?? txn.balanceDue ?? Math.max(0, grandTotal - paidAmount)) || 0;
+    Number(txn.txn_balance_amount ?? txn.balanceDue ?? Math.max(0, grandTotal - rawPaid)) || 0;
+  const paidAmount = Math.max(rawPaid, Math.max(0, grandTotal - balanceDue));
   const billDiscount = Number(txn.txn_discount_amount ?? txn.discountAmount ?? 0) || 0;
   const companyName = String(company?.name || txn.firm_name || 'Your Business').trim();
   const isPurchaseDoc =
