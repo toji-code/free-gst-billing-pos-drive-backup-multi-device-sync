@@ -793,6 +793,39 @@ export class VypMigrationService {
                   }
                 }
 
+  const srcItemDefaults = new Map<number, { unitId: number | null; taxId: number | null }>();
+  if (tableExists(sourceDb, 'kb_items')) {
+    const defRows = getAll(sourceDb, 'SELECT item_id, base_unit_id, item_tax_id FROM kb_items');
+    for (const dr of defRows) {
+      const iid = Number(dr.item_id);
+      if (iid > 0) {
+        srcItemDefaults.set(iid, {
+          unitId: dr.base_unit_id != null ? Number(dr.base_unit_id) : null,
+          taxId: dr.item_tax_id != null ? Number(dr.item_tax_id) : null,
+        });
+      }
+    }
+  }
+
+  // Read kb_address fallback map so blank kb_names.address gets enriched from structured addresses
+  const partyAddressFallbackMap = new Map<number, { address: string; pincode: string }>();
+  if (tableExists(sourceDb, 'kb_address')) {
+    const addrRows = getAll(sourceDb, 'SELECT name_id, address, city, pincode, state_name FROM kb_address ORDER BY address_id ASC');
+    for (const ar of addrRows) {
+      const nid = Number(ar.name_id);
+      if (nid <= 0 || partyAddressFallbackMap.has(nid)) continue;
+      const parts = [ar.address, ar.city, ar.state_name]
+        .map((v) => String(v || '').trim())
+        .filter(Boolean);
+      if (parts.length > 0) {
+        partyAddressFallbackMap.set(nid, {
+          address: parts.join(', '),
+          pincode: String(ar.pincode || '').trim(),
+        });
+      }
+    }
+  }
+
                 // 3. Parties (kb_names) with Carry-Forward Balances
                 if (selections.parties && tableExists(sourceDb, 'kb_names')) {
                   onProgress?.('parties', 36, 'Importing parties & opening balances...');
@@ -804,6 +837,9 @@ export class VypMigrationService {
                     const fullName = String(p.full_name || 'Unnamed Party').trim();
                     const gstinVal = String(p.name_gstin_number || '').trim();
                     const phoneVal = String(p.phone_number || '').trim();
+                    const addrFallback = partyAddressFallbackMap.get(Number(p.name_id));
+                    const resolvedAddress = String(p.address || '').trim() || addrFallback?.address || '';
+                    const resolvedPincode = String(p.pincode || '').trim() || addrFallback?.pincode || '';
                     const effectiveBal = Number(p.amount) || 0;
                     const openingBal =
                       historicalMode === 'carry_forward'
@@ -851,7 +887,7 @@ export class VypMigrationService {
                               p.email || '',
                               gstinVal,
                               p.name_state || '',
-                              p.address || '',
+                              resolvedAddress,
                               p.name_shipping_address || '',
                               p.name_shipping_pincode || '',
                               gstinVal ? (p.gst_type || 'Registered') : (p.gst_type || 'Unregistered'),
@@ -885,8 +921,8 @@ export class VypMigrationService {
                         effectiveBal,
                         p.name_gstin_number || null,
                         p.name_state || null,
-                        p.address || null,
-                        p.pincode || null,
+                        resolvedAddress || null,
+                        resolvedPincode || null,
                         p.name_shipping_address || null,
                         p.name_shipping_pincode || null,
                         p.name_type ?? 1,
@@ -1387,7 +1423,7 @@ export class VypMigrationService {
                   const txnPayMap = new Map<number, { paymentId: number; amount: number; reference: string }>();
                   const txnAllPaymentsMap = new Map<number, Array<{ paymentId: number; amount: number; reference: string }>>();
                   if (tableExists(sourceDb, 'txn_payment_mapping')) {
-                    const tpmRows = getAll(sourceDb, 'SELECT txn_id, payment_id, amount, payment_reference FROM txn_payment_mapping');
+                    const tpmRows = getAll(sourceDb, 'SELECT txn_id, payment_id, amount, payment_reference FROM txn_payment_mapping ORDER BY rowid ASC');
                     for (const m of tpmRows) {
                       const tid = Number(m.txn_id);
                       const pid = Number(m.payment_id);
@@ -1464,12 +1500,25 @@ export class VypMigrationService {
                     }
                     const mappedPartyId = t.txn_name_id ? partyIdMap.get(Number(t.txn_name_id)) ?? t.txn_name_id : null;
                     const mappedStoreId = t.store_id ? storeIdMap.get(Number(t.store_id)) ?? defaultTargetStoreId : defaultTargetStoreId;
-                    const cashAmt = round2(Number(t.txn_cash_amount) || 0);
-                    const balAmt = round2(Number(t.txn_balance_amount) || 0);
+                    const txnTypeNum = Number(t.txn_type ?? 1);
+                    const isInvoiceBillType = [1, 101, 2, 11, 12, 21, 23].includes(txnTypeNum);
+                    const rawCashAmt = round2(Number(t.txn_cash_amount) || 0);
+                    const originalBalAmt = round2(Number(t.txn_balance_amount) || 0);
                     const totalAmt =
-                      t.txn_total_amount != null
-                        ? round2(Number(t.txn_total_amount) || 0)
-                        : round2(cashAmt + balAmt);
+                      t.txn_total_amount != null && Number(t.txn_total_amount) > 0
+                        ? round2(Number(t.txn_total_amount))
+                        : round2(rawCashAmt + originalBalAmt);
+
+                    // Vyapar v112: txn_balance_amount is ORIGINAL credit at bill creation;
+                    // txn_current_balance is the ACTUAL remaining unpaid balance after kb_txn_links.
+                    const hasCurrentBalance = t.txn_current_balance !== undefined && t.txn_current_balance !== null;
+                    let balAmt = originalBalAmt;
+                    let cashAmt = rawCashAmt;
+                    if (isInvoiceBillType && hasCurrentBalance) {
+                      const currBal = round2(Number(t.txn_current_balance) || 0);
+                      balAmt = Math.max(0, Math.min(totalAmt, currBal));
+                      cashAmt = round2(Math.max(0, totalAmt - balAmt));
+                    }
 
                     const { dateOnly, dateTime } = resolveBillDateTime(t.txn_date, t.txn_time, t.txn_date_created);
                     const posKey = normalizeStateKey(t.txn_place_of_supply);
@@ -1487,16 +1536,26 @@ export class VypMigrationService {
                       }
                     }
 
-                    // Preserve Vyapar txn_payment_status (1=Unpaid, 2=Partial, 3=Paid) directly in txn_status
+                    // Preserve Vyapar txn_payment_status (1=Unpaid, 2=Partial, 3=Paid), while keeping
+                    // source txn_status === 4 (Cancelled) sacred and cross-checking remaining balance.
                     const rawPayStatus = Number(t.txn_payment_status);
-                    const resolvedTxnStatus =
-                      rawPayStatus === 1 || rawPayStatus === 2 || rawPayStatus === 3 || rawPayStatus === 4
-                        ? rawPayStatus
-                        : balAmt <= 0.01
-                          ? 3
-                          : cashAmt > 0.01
-                            ? 2
-                            : 1;
+                    const rawTxnStatus = Number(t.txn_status);
+                    let resolvedTxnStatus: number;
+                    if (rawTxnStatus === 4 || rawPayStatus === 4) {
+                      resolvedTxnStatus = 4;
+                    } else if (isInvoiceBillType && totalAmt > 0) {
+                      if (balAmt <= 0.01) {
+                        resolvedTxnStatus = 3; // Paid
+                      } else if (balAmt >= totalAmt - 0.01) {
+                        resolvedTxnStatus = 1; // Unpaid
+                      } else {
+                        resolvedTxnStatus = 2; // Partial
+                      }
+                    } else if (rawPayStatus === 1 || rawPayStatus === 2 || rawPayStatus === 3) {
+                      resolvedTxnStatus = rawPayStatus;
+                    } else {
+                      resolvedTxnStatus = balAmt <= 0.01 ? 3 : cashAmt > 0.01 ? 2 : 1;
+                    }
 
                     // Resolve exact bank_account_id & txn_payment_type_id from Vyapar txn_payment_mapping
                     let resolvedBankAccountId = 1;
@@ -1627,11 +1686,14 @@ export class VypMigrationService {
                       if (!mappedTxnId) continue;
                       const srcItemId = l.item_id != null ? Number(l.item_id) : null;
                       const mappedItemId = srcItemId ? (itemIdMap.get(srcItemId) ?? srcItemId) : null;
-                      const mappedUnitId = l.lineitem_unit_id != null
-                        ? (unitIdMap.get(Number(l.lineitem_unit_id)) ?? 1)
+                      const srcItemDef = srcItemId != null ? srcItemDefaults.get(srcItemId) : undefined;
+                      const rawUnitId = l.lineitem_unit_id != null ? Number(l.lineitem_unit_id) : (srcItemDef?.unitId ?? null);
+                      const mappedUnitId = rawUnitId != null
+                        ? (unitIdMap.get(rawUnitId) ?? 1)
                         : 1;
-                      const mappedTaxId = l.lineitem_tax_id != null
-                        ? (taxIdMap.get(Number(l.lineitem_tax_id)) ?? 1)
+                      const rawTaxId = l.lineitem_tax_id != null ? Number(l.lineitem_tax_id) : (srcItemDef?.taxId ?? null);
+                      const mappedTaxId = rawTaxId != null
+                        ? (taxIdMap.get(rawTaxId) ?? 1)
                         : 1;
                       const resolvedItemName =
                         (l.item_name && String(l.item_name).trim()) ||
@@ -2124,23 +2186,50 @@ export class VypMigrationService {
                   reconcileAllWarehouseStock(targetConn);
                 }
 
-                // Backfill txn_tax_amount on transactions from imported line items when source txn_tax_amount was 0/null
-                if (selections.historicalTransactions && historicalMode === 'full_history') {
-                  targetConn.exec(`
-                    UPDATE kb_transactions
-                    SET txn_tax_amount = COALESCE((
+                // Backfill header txn_tax_amount & GST split from imported line items when source header tax was 0/null
+                // (Vyapar ITEMWISETAXENABLED='1' stores all GST exclusively in kb_lineitems.lineitem_tax_amount).
+                targetConn.exec(`
+                  UPDATE kb_transactions
+                  SET
+                    txn_tax_amount = COALESCE((
                       SELECT ROUND(SUM(li.lineitem_tax_amount), 2)
                       FROM kb_lineitems li
                       WHERE li.lineitem_txn_id = kb_transactions.txn_id
-                    ), 0)
-                    WHERE COALESCE(txn_tax_amount, 0) = 0
-                      AND EXISTS (
-                        SELECT 1 FROM kb_lineitems li
+                    ), 0),
+                    txn_cgst_amount = CASE
+                      WHEN COALESCE(txn_cgst_amount, 0) = 0 AND COALESCE(txn_sgst_amount, 0) = 0 AND COALESCE(txn_igst_amount, 0) = 0
+                      THEN COALESCE((
+                        SELECT ROUND(SUM(li.lineitem_cgst_amount), 2)
+                        FROM kb_lineitems li
                         WHERE li.lineitem_txn_id = kb_transactions.txn_id
-                          AND li.lineitem_tax_amount > 0
-                      );
-                  `);
-                }
+                      ), 0)
+                      ELSE txn_cgst_amount
+                    END,
+                    txn_sgst_amount = CASE
+                      WHEN COALESCE(txn_cgst_amount, 0) = 0 AND COALESCE(txn_sgst_amount, 0) = 0 AND COALESCE(txn_igst_amount, 0) = 0
+                      THEN COALESCE((
+                        SELECT ROUND(SUM(li.lineitem_sgst_amount), 2)
+                        FROM kb_lineitems li
+                        WHERE li.lineitem_txn_id = kb_transactions.txn_id
+                      ), 0)
+                      ELSE txn_sgst_amount
+                    END,
+                    txn_igst_amount = CASE
+                      WHEN COALESCE(txn_cgst_amount, 0) = 0 AND COALESCE(txn_sgst_amount, 0) = 0 AND COALESCE(txn_igst_amount, 0) = 0
+                      THEN COALESCE((
+                        SELECT ROUND(SUM(li.lineitem_igst_amount), 2)
+                        FROM kb_lineitems li
+                        WHERE li.lineitem_txn_id = kb_transactions.txn_id
+                      ), 0)
+                      ELSE txn_igst_amount
+                    END
+                  WHERE COALESCE(txn_tax_amount, 0) = 0
+                    AND EXISTS (
+                      SELECT 1 FROM kb_lineitems li
+                      WHERE li.lineitem_txn_id = kb_transactions.txn_id
+                        AND li.lineitem_tax_amount > 0
+                    );
+                `);
 
                 reconcileAllAfterImport(targetConn);
 

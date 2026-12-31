@@ -57,6 +57,13 @@ export function installWorkspaceLockGuard(): void {
       return originalHandle(channel, listener);
     }
     return originalHandle(channel, async (event: IpcMainInvokeEvent, ...args: any[]) => {
+      // Allow creating a brand-new isolated company from a Vyapar backup even from the fresh login screen
+      if (channel === 'migration:importVyp') {
+        const opts = args[0] as { conflictMode?: string } | undefined;
+        if (!opts?.conflictMode || opts.conflictMode === 'clean_company') {
+          return await listener(event, ...args);
+        }
+      }
       SecurityService.requireUnlockedWorkspace(channel);
       return await listener(event, ...args);
     });
