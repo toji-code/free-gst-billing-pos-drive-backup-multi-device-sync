@@ -83,6 +83,28 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
     }
   });
 
+  ipcMain.handle(
+    'migration:exportTallySplitFiles',
+    async (_, options: TallyExportOptions & { outputDir?: string }) => {
+      try {
+        let outputDir = String(options?.outputDir || '').trim();
+        if (!outputDir) {
+          const dlg = await dialog.showOpenDialog({
+            title: 'Select Folder for TallyPrime master.xml & voucher.xml',
+            properties: ['openDirectory', 'createDirectory'],
+          });
+          if (dlg.canceled || !dlg.filePaths?.[0]) {
+            return { success: false, canceled: true };
+          }
+          outputDir = dlg.filePaths[0];
+        }
+        return TallyXmlService.exportTallySplitFilesToFolder(outputDir, options);
+      } catch (err: any) {
+        return { success: false, error: err?.message || String(err) };
+      }
+    }
+  );
+
   ipcMain.handle('migration:importTallyXml', async (_, xmlContent: string) => {
     return await withMaintenanceLock('Tally Import', async () =>
       TallyXmlService.importTallyXml(xmlContent)

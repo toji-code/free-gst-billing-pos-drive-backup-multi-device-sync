@@ -1079,6 +1079,26 @@ export const TallyXmlWorkspace: React.FC<{
 
   const [exportMasters, setExportMasters] = useState(true);
   const [exportVouchers, setExportVouchers] = useState(true);
+  const [exportMode, setExportMode] = useState<'split' | 'single'>('split');
+  const [includeSales, setIncludeSales] = useState(true);
+  const [includePurchases, setIncludePurchases] = useState(true);
+  const [includeReceiptsPayments, setIncludeReceiptsPayments] = useState(true);
+  const [includeExpenses, setIncludeExpenses] = useState(true);
+  const [activePeriodMastersOnly, setActivePeriodMastersOnly] = useState(false);
+  const [splitSummary, setSplitSummary] = useState<{
+    outputDir: string;
+    masterPath: string;
+    voucherPath: string;
+    errorLogPath?: string;
+    stats: {
+      units: number;
+      ledgers: number;
+      stockItems: number;
+      vouchers: number;
+      vouchersByType: Record<string, number>;
+      skippedCount: number;
+    };
+  } | null>(null);
   const [startDate, setStartDate] = useState('2026-04-01');
   const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [exporting, setExporting] = useState(false);
@@ -1207,8 +1227,44 @@ export const TallyXmlWorkspace: React.FC<{
       <div>
         <h3 className="text-base font-bold">Export Company Books To TallyPrime XML</h3>
         <p className="text-xs text-muted-foreground">
-          Generates a compliant `&lt;ENVELOPE&gt;` XML workbook with Party Ledgers, Bank/Cash Accounts, Stock Items & Sales/Purchase/Receipt Vouchers.
+          Exports TallyPrime-ready XML with Currency, Godown, normalized GST Units, properly classified Sundry Debtors/Creditors/Indirect Expenses, full GST tags, IGST inter-state splits, real Cash/Bank ledgers & balanced double-entry vouchers.
         </p>
+      </div>
+
+      {/* Mode Selector: 2-File Split (Default / Recommended) vs Single Combined File */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setExportMode('split')}
+          className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+            exportMode === 'split'
+              ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+              : 'border-border hover:bg-secondary/40'
+          }`}
+        >
+          <div className="text-xs font-bold text-foreground">
+            Export into 2 Files (Master + Voucher)
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-0.5">
+            Recommended: creates <code>master.xml</code> + <code>voucher.xml</code> in one folder (Import → Masters first, then Transactions).
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => setExportMode('single')}
+          className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+            exportMode === 'single'
+              ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+              : 'border-border hover:bg-secondary/40'
+          }`}
+        >
+          <div className="text-xs font-bold text-foreground">
+            Export Single Combined XML
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-0.5">
+            Legacy single-file backup containing both Masters and Vouchers together.
+          </div>
+        </button>
       </div>
 
       <div>
@@ -1221,37 +1277,109 @@ export const TallyXmlWorkspace: React.FC<{
         />
       </div>
 
-      <div className="flex flex-wrap gap-4 text-xs">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
         <label className="inline-flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
-            checked={exportMasters}
-            onChange={(e) => setExportMasters(e.target.checked)}
+            checked={includeSales}
+            onChange={(e) => setIncludeSales(e.target.checked)}
           />
-          <span>Export Party, Bank & Stock Item Masters</span>
+          <span>Sales & Credit Notes</span>
         </label>
         <label className="inline-flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
-            checked={exportVouchers}
-            onChange={(e) => setExportVouchers(e.target.checked)}
+            checked={includePurchases}
+            onChange={(e) => setIncludePurchases(e.target.checked)}
           />
-          <span>Export Accounting Vouchers & Invoices</span>
+          <span>Purchases & Debit Notes</span>
+        </label>
+        <label className="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={includeReceiptsPayments}
+            onChange={(e) => setIncludeReceiptsPayments(e.target.checked)}
+          />
+          <span>Receipts & Payments</span>
+        </label>
+        <label className="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={includeExpenses}
+            onChange={(e) => setIncludeExpenses(e.target.checked)}
+          />
+          <span>Expenses</span>
+        </label>
+        <label className="inline-flex items-center gap-2 cursor-pointer col-span-2">
+          <input
+            type="checkbox"
+            checked={activePeriodMastersOnly}
+            onChange={(e) => setActivePeriodMastersOnly(e.target.checked)}
+          />
+          <span>Active-Period Masters Only (leaner XML)</span>
         </label>
       </div>
 
+      {exportMode === 'single' && (
+        <div className="flex flex-wrap gap-4 text-xs pt-1 border-t border-border">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={exportMasters}
+              onChange={(e) => setExportMasters(e.target.checked)}
+            />
+            <span>Include Masters</span>
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={exportVouchers}
+              onChange={(e) => setExportVouchers(e.target.checked)}
+            />
+            <span>Include Vouchers</span>
+          </label>
+        </div>
+      )}
+
       <Button
         variant="primary"
-        disabled={exporting || (!exportMasters && !exportVouchers)}
+        disabled={exporting || (exportMode === 'single' && !exportMasters && !exportVouchers)}
         onClick={async () => {
           setExporting(true);
+          setSplitSummary(null);
           try {
-            const res = await window.api.exportTallyXml({
-              exportMasters,
-              exportVouchers,
+            const commonOpts = {
+              exportMasters: exportMode === 'split' ? true : exportMasters,
+              exportVouchers: exportMode === 'split' ? true : exportVouchers,
               fromDate: startDate,
               toDate: endDate,
-            });
+              includeSales,
+              includePurchases,
+              includeReceiptsPayments,
+              includeExpenses,
+              activePeriodMastersOnly,
+            };
+            if (exportMode === 'split') {
+              const res = await window.api.exportTallySplitFiles(commonOpts);
+              if (res.canceled) return;
+              if (!res.success || !res.outputDir || !res.stats) {
+                onFeedback('error', res.error || 'Tally 2-file export failed.');
+                return;
+              }
+              setSplitSummary({
+                outputDir: res.outputDir,
+                masterPath: res.masterPath || '',
+                voucherPath: res.voucherPath || '',
+                errorLogPath: res.errorLogPath,
+                stats: res.stats,
+              });
+              onFeedback(
+                'success',
+                `Exported master.xml + voucher.xml (${res.stats.vouchers} vouchers) to ${res.outputDir}`
+              );
+              return;
+            }
+            const res = await window.api.exportTallyXml(commonOpts);
             if (!res.success || !res.xml) {
               onFeedback('error', res.error || 'Tally export failed.');
               return;
@@ -1274,8 +1402,43 @@ export const TallyXmlWorkspace: React.FC<{
         ) : (
           <Download className="w-4 h-4 mr-1.5" />
         )}
-        Generate & Save TallyPrime XML
+        {exportMode === 'split'
+          ? 'Export into 2 Files (master.xml + voucher.xml)'
+          : 'Generate & Save Combined TallyPrime XML'}
       </Button>
+
+      {splitSummary && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2.5 text-xs">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="font-bold text-emerald-700 dark:text-emerald-300">
+              Exported TallyPrime 2-File Package
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-[11px]"
+              onClick={() => window.api.openBackupFolder(splitSummary.masterPath)}
+            >
+              Open Folder
+            </Button>
+          </div>
+          <div className="text-muted-foreground">
+            Folder: <span className="font-mono text-foreground">{splitSummary.outputDir}</span>
+          </div>
+          <div className="flex flex-wrap gap-3 text-[11px]">
+            <span>Units: <strong>{splitSummary.stats.units}</strong></span>
+            <span>Ledgers: <strong>{splitSummary.stats.ledgers}</strong></span>
+            <span>Stock Items: <strong>{splitSummary.stats.stockItems}</strong></span>
+            <span>Vouchers: <strong>{splitSummary.stats.vouchers}</strong></span>
+          </div>
+          {splitSummary.errorLogPath && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-300 text-[11px]">
+              Skipped <strong>{splitSummary.stats.skippedCount}</strong> zero-amount / itemless voucher(s). See{' '}
+              <code>tally-export-error-log.txt</code> in the output folder.
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

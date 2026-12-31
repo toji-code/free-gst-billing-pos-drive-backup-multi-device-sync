@@ -194,20 +194,41 @@ export class TallyXmlService {
   public static exportTallyXmlSplit(
     options: TallyExportOptions,
     explicitConn?: SQLiteConnection
-  ): { mastersXml: string; vouchersXml: string } {
+  ): { mastersXml: string; vouchersXml: string; warnings: any[]; errorLogText: string; stats: any } {
     const conn = explicitConn || getDatabaseConnection();
-    let companyName = 'My Business Enterprise';
-    try {
-      const firm = conn.prepare('SELECT firm_name FROM kb_firms LIMIT 1').get() as any;
-      if (firm?.firm_name) companyName = firm.firm_name;
-    } catch {
-      // ignore
-    }
-    const { masterMessages, voucherMessages } = this.buildTallyExportMessages(options, conn);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { buildTallyPrimeExport } = require('./tally-export-builder');
+    const built = buildTallyPrimeExport(conn, {
+      ...options,
+      exportMasters: true,
+      exportVouchers: true,
+    });
     return {
-      mastersXml: this.wrapEnvelope(companyName, 'All Masters', masterMessages),
-      vouchersXml: this.wrapEnvelope(companyName, 'Vouchers', voucherMessages),
+      mastersXml: built.mastersXml,
+      vouchersXml: built.vouchersXml,
+      warnings: built.warnings,
+      errorLogText: built.errorLogText,
+      stats: built.stats,
     };
+  }
+
+  /**
+   * Writes 2-file TallyPrime export (master.xml + voucher.xml + optional tally-export-error-log.txt)
+   * directly into outputDir.
+   */
+  public static exportTallySplitFilesToFolder(
+    outputDir: string,
+    options: TallyExportOptions,
+    explicitConn?: SQLiteConnection
+  ) {
+    const conn = explicitConn || getDatabaseConnection();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { writeTallySplitFilesToFolder } = require('./tally-export-builder');
+    return writeTallySplitFilesToFolder(conn, outputDir, {
+      ...options,
+      exportMasters: true,
+      exportVouchers: true,
+    });
   }
 
   /**
@@ -215,18 +236,10 @@ export class TallyXmlService {
    */
   public static exportTallyXml(options: TallyExportOptions, explicitConn?: SQLiteConnection): string {
     const conn = explicitConn || getDatabaseConnection();
-
-    // Get company profile name
-    let companyName = 'My Business Enterprise';
-    try {
-      const firm = conn.prepare('SELECT firm_name FROM kb_firms LIMIT 1').get() as any;
-      if (firm?.firm_name) companyName = firm.firm_name;
-    } catch {
-      // ignore
-    }
-
-    const { masterMessages, voucherMessages } = this.buildTallyExportMessages(options, conn);
-    return this.wrapEnvelope(companyName, 'All Masters and Vouchers', [...masterMessages, ...voucherMessages]);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { buildTallyPrimeExport } = require('./tally-export-builder');
+    const built = buildTallyPrimeExport(conn, options);
+    return built.combinedXml;
   }
 
   private static buildTallyExportMessages(

@@ -276,6 +276,9 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('migration:progress', handler);
   },
   exportTallyXml: (options: any) => ipcRenderer.invoke('migration:exportTallyXml', options),
+  exportTallySplitFiles: (options: any) => ipcRenderer.invoke('migration:exportTallySplitFiles', options),
+  exportTallyMastersXmlFile: (outputPath: string) =>
+    ipcRenderer.invoke('migration:exportTallyMastersXmlFile', outputPath),
   importTallyXml: (xmlContent: string) => ipcRenderer.invoke('migration:importTallyXml', xmlContent),
   importTallyXmlFile: (filePath: string) => ipcRenderer.invoke('migration:importTallyXmlFile', filePath),
   saveTallyExportToFile: (filePath: string, xmlContent: string) =>

@@ -99,6 +99,12 @@ export interface TallyExportOptions {
   exportVouchers: boolean;
   fromDate?: string;
   toDate?: string;
+  includeSales?: boolean;
+  includePurchases?: boolean;
+  includeReceiptsPayments?: boolean;
+  includeExpenses?: boolean;
+  includeOpeningBalances?: boolean;
+  activePeriodMastersOnly?: boolean;
 }
 
 export interface TallyImportResult {

@@ -459,6 +459,24 @@ export interface ElectronAPI {
     cb: (payload: { stage: string; percent: number; detail: string }) => void
   ) => () => void;
   exportTallyXml: (options: TallyExportOptions) => Promise<{ success: boolean; xml: string; error?: string }>;
+  exportTallySplitFiles: (options: TallyExportOptions & { outputDir?: string }) => Promise<{
+    success: boolean;
+    canceled?: boolean;
+    outputDir?: string;
+    masterPath?: string;
+    voucherPath?: string;
+    errorLogPath?: string;
+    stats?: {
+      units: number;
+      ledgers: number;
+      stockItems: number;
+      vouchers: number;
+      vouchersByType: Record<string, number>;
+      skippedCount: number;
+    };
+    error?: string;
+  }>;
+  exportTallyMastersXmlFile: (outputPath: string) => Promise<{ success: boolean; filePath?: string; error?: string }>;
   importTallyXml: (xmlContent: string) => Promise<TallyImportResult>;
   importTallyXmlFile: (filePath: string) => Promise<TallyImportResult>;
   saveTallyExportToFile: (filePath: string, xmlContent: string) => Promise<{ success: boolean; filePath?: string; error?: string }>;

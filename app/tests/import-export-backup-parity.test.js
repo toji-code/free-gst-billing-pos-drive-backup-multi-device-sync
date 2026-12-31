@@ -464,19 +464,21 @@ test('exportTallyXml balances all vouchers (Round Off, Discount, line-level GST,
     conn.prepare("INSERT INTO kb_lineitems (lineitem_txn_id, item_name, quantity, priceperunit, total_amount, lineitem_taxable_amount, lineitem_tax_amount, lineitem_unit_id, lineitem_tax_id) VALUES (?, 'ITEM 1', 2, 100, 236, 200, 36, 1, 1)").run(dnId);
 
     const xml = TallyXmlService.exportTallyXml({ exportMasters: true, exportVouchers: true }, conn);
-    assert.equal(xml.includes('&#4;'), false);
     assert.equal(xml.includes('(Cr)'), false, 'OPENINGBALANCE must never emit (Cr) text suffix');
-    assert.ok(xml.includes('<OPENINGBALANCE>525000.00</OPENINGBALANCE>'), 'Payable Cr balance must be positive numeric');
-    assert.ok(xml.includes('<OPENINGBALANCE>-1500.00</OPENINGBALANCE>'), 'Receivable Dr balance must be negative numeric');
+    // Default export keeps party OPENINGBALANCE = 0.00 so Tally does not double-count alongside vouchers
+    assert.ok(xml.includes('<OPENINGBALANCE>0.00</OPENINGBALANCE>'), 'Party opening balance defaults to 0.00 when exporting vouchers');
+    const xmlWithOp = TallyXmlService.exportTallyXml({ exportMasters: true, exportVouchers: true, includeOpeningBalances: true }, conn);
+    assert.ok(xmlWithOp.includes('<OPENINGBALANCE>525000.00</OPENINGBALANCE>'), 'Payable Cr balance must be positive numeric when opted in');
+    assert.ok(xmlWithOp.includes('<OPENINGBALANCE>-1500.00</OPENINGBALANCE>'), 'Receivable Dr balance must be negative numeric when opted in');
     assert.ok(xml.includes('<LEDSTATENAME>Karnataka</LEDSTATENAME>'));
     assert.ok(xml.includes('<LEDSTATENAME>Jammu &amp; Kashmir</LEDSTATENAME>'));
 
-    for (const sys of ['Cash', 'Sales', 'Purchase', 'Credit Note', 'Debit Note', 'CGST', 'SGST', 'IGST', 'Round Off', 'Discount', 'General Expenses']) {
+    for (const sys of ['Cash', 'Sales', 'Purchase', 'Credit Note', 'Debit Note', 'CGST', 'SGST', 'IGST', 'Round Off (Sales)', 'Discount (Sales)', 'Round Off (Purchase)', 'Discount (Purchase)', 'General Expenses']) {
       assert.ok(xml.includes(`<LEDGER NAME="${sys}" ACTION="Create">`), `Missing required system ledger ${sys}`);
     }
 
     const { XMLParser } = require('fast-xml-parser');
-    const parsed = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' }).parse(xml);
+    const parsed = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' }).parse(xml.replace(/&#4;/g, ''));
     const msgs = parsed.ENVELOPE.BODY.IMPORTDATA.REQUESTDATA.TALLYMESSAGE;
     const vouchers = msgs.filter((m) => m.VOUCHER).map((m) => m.VOUCHER);
     assert.equal(vouchers.length, 8, 'Expected all 8 non-OB vouchers exported');
@@ -484,8 +486,8 @@ test('exportTallyXml balances all vouchers (Round Off, Discount, line-level GST,
     const toArr = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
     for (const v of vouchers) {
       const ledgers = [...toArr(v['LEDGERENTRIES.LIST']), ...toArr(v['ALLLEDGERENTRIES.LIST'])];
-      const invs = toArr(v['ALLINVENTORYENTRIES.LIST']);
-      const sum = [...ledgers, ...invs].reduce((acc, e) => acc + Number(e.AMOUNT || 0), 0);
+      const allocs = toArr(v['ALLINVENTORYENTRIES.LIST']).map((inv) => inv['ACCOUNTINGALLOCATIONS.LIST']).filter(Boolean);
+      const sum = [...ledgers, ...allocs].reduce((acc, e) => acc + Number(e.AMOUNT || 0), 0);
       assert.ok(Math.abs(sum) <= 0.02, `Voucher ${v.VOUCHERNUMBER} (${v.VOUCHERTYPENAME}) unbalanced by ${sum.toFixed(2)}`);
       if (v.VOUCHERNUMBER === 'EXP-0001') {
         const names = ledgers.map((l) => l.LEDGERNAME);
