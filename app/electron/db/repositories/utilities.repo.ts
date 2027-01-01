@@ -3,6 +3,7 @@ import { roundMoney } from '../../../src/utils/money';
 import path from 'path';
 import * as XLSX from 'xlsx';
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import { SQL_TXN_TOTAL } from '../accounting-metrics';
 import {
   applyWarehouseStockDelta,
   getPrimaryStoreId,
@@ -1875,12 +1876,12 @@ export class UtilitiesRepository {
       .prepare(
         `
         SELECT COALESCE(SUM(
-          CASE WHEN txn_type IN (1, 101) THEN (txn_cash_amount + txn_balance_amount)
-               WHEN txn_type = 21 THEN -(txn_cash_amount + txn_balance_amount)
+          CASE WHEN t.txn_type IN (1, 101) THEN ${SQL_TXN_TOTAL('t')}
+               WHEN t.txn_type = 21 THEN -(${SQL_TXN_TOTAL('t')})
                ELSE 0 END
         ), 0.0) AS total_sales
-        FROM kb_transactions
-        WHERE txn_type IN (1, 101, 21) AND txn_status != 4 AND SUBSTR(txn_date, 1, 10) <= ?
+        FROM kb_transactions t
+        WHERE t.txn_type IN (1, 101, 21) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0 AND SUBSTR(t.txn_date, 1, 10) <= ?
       `
       )
       .get(closingDate) as any;
@@ -1889,12 +1890,12 @@ export class UtilitiesRepository {
       .prepare(
         `
         SELECT COALESCE(SUM(
-          CASE WHEN txn_type = 2 THEN (txn_cash_amount + txn_balance_amount)
-               WHEN txn_type = 23 THEN -(txn_cash_amount + txn_balance_amount)
+          CASE WHEN t.txn_type = 2 THEN ${SQL_TXN_TOTAL('t')}
+               WHEN t.txn_type = 23 THEN -(${SQL_TXN_TOTAL('t')})
                ELSE 0 END
         ), 0.0) AS total_purchases
-        FROM kb_transactions
-        WHERE txn_type IN (2, 23) AND txn_status != 4 AND SUBSTR(txn_date, 1, 10) <= ?
+        FROM kb_transactions t
+        WHERE t.txn_type IN (2, 23) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0 AND SUBSTR(t.txn_date, 1, 10) <= ?
       `
       )
       .get(closingDate) as any;
@@ -1902,9 +1903,9 @@ export class UtilitiesRepository {
     const expensesRow = conn
       .prepare(
         `
-        SELECT COALESCE(SUM(CASE WHEN txn_total_amount > 0 THEN txn_total_amount ELSE (txn_cash_amount + txn_balance_amount) END), 0.0) AS total_expenses
-        FROM kb_transactions
-        WHERE txn_type = 7 AND txn_status != 4 AND SUBSTR(txn_date, 1, 10) <= ?
+        SELECT COALESCE(SUM(${SQL_TXN_TOTAL('t')}), 0.0) AS total_expenses
+        FROM kb_transactions t
+        WHERE t.txn_type = 7 AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0 AND SUBSTR(t.txn_date, 1, 10) <= ?
       `
       )
       .get(closingDate) as any;

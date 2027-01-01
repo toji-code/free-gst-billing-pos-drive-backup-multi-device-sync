@@ -1,4 +1,5 @@
 import { getDatabaseConnection } from '../connection';
+import { SQL_TXN_TOTAL } from '../accounting-metrics';
 import { SearchResultItem } from '../../../src/types/search';
 
 export class SearchRepository {
@@ -87,7 +88,7 @@ export class SearchRepository {
       const txns = conn
         .prepare(`
           SELECT t.txn_id, t.txn_ref_number_char, t.txn_type, t.txn_sub_type, t.txn_date, 
-                 t.txn_cash_amount, t.txn_balance_amount, p.full_name as party_name
+                 ${SQL_TXN_TOTAL('t')} as txn_total_amount, p.full_name as party_name
           FROM kb_transactions t
           LEFT JOIN kb_names p ON t.txn_name_id = p.name_id
           WHERE t.txn_ref_number_char LIKE ? 
@@ -99,7 +100,7 @@ export class SearchRepository {
         .all(pattern, pattern, pattern) as any[];
 
       for (const tx of txns) {
-        const total = (Number(tx.txn_cash_amount) || 0) + (Number(tx.txn_balance_amount) || 0);
+        const total = Number(tx.txn_total_amount) || 0;
         let typeName = 'Invoice';
         let targetRoute = 'sales';
 

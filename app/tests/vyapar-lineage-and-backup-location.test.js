@@ -354,6 +354,20 @@ test('Pre-v1.0.15 loose ends: global search name_type!=4, VYAPAR T&C prefix, Sto
     const vypSrc = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services', 'vyp-migration.service.ts'), 'utf8');
     assert.ok(vypSrc.includes("'VYAPAR.SALEINVOICETERMSANDCONDITIONS'"));
     assert.ok(vypSrc.includes("'VYAPAR.TERMSANDCONDITIONS'"));
+
+    // Stage 1 SSOT regression: settled credit Sale/Purchase (txn_cash_amount=0, txn_balance_amount=0, txn_total_amount=14399)
+    conn.prepare("INSERT OR IGNORE INTO kb_firms (firm_id, firm_name) VALUES (1, 'Test Firm')").run();
+    conn.prepare(`
+      INSERT INTO kb_transactions (
+        txn_id, txn_firm_id, txn_name_id, txn_type, txn_date, txn_ref_number_char,
+        txn_cash_amount, txn_balance_amount, txn_total_amount, txn_status, is_deleted
+      ) VALUES (9001, 1, 11, 2, '2026-12-20', 'SETTLED-PUR-80919', 0, 0, 14399, 3, 0)
+    `).run();
+    const txHits = SearchService.searchTransactions(conn, { query: 'SETTLED-PUR-80919' });
+    assert.equal(txHits.length, 1, 'SearchService.searchTransactions must find settled credit bill');
+    assert.equal(txHits[0].totalAmount, 14399, 'Settled credit bill must return txn_total_amount=14399, NOT 0');
+    const amtHits = SearchService.searchTransactions(conn, { query: '14399' });
+    assert.ok(amtHits.some((t) => t.refNumber === 'SETTLED-PUR-80919'), 'Amount LIKE search must match canonical SQL_TXN_TOTAL');
   } finally {
     if (conn) conn.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -923,10 +923,7 @@ export class ReportsRepository {
             WHEN t.txn_type = 7 THEN COALESCE(ec.category_name, 'General Expense')
             ELSE COALESCE(n.full_name, 'Cash / Direct')
           END as party_name,
-          CASE
-            WHEN t.txn_type = 7 AND t.txn_total_amount > 0 THEN t.txn_total_amount
-            ELSE (t.txn_cash_amount + t.txn_balance_amount)
-          END as amount,
+          ${SQL_TXN_TOTAL('t')} as amount,
           t.txn_status as status
         FROM kb_transactions t
         LEFT JOIN kb_names n ON t.txn_name_id = n.name_id
@@ -945,10 +942,7 @@ export class ReportsRepository {
           t.txn_type,
           t.txn_ref_number_char as ref_number,
           COALESCE(ec.category_name, 'General Expense') as party_name,
-          CASE
-            WHEN t.txn_total_amount > 0 THEN t.txn_total_amount
-            ELSE (t.txn_cash_amount + t.txn_balance_amount)
-          END as amount,
+          ${SQL_TXN_TOTAL('t')} as amount,
           t.txn_status as status
         FROM kb_transactions t
         LEFT JOIN kb_expense_categories ec ON t.expense_category_id = ec.category_id
@@ -1822,7 +1816,7 @@ export class ReportsRepository {
         n.name_id as partyId,
         n.full_name as partyName,
         COALESCE(n.phone_number, '') as phone,
-        COALESCE(SUM(t.txn_cash_amount + t.txn_balance_amount), 0.0) as totalSales,
+        COALESCE(SUM(${SQL_TXN_TOTAL('t')}), 0.0) as totalSales,
         COUNT(t.txn_id) as invoiceCount,
         ${isPurchase ? 'ABS(MIN(0, COALESCE(n.amount, 0.0)))' : 'MAX(0, COALESCE(n.amount, 0.0))'} as receivableBalance
       FROM kb_names n

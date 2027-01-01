@@ -1,4 +1,5 @@
 import type { SQLiteConnection } from '../db/connection';
+import { SQL_TXN_TOTAL } from '../db/accounting-metrics';
 import { normalizeTokens, scoreSearchMatch } from './search-tokenizer';
 
 export interface SearchItemResult {
@@ -577,9 +578,14 @@ export class SearchService {
       matchRank: rank,
     });
 
+    const hasTotalCol = tableHasColumn(db, 'kb_transactions', 'txn_total_amount');
+    const totalExpr = hasTotalCol
+      ? SQL_TXN_TOTAL('t')
+      : '(COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0))';
+
     const baseSelect = `
       SELECT t.txn_id, t.txn_ref_number_char, t.txn_date, t.txn_type,
-             (COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) AS txn_total_amount,
+             ${totalExpr} AS txn_total_amount,
              COALESCE(t.txn_description, '') AS txn_description,
              COALESCE(n.full_name, '') AS party_name
       FROM kb_transactions t
@@ -640,7 +646,7 @@ export class SearchService {
              OR COALESCE(n.phone_number, '') LIKE ?
              OR LOWER(COALESCE(t.txn_ref_number_char, '')) LIKE LOWER(?)
              OR LOWER(COALESCE(t.txn_description, '')) LIKE LOWER(?)
-             OR CAST(ROUND(COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0), 2) AS TEXT) LIKE ?
+             OR CAST(ROUND(${totalExpr}, 2) AS TEXT) LIKE ?
            )
            ${typeFilter}
            ORDER BY t.txn_date DESC
