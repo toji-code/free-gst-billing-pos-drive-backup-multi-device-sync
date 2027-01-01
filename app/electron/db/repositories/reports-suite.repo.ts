@@ -1,4 +1,5 @@
 import { SQLiteConnection } from '../connection';
+import { resolveDisplayPaymentMode } from '../accounting-metrics';
 import { LedgerRepository } from './ledger.repo';
 import { BankingRepository } from './banking.repo';
 import {
@@ -437,14 +438,14 @@ export class ReportsSuiteBuilder {
         partyGstin: r.party_gstin || 'Unregistered',
         supplierBillNo: r.supplier_bill_no || '—',
         itcStatus: Number(r.itc_eligible) === 1 ? 'Eligible' : 'Ineligible',
-        paymentMode: r.payment_mode,
+        paymentMode: resolveDisplayPaymentMode(r.cash_amount, r.balance_amount, r.payment_mode),
         taxable,
         cgst,
         sgst,
         igst,
         tax,
         total,
-        settled: round2(r.cash_amount),
+        settled: Math.max(round2(r.cash_amount), Math.max(0, round2(total - Math.max(0, round2(r.balance_amount))))),
         balance: round2(r.balance_amount),
         status: statusText,
       };
@@ -467,8 +468,7 @@ export class ReportsSuiteBuilder {
     const columns: ReportColumnDef[] = opts.isPurchase
       ? [
           { key: 'date', label: 'Date', format: 'date', sortable: true },
-          { key: 'refNo', label: 'Bill #', sortable: true },
-          { key: 'supplierBillNo', label: 'Supplier Inv #', sortable: true },
+          { key: 'refNo', label: 'Bill / Inv #', sortable: true },
           { key: 'partyName', label: opts.partyLabel, sortable: true },
           { key: 'partyGstin', label: 'GSTIN', sortable: true },
           { key: 'paymentMode', label: 'Mode', sortable: true },

@@ -950,8 +950,10 @@ function _buildContextAnalyticsInner(
 
     for (const t of txns) {
       const amt = Number(t.txn_total_amount) || Number(t.txn_cash_amount || 0) + Number(t.txn_balance_amount || 0);
-      const cash = Number(t.txn_cash_amount || 0);
-      const bal = Number(t.txn_balance_amount || 0);
+      const rawCash = Number(t.txn_cash_amount || 0);
+      const bal = Math.max(0, Number(t.txn_balance_amount || 0));
+      // Canonical settled/paid amount includes linked Payment-In/Payment-Out settlements
+      const cash = Math.max(rawCash, Math.max(0, amt - bal));
       totalVal += amt;
       totalCash += cash;
       totalBal += bal;

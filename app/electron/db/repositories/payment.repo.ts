@@ -974,6 +974,10 @@ export class PaymentRepository {
     if (Number.isFinite(rawLimit) && rawLimit > 0) {
       limitSql = ' LIMIT ? OFFSET ?';
       params.push(Math.min(5000, Math.floor(rawLimit)), Math.max(0, Number.isFinite(rawOffset) ? Math.floor(rawOffset) : 0));
+    } else if (filter?.txn_type) {
+      // Filtered single-direction Payment-In / Payment-Out list loads full active set (up to 5,000)
+      // so KPIs and voucher counts never truncate at 500 across combined In+Out!
+      limitSql = ' LIMIT 5000';
     } else if (!filter?.start_date && !filter?.end_date && !filter?.party_id) {
       limitSql = ' LIMIT 500';
     }

@@ -119,7 +119,7 @@ export const PaymentInView: React.FC = () => {
   const [editingPaymentId, setEditingPaymentId] = useState<number | null>(null);
 
   useEffect(() => {
-    loadPayments();
+    loadPayments({ txn_type: 3 });
     loadParties();
     loadAccounts();
   }, [loadPayments, loadParties, loadAccounts]);
@@ -373,7 +373,7 @@ export const PaymentInView: React.FC = () => {
         setIsModalOpen(false);
         setEditingPaymentId(null);
         setManualAllocations({});
-        await loadPayments();
+        await loadPayments({ txn_type: 3 });
         restoreAfterOverlay(savedId);
         const appSettings = useAppSettingsStore.getState().settings;
         if (wasNew && shouldAutoTriggerTxnMessage('msg_trigger_payment_in', appSettings)) {
@@ -425,7 +425,7 @@ export const PaymentInView: React.FC = () => {
   const handleDelete = async (txnId: number) => {
     if (window.confirm('Are you sure you want to delete this payment receipt? Ledger balances will be rolled back.')) {
       await deletePayment(txnId);
-      loadPayments();
+      loadPayments({ txn_type: 3 });
     }
   };
 
@@ -459,7 +459,7 @@ export const PaymentInView: React.FC = () => {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => loadPayments()}
+              onClick={() => loadPayments({ txn_type: 3 })}
               disabled={loading}
               className="h-9 px-3 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center justify-center"
               title="Refresh"

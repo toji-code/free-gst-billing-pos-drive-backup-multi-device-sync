@@ -1,6 +1,7 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { roundMoney } from '../../../src/utils/money';
 import { BankingRepository } from './banking.repo';
+import { PARTY_BALANCE_EPSILON, SQL_BILL_SETTLED_AMOUNT, SQL_TXN_TOTAL } from '../accounting-metrics';
 import { LedgerRepository } from './ledger.repo';
 import {
   cleanYMD,
@@ -759,10 +760,10 @@ export class ReportsRepository {
     const partyBalances = conn
       .prepare(`
         SELECT 
-          COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0.0) as receivables,
-          COALESCE(SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END), 0.0) as payables,
-          COUNT(CASE WHEN amount > 0 THEN 1 END) as party_count_rec,
-          COUNT(CASE WHEN amount < 0 THEN 1 END) as party_count_pay,
+          COALESCE(SUM(CASE WHEN amount > ${PARTY_BALANCE_EPSILON} THEN amount ELSE 0 END), 0.0) as receivables,
+          COALESCE(SUM(CASE WHEN amount < -${PARTY_BALANCE_EPSILON} THEN ABS(amount) ELSE 0 END), 0.0) as payables,
+          COUNT(CASE WHEN amount > ${PARTY_BALANCE_EPSILON} THEN 1 END) as party_count_rec,
+          COUNT(CASE WHEN amount < -${PARTY_BALANCE_EPSILON} THEN 1 END) as party_count_pay,
           COUNT(CASE WHEN name_type IN (1, 3) THEN 1 END) as cust_cnt,
           COUNT(CASE WHEN name_type IN (2, 3) THEN 1 END) as supp_cnt
         FROM kb_names
@@ -1482,9 +1483,9 @@ export class ReportsRepository {
     // 1. Annual KPIs
     const annualRow = conn.prepare(`
       SELECT 
-        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN (t.txn_cash_amount + t.txn_balance_amount) WHEN t.txn_type = ? THEN -(t.txn_cash_amount + t.txn_balance_amount) ELSE 0 END), 0.0) as primary_this_year,
+        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN ${SQL_TXN_TOTAL('t')} WHEN t.txn_type = ? THEN -${SQL_TXN_TOTAL('t')} ELSE 0 END), 0.0) as primary_this_year,
         COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN t.txn_tax_amount ELSE 0 END), 0.0) as tax_this_year,
-        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN t.txn_cash_amount ELSE 0 END), 0.0) as cash_this_year,
+        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN ${SQL_BILL_SETTLED_AMOUNT('t')} ELSE 0 END), 0.0) as cash_this_year,
         COUNT(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN 1 END) as total_invoices
       FROM kb_transactions t
       WHERE t.txn_type IN (${primaryTypesSql}, ?) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
@@ -1525,9 +1526,9 @@ export class ReportsRepository {
     // 2. Selected Period KPIs
     const periodRow = conn.prepare(`
       SELECT 
-        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN (t.txn_cash_amount + t.txn_balance_amount) WHEN t.txn_type = ? THEN -(t.txn_cash_amount + t.txn_balance_amount) ELSE 0 END), 0.0) as period_primary,
+        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN ${SQL_TXN_TOTAL('t')} WHEN t.txn_type = ? THEN -${SQL_TXN_TOTAL('t')} ELSE 0 END), 0.0) as period_primary,
         COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN t.txn_tax_amount ELSE 0 END), 0.0) as period_tax,
-        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN t.txn_cash_amount ELSE 0 END), 0.0) as period_cash,
+        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN ${SQL_BILL_SETTLED_AMOUNT('t')} ELSE 0 END), 0.0) as period_cash,
         COUNT(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN 1 END) as period_invoices
       FROM kb_transactions t
       WHERE t.txn_type IN (${primaryTypesSql}, ?) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
@@ -1576,7 +1577,7 @@ export class ReportsRepository {
 
     const prevRow = conn.prepare(`
       SELECT 
-        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN (t.txn_cash_amount + t.txn_balance_amount) WHEN t.txn_type = ? THEN -(t.txn_cash_amount + t.txn_balance_amount) ELSE 0 END), 0.0) as prev_val
+        COALESCE(SUM(CASE WHEN t.txn_type IN (${primaryTypesSql}) THEN ${SQL_TXN_TOTAL('t')} WHEN t.txn_type = ? THEN -${SQL_TXN_TOTAL('t')} ELSE 0 END), 0.0) as prev_val
       FROM kb_transactions t
       WHERE t.txn_type IN (${primaryTypesSql}, ?) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
         AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)

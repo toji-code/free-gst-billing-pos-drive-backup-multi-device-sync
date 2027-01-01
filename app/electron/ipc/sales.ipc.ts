@@ -77,9 +77,9 @@ export function registerSalesIPC(): void {
     }
   });
 
-  ipcMain.handle('sales:stats', async () => {
+  ipcMain.handle('sales:stats', async (_, filter?: SalesFilter) => {
     try {
-      return repo.getSalesSummaryStats();
+      return repo.getSalesSummaryStats(filter);
     } catch (err: any) {
       console.error('[IPC] sales:stats error:', err);
       return {

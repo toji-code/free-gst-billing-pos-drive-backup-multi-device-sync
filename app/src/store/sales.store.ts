@@ -30,7 +30,7 @@ interface SalesState {
   error: string | null;
 
   loadTransactions: () => Promise<void>;
-  loadStats: () => Promise<void>;
+  loadStats: (filterOverride?: SalesFilter) => Promise<void>;
   loadPaymentTypes: () => Promise<void>;
   selectTransaction: (txn: SalesTransaction | null) => void;
   setFilter: (newFilter: Partial<SalesFilter>) => void;
@@ -80,9 +80,10 @@ export const useSalesStore = create<SalesState>((set, get) => ({
     }
   },
 
-  loadStats: async () => {
+  loadStats: async (filterOverride?: SalesFilter) => {
     try {
-      const stats = await window.api.getSalesStats();
+      const f = filterOverride ?? { ...get().filter, txn_type: get().activeDocType };
+      const stats = await window.api.getSalesStats(f);
       set({ stats });
     } catch (err) {
       console.error('[SalesStore] loadStats error:', err);

@@ -28,7 +28,7 @@ interface PurchaseState {
   error: string | null;
 
   loadTransactions: () => Promise<void>;
-  loadStats: () => Promise<void>;
+  loadStats: (filterOverride?: PurchaseFilter) => Promise<void>;
   loadPaymentTypes: () => Promise<void>;
   selectTransaction: (txn: PurchaseTransaction | null) => void;
   setFilter: (newFilter: Partial<PurchaseFilter>) => void;
@@ -78,9 +78,10 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
     }
   },
 
-  loadStats: async () => {
+  loadStats: async (filterOverride?: PurchaseFilter) => {
     try {
-      const stats = await window.api.getPurchaseStats();
+      const f = filterOverride ?? { ...get().filter, txn_type: get().activeDocType };
+      const stats = await window.api.getPurchaseStats(f);
       set({ stats });
     } catch (err) {
       console.error('[PurchaseStore] loadStats error:', err);

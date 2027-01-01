@@ -77,9 +77,9 @@ export function registerPurchaseIPC(): void {
     }
   });
 
-  ipcMain.handle('purchase:stats', async () => {
+  ipcMain.handle('purchase:stats', async (_event, filter?: PurchaseFilter) => {
     try {
-      return purchaseRepo.getPurchaseSummaryStats();
+      return purchaseRepo.getPurchaseSummaryStats(filter);
     } catch (err: any) {
       console.error('[IPC] purchase:stats error:', err);
       throw err;

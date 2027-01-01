@@ -48,6 +48,7 @@ import {
   TXN_STATUS_PARTIAL,
 } from '../../../src/types/transaction';
 import { SettingsRepository } from './settings.repo';
+import { isPaymentModeStubAccount } from '../accounting-metrics';
 import {
   deleteJournalEntriesWhere,
   deleteJournalsByReference,
@@ -202,16 +203,10 @@ export class BankingRepository {
 
     let amt = 0;
     if (isBillOrReturnType) {
-      // Subtract linked Payment-In/Payment-Out allocations because paymentRepo increments
-      // inv.txn_cash_amount when settling an invoice/bill, and the Payment-In/Out voucher itself
-      // already posts its cash flow separately.
-      const basePaid =
-        rawCash > 0
-          ? rawCash
-          : payType === 1 && status === 3 && rawBalance <= 0.01 && rawTotal > 0
-          ? rawTotal
-          : 0;
-      amt = Math.max(0, subMoney(basePaid, linkedSettled));
+      // STRICT SSOT: Cash/Bank drawer moves ONLY by actual billing-time txn_cash_amount > 0.
+      // NEVER substitute txn_total_amount when txn_cash_amount = 0 and txn_status = 3,
+      // because linked Payment-In / Payment-Out vouchers already carry that settlement flow!
+      amt = Math.max(0, subMoney(rawCash, linkedSettled));
     } else if (rawCash > 0) {
       amt = rawCash;
     } else if (
@@ -367,7 +362,7 @@ export class BankingRepository {
     for (const row of activeIds) {
       this.syncAccountBalanceFromLedger(Number(row.account_id));
     }
-    const rows = conn
+    const rows = (conn
       .prepare(`
         SELECT 
           account_id,
@@ -386,7 +381,7 @@ export class BankingRepository {
         WHERE is_active = 1
         ORDER BY is_default DESC, account_id ASC
       `)
-      .all() as any[];
+      .all() as any[]).filter((r) => Number(r.account_id) === 1 || Number(r.account_type) === 2 || !isPaymentModeStubAccount(r.account_name || r.account_display_name, r.account_type));
 
     return rows.map((r) => ({
       account_id: r.account_id,
@@ -886,7 +881,8 @@ export class BankingRepository {
       `)
       .get() as any;
     const cashId = cashAcc?.account_id ? Number(cashAcc.account_id) : 1;
-    const stmt = cashAcc?.account_id ? this.getAccountStatement(cashId) : null;
+    // Pass high limit internally so Cash Register KPIs aggregate 100% of entries (never truncated to LIMIT 200!)
+    const stmt = cashAcc?.account_id ? this.getAccountStatement(cashId, { limit: 50000, offset: 0 }) : null;
     const cashInHandBalance = stmt ? stmt.closingBalance : 0;
 
     let totalCashSalesAndPos = 0;
@@ -1615,7 +1611,7 @@ export class BankingRepository {
     const newestFirst = filtered.reverse();
     const totalCount = newestFirst.length;
     const rawLimit = filter?.limit != null && Number(filter.limit) > 0 ? Math.floor(Number(filter.limit)) : 200;
-    const limit = Math.min(rawLimit, 5000);
+    const limit = Math.min(rawLimit, 100000);
     const offset = Math.max(0, Math.floor(Number(filter?.offset || 0)));
     const pagedEntries = newestFirst.slice(offset, offset + limit);
 

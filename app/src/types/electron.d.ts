@@ -290,7 +290,7 @@ export interface ElectronAPI {
   getSalesTransaction: (id: number) => Promise<SalesTransaction | null>;
   convertSalesTransaction: (sourceId: number, targetType: number) => Promise<{ success: boolean; transaction?: SalesTransaction; error?: string }>;
   cancelSalesTransaction: (id: number) => Promise<{ success: boolean; error?: string }>;
-  getSalesStats: () => Promise<SalesSummaryStats>;
+  getSalesStats: (filter?: SalesFilter) => Promise<SalesSummaryStats>;
   listPaymentTypes: () => Promise<{ payment_type_id: number; payment_type_name: string }[]>;
   getNextVoucherNumber: (txnType: number) => Promise<{ refNumber: string; prefixVal: string }>;
 
@@ -301,7 +301,7 @@ export interface ElectronAPI {
   getPurchaseTransaction: (id: number) => Promise<PurchaseTransaction | null>;
   convertPurchaseOrder: (poTxnId: number) => Promise<{ success: boolean; transaction?: PurchaseTransaction; error?: string }>;
   cancelPurchaseTransaction: (id: number) => Promise<{ success: boolean; error?: string }>;
-  getPurchaseStats: () => Promise<PurchaseSummaryStats>;
+  getPurchaseStats: (filter?: PurchaseFilter) => Promise<PurchaseSummaryStats>;
   getNextPurchaseNumber: (txnType: number) => Promise<{ refNumber: string; prefixVal: string }>;
   checkDuplicatePurchaseBillNumber: (supplierId: number, billNumber: string) => Promise<{ isDuplicate: boolean; existingTxnId?: number }>;
 

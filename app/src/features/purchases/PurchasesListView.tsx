@@ -442,8 +442,27 @@ export const PurchasesListView: React.FC = () => {
     },
   });
 
-  // Dynamic KPI Cards Synced to Active Filter (reflects Payment-Out settlements reducing txn_balance_amount)
+  // Keep full-period SQL KPIs synced to active date/status/search/docType filters (never truncated to LIMIT 500!)
+  useEffect(() => {
+    void loadStats({
+      txn_type: activeDocType,
+      start_date: customStartDate || undefined,
+      end_date: customEndDate || undefined,
+      status: statusFilter !== null && statusFilter !== undefined ? Number(statusFilter) : undefined,
+      search: filter.search || undefined,
+    });
+  }, [activeDocType, customStartDate, customEndDate, statusFilter, filter.search, loadStats]);
+
+  // Dynamic KPI Cards — strictly backed by full-period SQL stats (zero LIMIT 500 truncation!)
   const dynamicKpis = useMemo(() => {
+    if (stats) {
+      return {
+        totalAmount: stats.totalPurchasesAmount || 0,
+        paidAmount: stats.totalPaidAmount || 0,
+        balanceDue: stats.totalBalanceDue || 0,
+        count: stats.totalBillsCount || 0,
+      };
+    }
     const totalAmount = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_total_amount || 0), 0);
     const paidAmount = sortedAndFilteredTxns.reduce(
       (sum, t) => sum + Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))),
@@ -452,7 +471,7 @@ export const PurchasesListView: React.FC = () => {
     const balanceDue = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_balance_amount || 0), 0);
     const count = sortedAndFilteredTxns.length;
     return { totalAmount, paidAmount, balanceDue, count };
-  }, [sortedAndFilteredTxns]);
+  }, [stats, sortedAndFilteredTxns]);
 
   const getStatusBadge = (status: number) => {
     switch (status) {

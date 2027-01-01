@@ -23,6 +23,7 @@ import {
 import { calculateInvoice, isInterStateGstSupply, round2 } from '../../../src/utils/gst-calculator';
 import { applyBatchStockDelta, applyWarehouseStockDelta, getPrimaryStoreId } from './stock-sync';
 import { SettingsRepository } from './settings.repo';
+import { SQL_BILL_BALANCE_DUE, SQL_BILL_SETTLED_AMOUNT, SQL_TXN_TOTAL } from '../accounting-metrics';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { logVoucherAudit } from '../audit-log';
 import { assertPeriodNotLocked } from '../period-lock';
@@ -1260,24 +1261,61 @@ export class SalesRepository {
     });
   }
 
-  public getSalesSummaryStats(): SalesSummaryStats {
+  public getSalesSummaryStats(filter?: SalesFilter): SalesSummaryStats {
     const conn = this.getConn();
+    const where: string[] = [
+      `txn_status != ${TXN_STATUS_CANCELLED}`,
+      'COALESCE(is_deleted, 0) = 0',
+    ];
+    const params: any[] = [];
+
+    if (filter?.txn_type === TXN_TYPE_POS_SALE) {
+      where.push(`(txn_type = ${TXN_TYPE_POS_SALE} OR (txn_type = ${TXN_TYPE_SALE_INVOICE} AND txn_sub_type = ${TXN_SUB_TYPE_POS}))`);
+    } else if (filter?.txn_type) {
+      where.push('txn_type = ?');
+      params.push(filter.txn_type);
+    } else {
+      where.push(`txn_type IN (${TXN_TYPE_SALE_INVOICE}, ${TXN_TYPE_POS_SALE})`);
+    }
+    if (filter?.status) {
+      where.push('txn_status = ?');
+      params.push(filter.status);
+    }
+    if (filter?.name_id) {
+      where.push('txn_name_id = ?');
+      params.push(filter.name_id);
+    }
+    if (filter?.start_date) {
+      where.push('SUBSTR(txn_date, 1, 10) >= ?');
+      params.push(filter.start_date);
+    }
+    if (filter?.end_date) {
+      where.push('SUBSTR(txn_date, 1, 10) <= ?');
+      params.push(filter.end_date);
+    }
+    if (filter?.search && filter.search.trim()) {
+      const term = `%${filter.search.trim()}%`;
+      where.push(`(txn_ref_number_char LIKE ? OR EXISTS (SELECT 1 FROM kb_names n WHERE n.name_id = kb_transactions.txn_name_id AND (n.full_name LIKE ? OR n.phone_number LIKE ?)))`);
+      params.push(term, term, term);
+    }
+
+    const tTotal = SQL_TXN_TOTAL('kb_transactions');
+    const tSettled = SQL_BILL_SETTLED_AMOUNT('kb_transactions');
+    const tBal = SQL_BILL_BALANCE_DUE('kb_transactions');
     const query = `
       SELECT 
-        COALESCE(SUM(txn_total_amount), 0) AS total_sales,
-        COALESCE(SUM(MAX(COALESCE(txn_cash_amount, 0), MAX(0, COALESCE(txn_total_amount, 0) - COALESCE(txn_balance_amount, 0)))), 0) AS total_received,
-        COALESCE(SUM(txn_balance_amount), 0) AS total_balance,
+        COALESCE(SUM(${tTotal}), 0) AS total_sales,
+        COALESCE(SUM(${tSettled}), 0) AS total_received,
+        COALESCE(SUM(${tBal}), 0) AS total_balance,
         COUNT(txn_id) AS total_count,
         SUM(CASE WHEN txn_status = ${TXN_STATUS_PAID} THEN 1 ELSE 0 END) AS paid_count,
         SUM(CASE WHEN txn_status = ${TXN_STATUS_UNPAID} THEN 1 ELSE 0 END) AS unpaid_count,
         SUM(CASE WHEN txn_status = ${TXN_STATUS_PARTIAL} THEN 1 ELSE 0 END) AS partial_count
       FROM kb_transactions
-      WHERE txn_type IN (${TXN_TYPE_SALE_INVOICE}, ${TXN_TYPE_POS_SALE})
-        AND txn_status != ${TXN_STATUS_CANCELLED}
-        AND COALESCE(is_deleted, 0) = 0
+      WHERE ${where.join(' AND ')}
     `;
 
-    const row = conn.prepare(query).get() as any;
+    const row = conn.prepare(query).get(...params) as any;
 
     return {
       totalSalesAmount: row ? row.total_sales : 0,

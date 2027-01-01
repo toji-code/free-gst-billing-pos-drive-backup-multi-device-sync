@@ -94,7 +94,7 @@ contextBridge.exposeInMainWorld('api', {
   getSalesTransaction: (id: number) => ipcRenderer.invoke('sales:get', id),
   convertSalesTransaction: (sourceId: number, targetType: number) => ipcRenderer.invoke('sales:convert', sourceId, targetType),
   cancelSalesTransaction: (id: number) => ipcRenderer.invoke('sales:cancel', id),
-  getSalesStats: () => ipcRenderer.invoke('sales:stats'),
+  getSalesStats: (filter?: any) => ipcRenderer.invoke('sales:stats', filter),
   listPaymentTypes: () => ipcRenderer.invoke('sales:paymentTypes'),
   getNextVoucherNumber: (txnType: number) => ipcRenderer.invoke('sales:nextNumber', txnType),
 
@@ -105,7 +105,7 @@ contextBridge.exposeInMainWorld('api', {
   getPurchaseTransaction: (id: number) => ipcRenderer.invoke('purchase:get', id),
   convertPurchaseOrder: (poTxnId: number) => ipcRenderer.invoke('purchase:convert', poTxnId),
   cancelPurchaseTransaction: (id: number) => ipcRenderer.invoke('purchase:cancel', id),
-  getPurchaseStats: () => ipcRenderer.invoke('purchase:stats'),
+  getPurchaseStats: (filter?: any) => ipcRenderer.invoke('purchase:stats', filter),
   getNextPurchaseNumber: (txnType: number) => ipcRenderer.invoke('purchase:nextNumber', txnType),
   checkDuplicatePurchaseBillNumber: (supplierId: number, billNumber: string) =>
     ipcRenderer.invoke('purchase:checkDuplicateBillNumber', supplierId, billNumber),

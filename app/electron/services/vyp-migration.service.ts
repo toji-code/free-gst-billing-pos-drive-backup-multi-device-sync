@@ -1290,6 +1290,8 @@ export class VypMigrationService {
                       const ptName = String(firstDefined(pt.paymentType_name, pt.payment_type_name, '')).trim();
                       const ptTypeRaw = String(pt.paymentType_type || '').toUpperCase();
                       if (!ptName) continue;
+                      // Never import Vyapar's CHEQUE payment-mode stub as a fake Bank Account
+                      if (ptTypeRaw === 'CHEQUE' || ptName.toLowerCase() === 'cheque') continue;
                       const accountType = ptTypeRaw === 'CASH' ? 2 : 1;
                       const openingBal = Number(pt.paymentType_opening_balance) || 0;
                       const ptUpi = isValidVpa(

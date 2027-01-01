@@ -19,6 +19,7 @@ import { calculateInvoice, isInterStateGstSupply, round2 } from '../../../src/ut
 import { SERIAL_STATUS_IN_STOCK, SERIAL_STATUS_RETURNED } from '../../../src/types/inventory';
 import { applyBatchStockDelta, applyWarehouseStockDelta, getPrimaryStoreId } from './stock-sync';
 import { SettingsRepository } from './settings.repo';
+import { SQL_BILL_BALANCE_DUE, SQL_BILL_SETTLED_AMOUNT, SQL_TXN_TOTAL } from '../accounting-metrics';
 import { ActivityLoggerService } from '../../services/activity-logger.service';
 import { logVoucherAudit } from '../audit-log';
 import { assertPeriodNotLocked } from '../period-lock';
@@ -1233,26 +1234,64 @@ export class PurchaseRepository {
     })) as PurchaseTransaction[];
   }
 
-  public getPurchaseSummaryStats(): PurchaseSummaryStats {
+  public getPurchaseSummaryStats(filter?: PurchaseFilter): PurchaseSummaryStats {
     const conn = this.getConn();
+    const where: string[] = [
+      `txn_status != ${TXN_STATUS_CANCELLED}`,
+      'COALESCE(is_deleted, 0) = 0',
+    ];
+    const params: any[] = [];
 
+    if (filter?.txn_type) {
+      where.push('txn_type = ?');
+      params.push(filter.txn_type);
+    } else {
+      where.push(`txn_type = ${TXN_TYPE_PURCHASE_BILL}`);
+    }
+    if (filter?.status !== undefined && filter?.status !== null) {
+      where.push('txn_status = ?');
+      params.push(filter.status);
+    }
+    if (filter?.name_id) {
+      where.push('txn_name_id = ?');
+      params.push(filter.name_id);
+    }
+    if (filter?.store_id) {
+      where.push('store_id = ?');
+      params.push(filter.store_id);
+    }
+    if (filter?.start_date) {
+      where.push('SUBSTR(txn_date, 1, 10) >= ?');
+      params.push(filter.start_date);
+    }
+    if (filter?.end_date) {
+      where.push('SUBSTR(txn_date, 1, 10) <= ?');
+      params.push(filter.end_date);
+    }
+    if (filter?.search && filter.search.trim()) {
+      const s = `%${filter.search.trim()}%`;
+      where.push(`(txn_ref_number_char LIKE ? OR supplier_invoice_number LIKE ? OR EXISTS (SELECT 1 FROM kb_names n WHERE n.name_id = kb_transactions.txn_name_id AND n.full_name LIKE ?))`);
+      params.push(s, s, s);
+    }
+
+    const tTotal = SQL_TXN_TOTAL('kb_transactions');
+    const tSettled = SQL_BILL_SETTLED_AMOUNT('kb_transactions');
+    const tBal = SQL_BILL_BALANCE_DUE('kb_transactions');
     const statsRow = conn
       .prepare(`
         SELECT 
-          COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} THEN txn_total_amount ELSE 0 END), 0) as totalPurchases,
-          COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} THEN MAX(COALESCE(txn_cash_amount, 0), MAX(0, COALESCE(txn_total_amount, 0) - COALESCE(txn_balance_amount, 0))) ELSE 0 END), 0) as totalPaid,
-          COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} THEN txn_balance_amount ELSE 0 END), 0) as totalBalanceDue,
-          COALESCE(SUM(CASE WHEN txn_status != ${TXN_STATUS_CANCELLED} AND txn_itc_applicable = 1 THEN txn_tax_amount ELSE 0 END), 0) as totalITC,
+          COALESCE(SUM(${tTotal}), 0) as totalPurchases,
+          COALESCE(SUM(${tSettled}), 0) as totalPaid,
+          COALESCE(SUM(${tBal}), 0) as totalBalanceDue,
+          COALESCE(SUM(CASE WHEN txn_itc_applicable = 1 THEN txn_tax_amount ELSE 0 END), 0) as totalITC,
           COUNT(txn_id) as totalBills,
           COUNT(CASE WHEN txn_status = ${TXN_STATUS_PAID} THEN 1 END) as paidCount,
           COUNT(CASE WHEN txn_status = ${TXN_STATUS_UNPAID} THEN 1 END) as unpaidCount,
           COUNT(CASE WHEN txn_status = ${TXN_STATUS_PARTIAL} THEN 1 END) as partialCount
         FROM kb_transactions
-        WHERE txn_type = ${TXN_TYPE_PURCHASE_BILL}
-          AND txn_status != ${TXN_STATUS_CANCELLED}
-          AND COALESCE(is_deleted, 0) = 0
+        WHERE ${where.join(' AND ')}
       `)
-      .get() as any;
+      .get(...params) as any;
 
     return {
       totalPurchasesAmount: round2(statsRow?.totalPurchases || 0),

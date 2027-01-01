@@ -614,7 +614,7 @@ export const DashboardView: React.FC = () => {
                     <div className={`text-xs ${widget.titleColorClass} font-bold uppercase tracking-wider truncate`}>
                       {widget.title}
                     </div>
-                    <div className="text-lg font-extrabold font-mono text-foreground mt-0.5 truncate">
+                    <div className="text-[14.5px] xl:text-[16px] font-extrabold font-mono tabular-nums text-foreground mt-0.5 whitespace-nowrap">
                       {widget.getValue(metrics)}
                     </div>
                     {subtext && (
