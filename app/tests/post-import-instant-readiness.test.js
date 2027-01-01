@@ -155,7 +155,43 @@ test('Post-import instant readiness: 7-stage progress, zero blank Frame-1 worker
     const partiesB = await readWorkerClient.run(dbB, 'party:list', { filter: {} });
     assert.equal(partiesB[0].full_name, 'Beta Party', 'Read worker must never leak stale Alpha Party after switch');
 
-    console.log('[PostImportInstantReadiness] PASSED (7-stage monotonic progress, settled Purchases=14399, Frame-1 worker queries, A->B switch isolation)!');
+    // 4. Test B: Same-path overwrite MUST forceRebind and immediately reflect updated data (no stale SQLite handle!)
+    const dbBWrite = await SQLiteConnection.open(dbB);
+    dbBWrite.prepare('UPDATE kb_transactions SET txn_total_amount = 77777, txn_balance_amount = 0, txn_cash_amount = 0 WHERE txn_type = 2').run();
+    dbBWrite.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    dbBWrite.close();
+    const reWarmedB = await readWorkerClient.warmForCompany(dbB);
+    assert.equal(
+      reWarmedB.dashboardMetrics.totalPurchases,
+      77777,
+      `Same-path overwrite MUST force worker rebind and return 77777, got ${reWarmedB.dashboardMetrics.totalPurchases}`
+    );
+
+    // 5. Test C: getSalesGraphData('this_year') / settled credit sales must count txn_total_amount (NOT 0!)
+    const graphDec = await readWorkerClient.run(dbB, 'reports:getSalesGraphData', { period: 'last_month' });
+    assert.equal(
+      graphDec.totalRevenue,
+      22000,
+      `getSalesGraphData('last_month') MUST include settled credit sale (22000), got ${graphDec.totalRevenue}`
+    );
+
+    // 6. Test D: Concurrent burst of all core read-worker ops immediately after rebind returns non-empty data
+    const [bMetrics, bSales, bPur, bParties, bItems, bCash] = await Promise.all([
+      readWorkerClient.run(dbB, 'reports:getDashboardMetrics'),
+      readWorkerClient.run(dbB, 'sales:list', { filter: {} }),
+      readWorkerClient.run(dbB, 'purchase:list', { filter: {} }),
+      readWorkerClient.run(dbB, 'party:list', { filter: {} }),
+      readWorkerClient.run(dbB, 'item:list', { filter: {} }),
+      readWorkerClient.run(dbB, 'banking:get-cash-summary', {}),
+    ]);
+    assert.equal(bMetrics.totalPurchases, 77777);
+    assert.ok((bSales?.rows?.length ?? bSales?.length ?? 0) === 1);
+    assert.ok((bPur?.rows?.length ?? bPur?.length ?? 0) === 1);
+    assert.ok(Array.isArray(bParties) && bParties.length === 1);
+    assert.ok(Array.isArray(bItems) && bItems.length === 1);
+    assert.ok(bCash && typeof bCash.cashInHandBalance === 'number');
+
+    console.log('[PostImportInstantReadiness] PASSED (7-stage monotonic, settled Purchases=14399, same-path forceRebind=77777, graph settled sales=22000, 6-op concurrent burst, A->B isolation)!');
   } finally {
     await closeReadWorker();
     await closeActiveDatabaseAsync();

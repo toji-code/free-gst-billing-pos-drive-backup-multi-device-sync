@@ -35,13 +35,13 @@ export function registerSalesIPC(): void {
           dbPath,
           'sales:list',
           { filter },
-          { channel: 'txn-list' }
+          { channel: 'sales:list' }
         );
       }
       return repo.listSalesTransactions(filter);
     } catch (err: any) {
       if (isSupersededTaskError(err)) {
-        return [];
+        return repo.listSalesTransactions(filter);
       }
       console.error('[IPC] sales:list error:', err);
       return [];

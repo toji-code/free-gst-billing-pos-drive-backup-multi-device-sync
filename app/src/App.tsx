@@ -150,7 +150,7 @@ export const App: React.FC = () => {
     if (!isAuthenticated) {
       return <LoginScreen />;
     }
-    return <AppShell>{renderContent()}</AppShell>;
+    return <AppShell key={`${activeCompanyId}:${workspaceEpoch}`}>{renderContent()}</AppShell>;
   };
 
   const renderContent = () => {

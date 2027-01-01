@@ -14,8 +14,9 @@ export function registerPartyIPC(): void {
         try {
           return await readWorkerClient.run(dbPath!, 'party:list', { filter }, { channel: 'party:list' });
         } catch (workerErr) {
-          if (isSupersededTaskError(workerErr)) return [];
-          console.warn('[IPC] party:list worker fallback:', (workerErr as any)?.message || workerErr);
+          if (!isSupersededTaskError(workerErr)) {
+            console.warn('[IPC] party:list worker fallback:', (workerErr as any)?.message || workerErr);
+          }
         }
       }
       return repo.listParties(filter);

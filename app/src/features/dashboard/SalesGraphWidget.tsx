@@ -383,7 +383,7 @@ export const SalesGraphWidget: React.FC<SalesGraphWidgetProps> = ({
             </div>
             <div className="flex items-baseline gap-2.5 mt-0.5 flex-wrap">
               <span className="text-2xl font-bold font-mono tabular-nums text-foreground">
-                {getActiveCurrencySymbol()} {(salesGraphData?.totalRevenue ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 0 })}
+                {getActiveCurrencySymbol()} {(salesGraphData?.totalRevenue ?? 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
 
               {salesGraphData?.comparisonText && (

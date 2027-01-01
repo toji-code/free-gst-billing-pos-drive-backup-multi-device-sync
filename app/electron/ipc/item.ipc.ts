@@ -16,8 +16,9 @@ export function registerItemIPC(): void {
         try {
           return await readWorkerClient.run(dbPath!, 'item:list', { filter }, { channel: 'item:list' });
         } catch (workerErr) {
-          if (isSupersededTaskError(workerErr)) return [];
-          console.warn('[IPC] item:list worker fallback:', (workerErr as any)?.message || workerErr);
+          if (!isSupersededTaskError(workerErr)) {
+            console.warn('[IPC] item:list worker fallback:', (workerErr as any)?.message || workerErr);
+          }
         }
       }
       return repo.listItems(filter);

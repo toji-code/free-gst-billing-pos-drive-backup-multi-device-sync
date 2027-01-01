@@ -35,13 +35,13 @@ export function registerPurchaseIPC(): void {
           dbPath,
           'purchase:list',
           { filter },
-          { channel: 'txn-list' }
+          { channel: 'purchase:list' }
         );
       }
       return purchaseRepo.listPurchaseTransactions(filter);
     } catch (err: any) {
       if (isSupersededTaskError(err)) {
-        return [];
+        return purchaseRepo.listPurchaseTransactions(filter);
       }
       console.error('[IPC] purchase:list error:', err);
       throw err;

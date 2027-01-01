@@ -1344,7 +1344,7 @@ export class ReportsRepository {
         SUBSTR(t.txn_date, 1, 10) as date_key,
         SUBSTR(t.txn_date, 1, 7) as month_key,
         t.txn_type,
-        (t.txn_cash_amount + t.txn_balance_amount) as amount,
+        COALESCE(NULLIF(t.txn_total_amount, 0), COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) as amount,
         COALESCE(n.full_name, 'Cash Customer') as customer_name,
         t.txn_payment_type_id,
         COALESCE(p.payment_type_name, CASE 
@@ -1398,7 +1398,7 @@ export class ReportsRepository {
     // Query previous period total revenue
     const prevRow = conn.prepare(`
       SELECT 
-        COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) THEN (t.txn_cash_amount + t.txn_balance_amount) WHEN t.txn_type = 21 THEN -(t.txn_cash_amount + t.txn_balance_amount) ELSE 0 END), 0.0) as prev_revenue
+        COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101) THEN COALESCE(NULLIF(t.txn_total_amount, 0), COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) WHEN t.txn_type = 21 THEN -COALESCE(NULLIF(t.txn_total_amount, 0), COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) ELSE 0 END), 0.0) as prev_revenue
       FROM kb_transactions t
       WHERE t.txn_type IN (1, 101, 21) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
         AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
@@ -1633,7 +1633,7 @@ export class ReportsRepository {
         SUBSTR(t.txn_date, 1, 10) as date_key,
         SUBSTR(t.txn_date, 1, 7) as month_key,
         t.txn_type,
-        (t.txn_cash_amount + t.txn_balance_amount) as amount,
+        COALESCE(NULLIF(t.txn_total_amount, 0), COALESCE(t.txn_cash_amount, 0) + COALESCE(t.txn_balance_amount, 0)) as amount,
         t.txn_tax_amount as tax_amt,
         t.txn_cash_amount as cash_amt
       FROM kb_transactions t

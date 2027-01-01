@@ -34,6 +34,19 @@ function getInitialGraphPeriod(): SalesGraphPeriod {
   return VALID_GRAPH_PERIODS.has(saved) ? (saved as SalesGraphPeriod) : 'this_month';
 }
 
+let metricsReqSeq = 0;
+let graphReqSeq = 0;
+
+function getCurrentWorkspaceEpoch(): number {
+  try {
+    // Lazy access avoids circular import with company.store
+    const raw = (globalThis as any).__BGS_WORKSPACE_EPOCH__;
+    return typeof raw === 'number' ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export const useDashboardStore = create<DashboardState>((set, get) => ({
   metrics: null,
   salesGraphData: null,
@@ -57,38 +70,50 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   },
 
   loadMetrics: async () => {
+    const reqId = ++metricsReqSeq;
+    const epochAtStart = getCurrentWorkspaceEpoch();
     set({ loading: true, error: undefined });
     try {
       if (window.api?.getDashboardMetrics) {
-        const res = await window.api.getDashboardMetrics();
-        if (res.success && res.data) {
-          set({ metrics: res.data, loading: false });
+        const res: any = await window.api.getDashboardMetrics();
+        if (reqId !== metricsReqSeq || epochAtStart !== getCurrentWorkspaceEpoch()) return;
+        if (res?.superseded) return;
+        if (res?.success && res.data) {
+          set({ metrics: res.data, loading: false, error: undefined });
         } else {
-          set({ error: res.error, loading: false });
+          set({ error: res?.error || 'Failed to load dashboard metrics', loading: false });
         }
       } else {
-        set({ loading: false });
+        if (reqId === metricsReqSeq) set({ loading: false });
       }
     } catch (err: any) {
+      if (reqId !== metricsReqSeq || epochAtStart !== getCurrentWorkspaceEpoch()) return;
+      if (err?.superseded || err?.name === 'SupersededTaskError') return;
       set({ error: err.message, loading: false });
     }
   },
 
   loadSalesGraphData: async (periodOverride?: SalesGraphPeriod) => {
+    const reqId = ++graphReqSeq;
+    const epochAtStart = getCurrentWorkspaceEpoch();
     const period = periodOverride || get().selectedGraphPeriod || 'this_month';
     set({ graphLoading: true });
     try {
       if (window.api?.getSalesGraphData) {
-        const res = await window.api.getSalesGraphData(period);
-        if (res.success && res.data) {
+        const res: any = await window.api.getSalesGraphData(period);
+        if (reqId !== graphReqSeq || epochAtStart !== getCurrentWorkspaceEpoch()) return;
+        if (res?.superseded) return;
+        if (res?.success && res.data) {
           set({ salesGraphData: res.data, graphLoading: false });
         } else {
           set({ graphLoading: false });
         }
       } else {
-        set({ graphLoading: false });
+        if (reqId === graphReqSeq) set({ graphLoading: false });
       }
     } catch (err: any) {
+      if (reqId !== graphReqSeq || epochAtStart !== getCurrentWorkspaceEpoch()) return;
+      if (err?.superseded || err?.name === 'SupersededTaskError') return;
       console.error('[DashboardStore] loadSalesGraphData error:', err);
       set({ graphLoading: false });
     }

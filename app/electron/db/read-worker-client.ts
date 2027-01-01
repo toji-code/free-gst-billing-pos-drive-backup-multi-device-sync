@@ -175,21 +175,39 @@ class ReadWorkerClient {
   }
 
   /**
+   * Forces a clean tear-down of any existing worker thread and binds strictly to `dbPath`
+   * (even when oldDbPath === newDbPath, e.g., overwrite/merge imports on the same file).
+   */
+  public async forceRebind(dbPath: string): Promise<void> {
+    if (this.worker) {
+      await this.close();
+    }
+    this.ensureWorker(dbPath);
+  }
+
+  /**
    * Re-binds the read worker strictly to `dbPath` and runs lightweight warm-up queries
    * so the first frame after opening/switching/importing a company is 100% populated.
+   * Retries once after a brief delay if Windows antivirus/HDD briefly locks the fresh WAL file.
    */
   public async warmForCompany(
     dbPath: string,
     graphPeriod = 'this_month'
   ): Promise<{ dashboardMetrics: any; salesGraphData: any }> {
-    if (this.worker && this.workerDbPath !== dbPath) {
-      await this.close();
+    const runProbe = async () => {
+      await this.forceRebind(dbPath);
+      const [dashboardMetrics, salesGraphData] = await Promise.all([
+        this.run(dbPath, 'reports:getDashboardMetrics'),
+        this.run(dbPath, 'reports:getSalesGraphData', { period: graphPeriod }),
+      ]);
+      return { dashboardMetrics, salesGraphData };
+    };
+    try {
+      return await runProbe();
+    } catch (firstErr) {
+      await new Promise((r) => setTimeout(r, 200));
+      return await runProbe();
     }
-    const [dashboardMetrics, salesGraphData] = await Promise.all([
-      this.run(dbPath, 'reports:getDashboardMetrics'),
-      this.run(dbPath, 'reports:getSalesGraphData', { period: graphPeriod }),
-    ]);
-    return { dashboardMetrics, salesGraphData };
   }
 
   /**

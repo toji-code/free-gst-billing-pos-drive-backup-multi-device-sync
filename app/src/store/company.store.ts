@@ -180,13 +180,15 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
       if (window.api) {
         const res = await window.api.switchCompany(companyId);
         if (res.success && res.company) {
+          const nextEpoch = ((globalThis as any).__BGS_WORKSPACE_EPOCH__ || 0) + 1;
+          (globalThis as any).__BGS_WORKSPACE_EPOCH__ = nextEpoch;
           await resetCompanyScopedCaches(res.dashboardSnapshot);
           await get().fetchCompanies();
-          set((s) => ({
+          set({
             activeCompany: res.company,
-            workspaceEpoch: s.workspaceEpoch + 1,
+            workspaceEpoch: nextEpoch,
             isLoading: false,
-          }));
+          });
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
           return true;
         } else {
