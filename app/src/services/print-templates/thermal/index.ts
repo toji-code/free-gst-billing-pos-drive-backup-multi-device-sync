@@ -124,7 +124,7 @@ function itemSubMeta(
     parts.push(`Price: ${num(doc, displayUnitPrice(doc, it))}`);
   }
   if (!opts?.hideMrp && doc.flags.showMrp && it.mrp > 0) {
-    parts.push(`MRP: ${num(doc, it.mrp)}`);
+    parts.push(`<b style="font-weight:700;">MRP: ${num(doc, it.mrp)}</b>`);
   }
   if (doc.flags.showDiscount && it.discountAmt > 0.001) {
     parts.push(`Disc: -${num(doc, it.discountAmt)}`);
@@ -198,16 +198,28 @@ function youSavedHtml(doc: NormalizedPrintDocument, variant: 'dashed' | 'solid' 
   return `<div class="ctr" style="border:1px dashed #000;padding:2px 4px;margin-top:4px;font-weight:700;font-size:${t.youSaved};">*** YOU SAVED ${money(doc, doc.totalSaved)} ***</div>`;
 }
 
+function amountInWordsThermalHtml(doc: NormalizedPrintDocument): string {
+  if (!doc.flags.showAmountInWords || doc.grandTotal <= 0) return '';
+  const t = getThermalTypography(doc.paperWidthMm);
+  return `<div data-testid="amount-in-words" style="text-align:center;font-size:${t.footer};font-weight:600;margin:3px 0;line-height:1.25;">${escapeHtml(doc.amountInWords)}</div>`;
+}
+
+function thermalTermsHtml(doc: NormalizedPrintDocument): string {
+  if (!doc.flags.showTermsAndConditions || !doc.semantics?.allowTermsAndConditions || !doc.terms) return '';
+  const lines = doc.terms.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  const t = getThermalTypography(doc.paperWidthMm);
+  return `<div data-testid="terms-block" style="font-size:${t.footer};margin-top:5px;border-top:1px dashed #000;padding-top:3px;text-align:left;"><b>Terms &amp; Conditions</b><div style="white-space:pre-line;line-height:1.3;">${lines.map((ln) => `<div>${escapeHtml(ln)}</div>`).join('')}</div></div>`;
+}
+
 function footerBlock(doc: NormalizedPrintDocument): string {
   const t = getThermalTypography(doc.paperWidthMm);
-  const words = doc.flags.showAmountInWords
-    ? `<div style="text-align:center;font-size:${t.footer};margin-top:3px;">${escapeHtml(doc.amountInWords)}</div>`
-    : '';
   const qr = renderResponsiveQrBlock(doc, {
     sizePx: Math.min(96, Math.round(doc.paperWidthMm * 1.4)),
     label: 'Scan & Pay UPI',
     boxed: true,
   });
+  const terms = thermalTermsHtml(doc);
   const note =
     doc.flags.showFooterNote && doc.footerNote
       ? `<div style="text-align:center;font-size:${t.footer};margin-top:3px;">${escapeHtml(doc.footerNote)}</div>`
@@ -216,7 +228,7 @@ function footerBlock(doc: NormalizedPrintDocument): string {
     doc.semantics?.allowThankYouFooter && doc.flags.showGreeting && doc.greetingText
       ? `<div style="text-align:center;font-weight:700;font-size:${t.footer};margin-top:3px;">${escapeHtml(doc.greetingText)}</div>`
       : '';
-  return `${words}${qr ? `<div style="text-align:center;margin:5px 0;">${qr}</div>` : ''}${note}${greet}`;
+  return `${qr ? `<div style="text-align:center;margin:5px 0;">${qr}</div>` : ''}${terms}${note}${greet}`;
 }
 
 /** 1. Default Kirana / Retail 4-Col Detailed GST Slip */
@@ -248,6 +260,7 @@ function renderDetailedGst(doc: NormalizedPrintDocument): string {
     ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Total Discount</span><span class="num">-${num(doc, doc.discountTotal)}</span></div>` : ''}
     ${taxBreakupRows(doc)}
     <div style="display:flex;justify-content:space-between;font-size:${t.grandTotal};font-weight:700;border-top:1px solid #000;padding-top:2px;"><span>TOTAL</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
+    ${amountInWordsThermalHtml(doc)}
     <div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Received: ${money(doc, doc.receivedAmount)}</span><span>Due: ${money(doc, doc.balanceAmount)}</span></div>
     ${youSavedHtml(doc, 'dashed')}
     ${footerBlock(doc)}
@@ -281,6 +294,7 @@ function renderCompact(doc: NormalizedPrintDocument): string {
     ${taxBreakupRows(doc, `font-size:${t.taxSummary};`, ' @ ')}
     <div class="dot"></div>
     <div style="display:flex;justify-content:space-between;font-size:${t.grandTotal};font-weight:700;"><span>TOTAL</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
+    ${amountInWordsThermalHtml(doc)}
     <div class="dot"></div>
     ${showCash ? `<div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Cash :</span><span class="num">${money(doc, doc.receivedAmount)}</span></div>
     <div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Cash tendered:</span><span class="num">${money(doc, doc.cashTendered)}</span></div>
@@ -314,6 +328,7 @@ function renderMinimal(doc: NormalizedPrintDocument): string {
     ${taxBreakupRows(doc, `font-size:${t.taxSummary};`, ' at ')}
     <div class="dash"></div>
     <div style="display:flex;justify-content:space-between;font-weight:700;font-size:${t.grandTotal};"><span>TOTAL</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
+    ${amountInWordsThermalHtml(doc)}
     ${youSavedHtml(doc, 'dashed')}
     ${footerBlock(doc)}
   </body></html>`;
@@ -324,8 +339,8 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
   const t = getThermalTypography(doc.paperWidthMm);
   const showPrev = Boolean(doc.flags.showPreviousBalance);
   const showCash = Boolean(doc.flags.showCashTendered);
-  const termsLines = doc.terms ? doc.terms.split(/\r?\n/).filter(Boolean) : [];
   const showMrpCol = doc.flags.showMrp && doc.paperWidthMm > 58 && doc.items.some((it) => it.mrp > 0);
+  const useTwoRowMrp = showMrpCol && doc.paperWidthMm <= 68;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${thermalCss(doc.paperWidthMm)}</style></head>
   <body data-template="thermal_gst_pro_boxed">
     <div class="ctr">${shopHeaderHtml(doc)}</div>
@@ -353,32 +368,55 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
     <div class="dash"></div>
     <table>
       <colgroup>
-        ${showMrpCol
-          ? `<col style="width:36%;" /><col style="width:13%;" /><col style="width:15%;" /><col style="width:17%;" /><col style="width:19%;" />`
-          : `<col style="width:44%;" /><col style="width:15%;" /><col style="width:20%;" /><col style="width:21%;" />`}
+        ${useTwoRowMrp
+          ? `<col style="width:24%;" /><col style="width:23%;" /><col style="width:23%;" /><col style="width:30%;" />`
+          : showMrpCol
+            ? `<col style="width:34%;" /><col style="width:14%;" /><col style="width:16%;" /><col style="width:17%;" /><col style="width:19%;" />`
+            : `<col style="width:44%;" /><col style="width:15%;" /><col style="width:20%;" /><col style="width:21%;" />`}
       </colgroup>
       <thead>
+        ${useTwoRowMrp
+          ? `<tr><th colspan="4" style="text-align:left;padding:2px 2px 0;font-weight:700;">${doc.flags.showItemSNo ? '# ' : ''}Name</th></tr>
         <tr style="border-bottom:1px dashed #000;">
+          <th style="text-align:left;padding:1px 4px 2px;font-weight:700;white-space:nowrap;">Qty</th>
+          <th class="num" style="padding:1px 4px 2px;font-weight:700;white-space:nowrap;">MRP</th>
+          <th class="num" style="padding:1px 4px 2px;font-weight:700;white-space:nowrap;">Rate</th>
+          <th class="num" style="padding:1px 4px 2px;font-weight:700;white-space:nowrap;">Amt</th>
+        </tr>`
+          : `<tr style="border-bottom:1px dashed #000;">
           <th style="text-align:left;">${doc.flags.showItemSNo ? '# ' : ''}Name</th>
-          <th class="ctr">Qty</th>
-          ${showMrpCol ? '<th class="num">MRP</th>' : ''}
-          <th class="num">${showMrpCol ? 'Rate' : 'Price'}</th>
-          <th class="num">${showMrpCol ? 'Amt' : 'Amount'}</th>
-        </tr>
+          <th class="ctr" style="padding:2px 4px;white-space:nowrap;">Qty</th>
+          ${showMrpCol ? '<th class="num" style="padding:2px 4px;font-weight:700;white-space:nowrap;">MRP</th>' : ''}
+          <th class="num" style="padding:2px 4px;white-space:nowrap;">${showMrpCol ? 'Rate' : 'Price'}</th>
+          <th class="num" style="padding:2px 4px;white-space:nowrap;">${showMrpCol ? 'Amt' : 'Amount'}</th>
+        </tr>`}
       </thead>
       <tbody>
         ${doc.items
-          .map(
-            (it) => `<tr>
-              <td>
-                <div style="font-weight:700;line-height:1.25;">${itemLabel(doc, it)}</div>
-                ${itemSubMeta(doc, it, { showGstRate: true, hideMrp: showMrpCol })}
-              </td>
-              <td class="ctr" style="white-space:nowrap;">${qtyWithUnit(doc, it)}</td>
-              ${showMrpCol ? `<td class="num">${it.mrp > 0 ? num(doc, it.mrp) : '-'}</td>` : ''}
-              <td class="num">${num(doc, displayUnitPrice(doc, it))}</td>
-              <td class="num" style="font-weight:700;">${num(doc, it.total)}</td>
-            </tr>`
+          .map((it) =>
+            useTwoRowMrp
+              ? `<tr>
+                  <td colspan="4" style="padding:3px 2px 1px;line-height:1.25;">
+                    <div style="font-weight:700;">${itemLabel(doc, it)}</div>
+                    ${itemSubMeta(doc, it, { showGstRate: true, hideMrp: true })}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="text-align:left;padding:0 4px 3px;white-space:nowrap;">${qtyWithUnit(doc, it)}</td>
+                  <td class="num" style="padding:0 4px 3px;font-weight:700;white-space:nowrap;">${it.mrp > 0 ? num(doc, it.mrp) : '-'}</td>
+                  <td class="num" style="padding:0 4px 3px;white-space:nowrap;">${num(doc, displayUnitPrice(doc, it))}</td>
+                  <td class="num" style="padding:0 4px 3px;font-weight:700;white-space:nowrap;">${num(doc, it.total)}</td>
+                </tr>`
+              : `<tr>
+                  <td>
+                    <div style="font-weight:700;line-height:1.25;">${itemLabel(doc, it)}</div>
+                    ${itemSubMeta(doc, it, { showGstRate: true, hideMrp: showMrpCol })}
+                  </td>
+                  <td class="ctr" style="padding:2px 4px;white-space:nowrap;">${qtyWithUnit(doc, it)}</td>
+                  ${showMrpCol ? `<td class="num" style="padding:2px 4px;font-weight:700;white-space:nowrap;">${it.mrp > 0 ? num(doc, it.mrp) : '-'}</td>` : ''}
+                  <td class="num" style="padding:2px 4px;white-space:nowrap;">${num(doc, displayUnitPrice(doc, it))}</td>
+                  <td class="num" style="padding:2px 4px;font-weight:700;white-space:nowrap;">${num(doc, it.total)}</td>
+                </tr>`
           )
           .join('')}
       </tbody>
@@ -391,6 +429,7 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
       ${!doc.isComposition && doc.flags.showTaxBreakup ? `${taxBreakupRows(doc, `font-size:${t.taxSummary};`, ' @ ')}` : ''}
       ${doc.roundOff ? `<div style="display:flex;justify-content:space-between;font-size:${t.taxSummary};"><span>Round Off</span><span class="num">${money(doc, doc.roundOff)}</span></div>` : ''}
       <div style="display:flex;justify-content:space-between;font-weight:700;font-size:${t.grandTotal};border-top:1px dashed #000;border-bottom:1px dashed #000;padding:3px 0;margin:3px 0;"><span>Total</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
+      ${amountInWordsThermalHtml(doc)}
       <div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Received</span><span class="num">${money(doc, doc.receivedAmount)}</span></div>
       ${showCash && doc.cashTendered > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Cash Tendered</span><span class="num">${money(doc, doc.cashTendered)}</span></div>${doc.changeReturn > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Change Return</span><span class="num">${money(doc, doc.changeReturn)}</span></div>` : ''}` : ''}
       <div style="display:flex;justify-content:space-between;font-size:${t.meta};font-weight:700;"><span>Balance</span><span class="num">${money(doc, doc.balanceAmount)}</span></div>
@@ -398,7 +437,6 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
       <div style="display:flex;justify-content:space-between;font-size:${t.meta};font-weight:700;"><span>Current Balance</span><span class="num">${money(doc, doc.currentBalance)}</span></div>` : ''}
     </div>
     ${youSavedHtml(doc, 'dashed')}
-    ${termsLines.length ? `<div style="font-size:${t.footer};margin-top:5px;border-top:1px dashed #000;padding-top:3px;"><b>Terms &amp; Conditions</b>${termsLines.map((ln, idx) => `<div>${idx + 1}. ${escapeHtml(ln)}</div>`).join('')}</div>` : ''}
     ${footerBlock(doc)}
   </body></html>`;
 }
@@ -432,7 +470,7 @@ function renderAsciiMatrix(doc: NormalizedPrintDocument): string {
                   ${itemLabel(doc, it)} x${qtyWithUnit(doc, it)}
                   ${doc.flags.showHsn && it.hsn ? `<br/>HSN : ${escapeHtml(it.hsn)}` : ''}
                   <br/>Price: ${num(doc, displayUnitPrice(doc, it))}
-                  ${doc.flags.showMrp && it.mrp > 0 ? `<br/>MRP: ${num(doc, it.mrp)}` : ''}
+                  ${doc.flags.showMrp && it.mrp > 0 ? `<br/><b style="font-weight:700;">MRP: ${num(doc, it.mrp)}</b>` : ''}
                   ${doc.flags.showDiscount && it.discountAmt > 0.001 ? `<br/>Disc: -${num(doc, it.discountAmt)}` : ''}
                 </td>
                 <td class="num">${num(doc, it.taxable)}${!doc.isComposition && doc.flags.showTaxBreakup && it.taxRate > 0 ? `<br/>+ ${it.taxRate.toFixed(2)} %` : ''}</td>
@@ -454,6 +492,7 @@ function renderAsciiMatrix(doc: NormalizedPrintDocument): string {
     ` : ''}
     <div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Total Amount After Tax</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
     <div style="display:flex;justify-content:space-between;font-weight:700;font-size:${t.grandTotal};border-top:1px dashed #000;border-bottom:1px dashed #000;padding:2px 0;margin-top:2px;"><span>Grand Total :</span><span class="num">${num(doc, doc.grandTotal)}</span></div>
+    ${amountInWordsThermalHtml(doc)}
     ${youSavedHtml(doc, 'dashed')}
     ${footerBlock(doc)}
   </body></html>`;
@@ -488,6 +527,7 @@ function renderSupermarketCard(doc: NormalizedPrintDocument): string {
     ${doc.flags.showDiscount && doc.discountTotal > 0.01 ? `<div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Discount</span><span class="num">-${num(doc, doc.discountTotal)}</span></div>` : ''}
     ${taxBreakupRows(doc)}
     <div style="border-top:1.5px solid #000;margin-top:3px;padding-top:3px;display:flex;justify-content:space-between;font-weight:700;font-size:${t.grandTotal};"><span>Total</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
+    ${amountInWordsThermalHtml(doc)}
     ${youSavedHtml(doc, 'card')}
     ${footerBlock(doc)}
   </body></html>`;
@@ -515,6 +555,7 @@ function renderBillOfSupply(doc: NormalizedPrintDocument): string {
     <div class="dash"></div>
     ${totalQtyRow(doc)}
     <div style="display:flex;justify-content:space-between;font-size:${t.grandTotal};font-weight:700;border-top:1.5px solid #000;padding-top:3px;"><span>TOTAL</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
+    ${amountInWordsThermalHtml(doc)}
     <div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>Received: ${money(doc, doc.receivedAmount)}</span><span>Due: ${money(doc, doc.balanceAmount)}</span></div>
     ${taxBreakupRows(doc)}
     ${youSavedHtml(doc, 'dashed')}

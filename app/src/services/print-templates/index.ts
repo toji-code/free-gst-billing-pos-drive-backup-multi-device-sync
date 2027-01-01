@@ -312,6 +312,10 @@ export function buildNormalizedPrintDocument(
     ),
     showFooterNote: config?.showFooterNote !== false,
     showGreeting: semantics.allowThankYouFooter && config?.thermalShowGreeting !== false,
+    showTermsAndConditions:
+      semantics.allowTermsAndConditions &&
+      config?.showTermsAndConditions !== false &&
+      config?.showTerms !== false,
     showShipTo: config?.showShipTo !== false,
     showTransportDetails: config?.showTransportDetails !== false,
     showReverseCharge: semantics.showReverseChargeRow && Boolean(config?.showReverseCharge || reverseCharge),
@@ -449,7 +453,9 @@ export function buildNormalizedPrintDocument(
     amountInWords: numberToIndianWords(grandTotal),
     taxInWords: numberToIndianWords(totalTax),
 
-    terms: String(txn.txn_terms || '').trim(),
+    terms: flags.showTermsAndConditions
+      ? String(txn.txn_terms || config?.termsAndConditionsText || '').trim()
+      : '',
     remark: String(txn.txn_notes || '').trim(),
     footerNote,
     greetingText,

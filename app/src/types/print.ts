@@ -254,6 +254,8 @@ export interface PrintConfig {
   // Footer & Signatures
   showTerms: boolean;
   defaultTerms: string;
+  showTermsAndConditions?: boolean;
+  termsAndConditionsText?: string;
   showDescription: boolean;
   showSignature: boolean;
   signatureLabel: string;
@@ -417,6 +419,8 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
 
   showTerms: true,
   defaultTerms: '',
+  showTermsAndConditions: true,
+  termsAndConditionsText: '1. Goods once sold will not be taken back.',
   showDescription: true,
   showSignature: true,
   signatureLabel: 'Authorized Signatory',

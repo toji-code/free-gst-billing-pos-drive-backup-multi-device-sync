@@ -62,7 +62,8 @@ test('PrintSettingsDesigner uses real company profile instead of hardcoded YOUR 
     'utf8'
   );
   assert.match(cardSrc, /Change Template/);
-  assert.match(src, /Bill Note \/ Terms/);
+  assert.match(src, /Terms & Conditions/);
+  assert.match(src, /label="Bill Note"/);
   assert.match(src, /Closing Greeting/);
 });
 

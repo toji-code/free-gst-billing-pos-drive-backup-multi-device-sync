@@ -101,6 +101,8 @@ export interface ThermalDocumentData {
   previousBalance?: number;
   currentBalance?: number;
   youSaved?: number;
+  amountInWords?: string;
+  termsAndConditionsText?: string;
   greetingText?: string;
   footerNote?: string;
   upiQrData?: string;
@@ -138,6 +140,9 @@ export interface ThermalBuildOptions {
   showCess?: boolean;
   showFooterNote?: boolean;
   showGreeting?: boolean;
+  showAmountInWords?: boolean;
+  showTermsAndConditions?: boolean;
+  termsAndConditionsText?: string;
   copies?: number;
 }
 
@@ -367,11 +372,19 @@ export function buildThermalEscPosBuffer(
       const rateSub = isThreeColLayout ? `Rate:${fmt(li.rate)}` : '';
       if (isGstProBoxed) {
         text(cleanName.slice(0, cols));
-        const subMeta: string[] = [];
-        if (!showEscMrpCol && opts.showMrp !== false && li.mrp && li.mrp > 0) subMeta.push(`MRP:${fmt(li.mrp)}`);
-        if (!isComp && opts.showTaxBreakup !== false && li.taxPercent) subMeta.push(`GST ${li.taxPercent}%`);
-        if (opts.showHsn && li.hsn) subMeta.push(`HSN:${li.hsn}`);
-        if (subMeta.length) text(`  ${sanitizeEscPosAscii(subMeta.join(' '))}`.slice(0, cols));
+        const inlineMrp = !showEscMrpCol && opts.showMrp !== false && li.mrp && li.mrp > 0 ? `MRP:${fmt(li.mrp)}` : '';
+        const otherSubMeta: string[] = [];
+        if (!isComp && opts.showTaxBreakup !== false && li.taxPercent) otherSubMeta.push(`GST ${li.taxPercent}%`);
+        if (opts.showHsn && li.hsn) otherSubMeta.push(`HSN:${li.hsn}`);
+        if (inlineMrp) {
+          chunks.push(Buffer.from('  ', 'ascii'));
+          push(ESC, 0x45, 0x01); // bold ON for MRP
+          chunks.push(Buffer.from(sanitizeEscPosAscii(inlineMrp), 'ascii'));
+          push(ESC, 0x45, 0x00); // bold OFF
+          text(otherSubMeta.length ? ` ${sanitizeEscPosAscii(otherSubMeta.join(' '))}`.slice(0, Math.max(0, cols - inlineMrp.length - 2)) : '');
+        } else if (otherSubMeta.length) {
+          text(`  ${sanitizeEscPosAscii(otherSubMeta.join(' '))}`.slice(0, cols));
+        }
         if (showEscMrpCol) {
           const wRest = cols - 2;
           const wQty = Math.floor(wRest * 0.28);
@@ -379,7 +392,11 @@ export function buildThermalEscPosBuffer(
           const wRate = Math.floor(wRest * 0.23);
           const wAmt = wRest - wQty - wMrp - wRate;
           const mrpTxt = li.mrp && li.mrp > 0 ? fmt(li.mrp) : '-';
-          text(`  ${padRight(qtyStr, wQty)}${padLeft(mrpTxt, wMrp)}${padLeft(fmt(li.rate), wRate)}${padLeft(fmt(li.amount), wAmt)}`);
+          chunks.push(Buffer.from(sanitizeEscPosAscii(`  ${padRight(qtyStr, wQty)}`), 'ascii'));
+          push(ESC, 0x45, 0x01); // bold ON for MRP
+          chunks.push(Buffer.from(sanitizeEscPosAscii(padLeft(mrpTxt, wMrp)), 'ascii'));
+          push(ESC, 0x45, 0x00); // bold OFF
+          text(`${padLeft(fmt(li.rate), wRate)}${padLeft(fmt(li.amount), wAmt)}`);
         } else {
           text(`  ${padRight(qtyStr, Math.floor(cols / 3))}${padLeft(fmt(li.rate), Math.floor(cols / 3))}${padLeft(fmt(li.amount), cols - 2 - Math.floor(cols / 3) * 2)}`);
         }
@@ -395,7 +412,18 @@ export function buildThermalEscPosBuffer(
         text(`${padRight(cleanName, 22)} ${padLeft(qtyStr, 5)} ${padLeft(fmt(li.rate), 9)} ${padLeft(fmt(li.amount), 9)}`);
       }
       if (!isGstProBoxed && (rateSub || mrpSuffix || discSuffix)) {
-        text(`  ${sanitizeEscPosAscii(`${rateSub}${mrpSuffix}${discSuffix}`.trim())}`.slice(0, cols));
+        const prefix = sanitizeEscPosAscii(rateSub ? `  ${rateSub}` : '  ');
+        const boldMrp = mrpSuffix ? sanitizeEscPosAscii(mrpSuffix) : '';
+        const tail = discSuffix ? sanitizeEscPosAscii(discSuffix) : '';
+        if (boldMrp) {
+          chunks.push(Buffer.from(prefix, 'ascii'));
+          push(ESC, 0x45, 0x01); // bold ON for MRP
+          chunks.push(Buffer.from(boldMrp, 'ascii'));
+          push(ESC, 0x45, 0x00); // bold OFF
+          text(tail.slice(0, Math.max(0, cols - prefix.length - boldMrp.length)));
+        } else {
+          text(`${prefix}${tail}`.slice(0, cols));
+        }
       }
     }
     if (isAsciiMatrix) {
@@ -430,6 +458,13 @@ export function buildThermalEscPosBuffer(
     text(linePair('TOTAL', `Rs. ${fmt(doc.grandTotal)}`, cols));
     push(GS, 0x21, 0x00);
     push(ESC, 0x45, 0x00);
+
+    // Amount in Words immediately beneath TOTAL (before You Saved, Received, Balance, Terms & Footer)
+    if (opts.showAmountInWords === true && doc.grandTotal > 0 && doc.amountInWords) {
+      push(ESC, 0x61, 0x01);
+      text(sanitizeEscPosAscii(doc.amountInWords).trim());
+      push(ESC, 0x61, 0x00);
+    }
 
     // Working You Saved banner (canonical Vyapar-parity tax-inclusive formula) — suppressed on purchase docs
     const computedSavings = opts.isPurchaseDoc
@@ -490,6 +525,27 @@ export function buildThermalEscPosBuffer(
       push(0x0a); // newline after QR
       if (cleanUpiId) text(sanitizeEscPosAscii(cleanUpiId).slice(0, cols));
       push(ESC, 0x61, 0x00); // left
+    }
+
+    // Terms & Conditions (customizable & optional, suppressed on purchase docs)
+    const rawEscTerms = opts.isPurchaseDoc
+      ? ''
+      : String(opts.termsAndConditionsText ?? doc.termsAndConditionsText ?? '').trim();
+    if (!opts.isPurchaseDoc && opts.showTermsAndConditions !== false && rawEscTerms) {
+      const termLines = sanitizeEscPosAscii(rawEscTerms)
+        .split(/\r?\n/)
+        .map((ln) => ln.trim())
+        .filter(Boolean);
+      if (termLines.length > 0) {
+        divider('-');
+        push(ESC, 0x61, 0x00);
+        push(ESC, 0x45, 0x01);
+        text('Terms & Conditions');
+        push(ESC, 0x45, 0x00);
+        for (const ln of termLines) {
+          text(ln.slice(0, cols));
+        }
+      }
     }
 
     // Bill Note / Terms (above) + single Closing Greeting (sales only, deduplicated)

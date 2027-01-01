@@ -299,6 +299,7 @@ test('Runtime HTML structural, GST (UTGST/IGST/Composition/RCM/40%/Cess) & 14-to
       thermalShowUpiQr: false,
       showFooterNote: false,
       thermalShowGreeting: false,
+      showTermsAndConditions: false,
       showShipTo: false,
       showTransportDetails: false,
       showReverseCharge: false,
@@ -1127,6 +1128,216 @@ test('Batch 1 Print Overhaul: 75% thermal top cut, exact 5-line header order, ze
     assert.ok(vypSrc.includes('email: resolvedFirmEmail'));
     const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
     assert.ok(dispSrc.includes('hydrateCompanyPrintMetaFromProfile'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('Batch 3 Print Polish: bold MRP & clean 68mm 2-row spacing, optional customizable Terms & Conditions (XSS-safe), and Amount in Words directly under Grand Total', () => {
+  const { mod, cleanup } = loadCompiledPrintTemplates();
+  try {
+    const company = {
+      name: 'BAGI GENERAL STORES',
+      address: '1371 BAZAR ROAD HUKKERI',
+      pincode: '591309',
+      state: 'Karnataka',
+      phone: '9448755660',
+      email: 'dhanubagidhanu@gmail.com',
+      gstin: '29AKTPD1198F1ZT',
+    };
+    const previewSample = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: 'INV-0042',
+      txn_date: '2027-01-01',
+      customer_name: 'Walk-in Customer',
+      line_items: [
+        { item_name: 'Basmati Rice 5kg', unit_short_name: 'BAG', lineitem_qty: 2, lineitem_mrp: 650, lineitem_price_per_unit: 533.33, lineitem_discount_amount: 40, lineitem_tax_amount: 53.33, tax_rate: 5, lineitem_total_amount: 1120 },
+        { item_name: 'Detergent Pack', unit_short_name: 'PAC', lineitem_qty: 1, lineitem_mrp: 240, lineitem_price_per_unit: 169.49, lineitem_discount_amount: 10, lineitem_tax_amount: 30.51, tax_rate: 18, lineitem_total_amount: 200 },
+      ],
+      txn_total_amount: 1485,
+      txn_cash_amount: 1485,
+      txn_balance_amount: 0,
+      cash_tendered: 1500,
+    };
+
+    const customTerms = '1. Goods once sold will not be taken back.\n2. Exchange within 7 days <script>alert(1)</script>';
+    const baseCfg = {
+      ...DEFAULT_PRINT_CONFIG,
+      showTermsAndConditions: true,
+      termsAndConditionsText: customTerms,
+      showAmountInWords: true,
+      thermalShowAmountInWords: true,
+      thermalShowMrp: true,
+      colMrp: true,
+      thermalShowYouSaved: true,
+      showFooterNote: true,
+      thermalFooterText: 'Note: Keep this bill safe.',
+      thermalShowGreeting: true,
+      thermalGreetingText: '*** THANK YOU VISIT AGAIN ***',
+    };
+
+    assert.equal(DEFAULT_PRINT_CONFIG.showTermsAndConditions, true);
+    assert.equal(DEFAULT_PRINT_CONFIG.termsAndConditionsText, '1. Goods once sold will not be taken back.');
+
+    // 1. ALL 7 Thermal HTML templates: bold MRP, XSS-safe custom T&C, Amount in Words under Grand Total
+    for (const tpl of mod.THERMAL_TEMPLATES) {
+      const docOn = mod.buildNormalizedPrintDocument(previewSample, { ...baseCfg, thermalTheme: tpl.id }, company, {
+        mode: 'thermal',
+        paymentMode: 'Cash',
+        paperWidthMm: 68,
+      });
+      const htmlOn = mod.renderTemplateHtml('thermal', tpl.id, docOn);
+
+      // Bold MRP
+      if (tpl.id === 'thermal_gst_pro_boxed') {
+        assert.ok(htmlOn.includes('<th class="num" style="padding:1px 4px 2px;font-weight:700;white-space:nowrap;">MRP</th>'), '68mm thermal_gst_pro_boxed must render bold MRP header with padding');
+        assert.ok(htmlOn.includes('font-weight:700;white-space:nowrap;">650.00</td>'), '68mm thermal_gst_pro_boxed must render bold MRP 650.00');
+        assert.ok(htmlOn.includes('colspan="4"'), '68mm thermal_gst_pro_boxed must use 2-row item layout to avoid Qty/MRP/Rate collisions');
+        assert.equal(htmlOn.includes('2 BAG650.00560.00'), false, '68mm must never collide Qty, MRP and Rate');
+        assert.equal(htmlOn.includes('1 PAC240.00200.00'), false, '68mm must never collide Qty, MRP and Rate');
+      } else {
+        assert.ok(htmlOn.includes('<b style="font-weight:700;">MRP: 650.00</b>'), `${tpl.id} must bold inline MRP`);
+      }
+
+      // Custom Terms & Conditions ON & XSS-escaped
+      assert.ok(htmlOn.includes('data-testid="terms-block"'), `${tpl.id} must render terms block when ON`);
+      assert.ok(htmlOn.includes('Exchange within 7 days'), `${tpl.id} must render custom multi-line terms`);
+      assert.equal(htmlOn.includes('<script>alert(1)</script>'), false, `${tpl.id} must HTML-escape terms`);
+      assert.ok(htmlOn.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), `${tpl.id} must preserve escaped text`);
+
+      // Amount in Words immediately beneath Grand Total and BEFORE Terms / You Saved / Note / Greeting
+      const iTotal = htmlOn.search(/>(?:TOTAL|Total|Grand Total :)<\/span>/);
+      const iWords = htmlOn.indexOf('data-testid="amount-in-words"');
+      const iTerms = htmlOn.indexOf('data-testid="terms-block"');
+      const iNote = htmlOn.indexOf('Note: Keep this bill safe.');
+      assert.ok(iTotal > 0 && iWords > iTotal && iWords < iTerms && iTerms < iNote, `${tpl.id} ordering mismatch: Total(${iTotal}) < Words(${iWords}) < Terms(${iTerms}) < Note(${iNote})`);
+      const iSaved = htmlOn.search(/YOU SAVED|Total Savings/i);
+      if (iSaved > 0) {
+        assert.ok(iWords < iSaved, `${tpl.id} Amount in Words must appear BEFORE You Saved`);
+      }
+      if (tpl.id === 'thermal_gst_pro_boxed') {
+        const iRec = htmlOn.indexOf('>Received</span>');
+        assert.ok(iWords < iRec, 'thermal_gst_pro_boxed Amount in Words must appear BEFORE Received');
+      }
+
+      // Terms & Conditions OFF -> completely omitted
+      const docOff = mod.buildNormalizedPrintDocument(previewSample, { ...baseCfg, thermalTheme: tpl.id, showTermsAndConditions: false }, company, {
+        mode: 'thermal',
+        paymentMode: 'Cash',
+        paperWidthMm: 68,
+      });
+      const htmlOff = mod.renderTemplateHtml('thermal', tpl.id, docOff);
+      assert.equal(htmlOff.includes('data-testid="terms-block"'), false, `${tpl.id} must omit terms block when OFF`);
+      assert.equal(htmlOff.includes('Terms &amp; Conditions'), false, `${tpl.id} must omit terms heading when OFF`);
+    }
+
+    // 88mm (4") wide roll keeps padded single-row with bold MRP
+    const doc88 = mod.buildNormalizedPrintDocument(previewSample, { ...baseCfg, thermalTheme: 'thermal_gst_pro_boxed' }, company, {
+      mode: 'thermal',
+      paymentMode: 'Cash',
+      paperWidthMm: 88,
+    });
+    const html88 = mod.renderTemplateHtml('thermal', 'thermal_gst_pro_boxed', doc88);
+    assert.ok(html88.includes('>MRP</th>') && html88.includes('padding:2px 4px;font-weight:700;white-space:nowrap;">650.00</td>'), '88mm wide roll must pad bold MRP cleanly on single row');
+    assert.equal(html88.includes('colspan="4"'), false, '88mm wide roll should use single-row table');
+
+    // 58mm narrow roll keeps bold inline MRP without >MRP</th>
+    const doc58 = mod.buildNormalizedPrintDocument(previewSample, { ...baseCfg, thermalTheme: 'thermal_gst_pro_boxed' }, company, {
+      mode: 'thermal',
+      paymentMode: 'Cash',
+      paperWidthMm: 48,
+    });
+    const html58 = mod.renderTemplateHtml('thermal', 'thermal_gst_pro_boxed', doc58);
+    assert.ok(html58.includes('<b style="font-weight:700;">MRP: 650.00</b>'), '58mm must bold inline MRP');
+    assert.equal(html58.includes('>MRP</th>'), false, '58mm must not render 5th MRP column');
+
+    // 2. ALL 11 Regular HTML templates: customizable/optional Terms & Conditions + Amount in Words above Terms & Signatures
+    for (const tpl of mod.REGULAR_TEMPLATES) {
+      const docOn = mod.buildNormalizedPrintDocument(previewSample, { ...baseCfg, regularTheme: tpl.id }, company, {
+        mode: 'regular',
+        paymentMode: 'Cash',
+      });
+      const htmlOn = mod.renderTemplateHtml('regular', tpl.id, docOn, docOn.accentColor);
+      assert.ok(htmlOn.includes('data-testid="terms-block"'), `${tpl.id} must render Terms & Conditions when ON`);
+      assert.ok(htmlOn.includes('Exchange within 7 days'), `${tpl.id} must render custom Terms text`);
+      assert.equal(htmlOn.includes('<script>alert(1)</script>'), false, `${tpl.id} must HTML-escape custom Terms`);
+      const iWords = htmlOn.toLowerCase().indexOf('one thousand four hundred eighty five only');
+      const iTerms = htmlOn.indexOf('data-testid="terms-block"');
+      const iSig = htmlOn.indexOf('Authorized Signatory');
+      assert.ok(iWords > 0 && iWords < iTerms, `${tpl.id} Amount in Words(${iWords}) must appear BEFORE Terms(${iTerms})`);
+      assert.ok(iWords < iSig, `${tpl.id} Amount in Words(${iWords}) must appear BEFORE Authorized Signatory(${iSig})`);
+      if (tpl.id === 'regular_sky_executive') {
+        const iBank = htmlOn.indexOf('Our Bank Details');
+        if (iBank > 0) assert.ok(iWords < iBank, 'regular_sky_executive Amount in Words must appear BEFORE Our Bank Details');
+      }
+
+      const docOff = mod.buildNormalizedPrintDocument(previewSample, { ...baseCfg, regularTheme: tpl.id, showTermsAndConditions: false }, company, {
+        mode: 'regular',
+        paymentMode: 'Cash',
+      });
+      const htmlOff = mod.renderTemplateHtml('regular', tpl.id, docOff, docOff.accentColor);
+      assert.equal(htmlOff.includes('data-testid="terms-block"'), false, `${tpl.id} must omit Terms block when OFF`);
+      assert.equal(/Terms (?:&amp;|and) Conditions/i.test(htmlOff), false, `${tpl.id} must omit Terms heading when OFF`);
+    }
+
+    // 3. ESC/POS buffer: bold MRP (ESC E 1), Amount in Words directly under TOTAL, customizable/optional Terms
+    const escBuf = buildThermalEscPosBuffer(
+      {
+        companyName: company.name,
+        companyAddress: '1371 BAZAR ROAD HUKKERI, 591309, Karnataka',
+        refNumber: 'INV-0042',
+        date: '2027-01-01',
+        lines: [{ name: 'Basmati Rice 5kg', qty: 2, unit: 'BAG', mrp: 650, rate: 560, amount: 1120 }],
+        grandTotal: 1485,
+        paidAmount: 1485,
+        balanceDue: 0,
+        youSaved: 240,
+        amountInWords: 'Rupees One Thousand Four Hundred Eighty Five Only',
+        termsAndConditionsText: '1. Goods once sold will not be taken back.',
+      },
+      {
+        rollWidth: '3inch',
+        thermalTheme: 'thermal_gst_pro_boxed',
+        showMrp: true,
+        showAmountInWords: true,
+        showTermsAndConditions: true,
+      }
+    );
+    const escStr = escBuf.toString('latin1');
+    assert.ok(escStr.includes('\x1bE\x01') && escStr.includes('650.00'), 'ESC/POS 80mm must bold MRP');
+    const eiTotal = escStr.indexOf('TOTAL');
+    const eiWords = escStr.indexOf('Rupees One Thousand Four Hundred Eighty Five Only');
+    const eiSaved = escStr.indexOf('YOU SAVED');
+    const eiRec = escStr.indexOf('Received');
+    const eiTerms = escStr.indexOf('Terms & Conditions');
+    assert.ok(eiTotal > 0 && eiWords > eiTotal && eiWords < eiSaved && eiSaved < eiRec && eiRec < eiTerms, 'ESC/POS Amount in Words must appear directly under TOTAL and before YOU SAVED/Received/Terms');
+
+    const escOffStr = buildThermalEscPosBuffer(
+      {
+        companyName: company.name,
+        refNumber: 'INV-0042',
+        date: '2027-01-01',
+        lines: [{ name: 'Basmati Rice 5kg', qty: 2, unit: 'BAG', mrp: 650, rate: 560, amount: 1120 }],
+        grandTotal: 1485,
+        termsAndConditionsText: '1. Goods once sold will not be taken back.',
+      },
+      {
+        rollWidth: '2inch',
+        thermalTheme: 'thermal_gst_pro_boxed',
+        showMrp: true,
+        showTermsAndConditions: false,
+      }
+    ).toString('latin1');
+    assert.ok(escOffStr.includes('\x1bE\x01MRP:650.00\x1bE\x00'), 'ESC/POS 58mm must wrap inline MRP in bold ESC E 1/0');
+    assert.equal(escOffStr.includes('Terms & Conditions'), false, 'ESC/POS must omit Terms when showTermsAndConditions is false');
+
+    // 4. PrintSettingsDesigner UI has Terms & Conditions toggle + textarea + Reset Default
+    const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintSettingsDesigner.tsx'), 'utf8');
+    assert.ok(uiSrc.includes('label="Terms & Conditions"'));
+    assert.ok(uiSrc.includes('termsAndConditionsText'));
+    assert.ok(uiSrc.includes('Reset Default'));
+    assert.equal(uiSrc.includes("txn_terms: 'Goods once sold will not be taken back.'"), false, 'SAMPLE_PREVIEW_BILL must not hardcode txn_terms over custom textarea');
   } finally {
     cleanup();
   }

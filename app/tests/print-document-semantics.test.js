@@ -196,6 +196,7 @@ test('Purchase Bill O001444 firewall across ALL 11 Regular + ALL 7 Thermal + ESC
     assert.ok(r7Html.includes('No / ₹0.00'), 'Rule-7 RCM must print No / ₹0.00 instead of raw 0');
     assert.ok(r7Html.includes('Prepared / Verified By'));
     assert.ok(r7Html.includes('Approved By (Authorized Signatory)'));
+    assert.equal(/data-testid="terms-block"/i.test(r7Html), false, 'Purchase Bill must suppress retail Terms & Conditions block');
 
     // Thermal Purchase Voucher firewall (all 7 templates)
     for (const tpl of mod.THERMAL_TEMPLATES) {
@@ -214,6 +215,7 @@ test('Purchase Bill O001444 firewall across ALL 11 Regular + ALL 7 Thermal + ESC
       assert.equal(/you saved/i.test(tHtml), false, `${tpl.id} thermal Purchase must NOT show You Saved`);
       assert.equal(/data-testid="upi-qr-block"/i.test(tHtml), false, `${tpl.id} thermal Purchase must NOT render UPI QR`);
       assert.equal(/\bPAN\b/i.test(tHtml), false, `${tpl.id} thermal Purchase must NOT render PAN`);
+      assert.equal(/data-testid="terms-block"/i.test(tHtml), false, `${tpl.id} thermal Purchase must suppress retail Terms & Conditions`);
     }
 
     // ESC/POS Purchase Voucher firewall

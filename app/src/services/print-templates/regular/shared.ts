@@ -208,6 +208,26 @@ export function footerNoteAndGreetingHtml(doc: NormalizedPrintDocument, accent: 
   return `${note}${greet}`;
 }
 
+export function termsBlockHtml(
+  doc: NormalizedPrintDocument,
+  accent?: string,
+  opts?: { borderTop?: string; title?: string; headerBorderBottom?: string }
+): string {
+  if (!doc.flags.showTermsAndConditions || !doc.semantics?.allowTermsAndConditions || !doc.terms) return '';
+  const title = opts?.title || 'Terms &amp; Conditions';
+  const titleStyle = [
+    'font-weight:800',
+    accent ? `color:${escapeHtml(accent)}` : '',
+    opts?.headerBorderBottom ? `border-bottom:${opts.headerBorderBottom};margin-bottom:2px` : '',
+  ]
+    .filter(Boolean)
+    .join(';');
+  const wrapStyle = opts?.borderTop
+    ? `border-top:${opts.borderTop};padding-top:3px;margin-top:4px;`
+    : 'margin-top:3px;';
+  return `<div data-testid="terms-block" style="${wrapStyle}"><div style="${titleStyle}">${title}</div><div style="font-size:${REGULAR_TYPOGRAPHY.footer};white-space:pre-line;line-height:1.3;">${escapeHtml(doc.terms)}</div></div>`;
+}
+
 export function sigHtml(doc: NormalizedPrintDocument, opts?: { center?: boolean; watermark?: boolean }): string {
   const align = opts?.center ? 'center' : 'right';
   const imgMargin = opts?.center ? '0 auto' : '0 0 0 auto';

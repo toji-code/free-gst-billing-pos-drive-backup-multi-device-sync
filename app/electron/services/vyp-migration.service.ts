@@ -2378,6 +2378,7 @@ export class VypMigrationService {
                       'FREEQTYENABLED',
                       'ITEMMRPENABLED',
                       'ITEMCALCULATESALEFROMMRPANDDISCOUNT',
+                      'SALEINVOICETERMSANDCONDITIONS',
                     ]);
                     const srcSettings = getAll(sourceDb, 'SELECT setting_key, setting_value FROM kb_settings');
                     const upsertSetting = targetConn.prepare(

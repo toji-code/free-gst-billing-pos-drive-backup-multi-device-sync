@@ -15,6 +15,7 @@ import {
   getDocumentSemantics,
   getThermalTypography,
   normalizeTemplateId,
+  numberToIndianWords,
   renderTemplateHtml,
   resolvePrintDocumentType,
   resolveTemplateAccent,
@@ -366,6 +367,8 @@ export interface ThermalDocumentPayload {
   previousBalance?: number;
   currentBalance?: number;
   youSaved?: number;
+  amountInWords?: string;
+  termsAndConditionsText?: string;
   greetingText?: string;
   footerNote?: string;
   upiQrData?: string;
@@ -546,6 +549,13 @@ export function mapToThermalDoc(
 
   const fullCompanyAddress = formatShopAddress(company?.address, company?.pincode, company?.state);
 
+  const showTermsFlag =
+    semantics.allowTermsAndConditions &&
+    config.showTermsAndConditions !== false &&
+    config.showTerms !== false;
+  const resolvedTermsText = showTermsFlag
+    ? String(txn.txn_terms || config.termsAndConditionsText || '').trim()
+    : '';
   return {
     companyName,
     companyAddress: fullCompanyAddress || undefined,
@@ -577,6 +587,8 @@ export function mapToThermalDoc(
     previousBalance: prevBal || undefined,
     currentBalance: txn.current_balance != null ? Number(txn.current_balance) || 0 : prevBal ? prevBal + balanceDue : undefined,
     youSaved: computeInvoiceSavings(mappedLines, billDiscount, explicitSaved, isPurchaseDoc),
+    amountInWords: grandTotal > 0 ? numberToIndianWords(grandTotal) : undefined,
+    termsAndConditionsText: resolvedTermsText || undefined,
     greetingText: greetingText || undefined,
     footerNote: cleanFooter || undefined,
     upiQrData: qrPayload.shouldRender && qrPayload.mode === 'upi_dynamic' ? qrPayload.upiUri : undefined,
@@ -905,6 +917,10 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
         showCess: config.showCess !== false,
         showFooterNote: config.showFooterNote !== false,
         showGreeting: config.thermalShowGreeting !== false,
+        showAmountInWords: Boolean(config.thermalShowAmountInWords),
+        showTermsAndConditions:
+          config.showTermsAndConditions !== false && config.showTerms !== false,
+        termsAndConditionsText: thermalDoc.termsAndConditionsText,
         copies,
       });
       if (!res?.success) {

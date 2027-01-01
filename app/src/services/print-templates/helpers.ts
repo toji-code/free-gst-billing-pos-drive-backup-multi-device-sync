@@ -271,6 +271,7 @@ export interface PrintToggleFlags {
   showUpiQr: boolean;
   showFooterNote: boolean;
   showGreeting: boolean;
+  showTermsAndConditions: boolean;
   // 14 new structural & compliance flags
   showShipTo: boolean;
   showTransportDetails: boolean;

@@ -86,7 +86,6 @@ const SAMPLE_PREVIEW_BILL = {
   previous_balance: 500,
   current_balance: 500,
   cash_tendered: 1500,
-  txn_terms: 'Goods once sold will not be taken back.',
   paymentMode: 'Cash',
   lines: [
     { name: 'Basmati Rice 5kg', hsn: '1006', qty: 2, unit: 'BAG', mrp: 650, rate: 580, discount: 40, taxPercent: 5, amount: 1120 },
@@ -909,10 +908,45 @@ export const PrintSettingsDesigner: React.FC = () => {
                 </div>
               )}
 
-              {/* 1. Bill Note / Terms (Printed ABOVE the closing greeting) */}
+              {/* 1. Terms & Conditions (Customizable & Optional — All Regular & Thermal Templates) */}
               <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <ToggleRow
+                      label="Terms & Conditions"
+                      checked={config.showTermsAndConditions !== false}
+                      onChange={(v) => persistConfig({ showTermsAndConditions: v })}
+                    />
+                  </div>
+                  {config.showTermsAndConditions !== false && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void persistConfig({
+                          termsAndConditionsText: '1. Goods once sold will not be taken back.',
+                        })
+                      }
+                      className="text-[10.5px] font-semibold text-primary hover:underline shrink-0"
+                    >
+                      Reset Default
+                    </button>
+                  )}
+                </div>
+                {config.showTermsAndConditions !== false && (
+                  <textarea
+                    rows={3}
+                    value={config.termsAndConditionsText ?? '1. Goods once sold will not be taken back.'}
+                    onChange={(e) => updateConfig({ termsAndConditionsText: e.target.value })}
+                    placeholder="1. Goods once sold will not be taken back."
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
+                  />
+                )}
+              </div>
+
+              {/* 2. Bill Note (Printed BELOW Terms & Conditions, ABOVE the closing greeting) */}
+              <div className="space-y-1.5 pt-2 border-t border-border/50">
                 <ToggleRow
-                  label="Bill Note / Terms"
+                  label="Bill Note"
                   checked={config.showFooterNote !== false}
                   onChange={(v) => persistConfig({ showFooterNote: v })}
                 />
@@ -927,7 +961,7 @@ export const PrintSettingsDesigner: React.FC = () => {
                 )}
               </div>
 
-              {/* 2. Closing Greeting (Single bottom line, printed ONCE) */}
+              {/* 3. Closing Greeting (Single bottom line, printed ONCE) */}
               <div className="space-y-1.5 pt-2 border-t border-border/50">
                 <ToggleRow
                   label="Closing Greeting"

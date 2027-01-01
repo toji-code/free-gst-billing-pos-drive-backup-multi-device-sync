@@ -30,6 +30,7 @@ import {
   sigHtml,
   taxInWordsHtml,
   taxSummaryLinesHtml,
+  termsBlockHtml,
   wrapRegularDoc,
   youSavedBarHtml,
 } from './shared';
@@ -166,7 +167,7 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
           </div>` : ''}
           <div style="padding:5px 8px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
             <div>
-              ${doc.terms ? `<div style="font-weight:800;border-bottom:1px solid #cbd5e1;margin-bottom:2px;">Terms and Conditions</div><div style="font-size:${REGULAR_TYPOGRAPHY.meta};white-space:pre-line;">${escapeHtml(doc.terms)}</div>` : ''}
+              ${termsBlockHtml(doc, accent, { headerBorderBottom: '1px solid #cbd5e1' })}
               ${youSavedBarHtml(doc, accent)}
             </div>
             ${customerSigHtml(doc)}
@@ -318,7 +319,7 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
             <div>${qrBlockHtml(doc, 72, false, 'Pay using UPI')}</div>
           </div>` : ''}
           <div style="padding:5px 8px;">
-            ${doc.terms ? `<b>Terms and Conditions</b><div style="font-size:${REGULAR_TYPOGRAPHY.meta};white-space:pre-line;">${escapeHtml(doc.terms)}</div>` : ''}
+            ${termsBlockHtml(doc, accent)}
             ${youSavedBarHtml(doc, accent)}
             ${customerSigHtml(doc)}
           </div>
@@ -501,6 +502,7 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
         <div class="no-break" style="display:grid;grid-template-columns:1.15fr 1fr;border-top:1px solid #000;font-size:${REGULAR_TYPOGRAPHY.meta};">
           <div style="padding:5px 6px;">
             ${f.showDeclaration ? `<div style="text-decoration:underline;font-weight:700;">Declaration</div><div>${escapeHtml(doc.declarationText)}</div>` : ''}
+            ${termsBlockHtml(doc, accent)}
             ${customerSigHtml(doc)}
           </div>
           <div style="border-left:1px solid #000;padding:5px 8px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;">
@@ -721,7 +723,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
           </div>
           <div style="padding:5px 6px 8px;">
             ${f.showBankDetails ? `<div style="background:${softTint};color:${escapeHtml(accent)};font-weight:700;padding:2px 4px;margin-bottom:2px;">Bank Details</div>${bankLinesHtml(doc)}` : ''}
-            ${doc.terms ? `<div style="margin-top:3px;"><b>Terms &amp; conditions:-</b><div style="font-size:${REGULAR_TYPOGRAPHY.footer};white-space:pre-line;">${escapeHtml(doc.terms)}</div></div>` : ''}
+            ${termsBlockHtml(doc, accent)}
             ${f.showDeclaration ? `<div style="margin-top:4px;font-size:${REGULAR_TYPOGRAPHY.footer};color:#475569;">${escapeHtml(doc.declarationText)}</div>` : ''}
             ${customerSigHtml(doc)}
           </div>

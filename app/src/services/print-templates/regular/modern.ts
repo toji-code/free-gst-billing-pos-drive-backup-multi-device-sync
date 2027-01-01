@@ -29,6 +29,7 @@ import {
   sigHtml,
   taxInWordsHtml,
   taxSummaryLinesHtml,
+  termsBlockHtml,
   wrapRegularDoc,
   youSavedBarHtml,
 } from './shared';
@@ -143,7 +144,7 @@ export function renderModernGarments(doc: NormalizedPrintDocument, accent: strin
 
       <div class="no-break" style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:8px;padding-top:6px;border-top:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div>
-          ${doc.terms ? `<div style="font-weight:800;color:${escapeHtml(accent)};">Terms and Conditions</div><div style="white-space:pre-line;">E &amp; O.E\n${escapeHtml(doc.terms)}</div>` : ''}
+          ${termsBlockHtml(doc, accent)}
           ${customerSigHtml(doc)}
         </div>
         <div>${sigHtml(doc)}</div>
@@ -259,9 +260,9 @@ export function renderSkyExecutive(doc: NormalizedPrintDocument, accent: string)
       <div class="sheet-footer">
       <div class="no-break" style="display:grid;grid-template-columns:1.15fr 1fr;border-bottom:1px solid #94a3b8;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div style="border-right:1px solid #94a3b8;padding:5px 8px;">
-          ${f.showBankDetails ? `<div style="font-weight:800;margin-bottom:2px;">Our Bank Details</div>${bankLinesHtml(doc)}` : ''}
-          ${f.showAmountInWords ? `<div style="margin-top:4px;border-top:1px solid #cbd5e1;padding-top:3px;"><b>Invoice Total in Word</b><br/>${escapeHtml(doc.amountInWords)}</div>` : ''}
+          ${f.showAmountInWords ? `<div style="margin-bottom:4px;padding-bottom:3px;border-bottom:1px solid #cbd5e1;"><b>Invoice Total in Word</b><br/>${escapeHtml(doc.amountInWords)}</div>` : ''}
           ${taxInWordsHtml(doc)}
+          ${f.showBankDetails ? `<div style="margin-top:4px;font-weight:800;margin-bottom:2px;">Our Bank Details</div>${bankLinesHtml(doc)}` : ''}
           ${youSavedBarHtml(doc, accent)}
         </div>
         <div>
@@ -280,6 +281,7 @@ export function renderSkyExecutive(doc: NormalizedPrintDocument, accent: string)
       <div class="no-break" style="display:grid;grid-template-columns:1.2fr auto 1fr;gap:10px;padding:8px;align-items:end;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div>
           ${f.showDeclaration ? `<b>Declaration</b><div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:#334155;">${escapeHtml(doc.declarationText)}</div>` : ''}
+          ${termsBlockHtml(doc, accent)}
           <div style="margin-top:4px;font-weight:700;">E. &amp; O.E.</div>
           ${customerSigHtml(doc)}
         </div>
@@ -383,8 +385,7 @@ export function renderSimpleRetail(doc: NormalizedPrintDocument, accent: string)
 
       <div class="no-break" style="display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid ${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div style="padding:6px 8px;border-right:1px solid ${escapeHtml(accent)};">
-          <b>Terms and Conditions</b>
-          <div style="white-space:pre-line;margin-top:2px;">${escapeHtml(doc.terms || 'E & O.E.')}</div>
+          ${termsBlockHtml(doc, accent)}
           ${customerSigHtml(doc)}
         </div>
         <div style="padding:6px 8px;border-right:1px solid ${escapeHtml(accent)};text-align:center;">
@@ -483,7 +484,7 @@ export function renderCrimsonRetail(doc: NormalizedPrintDocument, accent: string
       <div style="padding:0 10px 6px;">${renderHsnMatrixHtml(doc, accent, '#fef2f2')}</div>
 
       <div class="no-break" style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;padding:8px 10px;border-top:1px solid #d1d5db;align-items:end;font-size:${REGULAR_TYPOGRAPHY.meta};">
-        <div>${f.showBankDetails ? `<b>Bank Details</b>${bankLinesHtml(doc)}` : ''}${doc.terms ? `<div style="margin-top:3px;"><b>Terms:</b> ${escapeHtml(doc.terms)}</div>` : ''}${customerSigHtml(doc)}</div>
+        <div>${f.showBankDetails ? `<b>Bank Details</b>${bankLinesHtml(doc)}` : ''}${termsBlockHtml(doc, accent)}${customerSigHtml(doc)}</div>
         <div>${qrBlockHtml(doc, 76)}</div>
         <div>${sigHtml(doc)}</div>
       </div>
@@ -556,6 +557,7 @@ export function renderWavePremium(doc: NormalizedPrintDocument, accent: string):
         ${youSavedBarHtml(doc, accent)}
         ${f.showBankDetails ? `<div style="margin-top:4px;"><b>Bank Details</b>${bankLinesHtml(doc)}</div>` : ''}
         ${f.showDeclaration ? `<div style="margin-top:4px;font-size:${REGULAR_TYPOGRAPHY.meta};color:#475569;">${escapeHtml(doc.declarationText)}</div>` : ''}
+        ${termsBlockHtml(doc, accent)}
       </div>
       <div style="min-width:205px;">
         <div style="display:flex;justify-content:space-between;padding:2px 4px;"><span>Taxable</span><span class="num">${money(doc, doc.hsnMatrix.totalTaxable || doc.subTotal)}</span></div>
@@ -631,6 +633,7 @@ export function renderMonoLaser(doc: NormalizedPrintDocument, accent: string): s
           ${amountInWordsHtml(doc)}
           ${youSavedBarHtml(doc, accent)}
           ${f.showBankDetails ? `<div style="margin-top:3px;">${bankLinesHtml(doc)}</div>` : ''}
+          ${termsBlockHtml(doc, accent)}
         </div>
         <div style="min-width:190px;border-top:1px solid ${escapeHtml(accent)};padding-top:3px;">
           <div style="display:flex;justify-content:space-between;"><span>Taxable</span><span class="num">${money(doc, doc.hsnMatrix.totalTaxable || doc.subTotal)}</span></div>
@@ -697,7 +700,7 @@ export function renderCompactA5(doc: NormalizedPrintDocument, accent: string): s
       </div>
       <div class="sheet-footer">
       <div class="no-break" style="display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:${REGULAR_TYPOGRAPHY.meta};">
-        <div style="flex:1;">${f.showTotalQty ? `<b>Qty:</b> ${doc.totalQty} | ` : ''}${f.showAmountInWords ? escapeHtml(doc.amountInWords) : ''}${youSavedBarHtml(doc, accent)}${f.showBankDetails ? `<div style="margin-top:2px;">${bankLinesHtml(doc)}</div>` : ''}</div>
+        <div style="flex:1;">${f.showTotalQty ? `<b>Qty:</b> ${doc.totalQty} | ` : ''}${f.showAmountInWords ? escapeHtml(doc.amountInWords) : ''}${youSavedBarHtml(doc, accent)}${f.showBankDetails ? `<div style="margin-top:2px;">${bankLinesHtml(doc)}</div>` : ''}${termsBlockHtml(doc, accent)}</div>
         <div style="min-width:155px;border:1px solid ${escapeHtml(accent)};padding:3px 5px;">
           ${taxSummaryLinesHtml(doc, `display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
           ${showTax ? `<div style="display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;"><span>Total Tax</span><span class="num">${money(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}

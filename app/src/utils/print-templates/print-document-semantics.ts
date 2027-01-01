@@ -40,6 +40,7 @@ export interface PrintDocumentSemantics {
   allowYouSaved: boolean;
   allowUpiQr: boolean;
   allowThankYouFooter: boolean;
+  allowTermsAndConditions: boolean;
   showReverseChargeRow: boolean;
   declarationText: string;
   leftSignatureLabel: string;
@@ -105,6 +106,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: false,
         showReverseChargeRow: true,
         declarationText:
           'Internal purchase voucher verified against original supplier tax invoice for inventory & GST ITC accounting.',
@@ -131,6 +133,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: true,
         showReverseChargeRow: false,
         declarationText:
           'Please quote the Purchase Order number on all invoices, packing lists, and delivery challans.',
@@ -156,6 +159,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: true,
         showReverseChargeRow: false,
         declarationText:
           'Goods returned to supplier against original purchase invoice; corresponding GST ITC reversed.',
@@ -182,6 +186,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: true,
         showReverseChargeRow: false,
         declarationText:
           'Tax credit issued against returned goods referencing original outward tax invoice.',
@@ -207,6 +212,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: true,
         showReverseChargeRow: false,
         declarationText: 'This estimate is valid only as a quotation and is not a demand for tax.',
         leftSignatureLabel: 'Customer Acceptance',
@@ -231,6 +237,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: true,
         showReverseChargeRow: false,
         declarationText: 'Preliminary commercial document — tax invoice will be issued on supply.',
         leftSignatureLabel: 'Customer Acceptance',
@@ -255,6 +262,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: true,
         showReverseChargeRow: false,
         declarationText: 'Order confirmation subject to stock availability and agreed terms.',
         leftSignatureLabel: 'Customer Acceptance',
@@ -279,6 +287,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: true,
         showReverseChargeRow: false,
         declarationText: 'Goods dispatched for delivery / approval as detailed above.',
         leftSignatureLabel: 'Received In Good Condition',
@@ -303,6 +312,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: true,
         showReverseChargeRow: false,
         declarationText: 'Payment received subject to realization of cheque / bank transfer.',
         leftSignatureLabel: 'Payer Signature',
@@ -327,6 +337,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: false,
         showReverseChargeRow: false,
         declarationText: 'Payment disbursed and verified against supplier ledger / bills.',
         leftSignatureLabel: 'Payee Signature',
@@ -351,6 +362,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: false,
         showReverseChargeRow: false,
         declarationText: 'Operating expense incurred for business purposes and duly verified.',
         leftSignatureLabel: 'Prepared By',
@@ -375,6 +387,7 @@ export function getDocumentSemantics(
         allowYouSaved: false,
         allowUpiQr: false,
         allowThankYouFooter: false,
+        allowTermsAndConditions: false,
         showReverseChargeRow: false,
         declarationText: '',
         leftSignatureLabel: 'Prepared By',
@@ -404,6 +417,7 @@ export function getDocumentSemantics(
         allowYouSaved: true,
         allowUpiQr: true,
         allowThankYouFooter: true,
+        allowTermsAndConditions: true,
         showReverseChargeRow: true,
         declarationText:
           'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
