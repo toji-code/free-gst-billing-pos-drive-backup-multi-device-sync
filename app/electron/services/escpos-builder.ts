@@ -321,13 +321,27 @@ export function buildThermalEscPosBuffer(
     }
     divider('-');
 
+    const showEscMrpCol =
+      isGstProBoxed &&
+      cols >= 44 &&
+      opts.showMrp !== false &&
+      doc.lines.some((l) => (Number(l.mrp) || 0) > 0);
     // Column headers (template-specific structures)
     push(ESC, 0x45, 0x01);
     if (isMinimal && cols >= 44) {
       text(`${padRight('SN', 3)}${padRight('ITEM', 21)}${padLeft('QTY', 5)}${padLeft('PRC', 9)}${padLeft('AMT', 10)}`);
     } else if (isGstProBoxed) {
       text('# Items');
-      text(`  ${padRight('Qty', Math.floor(cols / 3))}${padLeft('Price', Math.floor(cols / 3))}${padLeft('Amount', cols - 2 - Math.floor(cols / 3) * 2)}`);
+      if (showEscMrpCol) {
+        const wRest = cols - 2;
+        const wQty = Math.floor(wRest * 0.28);
+        const wMrp = Math.floor(wRest * 0.23);
+        const wRate = Math.floor(wRest * 0.23);
+        const wAmt = wRest - wQty - wMrp - wRate;
+        text(`  ${padRight('Qty', wQty)}${padLeft('MRP', wMrp)}${padLeft('Rate', wRate)}${padLeft('Amount', wAmt)}`);
+      } else {
+        text(`  ${padRight('Qty', Math.floor(cols / 3))}${padLeft('Price', Math.floor(cols / 3))}${padLeft('Amount', cols - 2 - Math.floor(cols / 3) * 2)}`);
+      }
     } else if (isAsciiMatrix) {
       text(`${padRight('Items/HSN', cols - 19)}${padLeft('Tax+%', 9)}${padLeft('Total', 10)}`);
     } else if (isCompact || isBillOfSupply || cols === 32) {
@@ -354,11 +368,21 @@ export function buildThermalEscPosBuffer(
       if (isGstProBoxed) {
         text(cleanName.slice(0, cols));
         const subMeta: string[] = [];
-        if (opts.showMrp !== false && li.mrp && li.mrp > 0) subMeta.push(`MRP:${fmt(li.mrp)}`);
+        if (!showEscMrpCol && opts.showMrp !== false && li.mrp && li.mrp > 0) subMeta.push(`MRP:${fmt(li.mrp)}`);
         if (!isComp && opts.showTaxBreakup !== false && li.taxPercent) subMeta.push(`GST ${li.taxPercent}%`);
         if (opts.showHsn && li.hsn) subMeta.push(`HSN:${li.hsn}`);
         if (subMeta.length) text(`  ${sanitizeEscPosAscii(subMeta.join(' '))}`.slice(0, cols));
-        text(`  ${padRight(qtyStr, Math.floor(cols / 3))}${padLeft(fmt(li.rate), Math.floor(cols / 3))}${padLeft(fmt(li.amount), cols - 2 - Math.floor(cols / 3) * 2)}`);
+        if (showEscMrpCol) {
+          const wRest = cols - 2;
+          const wQty = Math.floor(wRest * 0.28);
+          const wMrp = Math.floor(wRest * 0.23);
+          const wRate = Math.floor(wRest * 0.23);
+          const wAmt = wRest - wQty - wMrp - wRate;
+          const mrpTxt = li.mrp && li.mrp > 0 ? fmt(li.mrp) : '-';
+          text(`  ${padRight(qtyStr, wQty)}${padLeft(mrpTxt, wMrp)}${padLeft(fmt(li.rate), wRate)}${padLeft(fmt(li.amount), wAmt)}`);
+        } else {
+          text(`  ${padRight(qtyStr, Math.floor(cols / 3))}${padLeft(fmt(li.rate), Math.floor(cols / 3))}${padLeft(fmt(li.amount), cols - 2 - Math.floor(cols / 3) * 2)}`);
+        }
       } else if (isMinimal && cols >= 44) {
         const sn = opts.showItemSNo === false ? '  ' : padRight(String(idx + 1), 3);
         text(`${sn}${padRight(sanitizeEscPosAscii(li.name), 21)}${padLeft(qtyStr, 5)}${padLeft(fmt(li.rate), 9)}${padLeft(fmt(li.amount), 10)}`);

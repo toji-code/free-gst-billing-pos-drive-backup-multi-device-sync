@@ -273,3 +273,50 @@ test('Purchase Bill O001444 firewall across ALL 11 Regular + ALL 7 Thermal + ESC
     cleanup();
   }
 });
+
+test('billDiscount does not leak into Round Off (both pre-discount taxable & already-discounted lines)', () => {
+  const { mod, cleanup } = loadCompiledPrintStack();
+  try {
+    // Case A: ₹50 bill-level discount NOT yet deducted from line taxable (1000 taxable + 50 tax - 50 billDiscount - 0.14 roundOff = 999.86)
+    const billWithDisc = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: 'INV-DISC-1',
+      txn_date: '2026-12-30',
+      customer_name: 'Ramesh Traders',
+      txn_discount_amount: 50,
+      txn_total_amount: 999.86,
+      txn_cash_amount: 999.86,
+      txn_balance_amount: 0,
+      line_items: [
+        { item_name: 'Item A', quantity: 10, priceperunit: 100, lineitem_taxable_amount: 1000, lineitem_tax_amount: 50, tax_rate: 5, total_amount: 1050 },
+      ],
+    };
+    const d1 = mod.buildNormalizedPrintDocument(billWithDisc, { ...ALL_ON, regularTheme: 'regular_rule7_statutory' }, COMPANY, { mode: 'regular', paymentMode: 'Cash' });
+    assert.equal(d1.billDiscount, 50, 'billDiscount must capture un-distributed bill-level discount');
+    assert.equal(d1.roundOff, -0.14, 'roundOff must be -0.14, NOT -50.14');
+    const eq1 = Math.round((d1.hsnMatrix.totalTaxable + d1.hsnMatrix.totalTax + d1.extraCharges - d1.billDiscount + d1.roundOff) * 100) / 100;
+    assert.equal(eq1, 999.86, 'Taxable + Tax + ExtraCharges - BillDiscount + RoundOff must equal GrandTotal');
+
+    // Case B: ₹50 bill-level discount ALREADY distributed in line taxable (950 + 47.50 = 997.50)
+    const alreadyDisc = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: 'INV-DISC-2',
+      txn_date: '2026-12-30',
+      customer_name: 'Ramesh Traders',
+      txn_discount_amount: 50,
+      txn_total_amount: 997.5,
+      txn_cash_amount: 997.5,
+      txn_balance_amount: 0,
+      line_items: [
+        { item_name: 'Item A', quantity: 10, priceperunit: 95, lineitem_taxable_amount: 950, lineitem_tax_amount: 47.5, tax_rate: 5, total_amount: 997.5 },
+      ],
+    };
+    const d2 = mod.buildNormalizedPrintDocument(alreadyDisc, { ...ALL_ON, regularTheme: 'regular_rule7_statutory' }, COMPANY, { mode: 'regular', paymentMode: 'Cash' });
+    assert.equal(d2.billDiscount, 0, 'Already-distributed billDiscount must not be subtracted twice');
+    assert.equal(d2.roundOff, 0, 'roundOff must be 0 when line totals already equal grandTotal');
+  } finally {
+    cleanup();
+  }
+});

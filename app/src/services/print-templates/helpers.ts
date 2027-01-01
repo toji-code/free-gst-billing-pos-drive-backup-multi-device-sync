@@ -376,6 +376,7 @@ export interface NormalizedPrintDocument {
   totalQty: number;
   subTotal: number;
   discountTotal: number;
+  billDiscount?: number;
   extraCharges: number;
   extraChargesBreakdown: ExtraChargesBreakdown;
   cessTotal: number;

@@ -116,14 +116,14 @@ function itemLabel(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem)
 function itemSubMeta(
   doc: NormalizedPrintDocument,
   it: NormalizedTemplateLineItem,
-  opts?: { showGstRate?: boolean; showRate?: boolean }
+  opts?: { showGstRate?: boolean; showRate?: boolean; hideMrp?: boolean }
 ): string {
   const t = getThermalTypography(doc.paperWidthMm);
   const parts: string[] = [];
   if (opts?.showRate) {
     parts.push(`Price: ${num(doc, displayUnitPrice(doc, it))}`);
   }
-  if (doc.flags.showMrp && it.mrp > 0) {
+  if (!opts?.hideMrp && doc.flags.showMrp && it.mrp > 0) {
     parts.push(`MRP: ${num(doc, it.mrp)}`);
   }
   if (doc.flags.showDiscount && it.discountAmt > 0.001) {
@@ -325,6 +325,7 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
   const showPrev = Boolean(doc.flags.showPreviousBalance);
   const showCash = Boolean(doc.flags.showCashTendered);
   const termsLines = doc.terms ? doc.terms.split(/\r?\n/).filter(Boolean) : [];
+  const showMrpCol = doc.flags.showMrp && doc.paperWidthMm > 58 && doc.items.some((it) => it.mrp > 0);
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${thermalCss(doc.paperWidthMm)}</style></head>
   <body data-template="thermal_gst_pro_boxed">
     <div class="ctr">${shopHeaderHtml(doc)}</div>
@@ -352,17 +353,17 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
     <div class="dash"></div>
     <table>
       <colgroup>
-        <col style="width:44%;" />
-        <col style="width:15%;" />
-        <col style="width:20%;" />
-        <col style="width:21%;" />
+        ${showMrpCol
+          ? `<col style="width:36%;" /><col style="width:13%;" /><col style="width:15%;" /><col style="width:17%;" /><col style="width:19%;" />`
+          : `<col style="width:44%;" /><col style="width:15%;" /><col style="width:20%;" /><col style="width:21%;" />`}
       </colgroup>
       <thead>
         <tr style="border-bottom:1px dashed #000;">
           <th style="text-align:left;">${doc.flags.showItemSNo ? '# ' : ''}Name</th>
           <th class="ctr">Qty</th>
-          <th class="num">Price</th>
-          <th class="num">Amount</th>
+          ${showMrpCol ? '<th class="num">MRP</th>' : ''}
+          <th class="num">${showMrpCol ? 'Rate' : 'Price'}</th>
+          <th class="num">${showMrpCol ? 'Amt' : 'Amount'}</th>
         </tr>
       </thead>
       <tbody>
@@ -371,9 +372,10 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
             (it) => `<tr>
               <td>
                 <div style="font-weight:700;line-height:1.25;">${itemLabel(doc, it)}</div>
-                ${itemSubMeta(doc, it, { showGstRate: true })}
+                ${itemSubMeta(doc, it, { showGstRate: true, hideMrp: showMrpCol })}
               </td>
               <td class="ctr" style="white-space:nowrap;">${qtyWithUnit(doc, it)}</td>
+              ${showMrpCol ? `<td class="num">${it.mrp > 0 ? num(doc, it.mrp) : '-'}</td>` : ''}
               <td class="num">${num(doc, displayUnitPrice(doc, it))}</td>
               <td class="num" style="font-weight:700;">${num(doc, it.total)}</td>
             </tr>`

@@ -14,6 +14,7 @@ const { PurchaseRepository } = require('../dist-electron/electron/db/repositorie
 const { SalesRepository } = require('../dist-electron/electron/db/repositories/sales.repo');
 const { BankingRepository } = require('../dist-electron/electron/db/repositories/banking.repo');
 const { ReportsRepository } = require('../dist-electron/electron/db/repositories/reports.repo');
+const { CompanyRepository } = require('../dist-electron/electron/db/repositories/company.repo');
 const { isWorkspaceGuardedChannel } = require('../dist-electron/electron/ipc/workspace-guard');
 
 /** Minimal pure-Node ZIP builder (STORE method, compatible with vyb-archive.ts) */
@@ -83,7 +84,9 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function buildMiniatureVyaparV112Db(sqlitePath) {
+function buildMiniatureVyaparV112Db(sqlitePath, opts = {}) {
+  const firmEmail = opts.firmEmail !== undefined ? opts.firmEmail : 'dhanubagidhanu@gmail.com';
+  const vyaparEmailSetting = opts.vyaparEmailSetting !== undefined ? opts.vyaparEmailSetting : '';
   const db = new Database(sqlitePath);
   db.exec(`
     PRAGMA user_version = 112;
@@ -93,10 +96,18 @@ function buildMiniatureVyaparV112Db(sqlitePath) {
       firm_name TEXT,
       firm_gstin_number TEXT,
       firm_state TEXT,
-      firm_address TEXT
+      firm_address TEXT,
+      firm_email TEXT,
+      firm_pincode TEXT
     );
-    INSERT INTO kb_firms (firm_id, firm_name, firm_gstin_number, firm_state, firm_address)
-    VALUES (1, 'BAGI GENERAL STORES', '29ABCDE1234F1Z5', '29-Karnataka', 'Main Road, Hubballi');
+    INSERT INTO kb_firms (firm_id, firm_name, firm_gstin_number, firm_state, firm_address, firm_email, firm_pincode)
+    VALUES (1, 'BAGI GENERAL STORES', '29ABCDE1234F1Z5', '29-Karnataka', 'Main Road, Hubballi', '${firmEmail.replace(/'/g, "''")}', '591309');
+
+    CREATE TABLE kb_settings (
+      setting_key TEXT PRIMARY KEY,
+      setting_value TEXT
+    );
+    ${vyaparEmailSetting ? `INSERT INTO kb_settings (setting_key, setting_value) VALUES ('VYAPAR.EMAILID', '${vyaparEmailSetting.replace(/'/g, "''")}');` : ''}
 
     CREATE TABLE kb_item_units (
       unit_id INTEGER PRIMARY KEY,
@@ -453,11 +464,51 @@ test('Vyapar v112 forensic parity: txn_payment_mapping, txn_current_balance, txn
     assert.equal(cashAccs[0].account_id, 1, 'Canonical Cash account must be account_id=1');
     assert.equal(cashAccs[0].opening_balance, 5000, `Canonical Cash opening_balance must be 5000, got ${cashAccs[0].opening_balance}`);
 
-    console.log('[VypV112Parity] ALL 11 forensic assertions PASSED (zero double-counting, ITC=1, unit Pcs!=Hur, FK=0, canonical Cash=5000, GST rollup, NULL FKs, kb_address, 0-company guard)!');
+    // 12. Case A: kb_firms.firm_email persists into target kb_firms, kb_settings & CompanyRepository.getProfile()
+    const profileA = new CompanyRepository(targetConn).getProfile();
+    assert.equal(profileA.firm_email, 'dhanubagidhanu@gmail.com', 'Case A: imported kb_firms.firm_email must match source');
+    const settingEmailA = targetConn.prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_email'").get();
+    assert.equal(settingEmailA?.setting_value, 'dhanubagidhanu@gmail.com', 'Case A: company_email setting must sync on import');
+
+    console.log('[VypV112Parity] ALL 12 forensic assertions PASSED (zero double-counting, ITC=1, unit Pcs!=Hur, FK=0, canonical Cash=5000, firm_email, GST rollup, NULL FKs, kb_address, 0-company guard)!');
   } finally {
     await closeActiveDatabaseAsync();
     if (targetConn) targetConn.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
     assert.equal(fs.existsSync(targetDbPath), false, 'Temp DB must delete cleanly with zero Windows EBUSY lock');
+  }
+});
+
+test('Vyapar v112 firm_email fallback: blank kb_firms.firm_email falls back to kb_settings[VYAPAR.EMAILID]', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-vyp-email-fb-'));
+  const srcSqlite = path.join(tmpDir, 'source.vyp');
+  const targetDbPath = path.join(tmpDir, 'target.sqlite');
+  let targetConn = null;
+  try {
+    buildMiniatureVyaparV112Db(srcSqlite, {
+      firmEmail: '',
+      vyaparEmailSetting: 'fallback@gmail.com',
+    });
+    targetConn = await SQLiteConnection.open(targetDbPath);
+    new MigrationRunner(targetConn).runMigrations();
+    const res = await VypMigrationService.migrateVypDatabase(
+      {
+        vypFilePath: srcSqlite,
+        targetCompanyName: 'BAGI GENERAL STORES',
+        conflictMode: 'clean_company',
+        historicalMode: 'full_history',
+      },
+      undefined,
+      targetConn
+    );
+    assert.equal(res.success, true, `Fallback migration failed: ${res.error}`);
+    const profileB = new CompanyRepository(targetConn).getProfile();
+    assert.equal(profileB.firm_email, 'fallback@gmail.com', 'Case B: blank firm_email must fall back to VYAPAR.EMAILID');
+    const settingEmailB = targetConn.prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_email'").get();
+    assert.equal(settingEmailB?.setting_value, 'fallback@gmail.com', 'Case B: company_email setting must sync VYAPAR.EMAILID fallback');
+  } finally {
+    await closeActiveDatabaseAsync();
+    if (targetConn) targetConn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

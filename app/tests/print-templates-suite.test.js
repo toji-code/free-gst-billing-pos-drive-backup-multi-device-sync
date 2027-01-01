@@ -855,7 +855,7 @@ test('All 8 Thermal HTML + 8 ESC/POS templates default ON Business/Customer/MRP/
       assert.ok(escTxt.includes('9448755660'), `${tpl.id} ESC/POS must show Company Phone`);
       assert.ok(escTxt.includes('29ABCDE1234F1Z5'), `${tpl.id} ESC/POS must show Company GSTIN`);
       assert.ok(escTxt.includes('Ramesh Traders'), `${tpl.id} ESC/POS must show Customer Name`);
-      assert.ok(escTxt.includes('MRP:650'), `${tpl.id} ESC/POS must show MRP`);
+      assert.ok(escTxt.includes('MRP:650') || (escTxt.includes('MRP') && escTxt.includes('650.00')), `${tpl.id} ESC/POS must show MRP`);
       if (tpl.id !== 'thermal_bill_of_supply') {
         assert.ok(escTxt.includes('Total GST'), `${tpl.id} ESC/POS must show Total GST`);
       }
@@ -1025,6 +1025,35 @@ test('Batch 1 Print Overhaul: 75% thermal top cut, exact 5-line header order, ze
     });
     const html58 = mod.renderTemplateHtml('thermal', 'thermal_gst_pro_boxed', doc58);
     assert.ok(html58.includes('font-size:14.1px;'), '58mm shopName must scale uniformly (16 * 0.88 = 14.1px)');
+    assert.ok(html58.includes('MRP: 10.00'), '58mm thermal HTML must render inline MRP: 10.00');
+    assert.equal(html58.includes('>MRP</th>'), false, '58mm narrow roll must use inline MRP, not 5th column');
+
+    const doc80 = mod.buildNormalizedPrintDocument(inv14763, { ...DEFAULT_PRINT_CONFIG, thermalTheme: 'thermal_gst_pro_boxed', thermalShowMrp: true }, company, {
+      mode: 'thermal',
+      paymentMode: 'Cash',
+      paperWidthMm: 68,
+    });
+    const html80 = mod.renderTemplateHtml('thermal', 'thermal_gst_pro_boxed', doc80);
+    assert.ok(html80.includes('>MRP</th>') && html80.includes('>Rate</th>'), '80mm thermal_gst_pro_boxed must show compact MRP + After-GST Rate columns');
+    assert.ok(html80.includes('10.00') && html80.includes('9.17') && html80.includes('9.00'), '80mm thermal HTML must show both MRP 10.00 and After-GST Rate 9.17 / 9.00');
+    const esc80 = buildThermalEscPosBuffer(
+      {
+        companyName: company.name,
+        companyAddress: fullAddr,
+        companyPhone: company.phone,
+        companyEmail: company.email,
+        companyGstin: company.gstin,
+        refNumber: '14763',
+        date: '2026-12-30',
+        lines: [
+          { name: 'SUNFEST GLUCOSE RS 10', qty: 1, unit: 'PCS', mrp: 10, rate: 9.17, amount: 9.17 },
+          { name: 'TIDE PDR 10RS', qty: 1, unit: 'PCS', mrp: 10, rate: 9.0, amount: 9.0 },
+        ],
+        grandTotal: 18.17,
+      },
+      { rollWidth: '3inch', thermalTheme: 'thermal_gst_pro_boxed', showMrp: true }
+    ).toString('latin1');
+    assert.ok(esc80.includes('MRP') && esc80.includes('Rate') && esc80.includes('10.00') && esc80.includes('9.17') && esc80.includes('9.00'), '80mm ESC/POS must show MRP column alongside After-GST Rate');
 
     // 2. ALL 11 Regular HTML templates: exact 5-line order, zero PAN, >=10px floor, After-GST Colgate 75.00
     const colgateBill = {

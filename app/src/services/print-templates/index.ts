@@ -236,8 +236,15 @@ export function buildNormalizedPrintDocument(
   const otherExtra = round2(Math.max(0, extraRawTotal - itemizedExtra));
   const extraCharges = round2(Math.max(extraRawTotal, itemizedExtra));
 
+  const billDiscountRaw = round2(Math.max(0, Number(txn.txn_discount_amount) || 0));
   const explicitRoundOff = round2(Number(txn.txn_round_off_amount) || 0);
-  const computedRoundOff = round2(grandTotal - (hsnMatrix.totalTaxable + totalTax + extraCharges));
+  const diffWithoutBillDisc = round2(grandTotal - (hsnMatrix.totalTaxable + totalTax + extraCharges));
+  const diffWithBillDisc = round2(grandTotal - (hsnMatrix.totalTaxable + totalTax + extraCharges - billDiscountRaw));
+  // Only subtract billDiscount when it is NOT already reflected in line-level taxable totals
+  const billDiscountApplied =
+    billDiscountRaw > 0.001 && Math.abs(diffWithBillDisc) < Math.abs(diffWithoutBillDisc);
+  const billDiscount = billDiscountApplied ? billDiscountRaw : 0;
+  const computedRoundOff = billDiscountApplied ? diffWithBillDisc : diffWithoutBillDisc;
   const roundOff =
     Math.abs(explicitRoundOff) >= 0.01
       ? explicitRoundOff
@@ -419,6 +426,7 @@ export function buildNormalizedPrintDocument(
     totalQty: round2(items.reduce((s, i) => s + i.qty, 0)),
     subTotal: round2(items.reduce((s, i) => s + i.taxable, 0)),
     discountTotal: round2(items.reduce((s, i) => s + i.discountAmt, 0) + (Number(txn.txn_discount_amount) || 0)),
+    billDiscount,
     extraCharges,
     extraChargesBreakdown: { freight, insurance, packing, other: otherExtra, total: extraCharges },
     cessTotal,
