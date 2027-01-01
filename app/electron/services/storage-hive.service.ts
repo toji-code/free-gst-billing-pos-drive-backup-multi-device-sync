@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../utils/fetch-with-timeout';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -286,7 +287,7 @@ export class StorageHiveService {
     name?: string;
     quota: HiveQuotaSnapshot;
   }> {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       'https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress,permissionId),storageQuota(limit,usage,usageInDrive)',
       { headers: { Authorization: `Bearer ${accessToken}` } }
     );
@@ -366,7 +367,7 @@ export class StorageHiveService {
   private static async resolveGoogleSub(bundle: GoogleTokenBundle): Promise<string> {
     if (bundle.googleSub) return String(bundle.googleSub);
     try {
-      const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      const infoRes = await fetchWithTimeout('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${bundle.access_token}` },
       });
       const infoJson = (await infoRes.json().catch(() => ({}))) as any;
@@ -527,7 +528,7 @@ export class StorageHiveService {
     const query = `name='${safeName}' and mimeType='application/vnd.google-apps.folder' and trashed=false${parentFilter}`;
     const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=files(id,name)`;
 
-    const searchRes = await fetch(searchUrl, {
+    const searchRes = await fetchWithTimeout(searchUrl, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const searchJson = (await searchRes.json().catch(() => ({}))) as any;
@@ -538,7 +539,7 @@ export class StorageHiveService {
       return searchJson.files[0].id;
     }
 
-    const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+    const createRes = await fetchWithTimeout('https://www.googleapis.com/drive/v3/files', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -591,7 +592,7 @@ export class StorageHiveService {
     const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
       query
     )}&orderBy=createdTime desc&pageSize=50&fields=files(id,name,size,createdTime,modifiedTime,appProperties)`;
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const res = await fetchWithTimeout(url, { headers: { Authorization: `Bearer ${accessToken}` } });
     const json = (await res.json().catch(() => ({}))) as any;
     if (!res.ok) {
       throw new Error(json?.error?.message || `Drive list backups failed (HTTP ${res.status})`);
@@ -614,7 +615,7 @@ export class StorageHiveService {
     destPath: string
   ): Promise<number> {
     const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`;
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const res = await fetchWithTimeout(url, { headers: { Authorization: `Bearer ${accessToken}` } });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
       throw new Error(`Drive file download failed (HTTP ${res.status}): ${txt.slice(0, 140)}`);
@@ -653,7 +654,7 @@ export class StorageHiveService {
         )}?uploadType=multipart&fields=id,name,size`
       : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size';
 
-    const res = await fetch(endpoint, {
+    const res = await fetchWithTimeout(endpoint, {
       method: input.existingFileId ? 'PATCH' : 'POST',
       headers: {
         Authorization: `Bearer ${input.accessToken}`,
@@ -714,7 +715,7 @@ export class StorageHiveService {
         const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
           `'${rootFolderId}' in parents and name='${HIVE_INDEX_FILENAME}' and trashed=false`
         )}&fields=files(id)`;
-        const sRes = await fetch(searchUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
+        const sRes = await fetchWithTimeout(searchUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
         const sJson = (await sRes.json().catch(() => ({}))) as any;
         const existingId = sJson?.files?.[0]?.id;
 
@@ -754,12 +755,12 @@ export class StorageHiveService {
         const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
           `'${rootFolderId}' in parents and name='${HIVE_INDEX_FILENAME}' and trashed=false`
         )}&fields=files(id)`;
-        const sRes = await fetch(searchUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
+        const sRes = await fetchWithTimeout(searchUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
         const sJson = (await sRes.json().catch(() => ({}))) as any;
         const fileId = sJson?.files?.[0]?.id;
         if (!fileId) continue;
 
-        const dlRes = await fetch(
+        const dlRes = await fetchWithTimeout(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
           { headers: { Authorization: `Bearer ${accessToken}` } }
         );
@@ -1042,7 +1043,7 @@ export class StorageHiveService {
         }
 
         // Verify byte-size & metadata integrity on target Drive
-        const verifyRes = await fetch(
+        const verifyRes = await fetchWithTimeout(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
             uploadedId!
           )}?fields=id,name,size,appProperties`,
@@ -1297,7 +1298,7 @@ export class StorageHiveService {
         const foldersUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
           `'${rootFolderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`
         )}&fields=files(id,name)`;
-        const fRes = await fetch(foldersUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
+        const fRes = await fetchWithTimeout(foldersUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
         const fJson = (await fRes.json().catch(() => ({}))) as any;
         const companyFolders = Array.isArray(fJson.files) ? fJson.files : [];
 
@@ -1311,7 +1312,7 @@ export class StorageHiveService {
             );
             if (isYearEnd) continue;
 
-            const delRes = await fetch(
+            const delRes = await fetchWithTimeout(
               `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(item.id)}`,
               {
                 method: 'DELETE',

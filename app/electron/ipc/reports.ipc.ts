@@ -2,7 +2,6 @@ import { ipcMain } from 'electron';
 import { SQLiteConnection } from '../db/connection';
 import { ReportsRepository } from '../db/repositories/reports.repo';
 import { GstComplianceRepository } from '../db/repositories/gst-compliance.repo';
-import { GstTaxReportExportService } from '../services/gst-tax-report-export.service';
 import { getActiveDatabasePath, getDatabaseConnection } from '../db/connection';
 import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import {
@@ -202,23 +201,6 @@ export function registerReportsIPC(db?: SQLiteConnection): void {
       return { success: false, error: err.message };
     }
   });
-
-  ipcMain.handle(
-    'reports:exportGstTaxReportExcel',
-    async (_event, payload: { fromDate: string; toDate: string; outputPath: string }) => {
-      try {
-        const res = GstTaxReportExportService.exportToExcel(
-          payload.fromDate,
-          payload.toDate,
-          payload.outputPath
-        );
-        return { success: true, ...res };
-      } catch (err: any) {
-        console.error('[IPC] reports:exportGstTaxReportExcel error:', err);
-        return { success: false, error: err.message };
-      }
-    }
-  );
 
   ipcMain.handle('anomalies:getNegativeStock', async () => {
     try {

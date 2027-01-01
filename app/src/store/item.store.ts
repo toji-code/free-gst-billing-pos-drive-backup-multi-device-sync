@@ -52,6 +52,7 @@ interface ItemState {
 }
 
 let itemReqSeq = 0;
+const getItemWorkspaceEpoch = (): number => Number((globalThis as any).__BGS_WORKSPACE_EPOCH__ || 0);
 
 export const useItemStore = create<ItemState>((set, get) => ({
   items: [],
@@ -71,10 +72,11 @@ export const useItemStore = create<ItemState>((set, get) => ({
 
   loadItems: async () => {
     const reqId = ++itemReqSeq;
+    const epochAtStart = getItemWorkspaceEpoch();
     set({ isLoading: true, error: null });
     try {
       const rawItems = await window.api.listItems(get().filter);
-      if (reqId !== itemReqSeq) return;
+      if (reqId !== itemReqSeq || epochAtStart !== getItemWorkspaceEpoch()) return;
       const items = (rawItems || []).map((i: any) => ({
         ...i,
         id: i.item_id ?? i.id,
@@ -89,7 +91,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
 
       set({ items, selectedItem: newSelected, isLoading: false });
     } catch (err: any) {
-      if (reqId !== itemReqSeq) return;
+      if (reqId !== itemReqSeq || epochAtStart !== getItemWorkspaceEpoch()) return;
       console.error('[ItemStore] loadItems error:', err);
       set({ isLoading: false, error: err.message || 'Failed to load items' });
     }

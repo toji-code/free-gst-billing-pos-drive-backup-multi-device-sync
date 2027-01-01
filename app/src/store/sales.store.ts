@@ -47,6 +47,7 @@ interface SalesState {
 }
 
 let salesTxnReqSeq = 0;
+const getSalesWorkspaceEpoch = (): number => Number((globalThis as any).__BGS_WORKSPACE_EPOCH__ || 0);
 
 export const useSalesStore = create<SalesState>((set, get) => ({
   transactions: [],
@@ -67,25 +68,29 @@ export const useSalesStore = create<SalesState>((set, get) => ({
 
   loadTransactions: async () => {
     const reqId = ++salesTxnReqSeq;
+    const epochAtStart = getSalesWorkspaceEpoch();
     set({ isLoading: true, error: null });
     try {
       const filter = { ...get().filter, txn_type: get().activeDocType };
       const txns = await window.api.listSalesTransactions(filter);
-      if (reqId !== salesTxnReqSeq) return; // drop stale out-of-order response
+      if (reqId !== salesTxnReqSeq || epochAtStart !== getSalesWorkspaceEpoch()) return; // drop stale out-of-order / pre-switch response
       set({ transactions: txns, isLoading: false });
     } catch (err: any) {
-      if (reqId !== salesTxnReqSeq) return;
+      if (reqId !== salesTxnReqSeq || epochAtStart !== getSalesWorkspaceEpoch()) return;
       console.error('[SalesStore] loadTransactions error:', err);
       set({ isLoading: false, error: err.message || 'Failed to load transactions' });
     }
   },
 
   loadStats: async (filterOverride?: SalesFilter) => {
+    const epochAtStart = getSalesWorkspaceEpoch();
     try {
       const f = filterOverride ?? { ...get().filter, txn_type: get().activeDocType };
       const stats = await window.api.getSalesStats(f);
+      if (epochAtStart !== getSalesWorkspaceEpoch()) return;
       set({ stats });
     } catch (err) {
+      if (epochAtStart !== getSalesWorkspaceEpoch()) return;
       console.error('[SalesStore] loadStats error:', err);
     }
   },

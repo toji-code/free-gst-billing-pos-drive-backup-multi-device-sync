@@ -1283,16 +1283,37 @@ export class LedgerRepository {
       }
     }
 
-    const outputCgst = round2(Math.max(0, outC));
-    const outputSgst = round2(Math.max(0, outS));
-    const outputIgst = round2(Math.max(0, outI));
-    const totalOutputGst = round2(outputCgst + outputSgst + outputIgst);
+    // Preserve signed net GST across Sale/Purchase Returns so negative balances are
+    // reclassified instead of clamped to 0 (prevents Balance Sheet imbalance on net returns).
+    const outNetC = round2(outC);
+    const outNetS = round2(outS);
+    const outNetI = round2(outI);
+    const inNetC = round2(inC);
+    const inNetS = round2(inS);
+    const inNetI = round2(inI);
 
-    const inputCgst = round2(Math.max(0, inC));
-    const inputSgst = round2(Math.max(0, inS));
-    const inputIgst = round2(Math.max(0, inI));
+    const outputCgst = outNetC > 0.005 ? outNetC : 0;
+    const outputSgst = outNetS > 0.005 ? outNetS : 0;
+    const outputIgst = outNetI > 0.005 ? outNetI : 0;
+    const totalOutputGst = round2(outputCgst + outputSgst + outputIgst);
+    const outputGstRefundable = round2(
+      (outNetC < -0.005 ? Math.abs(outNetC) : 0) +
+        (outNetS < -0.005 ? Math.abs(outNetS) : 0) +
+        (outNetI < -0.005 ? Math.abs(outNetI) : 0)
+    );
+
+    const inputCgst = inNetC > 0.005 ? inNetC : 0;
+    const inputSgst = inNetS > 0.005 ? inNetS : 0;
+    const inputIgst = inNetI > 0.005 ? inNetI : 0;
     const totalInputGst = round2(inputCgst + inputSgst + inputIgst);
-    const netGstPayable = round2(totalOutputGst - totalInputGst);
+    const inputGstReversalPayable = round2(
+      (inNetC < -0.005 ? Math.abs(inNetC) : 0) +
+        (inNetS < -0.005 ? Math.abs(inNetS) : 0) +
+        (inNetI < -0.005 ? Math.abs(inNetI) : 0)
+    );
+    const netGstPayable = round2(
+      totalOutputGst + inputGstReversalPayable - (totalInputGst + outputGstRefundable)
+    );
 
     const tdsPayableRow = coaCumulativeRows.find((r) => r.account_code === '2040');
     const tdsReceivableRow = coaCumulativeRows.find((r) => r.account_code === '1080');
@@ -1317,6 +1338,9 @@ export class LedgerRepository {
       ...(totalInputGst > 0
         ? [{ account_id: 5, label: 'Input Tax Credit (GST ITC)', group: 'Input Tax Credit', amount: totalInputGst }]
         : []),
+      ...(outputGstRefundable > 0
+        ? [{ account_id: 7, label: 'Output GST Refundable / Credit Note Adj', group: 'Input Tax Credit', amount: outputGstRefundable }]
+        : []),
       ...(tdsReceivable > 0
         ? [{ account_id: 18, label: 'TDS / TCS Receivable', group: 'TDS / TCS Receivable', amount: tdsReceivable }]
         : []),
@@ -1335,6 +1359,9 @@ export class LedgerRepository {
       { account_id: 6, label: 'Sundry Creditors (Payables)', group: 'Sundry Creditors', amount: round2(creditorsRow?.creditors || 0) },
       ...(totalOutputGst > 0
         ? [{ account_id: 7, label: 'Output GST Payable', group: 'Duties & Taxes', amount: totalOutputGst }]
+        : []),
+      ...(inputGstReversalPayable > 0
+        ? [{ account_id: 5, label: 'Input GST Reversal Payable', group: 'Duties & Taxes', amount: inputGstReversalPayable }]
         : []),
       ...(tdsPayable > 0
         ? [{ account_id: 24, label: 'TDS / TCS Payable', group: 'TDS / TCS Payable', amount: tdsPayable }]

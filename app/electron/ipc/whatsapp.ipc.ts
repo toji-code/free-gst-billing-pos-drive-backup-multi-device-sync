@@ -73,7 +73,6 @@ export function registerWhatsAppIPC(): void {
     }
   };
   ipcMain.handle('whatsapp:reset-session', resetHandler);
-  ipcMain.handle('whatsapp:resetSession', resetHandler);
 
   ipcMain.handle('whatsapp:send-self-test', async () => {
     return WhatsAppService.sendSelfTestMessage();

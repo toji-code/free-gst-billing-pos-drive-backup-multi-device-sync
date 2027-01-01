@@ -319,6 +319,10 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
 
   loadActiveReport: async () => {
     const reqId = ++activeReportReqSeq;
+    const epochAtStart = Number((globalThis as any).__BGS_WORKSPACE_EPOCH__ || 0);
+    const isStale = () =>
+      reqId !== activeReportReqSeq ||
+      epochAtStart !== Number((globalThis as any).__BGS_WORKSPACE_EPOCH__ || 0);
     const s = get();
     const rep = s.report;
     const range = s.isAllTime
@@ -330,32 +334,32 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
       const isSuperseded = (r: any) => Boolean(r?.superseded);
       if (rep === 'pnl') {
         const res = await window.api.getProfitAndLoss(range);
-        if (reqId !== activeReportReqSeq || isSuperseded(res)) return;
+        if (isStale() || isSuperseded(res)) return;
         if (res.success && res.data) set({ pnl: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'balance_sheet') {
         const res = await window.api.getBalanceSheet(s.isAllTime ? toLocalYMD() : s.endDate);
-        if (reqId !== activeReportReqSeq || isSuperseded(res)) return;
+        if (isStale() || isSuperseded(res)) return;
         if (res.success && res.data) set({ balanceSheet: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'cash_flow') {
         const res = await window.api.getCashFlowStatement(range);
-        if (reqId !== activeReportReqSeq || isSuperseded(res)) return;
+        if (isStale() || isSuperseded(res)) return;
         if (res.success && res.data) set({ cashFlow: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'gstr1') {
         const res = await window.api.getGSTR1Report(range);
-        if (reqId !== activeReportReqSeq || isSuperseded(res)) return;
+        if (isStale() || isSuperseded(res)) return;
         if (res.success && res.data) set({ gstr1: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'gstr2') {
         const res = await window.api.getGSTR2Report(range);
-        if (reqId !== activeReportReqSeq || isSuperseded(res)) return;
+        if (isStale() || isSuperseded(res)) return;
         if (res.success && res.data) set({ gstr2: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else if (rep === 'gstr3b') {
         const res = await window.api.getGSTR3BSummary(range);
-        if (reqId !== activeReportReqSeq || isSuperseded(res)) return;
+        if (isStale() || isSuperseded(res)) return;
         if (res.success && res.data) set({ gstr3b: res.data, activeResult: null, loading: false });
         else set({ error: res.error, loading: false });
       } else {
@@ -373,7 +377,7 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
           paymentMode: s.paymentModeFilter,
           status: s.statusFilter,
         });
-        if (reqId !== activeReportReqSeq || isSuperseded(res)) return;
+        if (isStale() || isSuperseded(res)) return;
         if (res.success && res.data) {
           set({ activeResult: res.data, loading: false });
         } else {
@@ -381,7 +385,7 @@ export const useReportsStore = create<ReportsState>((set, get) => ({
         }
       }
     } catch (err: any) {
-      if (reqId !== activeReportReqSeq || err?.superseded || err?.name === 'SupersededTaskError') return;
+      if (isStale() || err?.superseded || err?.name === 'SupersededTaskError') return;
       set({ error: err?.message || 'Report execution failed', loading: false });
     }
   },

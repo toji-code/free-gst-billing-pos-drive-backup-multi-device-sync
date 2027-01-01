@@ -1147,8 +1147,10 @@ export class SalesRepository {
     }
 
     if (filter?.end_date) {
+      const end = String(filter.end_date).trim();
+      const normalizedEnd = /^\d{4}-\d{2}-\d{2}$/.test(end) ? `${end} 23:59:59` : end;
       query += ' AND t.txn_date <= ?';
-      params.push(filter.end_date);
+      params.push(normalizedEnd);
     }
 
     if (filter?.search && filter.search.trim()) {

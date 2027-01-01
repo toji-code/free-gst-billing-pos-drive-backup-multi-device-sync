@@ -45,6 +45,7 @@ interface PurchaseState {
 }
 
 let purchaseTxnReqSeq = 0;
+const getPurchaseWorkspaceEpoch = (): number => Number((globalThis as any).__BGS_WORKSPACE_EPOCH__ || 0);
 
 export const usePurchaseStore = create<PurchaseState>((set, get) => ({
   transactions: [],
@@ -65,25 +66,29 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
 
   loadTransactions: async () => {
     const reqId = ++purchaseTxnReqSeq;
+    const epochAtStart = getPurchaseWorkspaceEpoch();
     set({ isLoading: true, error: null });
     try {
       const filter = { ...get().filter, txn_type: get().activeDocType };
       const txns = await window.api.listPurchaseTransactions(filter);
-      if (reqId !== purchaseTxnReqSeq) return; // drop stale out-of-order response
+      if (reqId !== purchaseTxnReqSeq || epochAtStart !== getPurchaseWorkspaceEpoch()) return; // drop stale out-of-order / pre-switch response
       set({ transactions: txns, isLoading: false });
     } catch (err: any) {
-      if (reqId !== purchaseTxnReqSeq) return;
+      if (reqId !== purchaseTxnReqSeq || epochAtStart !== getPurchaseWorkspaceEpoch()) return;
       console.error('[PurchaseStore] loadTransactions error:', err);
       set({ isLoading: false, error: err.message || 'Failed to load purchase transactions' });
     }
   },
 
   loadStats: async (filterOverride?: PurchaseFilter) => {
+    const epochAtStart = getPurchaseWorkspaceEpoch();
     try {
       const f = filterOverride ?? { ...get().filter, txn_type: get().activeDocType };
       const stats = await window.api.getPurchaseStats(f);
+      if (epochAtStart !== getPurchaseWorkspaceEpoch()) return;
       set({ stats });
     } catch (err) {
+      if (epochAtStart !== getPurchaseWorkspaceEpoch()) return;
       console.error('[PurchaseStore] loadStats error:', err);
     }
   },

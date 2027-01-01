@@ -502,10 +502,13 @@ export const ItemsView: React.FC = () => {
                   title: 'INVENTORY & STOCK VALUATION REPORT',
                   dateRange: `Generated on ${new Date().toLocaleDateString('en-IN')}`,
                   summaryCards: [
-                    { label: 'Total SKUs', value: `${visibleItems.length}` },
+                    { label: 'Total SKUs', value: `${stats?.totalItems ?? visibleItems.length}` },
                     {
                       label: 'Total Stock Value',
-                      value: `${getActiveCurrencySymbol()}${visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      value: `${getActiveCurrencySymbol()}${Number(
+                        stats?.totalStockValue ??
+                          visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0)
+                      ).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                     },
                     { label: 'Low Stock Alerts', value: `${stats?.lowStockCount || 0}` },
                   ],
@@ -531,7 +534,10 @@ export const ItemsView: React.FC = () => {
                   })),
                   totalsRow: {
                     name: 'TOTAL INVENTORY VALUATION',
-                    value: `${getActiveCurrencySymbol()}${visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                    value: `${getActiveCurrencySymbol()}${Number(
+                      stats?.totalStockValue ??
+                        visibleItems.reduce((s, it) => s + Number(it.item_stock_value || 0), 0)
+                    ).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                   },
                 },
               });

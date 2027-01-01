@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../utils/fetch-with-timeout';
 import fs from 'fs';
 import path from 'path';
 import { getDatabaseConnection, SQLiteConnection } from '../db/connection';
@@ -2125,7 +2126,7 @@ export class CompanyHubService {
 
       if (platform === 'twitter' && token) {
         try {
-          const resp = await fetch('https://api.twitter.com/2/tweets', {
+          const resp = await fetchWithTimeout('https://api.twitter.com/2/tweets', {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${token}`,

@@ -241,6 +241,73 @@ test('Enterprise 10-Pillar Fixes: CRUD deletePayment, Cheque Bounce, Read-Worker
     assert.equal(emptyStats.unpaidInvoicesCount, 0);
     assert.equal(emptyStats.partialInvoicesCount, 0);
 
+    // 5b. Timestamp Boundary Parity (P1 #1): YYYY-MM-DD, 00:00:00, and 23:59:59 all included with bare end_date
+    const tsDates = ['2026-09-15', '2026-09-15 00:00:00', '2026-09-15 23:59:59'];
+    const tsSaleIds = [];
+    const tsPurIds = [];
+    for (const d of tsDates) {
+      const tsS = salesRepo.createSalesTransaction({
+        txn_type: 1,
+        txn_name_id: cust.name_id,
+        customer_name: cust.full_name,
+        txn_date: d,
+        txn_payment_type_id: 1,
+        bank_account_id: 1,
+        amount_received: 0,
+        line_items: [{ item_id: item.item_id, item_name: item.item_name, quantity: 1, priceperunit: 100, lineitem_tax_id: tax5, tax_rate: 5, hsn_sac_code: '8471' }],
+      });
+      tsSaleIds.push(tsS.txn_id);
+      const tsP = purRepo.createPurchaseTransaction({
+        txn_type: 2,
+        txn_name_id: supp.name_id,
+        supplier_name: supp.full_name,
+        txn_date: d,
+        bank_account_id: 1,
+        amount_paid: 0,
+        line_items: [{ item_id: item.item_id, item_name: item.item_name, quantity: 1, priceperunit: 100, lineitem_tax_id: tax5, tax_rate: 5, hsn_sac_code: '8471' }],
+      });
+      tsPurIds.push(tsP.txn_id);
+    }
+    const tsFilter = { start_date: '2026-09-15', end_date: '2026-09-15' };
+    assert.equal(salesRepo.listSalesTransactions(tsFilter).length, 3, 'listSalesTransactions must include all 3 timestamped rows on bare end_date');
+    assert.equal(salesRepo.getSalesSummaryStats(tsFilter).totalInvoicesCount, 3);
+    assert.equal(purRepo.listPurchaseTransactions(tsFilter).length, 3, 'listPurchaseTransactions must include all 3 timestamped rows on bare end_date');
+    assert.equal(purRepo.getPurchaseSummaryStats(tsFilter).totalBillsCount, 3);
+    for (const id of tsSaleIds) salesRepo.cancelSalesTransaction(id);
+    for (const id of tsPurIds) purRepo.cancelPurchaseTransaction(id);
+
+    // 5c. Negative Net GST Balance Sheet Conservation (P1 #2): Sale Return (21) + Purchase Return (23) + Contra
+    const srNeg = salesRepo.createSalesTransaction({
+      txn_type: 21,
+      txn_name_id: cust.name_id,
+      customer_name: cust.full_name,
+      txn_date: '2026-12-21',
+      txn_payment_type_id: 1,
+      bank_account_id: 1,
+      amount_received: 0,
+      line_items: [{ item_id: item.item_id, item_name: item.item_name, quantity: 1, priceperunit: 500, lineitem_tax_id: tax18, tax_rate: 18, hsn_sac_code: '8471' }],
+    });
+    const prNeg = purRepo.createPurchaseTransaction({
+      txn_type: 23,
+      txn_name_id: supp.name_id,
+      supplier_name: supp.full_name,
+      txn_date: '2026-12-21',
+      bank_account_id: 1,
+      amount_paid: 0,
+      line_items: [{ item_id: item.item_id, item_name: item.item_name, quantity: 1, priceperunit: 400, lineitem_tax_id: tax5, tax_rate: 5, hsn_sac_code: '8471' }],
+    });
+    bankRepo.transferBankToBank({ from_account_id: bank.account_id, to_account_id: 1, amount: 5000, transfer_date: '2026-12-21', description: 'Contra neg GST test' });
+    const negGstBs = reports.getBalanceSheet('2027-03-31');
+    assert.equal(negGstBs.difference, 0, `Negative net GST BS must balance to 0.00 (was -70.00!), got ${negGstBs.difference}`);
+    assert.equal(negGstBs.isBalanced, true);
+    const negGstFs = ledger.getFinancialStatements('2026-04-01', '2027-03-31');
+    assert.ok(negGstFs.balanceSheet.assets.currentAssets.some((x) => x.label.includes('Output GST Refundable') && Math.abs(x.amount - 90) < 0.01));
+    assert.ok(negGstFs.balanceSheet.liabilitiesAndEquity.currentLiabilities.some((x) => x.label.includes('Input GST Reversal Payable') && Math.abs(x.amount - 20) < 0.01));
+    salesRepo.cancelSalesTransaction(srNeg.txn_id);
+    purRepo.cancelPurchaseTransaction(prNeg.txn_id);
+    // Reverse contra transfer so section 6 starts from clean 100000 Cash / 100000 Bank
+    bankRepo.transferBankToBank({ from_account_id: 1, to_account_id: bank.account_id, amount: 5000, transfer_date: '2026-12-21', description: 'Reverse contra test' });
+
     // 6. Strict Read-Only Lockdown (PRAGMA query_only = ON) on P&L, BS, TB, FS + stale kb_bank_accounts.current_balance
     repairCoaMetadata(conn);
     syncOpeningBalanceJournals(conn);
@@ -281,7 +348,7 @@ test('Enterprise 10-Pillar Fixes: CRUD deletePayment, Cheque Bounce, Read-Worker
     assert.ok(roLedger.listChartOfAccounts().length > 0);
     assert.ok(roLedger.getFinancialStatements('2026-04-01', '2027-03-31'));
 
-    console.log('[EnterpriseAuditFixes] PASSED (CRUD deletePayment, Cheque Bounce, Cash Flow phantom-free, Direct/Indirect + NULL expenses, query_only 4/4 + live RO Cash/Bank, COALESCE 0)!');
+    console.log('[EnterpriseAuditFixes] PASSED (CRUD deletePayment, Cheque Bounce, Cash Flow phantom-free, Direct/Indirect + NULL expenses, query_only 4/4 + live RO Cash/Bank, Timestamp 3/3, Negative-GST BS 0.00, COALESCE 0)!');
   } finally {
     await closeActiveDatabaseAsync();
     if (roConn) try { roConn.close(); } catch {}

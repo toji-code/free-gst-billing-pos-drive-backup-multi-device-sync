@@ -28,6 +28,7 @@ interface PartyState {
 }
 
 let partyReqSeq = 0;
+const getPartyWorkspaceEpoch = (): number => Number((globalThis as any).__BGS_WORKSPACE_EPOCH__ || 0);
 
 export const usePartyStore = create<PartyState>((set, get) => ({
   parties: [],
@@ -44,10 +45,11 @@ export const usePartyStore = create<PartyState>((set, get) => ({
 
   loadParties: async () => {
     const reqId = ++partyReqSeq;
+    const epochAtStart = getPartyWorkspaceEpoch();
     set({ isLoading: true, error: null });
     try {
       const parties = await window.api.listParties(get().filter);
-      if (reqId !== partyReqSeq) return;
+      if (reqId !== partyReqSeq || epochAtStart !== getPartyWorkspaceEpoch()) return;
       const currentSelected = get().selectedParty;
       let newSelected = parties.length > 0 ? parties[0] : null;
 
@@ -58,7 +60,7 @@ export const usePartyStore = create<PartyState>((set, get) => ({
 
       set({ parties, selectedParty: newSelected, isLoading: false });
     } catch (err: any) {
-      if (reqId !== partyReqSeq) return;
+      if (reqId !== partyReqSeq || epochAtStart !== getPartyWorkspaceEpoch()) return;
       console.error('[PartyStore] loadParties error:', err);
       set({ isLoading: false, error: err.message || 'Failed to load parties' });
     }
@@ -69,10 +71,13 @@ export const usePartyStore = create<PartyState>((set, get) => ({
   },
 
   loadStats: async () => {
+    const epochAtStart = getPartyWorkspaceEpoch();
     try {
       const stats = await window.api.getPartyStats();
+      if (epochAtStart !== getPartyWorkspaceEpoch()) return;
       set({ stats });
     } catch (err) {
+      if (epochAtStart !== getPartyWorkspaceEpoch()) return;
       console.error('[PartyStore] loadStats error:', err);
     }
   },

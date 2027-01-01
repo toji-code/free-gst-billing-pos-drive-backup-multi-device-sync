@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { openSafeExternalUrl } from '../utils/safe-url';
+import { fetchWithTimeout } from '../utils/fetch-with-timeout';
 import { UtilitiesRepository } from '../db/repositories/utilities.repo';
 import { ActivityLoggerService } from '../services/activity-logger.service';
 import { EmailDispatchService } from '../services/email-dispatch.service';
@@ -352,7 +353,7 @@ export function registerUtilitiesIPC(): void {
   ipcMain.handle('app:checkForUpdates', async () => {
     const currentVersion = normalizeVersion(app.getVersion());
     try {
-      const res = await fetch(GITHUB_LATEST_API, {
+      const res = await fetchWithTimeout(GITHUB_LATEST_API, {
         headers: {
           Accept: 'application/vnd.github+json',
           'User-Agent': 'BGS-BILLING-GST-SOFTWARE-Updater',
@@ -422,9 +423,11 @@ export function registerUtilitiesIPC(): void {
       const destPath = path.join(app.getPath('temp'), safeName);
 
       try {
-        const res = await fetch(downloadUrl, {
-          headers: { 'User-Agent': 'BGS-BILLING-GST-SOFTWARE-Updater' },
-        });
+        const res = await fetchWithTimeout(
+          downloadUrl,
+          { headers: { 'User-Agent': 'BGS-BILLING-GST-SOFTWARE-Updater' } },
+          120000
+        );
         if (!res.ok || !res.body) {
           throw new Error(`Installer download failed (HTTP ${res.status})`);
         }

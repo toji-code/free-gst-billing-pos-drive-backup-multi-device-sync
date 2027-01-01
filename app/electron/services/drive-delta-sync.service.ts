@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../utils/fetch-with-timeout';
 import crypto from 'crypto';
 import { getDatabaseConnection, hasActiveDatabaseConnection, SQLiteConnection } from '../db/connection';
 import { CompanyManager } from '../main/company-manager';
@@ -83,7 +84,7 @@ export class DriveDeltaSyncService {
   ): Promise<string> {
     const parentCond = parentId ? `'${parentId}' in parents and ` : '';
     const q = `${parentCond}name = '${name.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
-    const listRes = await fetch(
+    const listRes = await fetchWithTimeout(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)&spaces=drive`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -95,7 +96,7 @@ export class DriveDeltaSyncService {
       return String(listJson.files[0].id);
     }
 
-    const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+    const createRes = await fetchWithTimeout('https://www.googleapis.com/drive/v3/files?fields=id,name', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -131,7 +132,7 @@ export class DriveDeltaSyncService {
     payload: unknown
   ): Promise<void> {
     const q = `'${folderId}' in parents and name = '${fileName}' and trashed = false`;
-    const listRes = await fetch(
+    const listRes = await fetchWithTimeout(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id)&spaces=drive`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -140,7 +141,7 @@ export class DriveDeltaSyncService {
     const buffer = Buffer.from(JSON.stringify(payload), 'utf-8');
 
     if (existingId) {
-      await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingId)}?uploadType=media`, {
+      await fetchWithTimeout(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingId)}?uploadType=media`, {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -156,7 +157,7 @@ export class DriveDeltaSyncService {
       buffer,
       'application/json'
     );
-    await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+    await fetchWithTimeout('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -225,7 +226,7 @@ export class DriveDeltaSyncService {
   }
 
   private static async deleteDriveResource(token: string, fileId: string): Promise<void> {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`,
       {
         method: 'DELETE',
@@ -233,7 +234,7 @@ export class DriveDeltaSyncService {
       }
     );
     if (!res.ok && res.status !== 204 && res.status !== 404) {
-      await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`, {
+      await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`, {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -250,7 +251,7 @@ export class DriveDeltaSyncService {
   ): Promise<DeletedCompanyTombstone[]> {
     try {
       const q = `'${rootId}' in parents and name = '${TOMBSTONE_FILE_NAME}' and trashed = false`;
-      const listRes = await fetch(
+      const listRes = await fetchWithTimeout(
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id)&spaces=drive`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -258,7 +259,7 @@ export class DriveDeltaSyncService {
       const listJson = (await listRes.json().catch(() => ({}))) as any;
       const fileId = listJson?.files?.[0]?.id;
       if (!fileId) return [];
-      const dlRes = await fetch(
+      const dlRes = await fetchWithTimeout(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -315,7 +316,7 @@ export class DriveDeltaSyncService {
       if (!meta.companyUuid) return;
 
       const rootQ = `name = '${LIVE_SYNC_ROOT_FOLDER}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
-      const rootRes = await fetch(
+      const rootRes = await fetchWithTimeout(
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(rootQ)}&fields=files(id)&spaces=drive`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
@@ -324,7 +325,7 @@ export class DriveDeltaSyncService {
       if (!rootId) return;
 
       const foldersQ = `'${rootId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
-      const foldersRes = await fetch(
+      const foldersRes = await fetchWithTimeout(
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(foldersQ)}&fields=files(id,name)&spaces=drive`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
@@ -345,7 +346,7 @@ export class DriveDeltaSyncService {
         let lockData: any = null;
         if (!matchesUuid) {
           const lockQ = `'${fId}' in parents and (name = 'host_lock.json' or name = 'manifest.json') and trashed = false`;
-          const lockRes = await fetch(
+          const lockRes = await fetchWithTimeout(
             `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(lockQ)}&fields=files(id,name)&spaces=drive`,
             { headers: { Authorization: `Bearer ${accessToken}` } }
           );
@@ -355,7 +356,7 @@ export class DriveDeltaSyncService {
             filesArr.find((f) => f.name === 'host_lock.json')?.id ||
             filesArr.find((f) => f.name === 'manifest.json')?.id;
           if (targetMetaId) {
-            const dl = await fetch(
+            const dl = await fetchWithTimeout(
               `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(targetMetaId)}?alt=media`,
               { headers: { Authorization: `Bearer ${accessToken}` } }
             );
@@ -388,7 +389,7 @@ export class DriveDeltaSyncService {
         inspected[0];
 
       if (canonical.name !== meta.companyUuid) {
-        await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(canonical.id)}`, {
+        await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(canonical.id)}`, {
           method: 'PATCH',
           headers: {
             Authorization: `Bearer ${accessToken}`,
@@ -473,7 +474,7 @@ export class DriveDeltaSyncService {
       });
 
       const foldersQ = `'${rootId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
-      const foldersRes = await fetch(
+      const foldersRes = await fetchWithTimeout(
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(foldersQ)}&fields=files(id,name)&spaces=drive`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
@@ -492,14 +493,14 @@ export class DriveDeltaSyncService {
 
         if (!shouldDelete) {
           const metaQ = `'${fId}' in parents and (name = 'manifest.json' or name = 'host_lock.json') and trashed = false`;
-          const metaRes = await fetch(
+          const metaRes = await fetchWithTimeout(
             `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(metaQ)}&fields=files(id,name)&spaces=drive`,
             { headers: { Authorization: `Bearer ${accessToken}` } }
           );
           const metaJson = (await metaRes.json().catch(() => ({}))) as any;
           const filesArr: Array<{ id: string; name: string }> = Array.isArray(metaJson?.files) ? metaJson.files : [];
           for (const mf of filesArr) {
-            const dl = await fetch(
+            const dl = await fetchWithTimeout(
               `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mf.id)}?alt=media`,
               { headers: { Authorization: `Bearer ${accessToken}` } }
             );
@@ -537,7 +538,7 @@ export class DriveDeltaSyncService {
     emitCloudProgress('DISCOVERY', 40, 'Scanning /BGS_Live_Sync/ cloud workspaces...');
 
     const rootQ = `name = '${LIVE_SYNC_ROOT_FOLDER}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
-    const rootRes = await fetch(
+    const rootRes = await fetchWithTimeout(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(rootQ)}&fields=files(id,name)&spaces=drive`,
       { headers: { Authorization: `Bearer ${accessToken}` } }
     );
@@ -546,7 +547,7 @@ export class DriveDeltaSyncService {
     if (!rootId) return [];
 
     const foldersQ = `'${rootId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
-    const foldersRes = await fetch(
+    const foldersRes = await fetchWithTimeout(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(foldersQ)}&fields=files(id,name)&spaces=drive`,
       { headers: { Authorization: `Bearer ${accessToken}` } }
     );
@@ -578,7 +579,7 @@ export class DriveDeltaSyncService {
     for (const folder of folders) {
       const fId = String(folder.id);
       const metaQ = `'${fId}' in parents and (name = 'host_lock.json' or name = 'manifest.json') and trashed = false`;
-      const metaListRes = await fetch(
+      const metaListRes = await fetchWithTimeout(
         `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(metaQ)}&fields=files(id,name)&spaces=drive`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
@@ -592,14 +593,14 @@ export class DriveDeltaSyncService {
       let lockData: any = null;
       let manifestData: any = null;
       if (lockFileId) {
-        const dlRes = await fetch(
+        const dlRes = await fetchWithTimeout(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(lockFileId)}?alt=media`,
           { headers: { Authorization: `Bearer ${accessToken}` } }
         );
         if (dlRes.ok) lockData = await dlRes.json().catch(() => null);
       }
       if (manifestFileId) {
-        const dlRes = await fetch(
+        const dlRes = await fetchWithTimeout(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(manifestFileId)}?alt=media`,
           { headers: { Authorization: `Bearer ${accessToken}` } }
         );
@@ -720,14 +721,14 @@ export class DriveDeltaSyncService {
     emitCloudProgress('LAUNCH', 40, 'Downloading & verifying SQLite snapshot...');
     let upsertedRows = 0;
     const snapQ = `'${company.folderId}' in parents and name = 'company_snapshot.json' and trashed = false`;
-    const snapListRes = await fetch(
+    const snapListRes = await fetchWithTimeout(
       `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(snapQ)}&fields=files(id)&spaces=drive`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
     const snapList = (await snapListRes.json().catch(() => ({}))) as any;
     const snapFileId = snapList?.files?.[0]?.id;
     if (snapFileId) {
-      const dlRes = await fetch(
+      const dlRes = await fetchWithTimeout(
         `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(snapFileId)}?alt=media`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -803,14 +804,14 @@ export class DriveDeltaSyncService {
       if (companyUuid && cfg.lanRole !== 'HOST') {
         try {
           const lockQ = `'${folderId}' in parents and name = 'host_lock.json' and trashed = false`;
-          const lr = await fetch(
+          const lr = await fetchWithTimeout(
             `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(lockQ)}&fields=files(id)&spaces=drive`,
             { headers: { Authorization: `Bearer ${token}` } }
           );
           const lj = (await lr.json().catch(() => ({}))) as any;
           const lfId = lj?.files?.[0]?.id;
           if (lfId) {
-            const dl = await fetch(
+            const dl = await fetchWithTimeout(
               `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(lfId)}?alt=media`,
               { headers: { Authorization: `Bearer ${token}` } }
             );
@@ -830,14 +831,14 @@ export class DriveDeltaSyncService {
       // Check Drive manifest for remote revocation before exchanging deltas
       try {
         const manQ = `'${folderId}' in parents and name = 'manifest.json' and trashed = false`;
-        const mr = await fetch(
+        const mr = await fetchWithTimeout(
           `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(manQ)}&fields=files(id)&spaces=drive`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         const mj = (await mr.json().catch(() => ({}))) as any;
         const mfId = mj?.files?.[0]?.id;
         if (mfId) {
-          const dlMan = await fetch(
+          const dlMan = await fetchWithTimeout(
             `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(mfId)}?alt=media`,
             { headers: { Authorization: `Bearer ${token}` } }
           );
@@ -902,7 +903,7 @@ export class DriveDeltaSyncService {
           },
         };
         const { boundary, body } = buildDriveMultipartBody(metadata, buffer, 'application/json');
-        const upRes = await fetch(
+        const upRes = await fetchWithTimeout(
           'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime',
           {
             method: 'POST',
@@ -930,7 +931,7 @@ export class DriveDeltaSyncService {
       const cursor = cfg.lastDriveDeltaCursorUtc || '';
       const q = `'${folderId}' in parents and trashed = false`;
       const listUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=createdTime%20asc&fields=files(id,name,createdTime,appProperties)&pageSize=100`;
-      const listRes = await fetch(listUrl, {
+      const listRes = await fetchWithTimeout(listUrl, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const listJson = (await listRes.json()) as any;
@@ -950,7 +951,7 @@ export class DriveDeltaSyncService {
         const createdMs = Date.parse(createdTime);
         if (!Number.isNaN(createdMs) && createdMs < compactionThresholdMs) {
           // Prune expired delta packet >7 days old cleanly
-          await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}`, {
+          await fetchWithTimeout(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${token}` },
           }).catch(() => undefined);
@@ -960,7 +961,7 @@ export class DriveDeltaSyncService {
         if (f.appProperties?.deviceId === cfg.deviceId) continue;
         if (cursor && createdTime && createdTime <= cursor) continue;
 
-        const dlRes = await fetch(
+        const dlRes = await fetchWithTimeout(
           `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
