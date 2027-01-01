@@ -90,7 +90,8 @@ function shopHeaderHtml(doc: NormalizedPrintDocument): string {
       `<div style="font-size:${t.taxSummary};font-weight:600;line-height:1.28;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>`
     );
   }
-  return lines.join('');
+  if (!lines.length) return '';
+  return `<div class="shop-header" style="padding:8px 6px 8px 6px;display:flex;flex-direction:column;gap:2px;">${lines.join('')}</div>`;
 }
 
 function thermalNoticesHtml(doc: NormalizedPrintDocument): string {
@@ -143,13 +144,14 @@ function thermalCustomerHtml(doc: NormalizedPrintDocument, compact = false): str
   const t = getThermalTypography(doc.paperWidthMm);
   if (!doc.flags.showCustomerDetails || !doc.partyName) return '';
   if (compact) {
-    return `<span>${escapeHtml(doc.partyName)}</span>`;
+    return `<span>${doc.semantics.isInwardPartyOrder ? `${escapeHtml(doc.semantics.thermalPrimaryPartyPrefix)} ` : ''}${escapeHtml(doc.partyName)}</span>`;
   }
   return `<div style="font-size:${t.meta};margin:2px 0;line-height:1.3;">
-    <div><b>Bill To:</b> ${escapeHtml(doc.partyName)}</div>
+    <div><b>${escapeHtml(doc.semantics.thermalPrimaryPartyPrefix)}</b> ${escapeHtml(doc.partyName)}</div>
     ${doc.partyPhone ? `<div>Ph: ${escapeHtml(doc.partyPhone)}</div>` : ''}
     ${doc.partyGstin ? `<div>GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}
     ${doc.partyAddress ? `<div>${escapeHtml(doc.partyAddress)}</div>` : ''}
+    ${doc.semantics.isInwardPartyOrder && doc.companyName ? `<div style="margin-top:2px;"><b>${escapeHtml(doc.semantics.thermalSecondaryPartyPrefix)}</b> ${escapeHtml(doc.companyName)}</div>` : ''}
   </div>`;
 }
 
@@ -186,7 +188,7 @@ function paymentModeRow(doc: NormalizedPrintDocument): string {
 
 function youSavedHtml(doc: NormalizedPrintDocument, variant: 'dashed' | 'solid' | 'card' = 'dashed'): string {
   const t = getThermalTypography(doc.paperWidthMm);
-  if (!doc.flags.showYouSaved || doc.isPurchaseDoc || doc.totalSaved <= 0.01) return '';
+  if (!doc.flags.showYouSaved || !doc.semantics?.allowYouSaved || doc.isPurchaseDoc || doc.totalSaved <= 0.01) return '';
   if (variant === 'solid') {
     return `<div style="background:#000;color:#fff;text-align:center;font-weight:700;font-size:${t.youSaved};padding:2px 4px;margin-top:4px;">YOU SAVED ${money(doc, doc.totalSaved)}</div>`;
   }
@@ -211,7 +213,7 @@ function footerBlock(doc: NormalizedPrintDocument): string {
       ? `<div style="text-align:center;font-size:${t.footer};margin-top:3px;">${escapeHtml(doc.footerNote)}</div>`
       : '';
   const greet =
-    doc.flags.showGreeting && doc.greetingText
+    doc.semantics?.allowThankYouFooter && doc.flags.showGreeting && doc.greetingText
       ? `<div style="text-align:center;font-weight:700;font-size:${t.footer};margin-top:3px;">${escapeHtml(doc.greetingText)}</div>`
       : '';
   return `${words}${qr ? `<div style="text-align:center;margin:5px 0;">${qr}</div>` : ''}${note}${greet}`;
@@ -332,17 +334,18 @@ function renderGstProBoxed(doc: NormalizedPrintDocument): string {
     <div class="dash"></div>
     <div style="display:flex;justify-content:space-between;gap:6px;font-size:${t.meta};line-height:1.3;">
       <div style="flex:1;min-width:0;">
-        ${doc.flags.showCustomerDetails ? `<div style="font-weight:700;">${escapeHtml(doc.partyName)}</div>
-        <div><b>Bill To:</b></div>
+        ${doc.flags.showCustomerDetails ? `<div><b>${escapeHtml(doc.semantics.thermalPrimaryPartyPrefix)}</b></div>
+        <div style="font-weight:700;">${escapeHtml(doc.partyName)}</div>
         ${doc.partyPhone ? `<div>${escapeHtml(doc.partyPhone)}</div>` : ''}
         ${doc.partyGstin ? `<div>GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}
         ${doc.partyAddress ? `<div>${escapeHtml(doc.partyAddress)}</div>` : ''}
+        ${doc.semantics.isInwardPartyOrder && doc.companyName ? `<div style="margin-top:2px;"><b>${escapeHtml(doc.semantics.thermalSecondaryPartyPrefix)}</b> ${escapeHtml(doc.companyName)}</div>` : ''}
         ${doc.placeOfSupply ? `<div>Place of Supply: ${escapeHtml(doc.placeOfSupply)}</div>` : ''}` : ''}
       </div>
       <div style="text-align:right;white-space:nowrap;">
-        <div><b>Date:</b> ${escapeHtml(doc.date)}</div>
+        <div><b>${escapeHtml(doc.semantics.billDateLabel)}:</b> ${escapeHtml(doc.date)}</div>
         ${doc.time ? `<div><b>Time:</b> ${escapeHtml(doc.time)}</div>` : ''}
-        <div><b>Invoice No.:</b> ${escapeHtml(doc.invoiceNo)}</div>
+        <div><b>${escapeHtml(doc.semantics.billNumberLabel)}:</b> ${escapeHtml(doc.invoiceNo)}</div>
         ${doc.flags.showPaymentMode && doc.paymentMode ? `<div><b>Mode:</b> ${escapeHtml(doc.paymentMode)}</div>` : ''}
       </div>
     </div>
@@ -410,11 +413,12 @@ function renderAsciiMatrix(doc: NormalizedPrintDocument): string {
     ${thermalNoticesHtml(doc)}
     <div style="display:flex;justify-content:space-between;font-size:${t.meta};"><span>INVOICE #: ${escapeHtml(doc.invoiceNo)}</span><span>DATE: ${escapeHtml(doc.date)}</span></div>
     ${doc.flags.showPaymentMode && doc.paymentMode ? `<div style="font-size:${t.meta};">MODE: ${escapeHtml(doc.paymentMode)}</div>` : ''}
-    <div class="ctr" style="font-size:${t.meta};margin:2px 0;">======= BILLED TO =======</div>
+    <div class="ctr" style="font-size:${t.meta};margin:2px 0;">=== ${escapeHtml(doc.semantics.isInwardPartyOrder ? 'SUPPLIER (FROM)' : 'PARTY DETAILS')} ===</div>
     ${doc.flags.showCustomerDetails ? `<div style="font-size:${t.meta};">Name : ${escapeHtml(doc.partyName)}</div>
     ${doc.partyEmail ? `<div style="font-size:${t.meta};">Email : ${escapeHtml(doc.partyEmail)}</div>` : ''}
     ${doc.partyPhone ? `<div style="font-size:${t.meta};">Phone : ${escapeHtml(doc.partyPhone)}</div>` : ''}
-    ${doc.partyGstin ? `<div style="font-size:${t.meta};">GSTIN : ${escapeHtml(doc.partyGstin)}</div>` : ''}` : ''}
+    ${doc.partyGstin ? `<div style="font-size:${t.meta};">GSTIN : ${escapeHtml(doc.partyGstin)}</div>` : ''}
+    ${doc.semantics.isInwardPartyOrder && doc.companyName ? `<div style="font-size:${t.meta};">Buyer (To) : ${escapeHtml(doc.companyName)}</div>` : ''}` : ''}
     <div style="border-top:1px dashed #000;border-bottom:1px dashed #000;margin:3px 0;padding:2px 0;">
       <table>
         <thead><tr style="border-bottom:1px dashed #000;"><th style="width:46%;text-align:left;">Items${doc.flags.showHsn ? '<br/>HSN' : ''}<br/>Price</th><th class="num" style="width:28%;">${!doc.isComposition && doc.flags.showTaxBreakup ? 'Taxable<br/>+ GST' : 'Taxable'}</th><th class="num" style="width:26%;">Total</th></tr></thead>
@@ -472,7 +476,7 @@ function renderSupermarketCard(doc: NormalizedPrintDocument): string {
       <div style="display:flex;justify-content:space-between;"><span>Bill #: <b>${escapeHtml(doc.invoiceNo)}</b></span><span>${escapeHtml(doc.date)}</span></div>
       <div style="display:flex;justify-content:space-between;">${paymentModeRow(doc) || '<span></span>'}<span>Status: <b>${doc.paymentStatus}</b></span></div>
     </div>
-    ${doc.flags.showCustomerDetails ? `<div style="background:#f1f5f9;border-radius:4px;padding:4px 6px;font-size:${t.meta};margin-bottom:4px;"><b>Billing To:</b> ${escapeHtml(doc.partyName)}${doc.partyPhone ? ` • Ph: ${escapeHtml(doc.partyPhone)}` : ''}${doc.partyGstin ? ` • GSTIN: ${escapeHtml(doc.partyGstin)}` : ''}</div>` : ''}
+    ${doc.flags.showCustomerDetails ? `<div style="background:#f1f5f9;border-radius:4px;padding:4px 6px;font-size:${t.meta};margin-bottom:4px;"><b>${escapeHtml(doc.semantics.thermalPrimaryPartyPrefix)}</b> ${escapeHtml(doc.partyName)}${doc.partyPhone ? ` • Ph: ${escapeHtml(doc.partyPhone)}` : ''}${doc.partyGstin ? ` • GSTIN: ${escapeHtml(doc.partyGstin)}` : ''}${doc.semantics.isInwardPartyOrder && doc.companyName ? `<div><b>${escapeHtml(doc.semantics.thermalSecondaryPartyPrefix)}</b> ${escapeHtml(doc.companyName)}</div>` : ''}</div>` : ''}
     <table>
       <colgroup><col style="width:52%;" /><col style="width:22%;" /><col style="width:26%;" /></colgroup>
       <thead><tr style="background:#e2e8f0;"><th style="text-align:left;padding:3px 2px;">Item</th><th class="ctr">Qty</th><th class="num">Amt</th></tr></thead>

@@ -4,6 +4,9 @@ import { CompanyMeta } from '../../types/company';
 import { numberToWordsINR } from '../../utils/gst-calculator';
 import { formatINR } from '../../utils/print-calculations';
 import { formatVoucherDateTimePrint } from '../../utils/date';
+import { getDocumentSemantics, resolvePrintDocumentType } from '../../utils/print-templates/print-document-semantics';
+import { formatShopAddress } from '../../services/print-templates/helpers';
+
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface VoucherPrintTemplateProps {
@@ -28,12 +31,20 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
 
   const isPaymentIn = voucher.kind === 'payment_in';
   const isPaymentOut = voucher.kind === 'payment_out';
+  const semantics = getDocumentSemantics(
+    resolvePrintDocumentType({ kind: voucher.kind })
+  );
 
   const title = isPaymentIn
-    ? config.customTitles.paymentIn || 'PAYMENT RECEIPT'
+    ? config.customTitles.paymentIn || semantics.title
     : isPaymentOut
-      ? config.customTitles.paymentOut || 'PAYMENT VOUCHER'
-      : config.customTitles.expense || 'EXPENSE VOUCHER';
+      ? config.customTitles.paymentOut || semantics.title
+      : config.customTitles.expense || semantics.title;
+  const fullCompanyAddress = formatShopAddress(
+    (company as any)?.address,
+    (company as any)?.pincode,
+    company?.state
+  );
 
   const refNo = payment?.txn_ref_number_char || expense?.txn_ref_number_char || '—';
   const txnDate = payment?.txn_date || expense?.txn_date || '';
@@ -56,26 +67,32 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
           {config.showLogo && config.logoDataUrl && (
             <img src={config.logoDataUrl} alt="Logo" className="max-h-12 max-w-[96px] object-contain" />
           )}
-          <div>
-            <h1 className="text-base font-black uppercase tracking-tight" style={{ color: accent }}>
+          <div className="py-1.5 flex flex-col gap-0.5">
+            <h1 className="text-lg font-bold uppercase tracking-tight" style={{ color: accent }}>
               {company?.name || 'My Business Enterprise'}
             </h1>
-            {config.showCompanyAddress && company?.state && (
-              <p className="text-[10px] text-slate-600">{company.state}</p>
+            {config.showCompanyAddress && fullCompanyAddress && (
+              <p className="text-[10px] text-slate-700">{fullCompanyAddress}</p>
             )}
-            <div className="flex gap-3 text-[10px] font-mono text-slate-700 mt-0.5">
-              {config.showCompanyGstin && company?.gstin && <span>GSTIN: {company.gstin}</span>}
-              {config.showCompanyPhone && company?.phone && <span>Ph: {company.phone}</span>}
-            </div>
+            {config.showCompanyPhone && company?.phone && (
+              <p className="text-[10px] text-slate-700">Ph: {company.phone}</p>
+            )}
+            {config.showCompanyEmail !== false && (company as any)?.email && (
+              <p className="text-[10px] text-slate-700">Email: {(company as any).email}</p>
+            )}
+            {config.showCompanyGstin && company?.gstin && (
+              <p className="text-[10px] font-semibold text-slate-800">GSTIN: {company.gstin}</p>
+            )}
           </div>
         </div>
         <div className="text-right">
-          <div className="text-sm font-black uppercase tracking-wider" style={{ color: accent }}>
+          <div className="text-[13px] font-bold uppercase tracking-wider" style={{ color: accent }}>
             {title}
           </div>
-          <div className="font-mono font-bold text-slate-900 mt-1">No: {refNo}</div>
+          <div className="text-[10px] text-slate-600">{semantics.statutorySubtitle}</div>
+          <div className="font-mono font-bold text-slate-900 mt-1">{semantics.billNumberLabel}: {refNo}</div>
           <div className="text-[10px] text-slate-600">
-            Date &amp; Time: {formatVoucherDateTimePrint(txnDate, txnCreatedAt)}
+            {semantics.billDateLabel}: {formatVoucherDateTimePrint(txnDate, txnCreatedAt)}
           </div>
         </div>
       </div>
@@ -84,8 +101,8 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
       <div className="grid grid-cols-12 gap-4 border border-slate-300 p-3 rounded-sm mb-4 bg-slate-50/60">
         <div className="col-span-8 space-y-1.5">
           <div>
-            <span className="text-[9.5px] uppercase font-bold text-slate-500 block">
-              {isPaymentIn ? 'Received With Thanks From' : isPaymentOut ? 'Paid To' : 'Paid To / Vendor'}
+            <span className="text-[10px] uppercase font-bold text-slate-500 block">
+              {semantics.primaryPartySectionLabel}
             </span>
             <span className="text-sm font-bold text-slate-950">{partyOrPayee}</span>
             {payment?.party_phone && (
@@ -199,27 +216,27 @@ export const VoucherPrintTemplate: React.FC<VoucherPrintTemplateProps> = ({
       <div className="grid grid-cols-2 gap-6 pt-8 mt-4 border-t border-slate-300 text-[10px] items-end">
         <div>
           <div className="h-12" aria-hidden="true" />
-          <div className="border-t border-slate-500 pt-1 w-44 text-center font-semibold text-slate-700">
-            Receiver&apos;s Signature
+          <div className="border-t border-slate-500 pt-1 w-48 text-center font-semibold text-slate-700">
+            {semantics.leftSignatureLabel}
           </div>
         </div>
         {config.showSignature && (
           <div className="flex flex-col items-end">
-            <div className="w-48 text-center">
+            <div className="w-52 text-center">
               {config.signatureDataUrl ? (
                 <img
                   src={config.signatureDataUrl}
-                  alt="Authorised Signature"
+                  alt={semantics.rightSignatureLabel}
                   className="max-h-14 max-w-[160px] object-contain mx-auto mb-1"
                 />
               ) : (
                 <div className="h-12" aria-hidden="true" />
               )}
-              <div className="text-[9px] font-semibold text-slate-600 mb-0.5">
-                For {company?.name || 'Business'}
+              <div className="text-[10px] font-semibold text-slate-600 mb-0.5">
+                {semantics.secondaryPartySectionLabel}: {company?.name || 'Business'}
               </div>
               <div className="border-t border-slate-500 pt-1 text-center font-bold text-slate-900">
-                {config.signatureLabel || 'Authorised Signatory'}
+                {semantics.rightSignatureLabel}
               </div>
             </div>
           </div>

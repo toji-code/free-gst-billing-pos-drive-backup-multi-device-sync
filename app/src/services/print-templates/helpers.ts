@@ -4,6 +4,11 @@ import { REGULAR_TYPOGRAPHY, getRegularTypography } from '../../utils/print-temp
 
 export { isInterStateGstSupply, isUtgstSupply, resolveIndianStateCode, normalizeGstState };
 export * from '../../utils/print-templates/print-typography';
+export * from '../../utils/print-templates/print-document-semantics';
+import {
+  PrintDocumentSemantics,
+  PrintDocumentType,
+} from '../../utils/print-templates/print-document-semantics';
 
 /**
  * Formats shop address cleanly as "street, pincode, state" without duplicating pincode or state.
@@ -228,6 +233,10 @@ export interface NormalizedTemplateLineItem {
   taxRate: number;
   taxable: number;
   taxAmt: number;
+  cgstAmt?: number;
+  sgstAmt?: number;
+  utgstAmt?: number;
+  igstAmt?: number;
   cessAmt: number;
   total: number;
 }
@@ -281,6 +290,8 @@ export interface PrintToggleFlags {
 
 export interface NormalizedPrintDocument {
   flags: PrintToggleFlags;
+  docType: PrintDocumentType;
+  semantics: PrintDocumentSemantics;
   docTitle: string;
   copyLabel: string;
   invoiceNo: string;
@@ -492,11 +503,22 @@ export function fmtNum(n: number, decimals = 2): string {
 }
 
 export function buildHsnTaxMatrix(
-  items: Array<{ hsn?: string; taxRate?: number; taxable?: number; taxAmt?: number; cessAmt?: number }>,
+  items: Array<{
+    hsn?: string;
+    taxRate?: number;
+    taxable?: number;
+    taxAmt?: number;
+    cgstAmt?: number;
+    sgstAmt?: number;
+    utgstAmt?: number;
+    igstAmt?: number;
+    cessAmt?: number;
+  }>,
   isInterState: boolean,
   isUtgst = false
 ): HsnMatrixResult {
   const map = new Map<string, HsnMatrixRow>();
+  let flip = false;
   for (const it of items) {
     const hsn = String(it.hsn || '-').trim() || '-';
     const taxRate = round2(Number(it.taxRate) || 0);
@@ -504,12 +526,33 @@ export function buildHsnTaxMatrix(
     const taxable = round2(Number(it.taxable) || 0);
     const gstTax = round2(Number(it.taxAmt) || 0);
     const cess = round2(Number(it.cessAmt) || 0);
-    const cgst = isInterState ? 0 : round2(gstTax / 2);
-    const secondHalf = isInterState ? 0 : round2(gstTax - cgst);
-    const sgst = !isInterState && !isUtgst ? secondHalf : 0;
-    const utgst = !isInterState && isUtgst ? secondHalf : 0;
-    const igst = isInterState ? gstTax : 0;
-    const totalTax = round2(gstTax + cess);
+    let cgst = 0;
+    let sgst = 0;
+    let utgst = 0;
+    let igst = 0;
+    if (isInterState) {
+      igst = it.igstAmt != null ? round2(Number(it.igstAmt) || 0) : gstTax;
+    } else if (it.cgstAmt != null && (it.sgstAmt != null || it.utgstAmt != null)) {
+      cgst = round2(Number(it.cgstAmt) || 0);
+      sgst = isUtgst ? 0 : round2(Number(it.sgstAmt) || 0);
+      utgst = isUtgst ? round2(Number(it.utgstAmt) || 0) : 0;
+    } else {
+      // Alternate half-paisa tie-breaking across items so CGST and SGST/UTGST stay balanced
+      const baseHalf = Math.floor((Math.round(gstTax * 100)) / 2) / 100;
+      const rem = round2(gstTax - baseHalf * 2);
+      if (rem > 0.001) {
+        cgst = flip ? baseHalf : round2(baseHalf + rem);
+        const second = flip ? round2(baseHalf + rem) : baseHalf;
+        sgst = isUtgst ? 0 : second;
+        utgst = isUtgst ? second : 0;
+        flip = !flip;
+      } else {
+        cgst = baseHalf;
+        sgst = isUtgst ? 0 : baseHalf;
+        utgst = isUtgst ? baseHalf : 0;
+      }
+    }
+    const totalTax = round2((isInterState ? igst : cgst + sgst + utgst) + cess);
 
     const prev = map.get(key);
     if (prev) {
@@ -540,6 +583,21 @@ export function buildHsnTaxMatrix(
   }
 
   const rows = Array.from(map.values()).sort((a, b) => a.taxRate - b.taxRate || a.hsn.localeCompare(b.hsn));
+  // Enforce exact CGST === SGST (or UTGST) symmetry across intra-state HSN matrix totals
+  if (!isInterState && rows.length > 0) {
+    const sumCgst = round2(rows.reduce((s, r) => s + r.cgst, 0));
+    const sumSecond = round2(rows.reduce((s, r) => s + (isUtgst ? r.utgst : r.sgst), 0));
+    if (Math.abs(sumCgst - sumSecond) >= 0.009) {
+      const targetHalf = round2((sumCgst + sumSecond) / 2);
+      const last = rows[rows.length - 1];
+      const deltaC = round2(targetHalf - sumCgst);
+      const deltaS = round2(targetHalf - sumSecond);
+      last.cgst = round2(last.cgst + deltaC);
+      if (isUtgst) last.utgst = round2(last.utgst + deltaS);
+      else last.sgst = round2(last.sgst + deltaS);
+      last.totalTax = round2(last.cgst + (isUtgst ? last.utgst : last.sgst) + last.cess);
+    }
+  }
   return {
     rows,
     totalTaxable: round2(rows.reduce((s, r) => s + r.taxable, 0)),
@@ -553,30 +611,39 @@ export function buildHsnTaxMatrix(
 }
 
 export function buildSlabSummary(
-  items: Array<{ taxRate?: number; taxAmt?: number; cessAmt?: number }>,
+  items: Array<{ taxRate?: number; taxAmt?: number; cgstAmt?: number; sgstAmt?: number; utgstAmt?: number; igstAmt?: number; cessAmt?: number }>,
   isInterState: boolean,
   isUtgst = false
 ): SlabSummaryRow[] {
-  const byRate = new Map<number, number>();
+  const byRate = new Map<number, { total: number; cgst: number; second: number }>();
   let totalCess = 0;
   for (const it of items) {
     const rate = round2(Number(it.taxRate) || 0);
     const tax = round2(Number(it.taxAmt) || 0);
     totalCess = round2(totalCess + (Number(it.cessAmt) || 0));
     if (rate <= 0 && tax <= 0) continue;
-    byRate.set(rate, round2((byRate.get(rate) || 0) + tax));
+    const prev = byRate.get(rate) || { total: 0, cgst: 0, second: 0 };
+    if (isInterState) {
+      prev.total = round2(prev.total + (it.igstAmt != null ? Number(it.igstAmt) || 0 : tax));
+    } else if (it.cgstAmt != null && (it.sgstAmt != null || it.utgstAmt != null)) {
+      prev.cgst = round2(prev.cgst + (Number(it.cgstAmt) || 0));
+      prev.second = round2(prev.second + (Number(isUtgst ? it.utgstAmt : it.sgstAmt) || 0));
+      prev.total = round2(prev.cgst + prev.second);
+    } else {
+      prev.total = round2(prev.total + tax);
+    }
+    byRate.set(rate, prev);
   }
   const out: SlabSummaryRow[] = [];
   for (const rate of Array.from(byRate.keys()).sort((a, b) => a - b)) {
-    const total = byRate.get(rate) || 0;
+    const entry = byRate.get(rate)!;
     if (isInterState) {
-      out.push({ label: `IGST@${rate}%`, rate, amount: total });
+      out.push({ label: `IGST@${rate}%`, rate, amount: entry.total });
     } else {
       const half = round2(rate / 2);
-      const cgst = round2(total / 2);
-      const second = round2(total - cgst);
-      out.push({ label: `CGST@${half}%`, rate: half, amount: cgst });
-      out.push({ label: `${isUtgst ? 'UTGST' : 'SGST'}@${half}%`, rate: half, amount: second });
+      const symHalf = round2(entry.total / 2);
+      out.push({ label: `CGST@${half}%`, rate: half, amount: symHalf });
+      out.push({ label: `${isUtgst ? 'UTGST' : 'SGST'}@${half}%`, rate: half, amount: symHalf });
     }
   }
   if (totalCess > 0.001) {
@@ -603,8 +670,8 @@ export function renderResponsiveQrBlock(
   doc: NormalizedPrintDocument,
   opts?: { sizePx?: number; label?: string; boxed?: boolean }
 ): string {
-  // Block merchant collection QR on Purchase / Purchase-Return docs, paid bills, or when toggled off
-  if (!doc.flags?.showUpiQr || doc.isPurchaseDoc || doc.balanceAmount <= 0.01 || !doc.upiQrDataUrl) return '';
+  // Block merchant collection QR on non-sale docs (Purchase, Debit/Credit Note, PO, etc.), paid bills, or when toggled off
+  if (!doc.flags?.showUpiQr || !doc.semantics?.allowUpiQr || doc.isPurchaseDoc || doc.balanceAmount <= 0.01 || !doc.upiQrDataUrl) return '';
   const size = opts?.sizePx || 88;
   const label = escapeHtml(opts?.label || 'Pay using UPI');
   const boxStyle = opts?.boxed

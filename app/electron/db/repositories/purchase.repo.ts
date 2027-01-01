@@ -1024,6 +1024,7 @@ export class PurchaseRepository {
         SELECT 
           l.*,
           i.item_code,
+          i.item_hsn_sac_code AS master_hsn_sac_code,
           u.unit_name,
           tc.tax_rate AS master_tax_rate,
           s_line.store_name AS line_store_name
@@ -1075,7 +1076,10 @@ export class PurchaseRepository {
         lineitem_tax_type: lr.lineitem_tax_type,
         cess_percent: lr.lineitem_cess_percent,
         cess_per_unit: lr.lineitem_cess_amount ? lr.lineitem_cess_amount / (lr.quantity || 1) : 0,
-        hsn_sac_code: lr.lineitem_hsn_sac_code,
+        hsn_sac_code:
+          String(lr.lineitem_hsn_sac_code || '').trim() ||
+          String(lr.master_hsn_sac_code || '').trim() ||
+          '',
         unit_name: lr.unit_name,
         lineitem_unit_id: lr.lineitem_unit_id,
         conversion_rate: lr.lineitem_unit_conversion_rate,

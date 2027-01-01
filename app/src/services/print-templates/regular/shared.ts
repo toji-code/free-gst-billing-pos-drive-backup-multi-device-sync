@@ -41,7 +41,16 @@ export function itemTaxSplit(doc: NormalizedPrintDocument, it: NormalizedTemplat
   }
   const halfRate = Math.round((it.taxRate / 2) * 100) / 100;
   if (doc.isInterState) {
-    return { cgst: 0, sgst: 0, utgst: 0, igst: it.taxAmt, halfRate: 0 };
+    return { cgst: 0, sgst: 0, utgst: 0, igst: it.igstAmt ?? it.taxAmt, halfRate: 0 };
+  }
+  if (it.cgstAmt != null && (it.sgstAmt != null || it.utgstAmt != null)) {
+    return {
+      cgst: it.cgstAmt,
+      sgst: doc.isUtgst ? 0 : (it.sgstAmt ?? 0),
+      utgst: doc.isUtgst ? (it.utgstAmt ?? 0) : 0,
+      igst: 0,
+      halfRate,
+    };
   }
   const cgst = Math.round((it.taxAmt / 2) * 100) / 100;
   const second = Math.round((it.taxAmt - cgst) * 100) / 100;
@@ -52,6 +61,79 @@ export function itemTaxSplit(doc: NormalizedPrintDocument, it: NormalizedTemplat
     igst: 0,
     halfRate,
   };
+}
+
+export interface PartyRoleBlocks {
+  primaryTitle: string;
+  primaryName: string;
+  primaryAddress: string;
+  primaryPhone: string;
+  primaryEmail: string;
+  primaryGstin: string;
+  primaryState: string;
+  primaryStateCode: string;
+  secondaryTitle: string;
+  secondaryName: string;
+  secondaryAddress: string;
+  secondaryPhone: string;
+  secondaryGstin: string;
+  secondaryState: string;
+  secondaryStateCode: string;
+}
+
+/**
+ * Resolves exact "From Whom -> To Whom" party role blocks from doc.semantics.
+ * On inward docs (purchase_bill, purchase_order, purchase_return, etc.):
+ *   Left / Primary   = Supplier / Vendor (`doc.party*`)
+ *   Right / Secondary = Our Company (`doc.company*`)
+ */
+export function partyRoleBlocks(doc: NormalizedPrintDocument): PartyRoleBlocks {
+  const s = doc.semantics;
+  if (s?.isInwardPartyOrder) {
+    return {
+      primaryTitle: s.primaryPartySectionLabel,
+      primaryName: doc.partyName,
+      primaryAddress: doc.partyAddress,
+      primaryPhone: doc.partyPhone,
+      primaryEmail: doc.partyEmail,
+      primaryGstin: doc.partyGstin,
+      primaryState: doc.partyState || doc.placeOfSupply,
+      primaryStateCode: doc.partyStateCode || doc.placeOfSupplyCode,
+      secondaryTitle: s.secondaryPartySectionLabel,
+      secondaryName: doc.companyName,
+      secondaryAddress: doc.companyAddress,
+      secondaryPhone: doc.companyPhone,
+      secondaryGstin: doc.companyGstin,
+      secondaryState: doc.companyState,
+      secondaryStateCode: doc.companyStateCode,
+    };
+  }
+  return {
+    primaryTitle: s?.primaryPartySectionLabel || 'Detail of Receiver (Billed To)',
+    primaryName: doc.partyName,
+    primaryAddress: doc.partyAddress,
+    primaryPhone: doc.partyPhone,
+    primaryEmail: doc.partyEmail,
+    primaryGstin: doc.partyGstin,
+    primaryState: doc.partyState || doc.placeOfSupply,
+    primaryStateCode: doc.partyStateCode || doc.placeOfSupplyCode,
+    secondaryTitle: s?.secondaryPartySectionLabel || 'Detail of Consignee (Shipped To)',
+    secondaryName: doc.shipToName || doc.partyName,
+    secondaryAddress: doc.shipToAddress || doc.partyAddress,
+    secondaryPhone: doc.partyPhone,
+    secondaryGstin: doc.shipToGstin || doc.partyGstin,
+    secondaryState: doc.shipToState || doc.partyState || doc.placeOfSupply,
+    secondaryStateCode: doc.shipToStateCode || doc.partyStateCode || doc.placeOfSupplyCode,
+  };
+}
+
+export function roundOffRowHtml(
+  doc: NormalizedPrintDocument,
+  rowStyle = `display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`
+): string {
+  if (!doc.roundOff || Math.abs(doc.roundOff) < 0.01) return '';
+  const sign = doc.roundOff > 0 ? '+' : '-';
+  return `<div data-testid="round-off-row" style="${rowStyle}"><span>Round Off</span><span class="num">${sign}${money(doc, Math.abs(doc.roundOff))}</span></div>`;
 }
 
 export function logoHtml(doc: NormalizedPrintDocument, size = 44): string {
@@ -74,13 +156,13 @@ export function companyIdentityHtml(
 ): string {
   const textCol = inverted ? '#e2e8f0' : '#334155';
   const nameCol = inverted ? '#ffffff' : accent;
-  return `
+  return `<div class="shop-header" style="min-height:68px;padding:12px 14px 10px 14px;display:flex;flex-direction:column;gap:2px;justify-content:center;">
     ${doc.flags.showCompanyName ? `<div style="font-size:${REGULAR_TYPOGRAPHY.shopName};font-weight:700;color:${escapeHtml(nameCol)};line-height:${REGULAR_TYPOGRAPHY.shopNameLineHeight};text-transform:uppercase;">${escapeHtml(doc.companyName)}</div>` : ''}
-    ${doc.flags.showCompanyAddress && doc.companyAddress ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};margin-top:2px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
-    ${doc.flags.showCompanyPhone && doc.companyPhone ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};margin-top:1px;">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
-    ${doc.flags.showCompanyEmail !== false && doc.companyEmail ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};margin-top:1px;overflow-wrap:anywhere;">Email: ${escapeHtml(doc.companyEmail)}</div>` : ''}
-    ${doc.flags.showCompanyGstin && doc.companyGstin ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:${textCol};margin-top:1px;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
-  `;
+    ${doc.flags.showCompanyAddress && doc.companyAddress ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};line-height:1.3;">${escapeHtml(doc.companyAddress)}</div>` : ''}
+    ${doc.flags.showCompanyPhone && doc.companyPhone ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};line-height:1.3;">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
+    ${doc.flags.showCompanyEmail !== false && doc.companyEmail ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};line-height:1.3;overflow-wrap:anywhere;">Email: ${escapeHtml(doc.companyEmail)}</div>` : ''}
+    ${doc.flags.showCompanyGstin && doc.companyGstin ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:${textCol};line-height:1.3;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
+  </div>`;
 }
 
 export function bankLinesHtml(doc: NormalizedPrintDocument): string {
@@ -110,7 +192,7 @@ export function originalInvoiceRefHtml(doc: NormalizedPrintDocument): string {
 }
 
 export function youSavedBarHtml(doc: NormalizedPrintDocument, accent: string): string {
-  if (!doc.flags.showYouSaved || doc.isPurchaseDoc || doc.totalSaved <= 0.01) return '';
+  if (!doc.flags.showYouSaved || !doc.semantics?.allowYouSaved || doc.isPurchaseDoc || doc.totalSaved <= 0.01) return '';
   return `<div class="no-break" style="margin:4px 0;padding:3px 8px;border:1px dashed ${escapeHtml(accent)};color:${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.youSaved};font-weight:700;text-align:center;">*** YOU SAVED ${money(doc, doc.totalSaved)} ***</div>`;
 }
 
@@ -120,7 +202,7 @@ export function footerNoteAndGreetingHtml(doc: NormalizedPrintDocument, accent: 
       ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};color:#334155;margin-top:3px;">${escapeHtml(doc.footerNote)}</div>`
       : '';
   const greet =
-    doc.flags.showGreeting && doc.greetingText
+    doc.semantics?.allowThankYouFooter && doc.flags.showGreeting && doc.greetingText
       ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;color:${escapeHtml(accent)};text-align:center;margin-top:4px;">${escapeHtml(doc.greetingText)}</div>`
       : '';
   return `${note}${greet}`;
@@ -129,21 +211,23 @@ export function footerNoteAndGreetingHtml(doc: NormalizedPrintDocument, accent: 
 export function sigHtml(doc: NormalizedPrintDocument, opts?: { center?: boolean; watermark?: boolean }): string {
   const align = opts?.center ? 'center' : 'right';
   const imgMargin = opts?.center ? '0 auto' : '0 0 0 auto';
+  const label = doc.signatureLabel || doc.semantics?.rightSignatureLabel || 'Authorized Signatory';
   return `<div style="text-align:${align};position:relative;">
-    ${opts?.watermark ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};color:#94a3b8;font-style:italic;transform:rotate(-8deg);margin:2px 0;opacity:0.85;">This is a computer generated invoice no signature required.</div>` : ''}
+    ${opts?.watermark ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};color:#94a3b8;font-style:italic;transform:rotate(-8deg);margin:2px 0;opacity:0.85;">This is a computer generated document no signature required.</div>` : ''}
     ${doc.flags.showCompanyName ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;color:#0f172a;margin-bottom:3px;">For ${escapeHtml(doc.companyName)}</div>` : ''}
     ${doc.signatureUrl ? `<img src="${escapeHtml(doc.signatureUrl)}" alt="Sign" style="max-height:34px;max-width:120px;object-fit:contain;margin:${imgMargin};display:block;" />` : `<div style="height:${opts?.watermark ? '14px' : '26px'};"></div>`}
-    <div style="font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;border-top:1px solid #64748b;display:inline-block;padding-top:2px;min-width:110px;">${escapeHtml(doc.signatureLabel || 'Authorised Signatory')}</div>
+    <div style="font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;border-top:1px solid #64748b;display:inline-block;padding-top:2px;min-width:110px;">${escapeHtml(label)}</div>
   </div>`;
 }
 
 export function customerSigHtml(doc: NormalizedPrintDocument): string {
   if (!doc.flags.showCustomerSignature) return '';
-  return `<div style="margin-top:10px;border-top:1px solid #94a3b8;padding-top:2px;font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;width:130px;">Customer Signature</div>`;
+  const lbl = doc.semantics?.leftSignatureLabel || 'Customer Signature';
+  return `<div style="margin-top:10px;border-top:1px solid #94a3b8;padding-top:2px;font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;min-width:130px;display:inline-block;">${escapeHtml(lbl)}</div>`;
 }
 
 export function copyCheckboxesHtml(doc: NormalizedPrintDocument, border = '#334155'): string {
-  if (!doc.flags.showCopyCheckboxes) return '';
+  if (!doc.flags.showCopyCheckboxes || !doc.semantics?.showCopyCheckboxes) return '';
   const labels = ['Original', 'Duplicate', 'Triplicate', 'Extra OC'];
   return `<table data-testid="copy-checkboxes" style="width:120px;font-size:${REGULAR_TYPOGRAPHY.meta};border-collapse:collapse;">
     ${labels

@@ -952,7 +952,8 @@ export class SalesRepository {
              u.unit_name,
              t.tax_code_name,
              t.tax_rate,
-             i.item_code
+             i.item_code,
+             i.item_hsn_sac_code AS master_hsn_sac_code
       FROM kb_lineitems l
       LEFT JOIN kb_item_units u ON l.lineitem_unit_id = u.unit_id
       LEFT JOIN kb_tax_code t ON l.lineitem_tax_id = t.tax_code_id
@@ -1080,7 +1081,10 @@ export class SalesRepository {
         lineitem_tax_type: (l.lineitem_tax_type === 2 ? 2 : 1) as 1 | 2,
         cess_percent: l.lineitem_cess_percent || 0,
         cess_per_unit: l.lineitem_additional_cess || 0,
-        hsn_sac_code: l.lineitem_hsn_sac_code || '',
+        hsn_sac_code:
+          String(l.lineitem_hsn_sac_code || '').trim() ||
+          String(l.master_hsn_sac_code || '').trim() ||
+          '',
         item_code: l.item_code || '',
         conversion_rate: l.lineitem_unit_conversion_rate || 1.0,
         lineitem_store_id: l.lineitem_store_id || row.store_id || 1,

@@ -19,12 +19,14 @@ import {
   money,
   num,
   originalInvoiceRefHtml,
+  partyRoleBlocks,
   previousBalanceRowsHtml,
   qrBlockHtml,
   qtyStr,
   REGULAR_TYPOGRAPHY,
   renderFillerRow,
   renderRegularItemThumb,
+  roundOffRowHtml,
   sigHtml,
   taxInWordsHtml,
   taxSummaryLinesHtml,
@@ -69,6 +71,7 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
   const blankRows = renderFillerRow(fillerCols, td, doc.items.length, 14);
 
   const leadSpan = (f.showItemSNo ? 1 : 0) + 1 + (f.showHsn ? 1 : 0);
+  const roles = partyRoleBlocks(doc);
 
   return wrapRegularDoc('regular_corporate_teal', doc, `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;gap:12px;">
@@ -89,24 +92,24 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
         <div></div>
         <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
         <div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;">
-          <span style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;">${escapeHtml(doc.copyLabel)}</span>
+          ${doc.semantics.showCopyCheckboxes ? `<span style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;">${escapeHtml(doc.copyLabel)}</span>` : ''}
           ${copyCheckboxesHtml(doc, '#334155')}
         </div>
       </div>
 
       <div style="display:grid;grid-template-columns:1.15fr 1fr;border-bottom:1px solid #334155;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div style="padding:5px 8px;border-right:1px solid #334155;">
-          ${f.showCustomerDetails ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:800;text-align:center;border-bottom:1px solid #cbd5e1;margin-bottom:3px;padding-bottom:2px;">Customer Detail</div>
-          <div><b>M/S :</b> <b>${escapeHtml(doc.partyName)}</b></div>
-          ${doc.partyAddress ? `<div><b>Address :</b> ${escapeHtml(doc.partyAddress)}</div>` : ''}
-          ${doc.partyPhone ? `<div><b>Phone :</b> ${escapeHtml(doc.partyPhone)}</div>` : ''}
-          ${doc.partyGstin ? `<div><b>GSTIN :</b> ${escapeHtml(doc.partyGstin)}</div>` : ''}
+          ${f.showCustomerDetails ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:800;text-align:center;border-bottom:1px solid #cbd5e1;margin-bottom:3px;padding-bottom:2px;">${escapeHtml(roles.primaryTitle)}</div>
+          <div><b>M/S :</b> <b>${escapeHtml(roles.primaryName)}</b></div>
+          ${roles.primaryAddress ? `<div><b>Address :</b> ${escapeHtml(roles.primaryAddress)}</div>` : ''}
+          ${roles.primaryPhone ? `<div><b>Phone :</b> ${escapeHtml(roles.primaryPhone)}</div>` : ''}
+          ${roles.primaryGstin ? `<div><b>GSTIN :</b> ${escapeHtml(roles.primaryGstin)}</div>` : ''}
           ${doc.placeOfSupply ? `<div><b>Place of Supply :</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}
-          ${f.showShipTo && (doc.shipToName || doc.shipToAddress) ? `<div style="margin-top:4px;border-top:1px dashed #cbd5e1;padding-top:2px;"><b>Ship To :</b> ${escapeHtml(doc.shipToName || doc.partyName)} ${escapeHtml(doc.shipToAddress)}</div>` : ''}` : '&nbsp;'}
+          ${f.showShipTo && (roles.secondaryName || roles.secondaryAddress) ? `<div style="margin-top:4px;border-top:1px dashed #cbd5e1;padding-top:2px;"><b>${escapeHtml(roles.secondaryTitle)} :</b> ${escapeHtml(roles.secondaryName)} ${escapeHtml(roles.secondaryAddress)}</div>` : ''}` : '&nbsp;'}
         </div>
         <div style="padding:5px 8px;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;align-content:start;">
-          <div><b>Invoice No.</b> ${escapeHtml(doc.invoiceNo)}</div>
-          <div><b>Invoice Date</b> ${escapeHtml(doc.date)}</div>
+          <div><b>${escapeHtml(doc.semantics.billNumberLabel)}</b> ${escapeHtml(doc.invoiceNo)}</div>
+          <div><b>${escapeHtml(doc.semantics.billDateLabel)}</b> ${escapeHtml(doc.date)}</div>
           ${originalInvoiceRefHtml(doc)}
           ${f.showPaymentMode && doc.paymentMode ? `<div><b>Mode :</b> ${escapeHtml(doc.paymentMode)}</div>` : ''}
           ${f.showTransportDetails ? `
@@ -175,6 +178,7 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
             ${extraChargesSummaryHtml(doc, `display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
             ${taxSummaryLinesHtml(doc, `display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
             ${showTax ? `<div style="display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid #cbd5e1;font-weight:700;"><span>Total Tax</span><span class="num">${num(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
+            ${roundOffRowHtml(doc)}
             <div style="display:flex;justify-content:space-between;padding:5px 6px;border-bottom:1px solid #0f172a;font-size:${REGULAR_TYPOGRAPHY.grandTotal};font-weight:700;background:#f8fafc;color:${escapeHtml(accent)};"><span>Total Amount After Tax</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
             ${previousBalanceRowsHtml(doc, `padding:2px 6px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
             <div style="text-align:right;padding:2px 6px;font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;">(E &amp; O.E.)</div>
@@ -238,7 +242,7 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
       </div>
       <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};color:#475569;">
         ${doc.companyTagline ? `<div style="font-weight:700;color:${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.meta};">${escapeHtml(doc.companyTagline)}</div>` : ''}
-        ${f.showShipTo && doc.shipToAddress ? `<div><b>Ship To:</b> ${escapeHtml(doc.shipToName || doc.partyName)}</div>` : ''}
+        ${!doc.semantics.isInwardPartyOrder && f.showShipTo && doc.shipToAddress ? `<div><b>Ship To:</b> ${escapeHtml(doc.shipToName || doc.partyName)}</div>` : ''}
       </div>
     </div>
     <div style="text-align:center;font-size:${REGULAR_TYPOGRAPHY.meta};color:#475569;border-top:1px solid #e2e8f0;padding:3px 0;margin-bottom:4px;">${escapeHtml(doc.companyTagline || 'Quality Products & Services')}</div>
@@ -248,21 +252,22 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
       <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid #334155;padding:4px 8px;background:#faf5ff;">
         <div></div>
         <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
-        <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;">${escapeHtml(doc.copyLabel)}</div>
+        <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;">${doc.semantics.showCopyCheckboxes ? escapeHtml(doc.copyLabel) : ''}</div>
       </div>
 
       <div style="display:grid;grid-template-columns:1.1fr 1fr;border-bottom:1px solid #334155;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div style="padding:5px 8px;border-right:1px solid #334155;">
-          ${f.showCustomerDetails ? `<div style="font-weight:800;text-align:center;border-bottom:1px solid #e2e8f0;margin-bottom:3px;">Customer Detail</div>
-          <div><b>Name :</b> ${escapeHtml(doc.partyName)}</div>
-          ${doc.partyAddress ? `<div><b>Address :</b> ${escapeHtml(doc.partyAddress)}</div>` : ''}
-          <div><b>PHONE :</b> ${escapeHtml(doc.partyPhone || '-')}</div>
-          <div><b>GSTIN :</b> ${escapeHtml(doc.partyGstin || '-')}</div>
-          ${doc.placeOfSupply ? `<div><b>Place of Supply :</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}` : '&nbsp;'}
+          ${f.showCustomerDetails ? `<div style="font-weight:800;text-align:center;border-bottom:1px solid #e2e8f0;margin-bottom:3px;">${escapeHtml(partyRoleBlocks(doc).primaryTitle)}</div>
+          <div><b>Name :</b> ${escapeHtml(partyRoleBlocks(doc).primaryName)}</div>
+          ${partyRoleBlocks(doc).primaryAddress ? `<div><b>Address :</b> ${escapeHtml(partyRoleBlocks(doc).primaryAddress)}</div>` : ''}
+          <div><b>PHONE :</b> ${escapeHtml(partyRoleBlocks(doc).primaryPhone || '-')}</div>
+          <div><b>GSTIN :</b> ${escapeHtml(partyRoleBlocks(doc).primaryGstin || '-')}</div>
+          ${doc.placeOfSupply ? `<div><b>Place of Supply :</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}
+          ${doc.semantics.isInwardPartyOrder ? `<div style="margin-top:4px;border-top:1px dashed #cbd5e1;padding-top:2px;"><b>${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).secondaryName)} ${escapeHtml(partyRoleBlocks(doc).secondaryAddress)}</div>` : ''}` : '&nbsp;'}
         </div>
         <div style="padding:5px 8px;display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;align-content:start;">
-          <div><b>Invoice No. :</b> ${escapeHtml(doc.invoiceNo)}</div>
-          <div><b>Invoice Date :</b> ${escapeHtml(doc.date)}</div>
+          <div><b>${escapeHtml(doc.semantics.billNumberLabel)} :</b> ${escapeHtml(doc.invoiceNo)}</div>
+          <div><b>${escapeHtml(doc.semantics.billDateLabel)} :</b> ${escapeHtml(doc.date)}</div>
           ${originalInvoiceRefHtml(doc)}
           ${doc.supplierRef ? `<div><b>Ref / Staff :</b> ${escapeHtml(doc.supplierRef)}</div>` : ''}
           ${doc.destination ? `<div><b>Branch :</b> ${escapeHtml(doc.destination)}</div>` : ''}
@@ -324,6 +329,7 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
             ${extraChargesSummaryHtml(doc, `display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
             ${taxSummaryLinesHtml(doc, `display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
             ${showTax ? `<div style="display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid #cbd5e1;font-weight:700;"><span>Total Tax</span><span class="num">${num(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
+            ${roundOffRowHtml(doc)}
             <div style="display:flex;justify-content:space-between;padding:5px 6px;border-bottom:1px solid #334155;font-size:${REGULAR_TYPOGRAPHY.grandTotal};font-weight:700;color:${escapeHtml(accent)};"><span>Total Amount After Tax</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
             ${previousBalanceRowsHtml(doc, `padding:2px 6px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
           </div>
@@ -414,25 +420,25 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
               ${doc.companyState ? `<div>State Name : ${escapeHtml(doc.companyState)}${doc.companyStateCode ? `, Code : ${escapeHtml(doc.companyStateCode)}` : ''}</div>` : ''}
             </div>
             ${f.showCustomerDetails && f.showShipTo ? `<div style="padding:4px 6px;border-bottom:1px solid #000;">
-              <div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:#475569;">Consignee (Ship to)</div>
-              <div style="font-weight:800;">${escapeHtml(doc.shipToName || doc.partyName)}</div>
-              <div>${escapeHtml(doc.shipToAddress || doc.partyAddress)}</div>
-              ${doc.shipToGstin ? `<div>GSTIN/UIN : ${escapeHtml(doc.shipToGstin)}</div>` : ''}
-              ${doc.shipToState ? `<div>State Name : ${escapeHtml(doc.shipToState)}${doc.shipToStateCode ? `, Code : ${escapeHtml(doc.shipToStateCode)}` : ''}</div>` : ''}
+              <div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:#475569;">${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}</div>
+              <div style="font-weight:800;">${escapeHtml(partyRoleBlocks(doc).secondaryName)}</div>
+              <div>${escapeHtml(partyRoleBlocks(doc).secondaryAddress)}</div>
+              ${partyRoleBlocks(doc).secondaryGstin ? `<div>GSTIN/UIN : ${escapeHtml(partyRoleBlocks(doc).secondaryGstin)}</div>` : ''}
+              ${partyRoleBlocks(doc).secondaryState ? `<div>State Name : ${escapeHtml(partyRoleBlocks(doc).secondaryState)}${partyRoleBlocks(doc).secondaryStateCode ? `, Code : ${escapeHtml(partyRoleBlocks(doc).secondaryStateCode)}` : ''}</div>` : ''}
             </div>` : ''}
             ${f.showCustomerDetails ? `<div style="padding:4px 6px;">
-              <div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:#475569;">Buyer (Bill to)</div>
-              <div style="font-weight:800;">${escapeHtml(doc.partyName)}</div>
-              <div>${escapeHtml(doc.partyAddress)}</div>
-              ${doc.partyPhone ? `<div>Ph : ${escapeHtml(doc.partyPhone)}</div>` : ''}
-              ${doc.partyGstin ? `<div>GSTIN/UIN : ${escapeHtml(doc.partyGstin)}</div>` : ''}
-              ${doc.partyState ? `<div>State Name : ${escapeHtml(doc.partyState)}${doc.partyStateCode ? `, Code : ${escapeHtml(doc.partyStateCode)}` : ''}</div>` : ''}
+              <div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:#475569;">${escapeHtml(partyRoleBlocks(doc).primaryTitle)}</div>
+              <div style="font-weight:800;">${escapeHtml(partyRoleBlocks(doc).primaryName)}</div>
+              <div>${escapeHtml(partyRoleBlocks(doc).primaryAddress)}</div>
+              ${partyRoleBlocks(doc).primaryPhone ? `<div>Ph : ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}</div>` : ''}
+              ${partyRoleBlocks(doc).primaryGstin ? `<div>GSTIN/UIN : ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}</div>` : ''}
+              ${partyRoleBlocks(doc).primaryState ? `<div>State Name : ${escapeHtml(partyRoleBlocks(doc).primaryState)}${partyRoleBlocks(doc).primaryStateCode ? `, Code : ${escapeHtml(partyRoleBlocks(doc).primaryStateCode)}` : ''}</div>` : ''}
             </div>` : ''}
           </div>
 
           <div style="display:grid;grid-template-columns:1fr 1fr;align-content:start;">
-            ${metaCell('Invoice No.', doc.invoiceNo)}
-            ${metaCell('Dated', doc.date)}
+            ${metaCell(doc.semantics.billNumberLabel, doc.invoiceNo)}
+            ${metaCell(doc.semantics.billDateLabel, doc.date)}
             ${metaCell('Delivery Note', doc.challanNo)}
             ${metaCell('Mode/Terms of Payment', f.showPaymentMode ? doc.paymentMode : '')}
             ${metaCell('Reference No. & Date.', doc.originalInvoiceNo || doc.supplierRef)}
@@ -587,41 +593,36 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
       : '';
 
   const leadSpan = (f.showItemSNo ? 1 : 0) + 1 + (f.showHsn ? 1 : 0) + 1;
-  const subRuleText = doc.isComposition
-    ? '(Bill of Supply under Section 31(3)(c))'
-    : '(See rule 7, for a tax invoice referred to in section 31)';
+  const subRuleText = doc.semantics.statutorySubtitle;
+  const roles = partyRoleBlocks(doc);
 
   const shipSameAsBill =
+    !doc.semantics.isInwardPartyOrder &&
     (!doc.shipToName || doc.shipToName === doc.partyName) &&
     (!doc.shipToAddress || doc.shipToAddress === doc.partyAddress);
-  const consigneeName = doc.shipToName || doc.partyName;
-  const consigneeAddr = doc.shipToAddress || doc.partyAddress;
-  const consigneeGstin = doc.shipToGstin || doc.partyGstin;
-  const consigneeState = doc.shipToState || doc.partyState;
-  const consigneeCode = doc.shipToStateCode || doc.partyStateCode;
 
   return wrapRegularDoc('regular_rule7_statutory', doc, `
     <div style="border:1.5px solid ${borderCol};font-family:${REGULAR_TYPOGRAPHY.fontFamily};width:100%;max-width:100%;display:flex;flex-direction:column;flex:1 0 auto;">
-      <div style="display:grid;grid-template-columns:${doc.companyLogoUrl ? '86px minmax(0,1fr) auto' : 'minmax(0,1fr) auto'};border-bottom:1.5px solid ${borderCol};">
+      <div style="display:grid;grid-template-columns:${doc.companyLogoUrl ? (doc.flags.showCopyCheckboxes && doc.semantics.showCopyCheckboxes ? '86px minmax(0,1fr) auto' : '86px minmax(0,1fr)') : (doc.flags.showCopyCheckboxes && doc.semantics.showCopyCheckboxes ? 'minmax(0,1fr) auto' : 'minmax(0,1fr)')};border-bottom:1.5px solid ${borderCol};">
         ${doc.companyLogoUrl ? `<div style="border-right:1px solid ${borderCol};padding:5px;display:flex;align-items:center;justify-content:center;">${logoHtml(doc, 46)}</div>` : ''}
-        <div style="padding:5px 8px;text-align:center;min-width:0;overflow-wrap:anywhere;">
+        <div style="text-align:center;min-width:0;overflow-wrap:anywhere;">
           ${companyIdentityHtml(doc, accent)}
         </div>
-        <div style="border-left:1px solid ${borderCol};">${copyCheckboxesHtml(doc, borderCol)}</div>
+        ${doc.flags.showCopyCheckboxes && doc.semantics.showCopyCheckboxes ? `<div style="border-left:1px solid ${borderCol};">${copyCheckboxesHtml(doc, borderCol)}</div>` : ''}
       </div>
 
-      <div style="background:${softTint};border-bottom:1px solid ${borderCol};text-align:center;padding:3px;">
+      <div style="background:${softTint};border-bottom:1px solid ${borderCol};text-align:center;padding:5px 8px;">
         <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
-        <div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:600;border-top:1px solid ${borderCol};margin-top:2px;padding-top:1px;">${subRuleText}</div>
+        <div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:600;border-top:1px solid ${borderCol};margin-top:2px;padding-top:2px;">${escapeHtml(subRuleText)}</div>
       </div>
       ${complianceNoticesHtml(doc)}
 
       <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid ${borderCol};font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div style="border-right:1px solid ${borderCol};">
-          <div style="padding:2px 5px;border-bottom:1px solid #cbd5e1;"><b>Invoice No:</b> ${escapeHtml(doc.invoiceNo)}</div>
-          <div style="padding:2px 5px;border-bottom:1px solid #cbd5e1;"><b>Invoice Date:</b> ${escapeHtml(doc.date)}</div>
+          <div style="padding:2px 5px;border-bottom:1px solid #cbd5e1;"><b>${escapeHtml(doc.semantics.billNumberLabel)}:</b> ${escapeHtml(doc.invoiceNo)}</div>
+          <div style="padding:2px 5px;border-bottom:1px solid #cbd5e1;"><b>${escapeHtml(doc.semantics.billDateLabel)}:</b> ${escapeHtml(doc.date)}</div>
           ${originalInvoiceRefHtml(doc)}
-          <div style="padding:2px 5px;border-bottom:1px solid #cbd5e1;"><b>Reverse Charge (Y/N):</b> ${doc.reverseCharge ? 'Y' : 'N'}</div>
+          <div style="padding:2px 5px;border-bottom:1px solid #cbd5e1;"><b>Reverse Charge (Y/N):</b> ${doc.reverseCharge ? 'Yes' : 'No'}</div>
           <div style="padding:2px 5px;display:flex;justify-content:space-between;gap:6px;"><span><b>State:</b> ${escapeHtml(doc.companyState || '-')}</span><span><b>Code:</b> ${escapeHtml(doc.companyStateCode || '-')}</span></div>
         </div>
         <div>
@@ -634,22 +635,23 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
 
       <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid ${borderCol};font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div style="border-right:1px solid ${borderCol};">
-          ${f.showCustomerDetails ? `<div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:2px;">Detail of Receiver (Billed to)</div>
-          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Name:</b> ${escapeHtml(doc.partyName)}</div>
-          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Address:</b> ${escapeHtml(doc.partyAddress || '-')}</div>
-          ${doc.partyPhone ? `<div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Phone:</b> ${escapeHtml(doc.partyPhone)}</div>` : ''}
-          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>GSTIN:</b> ${escapeHtml(doc.partyGstin || 'URP')}</div>
-          <div style="padding:2px 5px;display:flex;justify-content:space-between;gap:6px;"><span><b>State:</b> ${escapeHtml(doc.partyState || doc.placeOfSupply || '-')}</span><span><b>Code:</b> ${escapeHtml(doc.partyStateCode || doc.placeOfSupplyCode || '-')}</span></div>` : '&nbsp;'}
+          ${f.showCustomerDetails ? `<div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:3px;">${escapeHtml(roles.primaryTitle)}</div>
+          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Name:</b> ${escapeHtml(roles.primaryName)}</div>
+          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Address:</b> ${escapeHtml(roles.primaryAddress || '-')}</div>
+          ${roles.primaryPhone ? `<div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Phone:</b> ${escapeHtml(roles.primaryPhone)}</div>` : ''}
+          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>GSTIN:</b> ${escapeHtml(roles.primaryGstin || 'URP')}</div>
+          <div style="padding:2px 5px;display:flex;justify-content:space-between;gap:6px;"><span><b>State:</b> ${escapeHtml(roles.primaryState || '-')}</span><span><b>Code:</b> ${escapeHtml(roles.primaryStateCode || '-')}</span></div>` : '&nbsp;'}
         </div>
-        ${f.showCustomerDetails && f.showShipTo ? `<div>
-          <div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:2px;">Detail of Consignee (Shipped to)</div>
+        ${f.showCustomerDetails && (doc.semantics.isInwardPartyOrder || f.showShipTo) ? `<div>
+          <div style="background:${softTint};color:${escapeHtml(accent)};font-weight:800;text-align:center;border-bottom:1px solid ${borderCol};padding:3px;">${escapeHtml(roles.secondaryTitle)}</div>
           ${shipSameAsBill && !doc.partyAddress && !doc.partyGstin ? `
-          <div style="padding:8px 6px;color:#475569;font-style:italic;font-size:${REGULAR_TYPOGRAPHY.meta};">Same as Billing Address (${escapeHtml(doc.partyName)})</div>
+          <div style="padding:8px 6px;color:#475569;font-style:italic;font-size:${REGULAR_TYPOGRAPHY.meta};">Same as Billing Address (${escapeHtml(roles.primaryName)})</div>
           ` : `
-          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Name:</b> ${escapeHtml(consigneeName)}</div>
-          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Address:</b> ${escapeHtml(consigneeAddr || 'Same as Billing Address')}</div>
-          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>GSTIN:</b> ${escapeHtml(consigneeGstin || 'URP')}</div>
-          <div style="padding:2px 5px;display:flex;justify-content:space-between;gap:6px;"><span><b>State:</b> ${escapeHtml(consigneeState || doc.placeOfSupply || '-')}</span><span><b>Code:</b> ${escapeHtml(consigneeCode || doc.placeOfSupplyCode || '-')}</span></div>
+          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Name:</b> ${escapeHtml(roles.secondaryName)}</div>
+          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Address:</b> ${escapeHtml(roles.secondaryAddress || 'Same as Billing Address')}</div>
+          ${roles.secondaryPhone ? `<div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>Phone:</b> ${escapeHtml(roles.secondaryPhone)}</div>` : ''}
+          <div style="padding:2px 5px;border-bottom:1px solid #e2e8f0;"><b>GSTIN:</b> ${escapeHtml(roles.secondaryGstin || 'URP')}</div>
+          <div style="padding:2px 5px;display:flex;justify-content:space-between;gap:6px;"><span><b>State:</b> ${escapeHtml(roles.secondaryState || '-')}</span><span><b>Code:</b> ${escapeHtml(roles.secondaryStateCode || '-')}</span></div>
           `}
         </div>` : `<div style="padding:8px 6px;color:#64748b;font-size:${REGULAR_TYPOGRAPHY.meta};font-style:italic;">Same as Receiver</div>`}
       </div>
@@ -731,8 +733,9 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
           <div style="display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #cbd5e1;"><span>Add: IGST</span><span class="num">${num(doc, doc.hsnMatrix.totalIgst)}</span></div>
           ${f.showCess && doc.cessTotal > 0.001 ? `<div style="display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #cbd5e1;"><span>Add: Cess</span><span class="num">${num(doc, doc.cessTotal)}</span></div>` : ''}
           <div style="display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #cbd5e1;font-weight:700;"><span>Total Tax Amount</span><span class="num">${num(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
+          ${roundOffRowHtml(doc)}
           <div style="display:flex;justify-content:space-between;padding:3px 6px;border-bottom:1px solid ${borderCol};font-size:${REGULAR_TYPOGRAPHY.grandTotal};font-weight:700;background:${softTint};color:${escapeHtml(accent)};"><span>Total Amount after Tax:</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
-          ${!doc.isComposition ? `<div style="display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid ${borderCol};font-weight:700;background:${midTint};"><span>GST on Reverse Charge</span><span class="num">${doc.reverseCharge ? num(doc, doc.hsnMatrix.totalTax) : '0'}</span></div>` : ''}
+          ${!doc.isComposition && doc.semantics.showReverseChargeRow ? `<div style="display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid ${borderCol};font-weight:700;background:${midTint};"><span>GST on Reverse Charge</span><span class="num">${doc.reverseCharge ? money(doc, doc.hsnMatrix.totalTax) : 'No / ₹0.00'}</span></div>` : ''}
           <div style="padding:8px 8px 10px;min-height:62px;flex:1;display:flex;justify-content:space-between;align-items:flex-end;gap:6px;">
             <div>${qrBlockHtml(doc, 56)}</div>
             <div style="flex:1;">${sigHtml(doc, { center: true })}</div>

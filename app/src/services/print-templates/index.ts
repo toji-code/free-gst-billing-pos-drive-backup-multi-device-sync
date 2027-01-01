@@ -6,13 +6,14 @@ import {
   buildSlabSummary,
   calculateYouSaved,
   formatShopAddress,
+  getDocumentSemantics,
   isInterStateGstSupply,
   isUtgstSupply,
   normalizeGstState,
   normalizePrintUqc,
   numberToIndianWords,
-  resolveDynamicDocTitle,
   resolveIndianStateCode,
+  resolvePrintDocumentType,
   round2,
   safeImageUrl,
   snapToIndianGstSlab,
@@ -126,7 +127,7 @@ export function buildNormalizedPrintDocument(
       name: String(li.item_name || li.name || 'Item').trim(),
       description: String(li.lineitem_description || li.item_description || li.description || '').trim(),
       code: String(li.item_code || li.code || '').trim(),
-      hsn: String(li.item_hsn_sac_code || li.hsn_sac_code || li.hsn || '').trim(),
+      hsn: String(li.item_hsn_sac_code || li.hsn_sac_code || li.master_hsn_sac_code || li.hsn || '').trim(),
       size: String(li.size || li.variant || '').trim(),
       batch: String(li.lineitem_batch_number || li.batch_number || '').trim(),
       imageUrl: safeImageUrl(li.item_image_url || li.image_data_url || li.imageUrl || li.thumbnail),
@@ -146,12 +147,57 @@ export function buildNormalizedPrintDocument(
     };
   });
 
+  // Assign symmetric line-level CGST / SGST (or UTGST) splits so sum(CGST) === sum(SGST) strictly
+  if (!isComposition && !isInterState && items.length > 0) {
+    let flip = false;
+    for (const it of items) {
+      const paise = Math.round(it.taxAmt * 100);
+      const baseHalf = Math.floor(paise / 2) / 100;
+      const rem = round2(it.taxAmt - baseHalf * 2);
+      if (rem > 0.001) {
+        it.cgstAmt = flip ? baseHalf : round2(baseHalf + rem);
+        const second = flip ? round2(baseHalf + rem) : baseHalf;
+        it.sgstAmt = isUtgst ? 0 : second;
+        it.utgstAmt = isUtgst ? second : 0;
+        flip = !flip;
+      } else {
+        it.cgstAmt = baseHalf;
+        it.sgstAmt = isUtgst ? 0 : baseHalf;
+        it.utgstAmt = isUtgst ? baseHalf : 0;
+      }
+      it.igstAmt = 0;
+    }
+    const sumC = round2(items.reduce((s, i) => s + (i.cgstAmt || 0), 0));
+    const sumS = round2(items.reduce((s, i) => s + ((isUtgst ? i.utgstAmt : i.sgstAmt) || 0), 0));
+    if (Math.abs(sumC - sumS) >= 0.009) {
+      const targetHalf = round2((sumC + sumS) / 2);
+      const lastTaxed = [...items].reverse().find((i) => i.taxAmt > 0) || items[items.length - 1];
+      lastTaxed.cgstAmt = round2((lastTaxed.cgstAmt || 0) + (targetHalf - sumC));
+      if (isUtgst) lastTaxed.utgstAmt = round2((lastTaxed.utgstAmt || 0) + (targetHalf - sumS));
+      else lastTaxed.sgstAmt = round2((lastTaxed.sgstAmt || 0) + (targetHalf - sumS));
+    }
+  } else if (!isComposition && isInterState) {
+    for (const it of items) {
+      it.cgstAmt = 0;
+      it.sgstAmt = 0;
+      it.utgstAmt = 0;
+      it.igstAmt = it.taxAmt;
+    }
+  } else {
+    for (const it of items) {
+      it.cgstAmt = 0;
+      it.sgstAmt = 0;
+      it.utgstAmt = 0;
+      it.igstAmt = 0;
+    }
+  }
+
   const hsnMatrix = buildHsnTaxMatrix(items, isInterState, isUtgst);
   const slabSummary = isComposition ? [] : buildSlabSummary(items, isInterState, isUtgst);
   const cessTotal = isComposition
     ? 0
     : round2(hsnMatrix.totalCess || Number(txn.txn_cess_amount) || 0);
-  const totalTax = isComposition ? 0 : round2(hsnMatrix.totalTax || Number(txn.txn_tax_amount) || 0);
+  const totalTax = isComposition ? 0 : round2(hsnMatrix.totalTax);
   const grandTotal = round2(Number(txn.txn_total_amount ?? txn.grandTotal ?? items.reduce((s, i) => s + i.total, 0)) || 0);
   const receivedAmount = round2(Number(txn.txn_cash_amount ?? txn.paidAmount ?? txn.receivedAmount ?? 0) || 0);
   const cashTendered = round2(Number(txn.cash_tendered ?? txn.tenderedAmount ?? receivedAmount) || 0);
@@ -162,10 +208,25 @@ export function buildNormalizedPrintDocument(
       : Math.max(0, grandTotal - receivedAmount)
   );
   const txnType = Number(txn.txn_type) || (rawData?.kind === 'purchase' ? 2 : 1);
+  const docType = resolvePrintDocumentType({
+    kind: rawData?.kind,
+    txnType,
+    isPos: Boolean(rawData?.isPos || txn.txn_sub_type === 3),
+  });
   const isPurchaseDoc =
-    String(rawData?.kind || '').toLowerCase() === 'purchase' || txnType === 2 || txnType === 23;
-  // Canonical Vyapar-parity You Saved calculation (tax-inclusive, no double-count, 0 on purchase docs)
-  const totalSaved = calculateYouSaved(items, Number(txn.txn_discount_amount) || 0, isPurchaseDoc);
+    docType === 'purchase_bill' || docType === 'purchase_order' || docType === 'purchase_return';
+  const companyDisplayName = String(company?.name || company?.firm_name || txn.firm_name || 'Your Business').trim();
+  const reverseCharge = Boolean(txn.txn_reverse_charge || txn.reverseCharge);
+  const semantics = getDocumentSemantics(docType, {
+    isComposition,
+    isZeroTax: totalTax <= 0.001,
+    isReverseCharge: reverseCharge,
+    companyName: companyDisplayName,
+  });
+  // Canonical Vyapar-parity You Saved calculation (tax-inclusive, no double-count, 0 on non-sale docs)
+  const totalSaved = semantics.allowYouSaved
+    ? calculateYouSaved(items, Number(txn.txn_discount_amount) || 0, false)
+    : 0;
 
   const freight = round2(Number(txn.freight_charge ?? txn.freight ?? 0) || 0);
   const insurance = round2(Number(txn.insurance_charge ?? txn.insurance ?? 0) || 0);
@@ -175,17 +236,28 @@ export function buildNormalizedPrintDocument(
   const otherExtra = round2(Math.max(0, extraRawTotal - itemizedExtra));
   const extraCharges = round2(Math.max(extraRawTotal, itemizedExtra));
 
-  const reverseCharge = Boolean(txn.txn_reverse_charge || txn.reverseCharge);
+  const explicitRoundOff = round2(Number(txn.txn_round_off_amount) || 0);
+  const computedRoundOff = round2(grandTotal - (hsnMatrix.totalTaxable + totalTax + extraCharges));
+  const roundOff =
+    Math.abs(explicitRoundOff) >= 0.01
+      ? explicitRoundOff
+      : Math.abs(computedRoundOff) >= 0.01 && Math.abs(computedRoundOff) <= 2.0
+        ? computedRoundOff
+        : 0;
 
   const paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID' =
     balanceAmount <= 0.01 ? 'PAID' : receivedAmount > 0.01 ? 'PARTIAL' : 'UNPAID';
 
   const greetingText =
-    config?.thermalShowGreeting !== false
+    semantics.allowThankYouFooter && config?.thermalShowGreeting !== false
       ? String(config?.thermalGreetingText ?? '*** THANK YOU VISIT AGAIN ***').trim()
       : '';
   const footerNote =
-    config?.showFooterNote !== false ? String(config?.thermalFooterText ?? 'Note: Keep this bill safe.').trim() : '';
+    config?.showFooterNote !== false
+      ? semantics.allowThankYouFooter
+        ? String(config?.thermalFooterText ?? semantics.defaultFooterNote).trim()
+        : semantics.defaultFooterNote
+      : '';
 
   const templateId = normalizeTemplateId(
     opts.mode === 'thermal' ? config?.thermalTheme : config?.regularTheme,
@@ -219,19 +291,23 @@ export function buildNormalizedPrintDocument(
       : opts.mode === 'thermal'
         ? Boolean(config?.thermalShowTax)
         : Boolean(config?.showTaxBreakup),
-    showYouSaved: isPurchaseDoc
+    showYouSaved: !semantics.allowYouSaved
       ? false
       : opts.mode === 'thermal'
         ? config?.thermalShowYouSaved !== false
         : Boolean(config?.showYouSaved),
     showBankDetails: Boolean(config?.showBankDetails),
     showPaymentMode: config?.thermalShowPaymentMode !== false,
-    showUpiQr: Boolean(config?.showUpiQr !== false && (opts.mode !== 'thermal' || (config?.thermalShowUpiQr ?? true))),
+    showUpiQr: Boolean(
+      semantics.allowUpiQr &&
+        config?.showUpiQr !== false &&
+        (opts.mode !== 'thermal' || (config?.thermalShowUpiQr ?? true))
+    ),
     showFooterNote: config?.showFooterNote !== false,
-    showGreeting: config?.thermalShowGreeting !== false,
+    showGreeting: semantics.allowThankYouFooter && config?.thermalShowGreeting !== false,
     showShipTo: config?.showShipTo !== false,
     showTransportDetails: config?.showTransportDetails !== false,
-    showReverseCharge: Boolean(config?.showReverseCharge || reverseCharge),
+    showReverseCharge: semantics.showReverseChargeRow && Boolean(config?.showReverseCharge || reverseCharge),
     showIrnBlock: Boolean(config?.showIrnBlock),
     showAmountInWords: opts.mode === 'thermal' ? Boolean(config?.thermalShowAmountInWords) : config?.showAmountInWords !== false,
     showTaxInWords: Boolean(config?.showTaxInWords),
@@ -239,7 +315,7 @@ export function buildNormalizedPrintDocument(
       ? Boolean(config?.thermalShowPrevBalance ?? config?.showPreviousBalance)
       : Boolean(config?.showPreviousBalance),
     showExtraCharges: config?.showExtraCharges !== false,
-    showCopyCheckboxes: Boolean(config?.showCopyCheckboxes),
+    showCopyCheckboxes: semantics.showCopyCheckboxes && Boolean(config?.showCopyCheckboxes),
     showDeclaration: config?.showDeclaration !== false,
     showCustomerSignature: Boolean(config?.showCustomerSignature),
     showItemImage: Boolean(config?.showItemImage),
@@ -247,10 +323,12 @@ export function buildNormalizedPrintDocument(
     showCess: config?.showCess !== false,
   };
 
-  const docTitle = resolveDynamicDocTitle(txnType, totalTax, isComposition);
+  const docTitle = semantics.title;
 
   return {
     flags,
+    docType,
+    semantics,
     docTitle,
     copyLabel: 'ORIGINAL FOR RECIPIENT',
     invoiceNo: String(txn.txn_ref_number_char || txn.refNumber || txn.txn_id || '').trim(),
@@ -344,7 +422,7 @@ export function buildNormalizedPrintDocument(
     extraCharges,
     extraChargesBreakdown: { freight, insurance, packing, other: otherExtra, total: extraCharges },
     cessTotal,
-    roundOff: round2(Number(txn.txn_round_off_amount) || 0),
+    roundOff,
     grandTotal,
     receivedAmount,
     cashTendered,
@@ -367,9 +445,11 @@ export function buildNormalizedPrintDocument(
     remark: String(txn.txn_notes || '').trim(),
     footerNote,
     greetingText,
-    declarationText:
-      'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
-    signatureLabel: String(config?.signatureLabel || config?.signatureText || 'Authorised Signatory').trim(),
+    declarationText: semantics.declarationText,
+    signatureLabel:
+      docType === 'sale_invoice' || docType === 'pos_sale'
+        ? String(config?.signatureLabel || semantics.rightSignatureLabel).trim()
+        : semantics.rightSignatureLabel,
     accentColor: resolveTemplateAccent(templateId, config, opts.mode),
     paperSize: config?.paperSize === 'A5' ? 'A5' : 'A4',
     orientation: config?.orientation === 'landscape' ? 'landscape' : 'portrait',

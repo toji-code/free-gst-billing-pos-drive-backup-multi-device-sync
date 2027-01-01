@@ -19,11 +19,13 @@ import {
   money,
   num,
   originalInvoiceRefHtml,
+  partyRoleBlocks,
   previousBalanceRowsHtml,
   qrBlockHtml,
   qtyStr,
   REGULAR_TYPOGRAPHY,
   renderFillerRow,
+  roundOffRowHtml,
   sigHtml,
   taxInWordsHtml,
   taxSummaryLinesHtml,
@@ -64,7 +66,7 @@ export function renderModernGarments(doc: NormalizedPrintDocument, accent: strin
         </div>
         <div style="text-align:right;">
           <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;letter-spacing:0.04em;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
-          <span style="display:inline-block;margin-top:3px;background:${escapeHtml(accent)};color:#fff;font-size:${REGULAR_TYPOGRAPHY.meta};padding:1px 6px;border-radius:3px;font-weight:700;">RETAIL INVOICE</span>
+          <div style="display:inline-block;margin-top:3px;background:${escapeHtml(accent)};color:#fff;font-size:${REGULAR_TYPOGRAPHY.meta};padding:1px 6px;border-radius:3px;font-weight:700;">${escapeHtml(doc.semantics.isInwardPartyOrder ? 'INTERNAL RECORD' : doc.semantics.allowThankYouFooter ? 'RETAIL INVOICE' : doc.semantics.direction.replace(/_/g, ' '))}</div>
         </div>
       </div>
 
@@ -72,17 +74,17 @@ export function renderModernGarments(doc: NormalizedPrintDocument, accent: strin
 
       <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:12px;background:#f0f7ff;border:1px solid #dbeafe;border-radius:6px;padding:8px 10px;margin:8px 0;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div>
-          ${f.showCustomerDetails ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:#64748b;font-weight:700;">Bill To</div>
-          <div style="font-size:${REGULAR_TYPOGRAPHY.body};font-weight:700;margin:1px 0;">${escapeHtml(doc.partyName)}</div>
-          ${doc.partyAddress ? `<div style="color:#334155;">${escapeHtml(doc.partyAddress)}</div>` : ''}
-          ${doc.partyPhone || doc.partyEmail ? `<div style="color:#334155;">${[doc.partyPhone ? `Mobile: ${escapeHtml(doc.partyPhone)}` : '', doc.partyEmail ? `Email: ${escapeHtml(doc.partyEmail)}` : ''].filter(Boolean).join(' | ')}</div>` : ''}
-          ${doc.partyGstin ? `<div style="color:#334155;">GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}
+          ${f.showCustomerDetails ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:#64748b;font-weight:700;">${escapeHtml(partyRoleBlocks(doc).primaryTitle)}</div>
+          <div style="font-size:${REGULAR_TYPOGRAPHY.body};font-weight:700;margin:1px 0;">${escapeHtml(partyRoleBlocks(doc).primaryName)}</div>
+          ${partyRoleBlocks(doc).primaryAddress ? `<div style="color:#334155;">${escapeHtml(partyRoleBlocks(doc).primaryAddress)}</div>` : ''}
+          ${partyRoleBlocks(doc).primaryPhone || partyRoleBlocks(doc).primaryEmail ? `<div style="color:#334155;">${[partyRoleBlocks(doc).primaryPhone ? `Mobile: ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}` : '', partyRoleBlocks(doc).primaryEmail ? `Email: ${escapeHtml(partyRoleBlocks(doc).primaryEmail)}` : ''].filter(Boolean).join(' | ')}</div>` : ''}
+          ${partyRoleBlocks(doc).primaryGstin ? `<div style="color:#334155;">GSTIN: ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}</div>` : ''}
           ${f.showPaymentMode && doc.paymentMode ? `<div style="margin-top:2px;">Payment Mode: <b>${escapeHtml(doc.paymentMode)}</b></div>` : ''}
-          ${f.showShipTo && doc.shipToName ? `<div style="margin-top:2px;color:#475569;"><b>Ship To:</b> ${escapeHtml(doc.shipToName)} ${escapeHtml(doc.shipToAddress)}</div>` : ''}` : '&nbsp;'}
+          ${doc.semantics.isInwardPartyOrder || (f.showShipTo && doc.shipToName) ? `<div style="margin-top:2px;color:#475569;"><b>${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).secondaryName)} ${escapeHtml(partyRoleBlocks(doc).secondaryAddress)}</div>` : ''}` : '&nbsp;'}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;align-content:start;">
-          <div><div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:#475569;">Invoice Number</div><div style="font-weight:800;">${escapeHtml(doc.invoiceNo)}</div></div>
-          <div><div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:#475569;">Invoice Date</div><div style="font-weight:800;">${escapeHtml(doc.date)}</div></div>
+          <div><div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:#475569;">${escapeHtml(doc.semantics.billNumberLabel)}</div><div style="font-weight:800;">${escapeHtml(doc.invoiceNo)}</div></div>
+          <div><div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:#475569;">${escapeHtml(doc.semantics.billDateLabel)}</div><div style="font-weight:800;">${escapeHtml(doc.date)}</div></div>
           <div><div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:#475569;">Place of Supply</div><div>${escapeHtml(doc.placeOfSupply)}</div></div>
           ${f.showReverseCharge ? `<div><div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:#475569;">Reverse Charge</div><div>${doc.reverseCharge ? 'Yes' : 'No'}</div></div>` : ''}
           ${originalInvoiceRefHtml(doc)}
@@ -180,7 +182,7 @@ export function renderSkyExecutive(doc: NormalizedPrintDocument, accent: string)
       <div style="display:grid;grid-template-columns:1fr auto 1fr;padding:3px 8px;border-bottom:1px solid #94a3b8;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <span></span>
         <span style="font-weight:800;font-size:${REGULAR_TYPOGRAPHY.docTitle};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</span>
-        <span style="text-align:right;">${escapeHtml(doc.copyLabel)}</span>
+        <span style="text-align:right;">${doc.semantics.showCopyCheckboxes ? escapeHtml(doc.copyLabel) : ''}</span>
       </div>
       <div style="display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid #94a3b8;">
         ${logoHtml(doc, 52)}
@@ -191,26 +193,26 @@ export function renderSkyExecutive(doc: NormalizedPrintDocument, accent: string)
 
       <div style="display:grid;grid-template-columns:1.1fr 1fr;border-bottom:1px solid #94a3b8;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <div style="border-right:1px solid #94a3b8;">
-          ${f.showCustomerDetails ? `<div style="background:#e0f2fe;padding:2px 8px;font-weight:800;border-bottom:1px solid #cbd5e1;">Bill To</div>
+          ${f.showCustomerDetails ? `<div style="background:#e0f2fe;padding:2px 8px;font-weight:800;border-bottom:1px solid #cbd5e1;">${escapeHtml(partyRoleBlocks(doc).primaryTitle)}</div>
           <div style="padding:4px 8px;border-bottom:1px solid #cbd5e1;">
-            <div><b>Name :</b> ${escapeHtml(doc.partyName)}</div>
-            ${doc.partyAddress ? `<div><b>Address :</b> ${escapeHtml(doc.partyAddress)}</div>` : ''}
-            ${doc.partyPhone ? `<div><b>Phone :</b> ${escapeHtml(doc.partyPhone)}</div>` : ''}
-            ${doc.partyState ? `<div><b>State :</b> ${escapeHtml(doc.partyState)}</div>` : ''}
-            ${doc.partyGstin ? `<div><b>GSTIN :</b> ${escapeHtml(doc.partyGstin)}</div>` : ''}
+            <div><b>Name :</b> ${escapeHtml(partyRoleBlocks(doc).primaryName)}</div>
+            ${partyRoleBlocks(doc).primaryAddress ? `<div><b>Address :</b> ${escapeHtml(partyRoleBlocks(doc).primaryAddress)}</div>` : ''}
+            ${partyRoleBlocks(doc).primaryPhone ? `<div><b>Phone :</b> ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}</div>` : ''}
+            ${partyRoleBlocks(doc).primaryState ? `<div><b>State :</b> ${escapeHtml(partyRoleBlocks(doc).primaryState)}</div>` : ''}
+            ${partyRoleBlocks(doc).primaryGstin ? `<div><b>GSTIN :</b> ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}</div>` : ''}
           </div>
-          ${f.showShipTo ? `<div style="background:#e0f2fe;padding:2px 8px;font-weight:800;border-bottom:1px solid #cbd5e1;">Ship To</div>
+          ${doc.semantics.isInwardPartyOrder || f.showShipTo ? `<div style="background:#e0f2fe;padding:2px 8px;font-weight:800;border-bottom:1px solid #cbd5e1;">${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}</div>
           <div style="padding:4px 8px;">
-            <div><b>Name :</b> ${escapeHtml(doc.shipToName || doc.partyName)}</div>
-            <div><b>Address :</b> ${escapeHtml(doc.shipToAddress || doc.partyAddress)}</div>
-            <div><b>State :</b> ${escapeHtml(doc.shipToState || doc.partyState)}</div>
-            ${doc.shipToGstin ? `<div><b>GSTIN :</b> ${escapeHtml(doc.shipToGstin)}</div>` : ''}
+            <div><b>Name :</b> ${escapeHtml(partyRoleBlocks(doc).secondaryName)}</div>
+            <div><b>Address :</b> ${escapeHtml(partyRoleBlocks(doc).secondaryAddress)}</div>
+            <div><b>State :</b> ${escapeHtml(partyRoleBlocks(doc).secondaryState)}</div>
+            ${partyRoleBlocks(doc).secondaryGstin ? `<div><b>GSTIN :</b> ${escapeHtml(partyRoleBlocks(doc).secondaryGstin)}</div>` : ''}
           </div>` : ''}` : '&nbsp;'}
         </div>
         <div>
           <div style="padding:4px 8px;border-bottom:1px solid #94a3b8;">
-            <div><b># Inv. No. :</b> ${escapeHtml(doc.invoiceNo)}</div>
-            <div><b>Inv. Date :</b> ${escapeHtml(doc.date)}</div>
+            <div><b>${escapeHtml(doc.semantics.billNumberLabel)} :</b> ${escapeHtml(doc.invoiceNo)}</div>
+            <div><b>${escapeHtml(doc.semantics.billDateLabel)} :</b> ${escapeHtml(doc.date)}</div>
             ${originalInvoiceRefHtml(doc)}
             ${f.showPaymentMode && doc.paymentMode ? `<div><b>Payment Mode :</b> ${escapeHtml(doc.paymentMode)}</div>` : ''}
             ${f.showReverseCharge ? `<div><b>Reverse Charge :</b> ${doc.reverseCharge ? 'YES' : 'NO'}</div>` : ''}
@@ -267,7 +269,7 @@ export function renderSkyExecutive(doc: NormalizedPrintDocument, accent: string)
           ${taxSummaryLinesHtml(doc, `display:flex;justify-content:space-between;padding:2px 8px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
           ${showTax ? `<div style="display:flex;justify-content:space-between;padding:2px 8px;border-bottom:1px solid #cbd5e1;font-weight:700;"><span>Total Tax :</span><span class="num">${num(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
           ${extraChargesSummaryHtml(doc, `display:flex;justify-content:space-between;padding:2px 8px;border-bottom:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
-          ${doc.roundOff ? `<div style="display:flex;justify-content:space-between;padding:2px 8px;border-bottom:1px solid #cbd5e1;"><span>Round off :</span><span class="num">${num(doc, doc.roundOff)}</span></div>` : ''}
+          ${doc.roundOff ? `<div style="display:flex;justify-content:space-between;padding:2px 8px;border-bottom:1px solid #cbd5e1;"><span>Round Off :</span><span class="num">${num(doc, doc.roundOff)}</span></div>` : ''}
           <div style="display:flex;justify-content:space-between;padding:4px 8px;font-weight:900;background:#e0f2fe;color:${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.body};"><span>Total Amount :</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
           ${previousBalanceRowsHtml(doc, `padding:2px 8px;border-top:1px solid #cbd5e1;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
         </div>
@@ -318,7 +320,7 @@ export function renderSimpleRetail(doc: NormalizedPrintDocument, accent: string)
       <div style="display:grid;grid-template-columns:1fr auto 1fr;padding:3px 8px;border-bottom:1px solid ${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.meta};">
         <span>Page No. 1 of 1</span>
         <span style="font-weight:900;font-size:${REGULAR_TYPOGRAPHY.docTitle};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</span>
-        <span style="text-align:right;">Original Copy</span>
+        <span style="text-align:right;">${doc.semantics.showCopyCheckboxes ? 'Original Copy' : ''}</span>
       </div>
       <div style="text-align:center;padding:8px 10px;border-bottom:1px solid ${escapeHtml(accent)};">
         ${logoHtml(doc, 40) ? `<div style="display:flex;justify-content:center;margin-bottom:3px;">${logoHtml(doc, 40)}</div>` : ''}
@@ -328,15 +330,16 @@ export function renderSimpleRetail(doc: NormalizedPrintDocument, accent: string)
 
       <div style="display:grid;grid-template-columns:1.1fr 1fr;border-bottom:1px solid ${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.meta};padding:6px 10px;gap:10px;">
         <div>
-          ${f.showCustomerDetails ? `<div style="font-weight:800;margin-bottom:2px;">Billing Details</div>
-          <div><b>${escapeHtml(doc.partyName)}</b></div>
-          ${doc.partyAddress ? `<div>${escapeHtml(doc.partyAddress)}</div>` : ''}
-          ${doc.partyPhone ? `<div>Ph: ${escapeHtml(doc.partyPhone)}</div>` : ''}
-          ${doc.partyGstin ? `<div>GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}` : '&nbsp;'}
+          ${f.showCustomerDetails ? `<div style="font-weight:800;margin-bottom:2px;">${escapeHtml(partyRoleBlocks(doc).primaryTitle)}</div>
+          <div><b>${escapeHtml(partyRoleBlocks(doc).primaryName)}</b></div>
+          ${partyRoleBlocks(doc).primaryAddress ? `<div>${escapeHtml(partyRoleBlocks(doc).primaryAddress)}</div>` : ''}
+          ${partyRoleBlocks(doc).primaryPhone ? `<div>Ph: ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}</div>` : ''}
+          ${partyRoleBlocks(doc).primaryGstin ? `<div>GSTIN: ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}</div>` : ''}
+          ${doc.semantics.isInwardPartyOrder ? `<div style="margin-top:4px;border-top:1px dashed #cbd5e1;padding-top:2px;"><b>${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).secondaryName)} ${escapeHtml(partyRoleBlocks(doc).secondaryAddress)}</div>` : ''}` : '&nbsp;'}
         </div>
         <div>
-          <div><b>Invoice Number :</b> ${escapeHtml(doc.invoiceNo)}</div>
-          <div><b>Invoice Date :</b> ${escapeHtml(doc.date)}</div>
+          <div><b>${escapeHtml(doc.semantics.billNumberLabel)} :</b> ${escapeHtml(doc.invoiceNo)}</div>
+          <div><b>${escapeHtml(doc.semantics.billDateLabel)} :</b> ${escapeHtml(doc.date)}</div>
           ${doc.dueDate ? `<div><b>Due date :</b> ${escapeHtml(doc.dueDate)}</div>` : ''}
           ${doc.placeOfSupply ? `<div><b>Place of Supply :</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}
           ${f.showReverseCharge ? `<div><b>Reverse Charge :</b> ${doc.reverseCharge ? 'Yes' : 'No'}</div>` : ''}
@@ -373,7 +376,7 @@ export function renderSimpleRetail(doc: NormalizedPrintDocument, accent: string)
       </div>
 
       <div class="sheet-footer">
-      ${showTax ? `<div style="display:flex;justify-content:flex-end;gap:14px;padding:3px 10px;border-bottom:1px solid ${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.meta};"><span><b>Taxable:</b> ${money(doc, doc.hsnMatrix.totalTaxable || doc.subTotal)}</span><span><b>Total Tax:</b> ${money(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
+      ${showTax ? `<div style="display:flex;justify-content:flex-end;gap:14px;padding:3px 10px;border-bottom:1px solid ${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.meta};"><span><b>Taxable:</b> ${money(doc, doc.hsnMatrix.totalTaxable || doc.subTotal)}</span><span><b>Total Tax:</b> ${money(doc, doc.hsnMatrix.totalTax)}</span>${doc.roundOff && Math.abs(doc.roundOff) >= 0.01 ? `<span><b>Round Off:</b> ${doc.roundOff > 0 ? '+' : '-'}${money(doc, Math.abs(doc.roundOff))}</span>` : ''}</div>` : ''}
       ${f.showAmountInWords ? `<div style="padding:5px 10px;border-bottom:1px solid ${escapeHtml(accent)};font-weight:700;font-size:${REGULAR_TYPOGRAPHY.meta};">${escapeHtml(doc.amountInWords)}</div>` : ''}
       ${youSavedBarHtml(doc, accent)}
       ${renderHsnMatrixHtml(doc, accent, '#f8fafc', { borderColor: accent })}
@@ -431,8 +434,8 @@ export function renderCrimsonRetail(doc: NormalizedPrintDocument, accent: string
       </div>
       ${complianceNoticesHtml(doc)}
       <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #d1d5db;font-size:${REGULAR_TYPOGRAPHY.meta};">
-        <div style="padding:6px 10px;border-right:1px solid #d1d5db;">${f.showCustomerDetails ? `<b>BILL TO:</b> <b>${escapeHtml(doc.partyName)}</b><div>${escapeHtml(doc.partyAddress)}</div>${doc.partyPhone ? `<div>Ph: ${escapeHtml(doc.partyPhone)}</div>` : ''}${doc.partyGstin ? `<div>GSTIN: ${escapeHtml(doc.partyGstin)}</div>` : ''}` : '&nbsp;'}</div>
-        <div style="padding:6px 10px;">${f.showCustomerDetails && f.showShipTo ? `<b>SHIP TO:</b> <b>${escapeHtml(doc.shipToName || doc.partyName)}</b><div>${escapeHtml(doc.shipToAddress || doc.partyAddress)}</div>` : ''}${doc.placeOfSupply ? `<div><b>POS:</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}</div>
+        <div style="padding:6px 10px;border-right:1px solid #d1d5db;">${f.showCustomerDetails ? `<b>${escapeHtml(partyRoleBlocks(doc).primaryTitle)}:</b> <b>${escapeHtml(partyRoleBlocks(doc).primaryName)}</b><div>${escapeHtml(partyRoleBlocks(doc).primaryAddress)}</div>${partyRoleBlocks(doc).primaryPhone ? `<div>Ph: ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}</div>` : ''}${partyRoleBlocks(doc).primaryGstin ? `<div>GSTIN: ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}</div>` : ''}` : '&nbsp;'}</div>
+        <div style="padding:6px 10px;">${f.showCustomerDetails && (doc.semantics.isInwardPartyOrder || f.showShipTo) ? `<b>${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}:</b> <b>${escapeHtml(partyRoleBlocks(doc).secondaryName)}</b><div>${escapeHtml(partyRoleBlocks(doc).secondaryAddress)}</div>${partyRoleBlocks(doc).secondaryGstin ? `<div>GSTIN: ${escapeHtml(partyRoleBlocks(doc).secondaryGstin)}</div>` : ''}` : ''}${doc.placeOfSupply ? `<div><b>POS:</b> ${escapeHtml(doc.placeOfSupply)}</div>` : ''}</div>
       </div>
 
       <div class="items-zone">
@@ -471,6 +474,7 @@ export function renderCrimsonRetail(doc: NormalizedPrintDocument, accent: string
           ${extraChargesSummaryHtml(doc)}
           ${taxSummaryLinesHtml(doc)}
           ${showTax ? `<div style="display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #e2e8f0;font-weight:700;font-size:${REGULAR_TYPOGRAPHY.meta};"><span>Total Tax</span><span class="num">${money(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
+          ${roundOffRowHtml(doc, `display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #e2e8f0;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
           <div style="display:flex;justify-content:space-between;padding:5px 6px;background:${escapeHtml(accent)};color:#fff;font-weight:900;font-size:${REGULAR_TYPOGRAPHY.docTitle};"><span>Grand Total</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
           ${previousBalanceRowsHtml(doc, `padding:2px 6px;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
         </div>
@@ -525,7 +529,7 @@ export function renderWavePremium(doc: NormalizedPrintDocument, accent: string):
     </svg>
     ${complianceNoticesHtml(doc)}
     <div style="display:flex;justify-content:space-between;padding:4px 6px;margin-bottom:6px;border-left:3px solid ${escapeHtml(accent)};background:#f8fafc;font-size:${REGULAR_TYPOGRAPHY.meta};">
-      <div>${f.showCustomerDetails ? `<b>Billed To:</b> ${escapeHtml(doc.partyName)}${doc.partyAddress ? ` • ${escapeHtml(doc.partyAddress)}` : ''}${doc.partyPhone ? ` • Ph: ${escapeHtml(doc.partyPhone)}` : ''} ${doc.partyGstin ? `| GSTIN: ${escapeHtml(doc.partyGstin)}` : ''}` : '&nbsp;'}</div>
+      <div>${f.showCustomerDetails ? `<b>${escapeHtml(partyRoleBlocks(doc).primaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).primaryName)}${partyRoleBlocks(doc).primaryAddress ? ` • ${escapeHtml(partyRoleBlocks(doc).primaryAddress)}` : ''}${partyRoleBlocks(doc).primaryPhone ? ` • Ph: ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}` : ''} ${partyRoleBlocks(doc).primaryGstin ? `| GSTIN: ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}` : ''}${doc.semantics.isInwardPartyOrder ? ` | <b>${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).secondaryName)}` : ''}` : '&nbsp;'}</div>
       <div>${doc.placeOfSupply ? `<b>POS:</b> ${escapeHtml(doc.placeOfSupply)}` : ''} ${f.showPaymentMode && doc.paymentMode ? `| <b>Mode:</b> ${escapeHtml(doc.paymentMode)}` : ''}</div>
     </div>
     <div class="items-zone">
@@ -557,6 +561,7 @@ export function renderWavePremium(doc: NormalizedPrintDocument, accent: string):
         <div style="display:flex;justify-content:space-between;padding:2px 4px;"><span>Taxable</span><span class="num">${money(doc, doc.hsnMatrix.totalTaxable || doc.subTotal)}</span></div>
         ${taxSummaryLinesHtml(doc, `display:flex;justify-content:space-between;padding:2px 4px;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
         ${showTax ? `<div style="display:flex;justify-content:space-between;padding:2px 4px;font-weight:700;font-size:${REGULAR_TYPOGRAPHY.meta};"><span>Total Tax</span><span class="num">${money(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
+        ${roundOffRowHtml(doc, `display:flex;justify-content:space-between;padding:2px 4px;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
         <div style="margin-top:4px;background:${escapeHtml(accent)};color:#fff;border-radius:8px;padding:6px 10px;display:flex;justify-content:space-between;font-weight:900;font-size:${REGULAR_TYPOGRAPHY.grandTotal};"><span>NET TOTAL</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
       </div>
     </div>
@@ -603,7 +608,7 @@ export function renderMonoLaser(doc: NormalizedPrintDocument, accent: string): s
       </div>
       ${complianceNoticesHtml(doc)}
       <div style="display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};margin-bottom:6px;">
-        <span>${f.showCustomerDetails ? `<b>To:</b> ${escapeHtml(doc.partyName)}${doc.partyAddress ? ` • ${escapeHtml(doc.partyAddress)}` : ''}${doc.partyPhone ? ` • Ph: ${escapeHtml(doc.partyPhone)}` : ''} ${doc.partyGstin ? `| GSTIN: ${escapeHtml(doc.partyGstin)}` : ''}` : ''}</span>
+        <span>${f.showCustomerDetails ? `<b>${escapeHtml(partyRoleBlocks(doc).primaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).primaryName)}${partyRoleBlocks(doc).primaryAddress ? ` • ${escapeHtml(partyRoleBlocks(doc).primaryAddress)}` : ''}${partyRoleBlocks(doc).primaryPhone ? ` • Ph: ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}` : ''} ${partyRoleBlocks(doc).primaryGstin ? `| GSTIN: ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}` : ''}${doc.semantics.isInwardPartyOrder ? ` | <b>${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).secondaryName)}` : ''}` : ''}</span>
         <span>${doc.placeOfSupply ? `<b>POS:</b> ${escapeHtml(doc.placeOfSupply)}` : ''}</span>
       </div>
       <div class="items-zone">
@@ -631,6 +636,7 @@ export function renderMonoLaser(doc: NormalizedPrintDocument, accent: string): s
           <div style="display:flex;justify-content:space-between;"><span>Taxable</span><span class="num">${money(doc, doc.hsnMatrix.totalTaxable || doc.subTotal)}</span></div>
           ${taxSummaryLinesHtml(doc, `display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
           ${showTax ? `<div style="display:flex;justify-content:space-between;font-weight:700;font-size:${REGULAR_TYPOGRAPHY.meta};"><span>Total Tax</span><span class="num">${money(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
+          ${roundOffRowHtml(doc, `display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
           <div style="display:flex;justify-content:space-between;font-weight:900;font-size:${REGULAR_TYPOGRAPHY.docTitle};border-top:1.5px solid ${escapeHtml(accent)};margin-top:2px;padding-top:2px;"><span>TOTAL</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
         </div>
       </div>
@@ -674,7 +680,7 @@ export function renderCompactA5(doc: NormalizedPrintDocument, accent: string): s
         <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};"><b style="font-size:${REGULAR_TYPOGRAPHY.body};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</b><div>#${escapeHtml(doc.invoiceNo)} | ${escapeHtml(doc.date)}</div></div>
       </div>
       ${complianceNoticesHtml(doc)}
-      <div style="font-size:${REGULAR_TYPOGRAPHY.meta};margin-bottom:3px;display:flex;justify-content:space-between;"><span>${f.showCustomerDetails ? `<b>Party:</b> ${escapeHtml(doc.partyName)}${doc.partyPhone ? ` • ${escapeHtml(doc.partyPhone)}` : ''}${doc.partyGstin ? ` • GSTIN: ${escapeHtml(doc.partyGstin)}` : ''}` : ''}</span><span>${f.showPaymentMode && doc.paymentMode ? `<b>Mode:</b> ${escapeHtml(doc.paymentMode)}` : ''}</span></div>
+      <div style="font-size:${REGULAR_TYPOGRAPHY.meta};margin-bottom:3px;display:flex;justify-content:space-between;"><span>${f.showCustomerDetails ? `<b>${escapeHtml(partyRoleBlocks(doc).primaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).primaryName)}${partyRoleBlocks(doc).primaryPhone ? ` • ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}` : ''}${partyRoleBlocks(doc).primaryGstin ? ` • GSTIN: ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}` : ''}${doc.semantics.isInwardPartyOrder ? ` | <b>${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).secondaryName)}` : ''}` : ''}</span><span>${f.showPaymentMode && doc.paymentMode ? `<b>Mode:</b> ${escapeHtml(doc.paymentMode)}` : ''}</span></div>
       <div class="items-zone">
       <table>
         <thead><tr>
@@ -695,6 +701,7 @@ export function renderCompactA5(doc: NormalizedPrintDocument, accent: string): s
         <div style="min-width:155px;border:1px solid ${escapeHtml(accent)};padding:3px 5px;">
           ${taxSummaryLinesHtml(doc, `display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
           ${showTax ? `<div style="display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;"><span>Total Tax</span><span class="num">${money(doc, doc.hsnMatrix.totalTax)}</span></div>` : ''}
+          ${roundOffRowHtml(doc, `display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};`)}
           <div style="display:flex;justify-content:space-between;font-weight:900;font-size:${REGULAR_TYPOGRAPHY.body};color:${escapeHtml(accent)};"><span>TOTAL</span><span class="num">${money(doc, doc.grandTotal)}</span></div>
         </div>
       </div>

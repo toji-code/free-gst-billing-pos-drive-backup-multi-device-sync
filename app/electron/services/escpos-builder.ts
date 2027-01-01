@@ -279,12 +279,12 @@ export function buildThermalEscPosBuffer(
     if (isAsciiMatrix) {
       divider('=');
       push(ESC, 0x61, 0x01);
-      text('=== BILLED TO ===');
+      text(opts.isPurchaseDoc ? '=== SUPPLIER (FROM) ===' : '=== PARTY DETAILS ===');
     } else if (isGstProBoxed) {
       divider('-');
       push(ESC, 0x61, 0x01);
       push(ESC, 0x45, 0x01);
-      text(sanitizeEscPosAscii(doc.title || 'TAX INVOICE'));
+      text(sanitizeEscPosAscii(opts.isPurchaseDoc ? (doc.title || 'PURCHASE VOUCHER') : (doc.title || 'TAX INVOICE')));
       push(ESC, 0x45, 0x00);
     } else if (!isCompact) {
       divider(isMinimal ? '.' : '-');
@@ -312,7 +312,13 @@ export function buildThermalEscPosBuffer(
     if (doc.originalInvoiceNo) {
       text(`Orig. Inv: ${sanitizeEscPosAscii(doc.originalInvoiceNo)}${doc.originalInvoiceDate ? ` (${doc.originalInvoiceDate})` : ''}`.slice(0, cols));
     }
-    if (opts.showCustomerDetails !== false && doc.partyName) text(`Party: ${sanitizeEscPosAscii(doc.partyName)}`.slice(0, cols));
+    if (opts.showCustomerDetails !== false && doc.partyName) {
+      const partyLbl = opts.isPurchaseDoc ? 'Supplier (From)' : 'Party';
+      text(`${partyLbl}: ${sanitizeEscPosAscii(doc.partyName)}`.slice(0, cols));
+      if (opts.isPurchaseDoc && doc.companyName) {
+        text(`Buyer (To): ${sanitizeEscPosAscii(doc.companyName)}`.slice(0, cols));
+      }
+    }
     divider('-');
 
     // Column headers (template-specific structures)
@@ -462,9 +468,15 @@ export function buildThermalEscPosBuffer(
       push(ESC, 0x61, 0x00); // left
     }
 
-    // Bill Note / Terms (above) + single Closing Greeting (at the very bottom, deduplicated)
-    const cleanFooter = opts.showFooterNote === false ? '' : sanitizeEscPosAscii(doc.footerNote || '').trim();
-    const cleanGreeting = opts.showGreeting === false ? '' : sanitizeEscPosAscii(doc.greetingText || '').trim();
+    // Bill Note / Terms (above) + single Closing Greeting (sales only, deduplicated)
+    const rawEscFooter = opts.isPurchaseDoc
+      ? 'Internal Accounting Record - Retain Original Supplier Invoice'
+      : (doc.footerNote || '');
+    const cleanFooter = opts.showFooterNote === false ? '' : sanitizeEscPosAscii(rawEscFooter).trim();
+    const cleanGreeting =
+      opts.isPurchaseDoc || opts.showGreeting === false
+        ? ''
+        : sanitizeEscPosAscii(doc.greetingText || '').trim();
     const footerAlreadyHasGreeting =
       Boolean(cleanGreeting) &&
       cleanFooter.toLowerCase().includes(cleanGreeting.replace(/\*/g, '').trim().toLowerCase());

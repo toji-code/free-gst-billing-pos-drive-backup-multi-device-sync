@@ -12,9 +12,11 @@ import {
   buildNormalizedPrintDocument,
   calculateYouSaved,
   formatShopAddress,
+  getDocumentSemantics,
   getThermalTypography,
   normalizeTemplateId,
   renderTemplateHtml,
+  resolvePrintDocumentType,
   resolveTemplateAccent,
 } from './print-templates';
 
@@ -446,12 +448,20 @@ export function mapToThermalDoc(
   const paidAmount = Math.max(rawPaid, Math.max(0, grandTotal - balanceDue));
   const billDiscount = Number(txn.txn_discount_amount ?? txn.discountAmount ?? 0) || 0;
   const companyName = String(company?.name || txn.firm_name || 'Your Business').trim();
+  const docType = resolvePrintDocumentType({
+    kind: data?.kind,
+    txnType: Number(txn.txn_type) || 0,
+    isPos: Boolean(data?.isPos || txn.txn_sub_type === 3),
+  });
+  const semantics = getDocumentSemantics(docType, {
+    isComposition: Boolean(company?.isComposition || txn.is_composition),
+    isReverseCharge: Boolean(txn.txn_reverse_charge || txn.reverseCharge),
+    companyName,
+  });
   const isPurchaseDoc =
-    String(data?.kind || '').toLowerCase() === 'purchase' ||
-    Number(txn.txn_type) === 2 ||
-    Number(txn.txn_type) === 23;
+    docType === 'purchase_bill' || docType === 'purchase_order' || docType === 'purchase_return';
   const qrPayload = resolveDefaultUpiQrPayload({
-    showUpiQr: !isPurchaseDoc && Boolean(config.showUpiQr && (config.thermalShowUpiQr ?? true)),
+    showUpiQr: semantics.allowUpiQr && Boolean(config.showUpiQr && (config.thermalShowUpiQr ?? true)),
     totalAmount: grandTotal,
     receivedAmount: paidAmount,
     balanceAmount: balanceDue,
@@ -468,9 +478,13 @@ export function mapToThermalDoc(
     balanceDue,
   });
   const rawFooter =
-    config.showFooterNote !== false ? String(config.thermalFooterText || '').trim() : '';
+    config.showFooterNote !== false
+      ? semantics.allowThankYouFooter
+        ? String(config.thermalFooterText || '').trim()
+        : semantics.defaultFooterNote
+      : '';
   const greetingText =
-    config.thermalShowGreeting !== false
+    semantics.allowThankYouFooter && config.thermalShowGreeting !== false
       ? String(config.thermalGreetingText ?? '*** THANK YOU VISIT AGAIN ***').trim()
       : '';
   const normGreet = greetingText.replace(/\*/g, '').trim().toLowerCase();
@@ -540,7 +554,7 @@ export function mapToThermalDoc(
     companyGstin: company?.gstin || undefined,
     companyState: company?.state || undefined,
     companyLogoDataUrl: company?.logoDataUrl || undefined,
-    title: String(data?.title || txn.title || (isComposition ? 'BILL OF SUPPLY' : 'TAX INVOICE')),
+    title: String(data?.title || txn.title || semantics.title),
     refNumber: String(txn.txn_ref_number_char || txn.refNumber || 'DOC'),
     date: String(txn.txn_date || txn.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
     partyName: txn.party_name || txn.full_name || data?.partyName || undefined,

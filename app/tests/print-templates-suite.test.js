@@ -41,6 +41,7 @@ function loadCompiledPrintTemplates() {
     'utils/gst-states.ts',
     'utils/gst-calculator.ts',
     'utils/print-templates/print-typography.ts',
+    'utils/print-templates/print-document-semantics.ts',
     'services/print-templates/types.ts',
     'services/print-templates/helpers.ts',
     'services/print-templates/regular/shared.ts',
@@ -389,7 +390,7 @@ test('Runtime HTML structural, GST (UTGST/IGST/Composition/RCM/40%/Cess) & 14-to
       const d = mod.buildNormalizedPrintDocument({ ...sampleData, ...extraData }, { ...allOnConfig, regularTheme: id }, company, { mode: 'regular', paymentMode: 'Paid', upiQrDataUrl: qrUrl, upiId: company.upiId });
       return mod.renderTemplateHtml('regular', id, d, '#0f766e');
     };
-    assert.ok(mk('regular_rule7_statutory').includes('See rule 7'));
+    assert.ok(mk('regular_rule7_statutory').includes('Rule 46'));
     assert.ok(mk('regular_rule7_statutory').includes('data-testid="copy-checkboxes"'));
     assert.ok(mk('regular_rule7_statutory').includes('Freight'));
     assert.ok(mk('regular_rule7_statutory').includes('Packing and Forwarding Charges'));
@@ -397,7 +398,7 @@ test('Runtime HTML structural, GST (UTGST/IGST/Composition/RCM/40%/Cess) & 14-to
     assert.ok(mk('regular_tally_einvoice').includes('Central Tax'));
     assert.ok(mk('regular_tally_einvoice').includes('Tax Amount (in words)'));
     assert.ok(mk('regular_corporate_teal').includes('Customer Signature'));
-    assert.ok(mk('regular_corporate_teal').includes('computer generated invoice no signature required'));
+    assert.ok(mk('regular_corporate_teal').includes('computer generated document no signature required'));
     assert.ok(mk('regular_visual_studio').includes('svg width="16" height="16"'));
     assert.ok(mk('regular_modern_garments').includes('Net Payable'));
     assert.ok(mk('regular_sky_executive').includes('SUMMARY'));
@@ -466,7 +467,7 @@ test('Runtime HTML structural, GST (UTGST/IGST/Composition/RCM/40%/Cess) & 14-to
     assert.ok(tPro.includes('Current Balance'));
     assert.ok(tPro.includes('Terms &amp; Conditions'));
     const tAscii = mod.renderTemplateHtml('thermal', 'thermal_ascii_matrix', mod.buildNormalizedPrintDocument(sampleData, { ...allOnConfig, thermalTheme: 'thermal_ascii_matrix' }, company, { mode: 'thermal', paymentMode: 'Cash', paperWidthMm: 68 }));
-    assert.ok(tAscii.includes('BILLED TO'));
+    assert.ok(tAscii.includes('PARTY DETAILS'));
     assert.ok(tAscii.includes('SUMMARY'));
     assert.ok(tAscii.includes('Grand Total :'));
     const tMin = mod.renderTemplateHtml('thermal', 'thermal_minimal', mod.buildNormalizedPrintDocument(sampleData, { ...allOnConfig, thermalTheme: 'thermal_minimal' }, company, { mode: 'thermal', paymentMode: 'Cash', paperWidthMm: 68 }));

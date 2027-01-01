@@ -569,10 +569,10 @@ test('GSTR-1 prevents non-zero tax on 0% B2CS slab, normalizes UQCs, and reconci
 
 test('print-dispatcher blocks merchant UPI QR on Purchase / Purchase-Return bills (txn_type 2 / 23)', () => {
   const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
-  assert.ok(dispSrc.includes("String(data?.kind || '').toLowerCase() === 'purchase'"));
-  assert.ok(dispSrc.includes('Number(txn.txn_type) === 2'));
-  assert.ok(dispSrc.includes('Number(txn.txn_type) === 23'));
-  assert.ok(dispSrc.includes('showUpiQr: !isPurchaseDoc && Boolean(config.showUpiQr'));
+  assert.ok(dispSrc.includes('resolvePrintDocumentType'));
+  assert.ok(dispSrc.includes('getDocumentSemantics'));
+  assert.ok(dispSrc.includes("docType === 'purchase_bill' || docType === 'purchase_order' || docType === 'purchase_return'"));
+  assert.ok(dispSrc.includes('showUpiQr: semantics.allowUpiQr && Boolean(config.showUpiQr'));
 });
 
 test('Print carryover default bill note is shortened cleanly & resolveFallbackUpiIdFromApis checks business_upi_ids then { success, accounts }', () => {
