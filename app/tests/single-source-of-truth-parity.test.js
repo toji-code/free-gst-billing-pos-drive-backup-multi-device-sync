@@ -14,6 +14,7 @@ const { PaymentRepository } = require('../dist-electron/electron/db/repositories
 const { BankingRepository } = require('../dist-electron/electron/db/repositories/banking.repo');
 const { ReportsRepository } = require('../dist-electron/electron/db/repositories/reports.repo');
 const { isPaymentModeStubAccount, resolveDisplayPaymentMode } = require('../dist-electron/electron/db/accounting-metrics');
+const { buildTallyPrimeExport } = require('../dist-electron/electron/services/tally-export-builder');
 
 test('Single Source of Truth Parity: zero LIMIT 500 KPI truncation, zero phantom Cash, Analytics = Registers = Dashboard, Cheque hidden', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-ssot-'));
@@ -71,6 +72,36 @@ test('Single Source of Truth Parity: zero LIMIT 500 KPI truncation, zero phantom
       for (let i = 1; i <= 100; i++) {
         insTxn.run(3000 + i, '2026-12-15 11:00:00', 1, 20, 0, 20, 3, '2026-12-15', `PI-${i}`, 3, 3, 2);
       }
+
+      // Seed bidirectional links:
+      //  - Forward Payment-Out -> Purchase (2001 -> 1002, ₹10)
+      //  - Reversed Purchase -> Payment-Out (1003 -> 2002, ₹10)
+      //  - Forward Payment-In -> Sale (3001 -> 551, ₹20)
+      //  - Reversed Sale -> Payment-In (552 -> 3002, ₹20)
+      conn.exec(`
+        INSERT INTO kb_linked_transactions (link_id, source_txn_id, target_txn_id, linked_amount) VALUES
+          (1, 2001, 1002, 10),
+          (2, 1003, 2002, 10),
+          (3, 3001, 551, 20),
+          (4, 552, 3002, 20);
+      `);
+
+      // Seed Expenses (1 Direct Freight ₹150 + 2 Indirect Rent ₹350)
+      conn.exec(`
+        INSERT OR IGNORE INTO kb_expense_categories (category_id, category_name, is_active) VALUES
+          (10, 'Freight Direct', 1),
+          (11, 'Shop Rent', 1);
+      `);
+      const insExp = conn.prepare(`
+        INSERT INTO kb_transactions (
+          txn_id, txn_date_created, txn_name_id, txn_firm_id, txn_cash_amount, txn_balance_amount,
+          txn_total_amount, txn_type, txn_date, txn_tax_amount, txn_ref_number_char, txn_status,
+          txn_payment_type_id, bank_account_id, expense_category_id, txn_description
+        ) VALUES (?, '2026-12-16 10:00:00', NULL, 1, ?, 0, ?, 7, '2026-12-16', 0, ?, 3, 3, 2, ?, ?)
+      `);
+      insExp.run(4001, 150, 150, 'EXP-1', 10, 'Truck freight');
+      insExp.run(4002, 200, 200, 'EXP-2', 11, 'Dec rent part 1');
+      insExp.run(4003, 150, 150, 'EXP-3', 11, 'Dec rent part 2');
     });
     conn.exec('PRAGMA foreign_keys = ON;');
 
@@ -96,16 +127,73 @@ test('Single Source of Truth Parity: zero LIMIT 500 KPI truncation, zero phantom
     const paidKpi = purAnalytics.kpis.find((k) => /paid/i.test(k.label));
     assert.ok(paidKpi && String(paidKpi.value).includes('9,500'), `Purchases Analytics Paid KPI must show 9,500 (not 500!), got ${JSON.stringify(paidKpi)}`);
 
-    // 3. Payment-Out filtered BEFORE LIMIT (returns ALL 520, not 251!)
-    const payOuts = new PaymentRepository(conn).listPayments({ txn_type: 4 });
+    // 3. Payment-Out & Payment-In filtered BEFORE LIMIT + bidirectional link resolution
+    const payRepo = new PaymentRepository(conn);
+    const payOuts = payRepo.listPayments({ txn_type: 4 });
     assert.equal(payOuts.length, 520, `Payment-Out must return all 520 vouchers, got ${payOuts.length}`);
+    const reversedPo = payOuts.find((p) => p.txn_id === 2002);
+    assert.ok(reversedPo && reversedPo.allocated_invoices.some((inv) => inv.invoice_ref === 'PUR-3' && inv.allocated_amount === 10), 'Reversed 2->4 Payment-Out link must resolve PUR-3');
 
-    // 4. Cash-in-Hand ZERO Phantom Cash + Full-Period Summary (NOT truncated to 200!)
+    const payIns = payRepo.listPayments({ txn_type: 3 });
+    assert.equal(payIns.length, 100);
+    const reversedPi = payIns.find((p) => p.txn_id === 3002);
+    assert.ok(reversedPi && reversedPi.allocated_invoices.some((inv) => inv.invoice_ref === 'INV-552' && inv.allocated_amount === 20), 'Reversed 1->3 Payment-In link must resolve INV-552');
+
+    // 3b. Full-period SQL getPaymentSummaryStats (3 | 4 | 7) with bidirectional links & Direct/Indirect split
+    const poStats = payRepo.getPaymentSummaryStats(4, { start_date: '2026-04-01', end_date: '2027-03-31' });
+    assert.equal(poStats.totalCount, 520);
+    assert.equal(poStats.totalAmount, 5200);
+    assert.equal(poStats.linkedToBillsAmount, 20, `Payment-Out bidirectional linked total must be 20 (forward 10 + reversed 10), got ${poStats.linkedToBillsAmount}`);
+    assert.equal(poStats.unlinkedAmount, 5180);
+
+    const piStats = payRepo.getPaymentSummaryStats(3, { start_date: '2026-04-01', end_date: '2027-03-31' });
+    assert.equal(piStats.totalCount, 100);
+    assert.equal(piStats.totalAmount, 2000);
+    assert.equal(piStats.linkedToBillsAmount, 40, `Payment-In bidirectional linked total must be 40 (forward 20 + reversed 20), got ${piStats.linkedToBillsAmount}`);
+    assert.equal(piStats.unlinkedAmount, 1960);
+
+    const expStatsAll = payRepo.getPaymentSummaryStats(7, { start_date: '2026-04-01', end_date: '2027-03-31' });
+    assert.equal(expStatsAll.totalCount, 3);
+    assert.equal(expStatsAll.totalAmount, 500);
+    assert.equal(expStatsAll.directAmount, 150);
+    assert.equal(expStatsAll.indirectAmount, 350);
+
+    const expStatsCat = payRepo.getPaymentSummaryStats(7, { start_date: '2026-04-01', end_date: '2027-03-31', category_name: 'Shop Rent' });
+    assert.equal(expStatsCat.totalCount, 2);
+    assert.equal(expStatsCat.totalAmount, 350);
+    assert.equal(expStatsCat.directAmount, 0);
+    assert.equal(expStatsCat.indirectAmount, 350);
+
+    // 3c. TallyPrime export resolves reversed links as Agst Ref
+    const tally = buildTallyPrimeExport(conn, {
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      includeReceiptsAndPayments: true,
+    });
+    assert.ok(tally.vouchersXml.includes('<NAME>PUR-3</NAME>'), 'Tally voucher XML must include Agst Ref PUR-3 from reversed 2->4 link');
+    assert.ok(tally.vouchersXml.includes('<NAME>INV-552</NAME>'), 'Tally voucher XML must include Agst Ref INV-552 from reversed 1->3 link');
+
+    // 4. Cash-in-Hand ZERO Phantom Cash + Full-Period Summary + Entry Counts + Period Scoping
     const cashSummary = new BankingRepository(conn).getCashRegisterSummary();
     assert.equal(cashSummary.openingCash, 10000);
+    assert.equal(cashSummary.periodOpeningBalance, 10000);
     assert.equal(cashSummary.totalCashSalesAndPos, 55000, `Cash sales must be 55000 (bank-settled 10000 excluded!), got ${cashSummary.totalCashSalesAndPos}`);
     assert.equal(cashSummary.totalCashPurchasesAndExpenses, 500, `Cash purchases must be 500 (bank-settled 9000 excluded!), got ${cashSummary.totalCashPurchasesAndExpenses}`);
+    assert.equal(cashSummary.inflowCount, 550, `Expected 550 cash inflows, got ${cashSummary.inflowCount}`);
+    assert.equal(cashSummary.outflowCount, 1, `Expected 1 cash outflow, got ${cashSummary.outflowCount}`);
+    assert.equal(cashSummary.totalEntryCount, 551);
     assert.equal(cashSummary.cashInHandBalance, 64500, `Cash closing must be 10000+55000-500=64500, got ${cashSummary.cashInHandBalance}`);
+
+    const cashPeriodSummary = new BankingRepository(conn).getCashRegisterSummary({
+      startDate: '2026-12-12',
+      endDate: '2026-12-31',
+    });
+    assert.equal(cashPeriodSummary.periodOpeningBalance, 65000, 'Period opening before 2026-12-12 must be 10000+55000=65000');
+    assert.equal(cashPeriodSummary.inflowCount, 0);
+    assert.equal(cashPeriodSummary.outflowCount, 1);
+    assert.equal(cashPeriodSummary.totalEntryCount, 1);
+    assert.equal(cashPeriodSummary.totalCashPurchasesAndExpenses, 500);
+    assert.equal(cashPeriodSummary.cashInHandBalance, 64500);
 
     // 5. Dashboard matches Sales, Purchases, Cash & excludes float-epsilon party (-0.004)
     const dash = new ReportsRepository(conn).getDashboardMetrics();

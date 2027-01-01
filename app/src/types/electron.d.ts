@@ -347,7 +347,7 @@ export interface ElectronAPI {
   updateBusinessUpiId: (id: number, data: UpdateBusinessUpiInput) => Promise<{ success: boolean; upi?: BusinessUpiId; error?: string }>;
   setPrimaryBusinessUpiId: (id: number) => Promise<{ success: boolean; upi?: BusinessUpiId; error?: string }>;
   deleteBusinessUpiId: (id: number) => Promise<{ success: boolean; error?: string }>;
-  getCashRegisterSummary: () => Promise<{ success: boolean; summary?: CashRegisterSummary; error?: string }>;
+  getCashRegisterSummary: (filter?: { startDate?: string; endDate?: string }) => Promise<{ success: boolean; summary?: CashRegisterSummary; error?: string }>;
   adjustCash: (data: AdjustCashInput) => Promise<{ success: boolean; adjustment?: CashAdjustment; error?: string }>;
   updateCashAdjustment: (adjId: number, data: AdjustCashInput) => Promise<{ success: boolean; adjustment?: CashAdjustment; error?: string }>;
   deleteCashAdjustment: (adjId: number) => Promise<{ success: boolean; error?: string }>;
@@ -387,6 +387,29 @@ export interface ElectronAPI {
   updatePayment: (txnId: number, data: CreatePaymentInput) => Promise<{ success: boolean; transaction?: PaymentTransaction; error?: string }>;
   deletePayment: (txnId: number) => Promise<{ success: boolean; error?: string }>;
   listPayments: (filter?: any) => Promise<{ success: boolean; payments?: PaymentTransaction[]; error?: string }>;
+  getPaymentSummaryStats: (
+    txnType: 3 | 4 | 7,
+    filter?: {
+      start_date?: string;
+      end_date?: string;
+      party_id?: number;
+      search?: string;
+      category_name?: string;
+    }
+  ) => Promise<{
+    success: boolean;
+    superseded?: boolean;
+    stats?: {
+      totalCount: number;
+      totalAmount: number;
+      todayAmount: number;
+      linkedToBillsAmount: number;
+      unlinkedAmount: number;
+      directAmount?: number;
+      indirectAmount?: number;
+    };
+    error?: string;
+  }>;
   recordExpense: (data: CreateExpenseInput) => Promise<{ success: boolean; expense?: ExpenseTransaction; error?: string }>;
   updateExpense: (txnId: number, data: CreateExpenseInput) => Promise<{ success: boolean; expense?: ExpenseTransaction; error?: string }>;
   listExpenses: (filter?: any) => Promise<{ success: boolean; expenses?: ExpenseTransaction[]; error?: string }>;

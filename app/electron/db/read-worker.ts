@@ -86,7 +86,7 @@ function executeOp(op: string, payload: any): any {
         payload?.compositionRatePercent
       );
     case 'banking:get-cash-summary':
-      return bankingRepo.getCashRegisterSummary();
+      return bankingRepo.getCashRegisterSummary(payload?.filter);
     case 'banking:get-account-statement':
       return bankingRepo.getAccountStatement(payload?.accountId, payload?.filter);
     case 'sales:list':
@@ -95,6 +95,8 @@ function executeOp(op: string, payload: any): any {
       return purchaseRepo.listPurchaseTransactions(payload?.filter);
     case 'payment:list':
       return paymentRepo.listPayments(payload?.filter);
+    case 'payment:getSummaryStats':
+      return paymentRepo.getPaymentSummaryStats(payload?.txnType, payload?.filter);
     case 'payment:list-expenses':
       return paymentRepo.listExpenses(payload?.filter);
     case 'party:list':

@@ -54,12 +54,15 @@ export const PaymentOutView: React.FC = () => {
     payments,
     loading,
     unpaidInvoices,
+    summaryStatsByType,
     loadPayments,
+    loadPaymentSummaryStats,
     loadUnpaidInvoices,
     recordPayment,
     updatePayment,
     deletePayment,
   } = usePaymentStore();
+  const sqlStats = summaryStatsByType[4];
 
   const { parties, loadParties } = usePartyStore();
   const { accounts, loadAccounts } = useBankingStore();
@@ -119,10 +122,22 @@ export const PaymentOutView: React.FC = () => {
   const [editingPaymentId, setEditingPaymentId] = useState<number | null>(null);
 
   useEffect(() => {
-    loadPayments({ txn_type: 4 });
+    loadPayments({
+      txn_type: 4,
+      start_date: customStartDate || undefined,
+      end_date: customEndDate || undefined,
+    });
     loadParties();
     loadAccounts();
-  }, [loadPayments, loadParties, loadAccounts]);
+  }, [loadPayments, loadParties, loadAccounts, customStartDate, customEndDate]);
+
+  useEffect(() => {
+    loadPaymentSummaryStats(4, {
+      start_date: customStartDate || undefined,
+      end_date: customEndDate || undefined,
+      search: searchTerm.trim() || undefined,
+    });
+  }, [loadPaymentSummaryStats, customStartDate, customEndDate, searchTerm]);
 
   useEffect(() => {
     const consumePending = () => {
@@ -222,25 +237,12 @@ export const PaymentOutView: React.FC = () => {
     restoreAfterOverlay(id);
   });
 
-  // KPIs
-  const totalPaid = useMemo(() => {
-    return vouchers.reduce((sum, p) => sum + (p.total_amount || 0), 0);
-  }, [vouchers]);
-
+  // KPIs — strictly backed by full-period SQL summary (zero LIMIT truncation)
+  const totalPaid = sqlStats?.totalAmount ?? 0;
   const todayStr = toLocalYMD(new Date());
-  const todayPaid = useMemo(() => {
-    return vouchers
-      .filter((p) => (p.txn_date || '').slice(0, 10) === todayStr)
-      .reduce((sum, p) => sum + (p.total_amount || 0), 0);
-  }, [vouchers, todayStr]);
-
-  const linkedAmount = useMemo(() => {
-    return vouchers.reduce(
-      (sum, p) =>
-        sum + (p.allocated_invoices || []).reduce((acc, inv) => acc + Number(inv.allocated_amount || 0), 0),
-      0
-    );
-  }, [vouchers]);
+  const todayPaid = sqlStats?.todayAmount ?? 0;
+  const linkedAmount = sqlStats?.linkedToBillsAmount ?? 0;
+  const totalVouchersCount = sqlStats?.totalCount ?? vouchers.length;
 
   const allParties = useMemo(() => {
     return [...parties].sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
@@ -368,7 +370,18 @@ export const PaymentOutView: React.FC = () => {
         setIsModalOpen(false);
         setEditingPaymentId(null);
         setManualAllocations({});
-        await loadPayments({ txn_type: 4 });
+        await Promise.all([
+          loadPayments({
+            txn_type: 4,
+            start_date: customStartDate || undefined,
+            end_date: customEndDate || undefined,
+          }),
+          loadPaymentSummaryStats(4, {
+            start_date: customStartDate || undefined,
+            end_date: customEndDate || undefined,
+            search: searchTerm.trim() || undefined,
+          }),
+        ]);
         restoreAfterOverlay(savedId);
         const appSettings = useAppSettingsStore.getState().settings;
         if (wasNew && shouldAutoTriggerTxnMessage('msg_trigger_payment_out', appSettings)) {
@@ -420,7 +433,16 @@ export const PaymentOutView: React.FC = () => {
   const handleDelete = async (txnId: number) => {
     if (window.confirm('Are you sure you want to delete this payment voucher? Ledger balances will be rolled back.')) {
       await deletePayment(txnId);
-      loadPayments({ txn_type: 4 });
+      loadPayments({
+        txn_type: 4,
+        start_date: customStartDate || undefined,
+        end_date: customEndDate || undefined,
+      });
+      loadPaymentSummaryStats(4, {
+        start_date: customStartDate || undefined,
+        end_date: customEndDate || undefined,
+        search: searchTerm.trim() || undefined,
+      });
     }
   };
 
@@ -454,7 +476,18 @@ export const PaymentOutView: React.FC = () => {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => loadPayments({ txn_type: 4 })}
+              onClick={() => {
+                loadPayments({
+                  txn_type: 4,
+                  start_date: customStartDate || undefined,
+                  end_date: customEndDate || undefined,
+                });
+                loadPaymentSummaryStats(4, {
+                  start_date: customStartDate || undefined,
+                  end_date: customEndDate || undefined,
+                  search: searchTerm.trim() || undefined,
+                });
+              }}
               disabled={loading}
               className="h-9 px-3 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center justify-center"
               title="Refresh"
@@ -518,7 +551,7 @@ export const PaymentOutView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Vouchers Count</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
-              {vouchers.length}
+              {totalVouchersCount}
             </h3>
             <span className="text-[11px] text-muted-foreground">Vouchers in active filter</span>
           </div>
@@ -576,12 +609,10 @@ export const PaymentOutView: React.FC = () => {
               title: 'PAYMENT-OUT VOUCHERS REGISTER',
               dateRange: `${customStartDate} to ${customEndDate}`,
               summaryCards: [
-                { label: 'Total Vouchers', value: `${vouchers.length}` },
+                { label: 'Total Vouchers', value: `${totalVouchersCount}` },
                 {
                   label: 'Total Disbursed',
-                  value: `${getActiveCurrencySymbol()}${vouchers
-                    .reduce((s, r) => s + (r.total_amount || 0), 0)
-                    .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                  value: `${getActiveCurrencySymbol()}${totalPaid.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 },
               ],
               columns: [
@@ -603,9 +634,7 @@ export const PaymentOutView: React.FC = () => {
               })),
               totalsRow: {
                 party: 'TOTAL DISBURSED',
-                amount: `${getActiveCurrencySymbol()}${vouchers
-                  .reduce((s, r) => s + (r.total_amount || 0), 0)
-                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                amount: `${getActiveCurrencySymbol()}${totalPaid.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               },
             },
           })
@@ -812,18 +841,20 @@ export const PaymentOutView: React.FC = () => {
             </tbody>
           </table>
         </div>
-        {vouchers.length > visibleCount && (
+        {(vouchers.length > visibleCount || totalVouchersCount > vouchers.length) && (
           <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
             <span className="text-muted-foreground tabular-nums">
-              Showing {Math.min(visibleCount, vouchers.length)} of {vouchers.length} vouchers
+              Showing {Math.min(visibleCount, vouchers.length)} of {Math.max(totalVouchersCount, vouchers.length)} vouchers
             </span>
-            <button
-              type="button"
-              onClick={() => setVisibleCount((c) => c + 150)}
-              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-            >
-              Load {Math.min(150, vouchers.length - visibleCount)} More
-            </button>
+            {vouchers.length > visibleCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 150)}
+                className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+              >
+                Load {Math.min(150, vouchers.length - visibleCount)} More
+              </button>
+            )}
           </div>
         )}
       </div>

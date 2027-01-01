@@ -21,6 +21,7 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
       { usePurchaseStore },
       { useDashboardStore },
       { useBankingStore },
+      { usePaymentStore },
       { useReportsStore },
     ] = await Promise.all([
       import('./party.store'),
@@ -31,6 +32,7 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
       import('./purchase.store'),
       import('./dashboard.store'),
       import('./banking.store'),
+      import('./payment.store'),
       import('./reports.store'),
     ]);
     usePartyStore.setState({ parties: [], selectedParty: null });
@@ -40,6 +42,7 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
     useSalesStore.setState({ paymentTypes: [], transactions: [] });
     usePurchaseStore.setState({ paymentTypes: [], transactions: [] });
     useBankingStore.setState({ accounts: [], cashSummary: null });
+    usePaymentStore.setState({ payments: [], expenses: [], summaryStatsByType: {} });
     useReportsStore.setState({
       activeResult: null,
       pnl: null,

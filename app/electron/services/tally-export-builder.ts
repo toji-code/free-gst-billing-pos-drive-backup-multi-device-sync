@@ -361,21 +361,47 @@ export function buildTallyPrimeExport(
   }
 
   // 6. Load linked payment references (for Agst Ref bill allocations on Receipts/Payments)
+  // Queries BOTH directions (source->target and target->source) so reversed Vyapar kb_txn_links (2->4, 1->3) never drop.
   const linkedBillRefMap = new Map<number, Array<{ refNo: string; amount: number }>>();
   try {
     const links = conn
       .prepare(
-        `SELECT l.source_txn_id, l.target_txn_id, l.linked_amount,
-                t2.txn_ref_number_char AS target_ref, t2.supplier_invoice_number AS target_supp_ref
+        `SELECT l.link_id, l.source_txn_id, l.target_txn_id, l.linked_amount,
+                t1.txn_type AS source_type, t1.txn_ref_number_char AS source_ref, t1.supplier_invoice_number AS source_supp_ref,
+                t2.txn_type AS target_type, t2.txn_ref_number_char AS target_ref, t2.supplier_invoice_number AS target_supp_ref
          FROM kb_linked_transactions l
+         JOIN kb_transactions t1 ON l.source_txn_id = t1.txn_id
          JOIN kb_transactions t2 ON l.target_txn_id = t2.txn_id`
       )
       .all() as any[];
+    const seenLinkIds = new Set<number>();
     for (const lk of links) {
-      const refNo = String(lk.target_ref || lk.target_supp_ref || lk.target_txn_id).trim();
-      const arr = linkedBillRefMap.get(Number(lk.source_txn_id)) || [];
-      arr.push({ refNo, amount: round2(Number(lk.linked_amount) || 0) });
-      linkedBillRefMap.set(Number(lk.source_txn_id), arr);
+      const linkId = Number(lk.link_id || 0);
+      if (linkId > 0) {
+        if (seenLinkIds.has(linkId)) continue;
+        seenLinkIds.add(linkId);
+      }
+      const srcType = Number(lk.source_type);
+      const tgtType = Number(lk.target_type);
+      const srcIsPay = srcType === 3 || srcType === 4;
+      const tgtIsPay = tgtType === 3 || tgtType === 4;
+      const amt = round2(Number(lk.linked_amount) || 0);
+      if (srcIsPay) {
+        const refNo = String(lk.target_ref || lk.target_supp_ref || lk.target_txn_id).trim();
+        const arr = linkedBillRefMap.get(Number(lk.source_txn_id)) || [];
+        arr.push({ refNo, amount: amt });
+        linkedBillRefMap.set(Number(lk.source_txn_id), arr);
+      } else if (tgtIsPay) {
+        const refNo = String(lk.source_ref || lk.source_supp_ref || lk.source_txn_id).trim();
+        const arr = linkedBillRefMap.get(Number(lk.target_txn_id)) || [];
+        arr.push({ refNo, amount: amt });
+        linkedBillRefMap.set(Number(lk.target_txn_id), arr);
+      } else {
+        const refNo = String(lk.target_ref || lk.target_supp_ref || lk.target_txn_id).trim();
+        const arr = linkedBillRefMap.get(Number(lk.source_txn_id)) || [];
+        arr.push({ refNo, amount: amt });
+        linkedBillRefMap.set(Number(lk.source_txn_id), arr);
+      }
     }
   } catch {
     // ignore

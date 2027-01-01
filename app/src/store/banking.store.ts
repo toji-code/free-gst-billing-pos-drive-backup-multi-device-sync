@@ -69,7 +69,7 @@ interface BankingState {
   setIsTransferOpen: (open: boolean) => void;
 
   loadAccounts: () => Promise<void>;
-  loadCashSummary: () => Promise<void>;
+  loadCashSummary: (filter?: { startDate?: string; endDate?: string }) => Promise<void>;
   loadCheques: (filter?: any) => Promise<void>;
   loadLoans: () => Promise<void>;
   loadFixedAssets: () => Promise<void>;
@@ -155,11 +155,11 @@ export const useBankingStore = create<BankingState>((set, get) => ({
     }
   },
 
-  loadCashSummary: async () => {
+  loadCashSummary: async (filter?: { startDate?: string; endDate?: string }) => {
     const reqId = ++latestCashSummaryRequestId;
     const epochAtStart = getBankingWorkspaceEpoch();
     try {
-      const res = await window.api.getCashRegisterSummary();
+      const res = await window.api.getCashRegisterSummary(filter);
       if (reqId !== latestCashSummaryRequestId || epochAtStart !== getBankingWorkspaceEpoch()) return;
       if ((res as any)?.superseded) return;
       if (res.success && res.summary) {

@@ -105,6 +105,10 @@ export type UpdateChequeStatusInput = z.infer<typeof UpdateChequeStatusSchema>;
 export interface CashRegisterSummary {
   cashInHandBalance: number;
   openingCash?: number;
+  periodOpeningBalance?: number;
+  inflowCount?: number;
+  outflowCount?: number;
+  totalEntryCount?: number;
   totalCashSalesAndPos?: number;
   totalCashPaymentIn?: number;
   totalCashAdjustmentsIn?: number;

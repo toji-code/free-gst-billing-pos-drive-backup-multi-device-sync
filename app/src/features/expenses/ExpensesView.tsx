@@ -22,6 +22,7 @@ import {
 import { RowActionMenu } from '../../components/common/RowActionMenu';
 import { ExpenseTransaction, ExpenseCategory, CreateExpenseInput } from '../../types/payment';
 import { useBankingStore } from '../../store/banking.store';
+import { usePaymentStore } from '../../store/payment.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
 import { StandardPageHeader } from '../../components/common/StandardPageHeader';
@@ -361,6 +362,8 @@ export const ExpensesView: React.FC = () => {
   const [newCatDesc, setNewCatDesc] = useState<string>('');
 
   const { accounts, loadAccounts } = useBankingStore();
+  const { summaryStatsByType, loadPaymentSummaryStats } = usePaymentStore();
+  const expStats = summaryStatsByType[7];
   const { activeCompany } = useCompanyStore();
 
   const loadData = async () => {
@@ -369,6 +372,12 @@ export const ExpensesView: React.FC = () => {
       const [expRes, catRes] = await Promise.all([
         window.api.listExpenses(),
         window.api.listExpenseCategories(),
+        loadPaymentSummaryStats(7, {
+          start_date: customStartDate || undefined,
+          end_date: customEndDate || undefined,
+          category_name: selectedCategory !== 'ALL' ? selectedCategory : undefined,
+          search: searchQuery.trim() || undefined,
+        }),
       ]);
       if (expRes.success && expRes.expenses) {
         setExpenses(expRes.expenses);
@@ -390,6 +399,15 @@ export const ExpensesView: React.FC = () => {
     loadData();
     loadAccounts();
   }, []);
+
+  useEffect(() => {
+    loadPaymentSummaryStats(7, {
+      start_date: customStartDate || undefined,
+      end_date: customEndDate || undefined,
+      category_name: selectedCategory !== 'ALL' ? selectedCategory : undefined,
+      search: searchQuery.trim() || undefined,
+    });
+  }, [loadPaymentSummaryStats, customStartDate, customEndDate, selectedCategory, searchQuery]);
 
   useEffect(() => {
     const consumePending = () => {
@@ -521,25 +539,13 @@ export const ExpensesView: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  // Metrics
-  const metrics = useMemo(() => {
-    let total = 0;
-    let direct = 0;
-    let indirect = 0;
-
-    filteredExpenses.forEach((exp) => {
-      const amt = exp.amount || 0;
-      total += amt;
-      const lower = exp.category_name?.toLowerCase() || '';
-      if (lower.includes('freight') || lower.includes('packing') || lower.includes('wages') || lower.includes('direct')) {
-        direct += amt;
-      } else {
-        indirect += amt;
-      }
-    });
-
-    return { total, direct, indirect, count: filteredExpenses.length };
-  }, [filteredExpenses]);
+  // Metrics — strictly backed by full-period SQL summary (zero client-side LIMIT reductions)
+  const metrics = {
+    total: expStats?.totalAmount ?? 0,
+    direct: expStats?.directAmount ?? 0,
+    indirect: expStats?.indirectAmount ?? 0,
+    count: expStats?.totalCount ?? filteredExpenses.length,
+  };
 
   const handleOpenEditExpense = (exp: ExpenseTransaction) => {
     captureForOverlay(exp.txn_id);
@@ -782,12 +788,10 @@ export const ExpensesView: React.FC = () => {
               dateRange: `${customStartDate} to ${customEndDate}`,
               filtersText: selectedCategory !== 'ALL' ? `Category: ${selectedCategory}` : undefined,
               summaryCards: [
-                { label: 'Total Entries', value: `${sortedExpenses.length}` },
+                { label: 'Total Entries', value: `${metrics.count}` },
                 {
                   label: 'Total Expense',
-                  value: `${getActiveCurrencySymbol()}${sortedExpenses
-                    .reduce((s, e) => s + (e.amount || 0), 0)
-                    .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                  value: `${getActiveCurrencySymbol()}${metrics.total.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 },
               ],
               columns: [
@@ -808,9 +812,7 @@ export const ExpensesView: React.FC = () => {
               })),
               totalsRow: {
                 vendor: 'TOTAL EXPENSES',
-                amount: `${getActiveCurrencySymbol()}${sortedExpenses
-                  .reduce((s, e) => s + (e.amount || 0), 0)
-                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                amount: `${getActiveCurrencySymbol()}${metrics.total.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               },
             },
           })
@@ -982,18 +984,20 @@ export const ExpensesView: React.FC = () => {
             </tbody>
           </table>
         </div>
-        {sortedExpenses.length > visibleCount && (
+        {(sortedExpenses.length > visibleCount || metrics.count > sortedExpenses.length) && (
           <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
             <span className="text-muted-foreground tabular-nums">
-              Showing {Math.min(visibleCount, sortedExpenses.length)} of {sortedExpenses.length} expenses
+              Showing {Math.min(visibleCount, sortedExpenses.length)} of {Math.max(metrics.count, sortedExpenses.length)} expenses
             </span>
-            <button
-              type="button"
-              onClick={() => setVisibleCount((c) => c + 150)}
-              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-            >
-              Load {Math.min(150, sortedExpenses.length - visibleCount)} More
-            </button>
+            {sortedExpenses.length > visibleCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 150)}
+                className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+              >
+                Load {Math.min(150, sortedExpenses.length - visibleCount)} More
+              </button>
+            )}
           </div>
         )}
       </div>

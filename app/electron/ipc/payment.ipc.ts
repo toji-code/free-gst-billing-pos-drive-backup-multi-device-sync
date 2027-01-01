@@ -103,6 +103,42 @@ export function registerPaymentIPC(): void {
     }
   });
 
+  ipcMain.handle(
+    'payment:getSummaryStats',
+    async (
+      _event,
+      txnType: 3 | 4 | 7,
+      filter?: {
+        start_date?: string;
+        end_date?: string;
+        party_id?: number;
+        search?: string;
+        category_name?: string;
+      }
+    ) => {
+      try {
+        const dbPath = getActiveDatabasePath();
+        if (dbPath && readWorkerClient.isAvailable(dbPath)) {
+          const stats = await readWorkerClient.run(
+            dbPath,
+            'payment:getSummaryStats',
+            { txnType, filter },
+            { channel: `payment:summary-${txnType}` }
+          );
+          return { success: true, stats };
+        }
+        const stats = paymentRepo.getPaymentSummaryStats(txnType, filter);
+        return { success: true, stats };
+      } catch (err: any) {
+        if (isSupersededTaskError(err)) {
+          return { success: false, superseded: true, error: err.message };
+        }
+        console.error('[IPC] payment:getSummaryStats error:', err);
+        return { success: false, error: err.message || 'Failed to get payment summary stats' };
+      }
+    }
+  );
+
   ipcMain.handle('payment:list-expenses', async (_event, filter?: any) => {
     try {
       const dbPath = getActiveDatabasePath();

@@ -54,12 +54,15 @@ export const PaymentInView: React.FC = () => {
     payments,
     loading,
     unpaidInvoices,
+    summaryStatsByType,
     loadPayments,
+    loadPaymentSummaryStats,
     loadUnpaidInvoices,
     recordPayment,
     updatePayment,
     deletePayment,
   } = usePaymentStore();
+  const sqlStats = summaryStatsByType[3];
 
   const { parties, loadParties } = usePartyStore();
   const { accounts, loadAccounts } = useBankingStore();
@@ -119,10 +122,22 @@ export const PaymentInView: React.FC = () => {
   const [editingPaymentId, setEditingPaymentId] = useState<number | null>(null);
 
   useEffect(() => {
-    loadPayments({ txn_type: 3 });
+    loadPayments({
+      txn_type: 3,
+      start_date: customStartDate || undefined,
+      end_date: customEndDate || undefined,
+    });
     loadParties();
     loadAccounts();
-  }, [loadPayments, loadParties, loadAccounts]);
+  }, [loadPayments, loadParties, loadAccounts, customStartDate, customEndDate]);
+
+  useEffect(() => {
+    loadPaymentSummaryStats(3, {
+      start_date: customStartDate || undefined,
+      end_date: customEndDate || undefined,
+      search: searchTerm.trim() || undefined,
+    });
+  }, [loadPaymentSummaryStats, customStartDate, customEndDate, searchTerm]);
 
   useEffect(() => {
     const consumePending = () => {
@@ -222,25 +237,12 @@ export const PaymentInView: React.FC = () => {
     restoreAfterOverlay(id);
   });
 
-  // KPIs
-  const totalReceived = useMemo(() => {
-    return receipts.reduce((sum, p) => sum + (p.total_amount || 0), 0);
-  }, [receipts]);
-
+  // KPIs — strictly backed by full-period SQL summary (zero LIMIT truncation)
+  const totalReceived = sqlStats?.totalAmount ?? 0;
   const todayStr = toLocalYMD(new Date());
-  const todayReceived = useMemo(() => {
-    return receipts
-      .filter((p) => (p.txn_date || '').slice(0, 10) === todayStr)
-      .reduce((sum, p) => sum + (p.total_amount || 0), 0);
-  }, [receipts, todayStr]);
-
-  const linkedAmount = useMemo(() => {
-    return receipts.reduce(
-      (sum, p) =>
-        sum + (p.allocated_invoices || []).reduce((acc, inv) => acc + Number(inv.allocated_amount || 0), 0),
-      0
-    );
-  }, [receipts]);
+  const todayReceived = sqlStats?.todayAmount ?? 0;
+  const linkedAmount = sqlStats?.linkedToBillsAmount ?? 0;
+  const totalReceiptsCount = sqlStats?.totalCount ?? receipts.length;
 
   const allParties = useMemo(() => {
     return [...parties].sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
@@ -373,7 +375,18 @@ export const PaymentInView: React.FC = () => {
         setIsModalOpen(false);
         setEditingPaymentId(null);
         setManualAllocations({});
-        await loadPayments({ txn_type: 3 });
+        await Promise.all([
+          loadPayments({
+            txn_type: 3,
+            start_date: customStartDate || undefined,
+            end_date: customEndDate || undefined,
+          }),
+          loadPaymentSummaryStats(3, {
+            start_date: customStartDate || undefined,
+            end_date: customEndDate || undefined,
+            search: searchTerm.trim() || undefined,
+          }),
+        ]);
         restoreAfterOverlay(savedId);
         const appSettings = useAppSettingsStore.getState().settings;
         if (wasNew && shouldAutoTriggerTxnMessage('msg_trigger_payment_in', appSettings)) {
@@ -425,7 +438,16 @@ export const PaymentInView: React.FC = () => {
   const handleDelete = async (txnId: number) => {
     if (window.confirm('Are you sure you want to delete this payment receipt? Ledger balances will be rolled back.')) {
       await deletePayment(txnId);
-      loadPayments({ txn_type: 3 });
+      loadPayments({
+        txn_type: 3,
+        start_date: customStartDate || undefined,
+        end_date: customEndDate || undefined,
+      });
+      loadPaymentSummaryStats(3, {
+        start_date: customStartDate || undefined,
+        end_date: customEndDate || undefined,
+        search: searchTerm.trim() || undefined,
+      });
     }
   };
 
@@ -459,7 +481,18 @@ export const PaymentInView: React.FC = () => {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => loadPayments({ txn_type: 3 })}
+              onClick={() => {
+                loadPayments({
+                  txn_type: 3,
+                  start_date: customStartDate || undefined,
+                  end_date: customEndDate || undefined,
+                });
+                loadPaymentSummaryStats(3, {
+                  start_date: customStartDate || undefined,
+                  end_date: customEndDate || undefined,
+                  search: searchTerm.trim() || undefined,
+                });
+              }}
               disabled={loading}
               className="h-9 px-3 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center justify-center"
               title="Refresh"
@@ -523,7 +556,7 @@ export const PaymentInView: React.FC = () => {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-muted-foreground">Total Vouchers Count</p>
             <h3 className="text-[22px] font-bold tracking-tight tabular-nums text-foreground mt-1">
-              {receipts.length}
+              {totalReceiptsCount}
             </h3>
             <span className="text-[11px] text-muted-foreground">Receipts in active filter</span>
           </div>
@@ -583,13 +616,11 @@ export const PaymentInView: React.FC = () => {
               summaryCards: [
                 {
                   label: 'Total Receipts',
-                  value: `${receipts.length}`,
+                  value: `${totalReceiptsCount}`,
                 },
                 {
                   label: 'Total Collected',
-                  value: `${getActiveCurrencySymbol()}${receipts
-                    .reduce((s, r) => s + (r.total_amount || 0), 0)
-                    .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                  value: `${getActiveCurrencySymbol()}${totalReceived.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 },
               ],
               columns: [
@@ -611,9 +642,7 @@ export const PaymentInView: React.FC = () => {
               })),
               totalsRow: {
                 party: 'TOTAL COLLECTED',
-                amount: `${getActiveCurrencySymbol()}${receipts
-                  .reduce((s, r) => s + (r.total_amount || 0), 0)
-                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                amount: `${getActiveCurrencySymbol()}${totalReceived.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               },
             },
           })
@@ -828,18 +857,20 @@ export const PaymentInView: React.FC = () => {
             </tbody>
           </table>
         </div>
-        {receipts.length > visibleCount && (
+        {(receipts.length > visibleCount || totalReceiptsCount > receipts.length) && (
           <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
             <span className="text-muted-foreground tabular-nums">
-              Showing {Math.min(visibleCount, receipts.length)} of {receipts.length} receipts
+              Showing {Math.min(visibleCount, receipts.length)} of {Math.max(totalReceiptsCount, receipts.length)} receipts
             </span>
-            <button
-              type="button"
-              onClick={() => setVisibleCount((c) => c + 150)}
-              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-            >
-              Load {Math.min(150, receipts.length - visibleCount)} More
-            </button>
+            {receipts.length > visibleCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + 150)}
+                className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+              >
+                Load {Math.min(150, receipts.length - visibleCount)} More
+              </button>
+            )}
           </div>
         )}
       </div>

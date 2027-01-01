@@ -149,7 +149,8 @@ contextBridge.exposeInMainWorld('api', {
   updateBusinessUpiId: (id: number, data: any) => ipcRenderer.invoke('banking:update-upi-id', id, data),
   setPrimaryBusinessUpiId: (id: number) => ipcRenderer.invoke('banking:set-primary-upi-id', id),
   deleteBusinessUpiId: (id: number) => ipcRenderer.invoke('banking:delete-upi-id', id),
-  getCashRegisterSummary: () => ipcRenderer.invoke('banking:get-cash-summary'),
+  getCashRegisterSummary: (filter?: { startDate?: string; endDate?: string }) =>
+    ipcRenderer.invoke('banking:get-cash-summary', filter),
   adjustCash: (data: any) => ipcRenderer.invoke('banking:adjust-cash', data),
   updateCashAdjustment: (adjId: number, data: any) =>
     ipcRenderer.invoke('banking:update-cash-adjustment', adjId, data),
@@ -202,6 +203,8 @@ contextBridge.exposeInMainWorld('api', {
   updatePayment: (txnId: number, data: any) => ipcRenderer.invoke('payment:update', txnId, data),
   deletePayment: (txnId: number) => ipcRenderer.invoke('payment:delete', txnId),
   listPayments: (filter?: any) => ipcRenderer.invoke('payment:list', filter),
+  getPaymentSummaryStats: (txnType: 3 | 4 | 7, filter?: any) =>
+    ipcRenderer.invoke('payment:getSummaryStats', txnType, filter),
   recordExpense: (data: any) => ipcRenderer.invoke('payment:record-expense', data),
   updateExpense: (txnId: number, data: any) => ipcRenderer.invoke('payment:update-expense', txnId, data),
   listExpenses: (filter?: any) => ipcRenderer.invoke('payment:list-expenses', filter),

@@ -1889,10 +1889,26 @@ export class VypMigrationService {
                     }
                   } else if (tableExists(sourceDb, 'kb_txn_links')) {
                     const vyaparLinks = getAll(sourceDb, 'SELECT * FROM kb_txn_links');
+                    const srcTypeById = new Map<number, number>();
+                    for (const tx of txns) {
+                      if (tx.txn_id != null) srcTypeById.set(Number(tx.txn_id), Number(tx.txn_type ?? 0));
+                    }
+                    const isPaymentType = (tt?: number) => tt === 3 || tt === 4;
+                    const isBillType = (tt?: number) => tt === 1 || tt === 101 || tt === 2 || tt === 5 || tt === 6 || tt === 23;
                     for (const lk of vyaparLinks) {
-                      const srcTxn = txnIdMap.get(Number(lk.txn_links_txn_1_id));
-                      const tgtTxn = txnIdMap.get(Number(lk.txn_links_txn_2_id));
+                      const rawId1 = Number(lk.txn_links_txn_1_id);
+                      const rawId2 = Number(lk.txn_links_txn_2_id);
+                      let srcTxn = txnIdMap.get(rawId1);
+                      let tgtTxn = txnIdMap.get(rawId2);
                       if (!srcTxn || !tgtTxn) continue;
+                      // Canonical orientation: source_txn_id = Payment (3/4), target_txn_id = Invoice/Bill (1/101/2/5/6/23)
+                      const t1 = srcTypeById.get(rawId1);
+                      const t2 = srcTypeById.get(rawId2);
+                      if (isBillType(t1) && isPaymentType(t2)) {
+                        const tmp = srcTxn;
+                        srcTxn = tgtTxn;
+                        tgtTxn = tmp;
+                      }
                       targetConn
                         .prepare(`
                           INSERT INTO kb_linked_transactions (link_id, source_txn_id, target_txn_id, linked_amount, link_date)

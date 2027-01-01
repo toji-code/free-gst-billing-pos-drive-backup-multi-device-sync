@@ -870,7 +870,7 @@ export class BankingRepository {
     return this.getCashRegisterSummary();
   }
 
-  public getCashRegisterSummary(): CashRegisterSummary {
+  public getCashRegisterSummary(filter?: { startDate?: string; endDate?: string }): CashRegisterSummary {
     const conn = this.getConn();
 
     const cashAcc = conn
@@ -882,7 +882,14 @@ export class BankingRepository {
       .get() as any;
     const cashId = cashAcc?.account_id ? Number(cashAcc.account_id) : 1;
     // Pass high limit internally so Cash Register KPIs aggregate 100% of entries (never truncated to LIMIT 200!)
-    const stmt = cashAcc?.account_id ? this.getAccountStatement(cashId, { limit: 50000, offset: 0 }) : null;
+    const stmt = cashAcc?.account_id
+      ? this.getAccountStatement(cashId, {
+          startDate: filter?.startDate,
+          endDate: filter?.endDate,
+          limit: 100000,
+          offset: 0,
+        })
+      : null;
     const cashInHandBalance = stmt ? stmt.closingBalance : 0;
 
     let totalCashSalesAndPos = 0;
@@ -891,9 +898,13 @@ export class BankingRepository {
     let totalCashPurchasesAndExpenses = 0;
     let totalCashPaymentOut = 0;
     let totalCashAdjustmentsOut = 0;
+    let inflowCount = 0;
+    let outflowCount = 0;
 
     if (stmt) {
       for (const e of stmt.entries) {
+        if (e.deposit_amount > 0) inflowCount++;
+        if (e.withdrawal_amount > 0) outflowCount++;
         if (e.adj_id) {
           if (e.deposit_amount > 0) totalCashAdjustmentsIn += e.deposit_amount;
           else totalCashAdjustmentsOut += e.withdrawal_amount;
@@ -945,6 +956,10 @@ export class BankingRepository {
     return {
       cashInHandBalance,
       openingCash: stmt?.openingBalance ?? 0,
+      periodOpeningBalance: stmt?.openingBeforeRange ?? stmt?.openingBalance ?? 0,
+      inflowCount,
+      outflowCount,
+      totalEntryCount: stmt?.totalCount ?? stmt?.entries.length ?? 0,
       totalCashSalesAndPos: roundMoney(totalCashSalesAndPos),
       totalCashPaymentIn: roundMoney(totalCashPaymentIn),
       totalCashAdjustmentsIn: roundMoney(totalCashAdjustmentsIn),

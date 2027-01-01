@@ -67,19 +67,19 @@ export function registerBankingIPC(): void {
     }
   });
 
-  ipcMain.handle('banking:get-cash-summary', async () => {
+  ipcMain.handle('banking:get-cash-summary', async (_event, filter?: { startDate?: string; endDate?: string }) => {
     try {
       const dbPath = getActiveDatabasePath();
       if (dbPath && readWorkerClient.isAvailable(dbPath)) {
         const summary = await readWorkerClient.run(
           dbPath,
           'banking:get-cash-summary',
-          {},
+          { filter },
           { channel: 'cash-summary' }
         );
         return { success: true, summary };
       }
-      const summary = bankingRepo.getCashRegisterSummary();
+      const summary = bankingRepo.getCashRegisterSummary(filter);
       return { success: true, summary };
     } catch (err: any) {
       if (isSupersededTaskError(err)) {

@@ -8,11 +8,31 @@ import {
   UnpaidInvoice,
 } from '../types/payment';
 
+export interface PaymentSummaryStats {
+  totalCount: number;
+  totalAmount: number;
+  todayAmount: number;
+  linkedToBillsAmount: number;
+  unlinkedAmount: number;
+  directAmount?: number;
+  indirectAmount?: number;
+}
+
+let latestPaymentsReqId = 0;
+let latestExpensesReqId = 0;
+const latestSummaryReqByType: Record<number, number> = { 3: 0, 4: 0, 7: 0 };
+
+function getPaymentWorkspaceEpoch(): number {
+  const raw = (globalThis as any).__BGS_WORKSPACE_EPOCH__;
+  return typeof raw === 'number' ? raw : 0;
+}
+
 interface PaymentState {
   payments: PaymentTransaction[];
   expenses: ExpenseTransaction[];
   expenseCategories: ExpenseCategory[];
   unpaidInvoices: UnpaidInvoice[];
+  summaryStatsByType: Partial<Record<3 | 4 | 7, PaymentSummaryStats>>;
   loading: boolean;
   error: string | null;
 
@@ -27,6 +47,16 @@ interface PaymentState {
 
   loadPayments: (filter?: any) => Promise<void>;
   loadExpenses: (filter?: any) => Promise<void>;
+  loadPaymentSummaryStats: (
+    txnType: 3 | 4 | 7,
+    filter?: {
+      start_date?: string;
+      end_date?: string;
+      party_id?: number;
+      search?: string;
+      category_name?: string;
+    }
+  ) => Promise<void>;
   loadExpenseCategories: () => Promise<void>;
   loadUnpaidInvoices: (partyId: number, direction: 'SALE' | 'PURCHASE' | 'ALL') => Promise<void>;
   linkPaymentToBills: (
@@ -46,6 +76,7 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
   expenses: [],
   expenseCategories: [],
   unpaidInvoices: [],
+  summaryStatsByType: {},
   loading: false,
   error: null,
 
@@ -58,9 +89,12 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
   setIsExpenseModalOpen: (open) => set({ isExpenseModalOpen: open }),
 
   loadPayments: async (filter?: any) => {
+    const reqId = ++latestPaymentsReqId;
+    const epochAtStart = getPaymentWorkspaceEpoch();
     set({ loading: true, error: null });
     try {
       const res = await window.api.listPayments(filter);
+      if (reqId !== latestPaymentsReqId || epochAtStart !== getPaymentWorkspaceEpoch()) return;
       if ((res as any)?.superseded) return;
       if (res.success && res.payments) {
         set({ payments: res.payments, loading: false });
@@ -68,21 +102,48 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
         set({ error: res.error, loading: false });
       }
     } catch (err: any) {
+      if (reqId !== latestPaymentsReqId || epochAtStart !== getPaymentWorkspaceEpoch()) return;
       if (err?.superseded || err?.name === 'SupersededTaskError') return;
       set({ error: err.message, loading: false });
     }
   },
 
   loadExpenses: async (filter?: any) => {
+    const reqId = ++latestExpensesReqId;
+    const epochAtStart = getPaymentWorkspaceEpoch();
     try {
       const res = await window.api.listExpenses(filter);
+      if (reqId !== latestExpensesReqId || epochAtStart !== getPaymentWorkspaceEpoch()) return;
       if ((res as any)?.superseded) return;
       if (res.success && res.expenses) {
         set({ expenses: res.expenses });
       }
     } catch (err: any) {
+      if (reqId !== latestExpensesReqId || epochAtStart !== getPaymentWorkspaceEpoch()) return;
       if (err?.superseded || err?.name === 'SupersededTaskError') return;
       console.error('[PaymentStore] loadExpenses error:', err);
+    }
+  },
+
+  loadPaymentSummaryStats: async (txnType, filter) => {
+    const reqId = (latestSummaryReqByType[txnType] = (latestSummaryReqByType[txnType] || 0) + 1);
+    const epochAtStart = getPaymentWorkspaceEpoch();
+    try {
+      const res = await window.api.getPaymentSummaryStats(txnType, filter);
+      if (reqId !== latestSummaryReqByType[txnType] || epochAtStart !== getPaymentWorkspaceEpoch()) return;
+      if ((res as any)?.superseded) return;
+      if (res.success && res.stats) {
+        set((state) => ({
+          summaryStatsByType: {
+            ...state.summaryStatsByType,
+            [txnType]: res.stats!,
+          },
+        }));
+      }
+    } catch (err: any) {
+      if (reqId !== latestSummaryReqByType[txnType] || epochAtStart !== getPaymentWorkspaceEpoch()) return;
+      if (err?.superseded || err?.name === 'SupersededTaskError') return;
+      console.error('[PaymentStore] loadPaymentSummaryStats error:', err);
     }
   },
 

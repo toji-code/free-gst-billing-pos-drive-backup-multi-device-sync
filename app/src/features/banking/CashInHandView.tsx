@@ -129,13 +129,13 @@ export const CashInHandView: React.FC = () => {
   useEffect(() => {
     setVisibleCashCount(100);
     loadAccounts();
-    loadCashSummary();
+    loadCashSummary({ startDate, endDate });
     loadAccountStatement(1, { startDate, endDate });
   }, [loadAccounts, loadCashSummary, loadAccountStatement, startDate, endDate]);
 
   useEffect(() => {
     const onChanged = () => {
-      loadCashSummary();
+      loadCashSummary({ startDate, endDate });
       loadAccountStatement(1, { startDate, endDate });
     };
     window.addEventListener('bgs:data-changed', onChanged);
@@ -143,34 +143,56 @@ export const CashInHandView: React.FC = () => {
   }, [loadCashSummary, loadAccountStatement, startDate, endDate]);
 
   const isCashStatementLoaded = accountStatement?.account.account_id === 1;
-  const cashBalance = isCashStatementLoaded
-    ? accountStatement.closingBalance
-    : (cashSummary?.cashInHandBalance ?? 0);
-  const totalInflow = isCashStatementLoaded ? accountStatement.totalDeposits : 0;
-  const totalOutflow = isCashStatementLoaded ? accountStatement.totalWithdrawals : 0;
+  const cashBalance = cashSummary?.cashInHandBalance ?? (isCashStatementLoaded ? accountStatement.closingBalance : 0);
+  const totalInflow =
+    cashSummary != null
+      ? Number(
+          (
+            (cashSummary.totalCashSalesAndPos || 0) +
+            (cashSummary.totalCashPaymentIn || 0) +
+            (cashSummary.totalCashAdjustmentsIn || 0)
+          ).toFixed(2)
+        )
+      : isCashStatementLoaded
+        ? accountStatement.totalDeposits
+        : 0;
+  const totalOutflow =
+    cashSummary != null
+      ? Number(
+          (
+            (cashSummary.totalCashPurchasesAndExpenses || 0) +
+            (cashSummary.totalCashPaymentOut || 0) +
+            (cashSummary.totalCashAdjustmentsOut || 0)
+          ).toFixed(2)
+        )
+      : isCashStatementLoaded
+        ? accountStatement.totalWithdrawals
+        : 0;
   const netCashFlow = totalInflow - totalOutflow;
 
   const periodStats = useMemo(() => {
     const entries = isCashStatementLoaded ? accountStatement.entries : [];
-    const inCount = entries.filter((e) => e.deposit_amount > 0).length;
-    const outCount = entries.filter((e) => e.withdrawal_amount > 0).length;
+    const inCount =
+      cashSummary?.inflowCount != null
+        ? cashSummary.inflowCount
+        : entries.filter((e) => e.deposit_amount > 0).length;
+    const outCount =
+      cashSummary?.outflowCount != null
+        ? cashSummary.outflowCount
+        : entries.filter((e) => e.withdrawal_amount > 0).length;
+    const totalCount =
+      cashSummary?.totalEntryCount != null ? cashSummary.totalEntryCount : entries.length;
     const periodOpeningBalance =
-      entries.length > 0
-        ? Number(
-            (
-              entries[entries.length - 1].running_balance -
-              entries[entries.length - 1].deposit_amount +
-              entries[entries.length - 1].withdrawal_amount
-            ).toFixed(2)
-          )
-        : Number((accountStatement?.openingBalance ?? cashBalance).toFixed(2));
+      cashSummary?.periodOpeningBalance != null
+        ? Number(cashSummary.periodOpeningBalance.toFixed(2))
+        : Number((cashSummary?.openingCash ?? accountStatement?.openingBalance ?? cashBalance).toFixed(2));
     return {
-      totalCount: entries.length,
+      totalCount,
       inCount,
       outCount,
       periodOpeningBalance,
     };
-  }, [isCashStatementLoaded, accountStatement, cashBalance]);
+  }, [isCashStatementLoaded, accountStatement, cashSummary, cashBalance]);
 
   const filteredEntries = useMemo(() => {
     const raw = isCashStatementLoaded ? accountStatement.entries : [];
@@ -208,7 +230,7 @@ export const CashInHandView: React.FC = () => {
     if (ok) {
       setIsAdjustOpen(false);
       setEditingAdjId(null);
-      await Promise.all([loadCashSummary(), loadAccountStatement(1, { startDate, endDate })]);
+      await Promise.all([loadCashSummary({ startDate, endDate }), loadAccountStatement(1, { startDate, endDate })]);
     }
   };
 
@@ -299,7 +321,7 @@ export const CashInHandView: React.FC = () => {
         return;
       }
       await deleteCashAdjustment(entry.adj_id);
-      await Promise.all([loadCashSummary(), loadAccountStatement(1, { startDate, endDate })]);
+      await Promise.all([loadCashSummary({ startDate, endDate }), loadAccountStatement(1, { startDate, endDate })]);
       return;
     }
 
@@ -323,7 +345,7 @@ export const CashInHandView: React.FC = () => {
     }
 
     if (ok) {
-      await Promise.all([loadAccounts(), loadCashSummary(), loadAccountStatement(1, { startDate, endDate })]);
+      await Promise.all([loadAccounts(), loadCashSummary({ startDate, endDate }), loadAccountStatement(1, { startDate, endDate })]);
       window.dispatchEvent(new CustomEvent('bgs:data-changed'));
     }
   };
@@ -605,50 +627,50 @@ export const CashInHandView: React.FC = () => {
               Cash Reconciliation:
             </span>
             <span className="text-muted-foreground">
-              Opening Cash:{' '}
+              Period Opening:{' '}
               <strong className="font-mono text-foreground">
-                {getActiveCurrencySymbol()}{(cashSummary.openingCash || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+                {getActiveCurrencySymbol()}{periodStats.periodOpeningBalance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </strong>
             </span>
             <span className="text-emerald-600 dark:text-emerald-400">
               + Cash Sales/POS:{' '}
               <strong className="font-mono">
-                {getActiveCurrencySymbol()}{(cashSummary.totalCashSalesAndPos || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashSalesAndPos || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </strong>
             </span>
             <span className="text-emerald-600 dark:text-emerald-400">
               + Cash Payment-In:{' '}
               <strong className="font-mono">
-                {getActiveCurrencySymbol()}{(cashSummary.totalCashPaymentIn || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashPaymentIn || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </strong>
             </span>
             <span className="text-emerald-600 dark:text-emerald-400">
               + Cash Adj(+):{' '}
               <strong className="font-mono">
-                {getActiveCurrencySymbol()}{(cashSummary.totalCashAdjustmentsIn || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashAdjustmentsIn || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </strong>
             </span>
             <span className="text-rose-500">
               − Purchases/Exp:{' '}
               <strong className="font-mono">
-                {getActiveCurrencySymbol()}{(cashSummary.totalCashPurchasesAndExpenses || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashPurchasesAndExpenses || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </strong>
             </span>
             <span className="text-rose-500">
               − Payment-Out:{' '}
               <strong className="font-mono">
-                {getActiveCurrencySymbol()}{(cashSummary.totalCashPaymentOut || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashPaymentOut || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </strong>
             </span>
             <span className="text-rose-500">
               − Cash Adj(-):{' '}
               <strong className="font-mono">
-                {getActiveCurrencySymbol()}{(cashSummary.totalCashAdjustmentsOut || 0).toLocaleString(getBaseCurrencyMeta().locale)}
+                {getActiveCurrencySymbol()}{(cashSummary.totalCashAdjustmentsOut || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
               </strong>
             </span>
           </div>
           <span className="font-mono font-black text-xs text-foreground">
-            = {getActiveCurrencySymbol()}{cashBalance.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
+            = {getActiveCurrencySymbol()}{(periodStats.periodOpeningBalance + netCashFlow).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
           </span>
         </div>
       )}

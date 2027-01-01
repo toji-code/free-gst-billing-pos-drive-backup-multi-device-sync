@@ -1,5 +1,6 @@
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { addMoney, pctOf, roundMoney, subMoney } from '../../../src/utils/money';
+import { SQL_ACTIVE_TXN, SQL_TXN_TOTAL } from '../accounting-metrics';
 import {
   CreatePaymentInput,
   CreatePaymentSchema,
@@ -942,6 +943,125 @@ export class PaymentRepository {
     });
   }
 
+  /**
+   * Full-period SQL summary KPIs for Payment-In (3), Payment-Out (4), or Expenses (7).
+   * ZERO LIMIT cap — always computes across 100% of matching rows plus bidirectional kb_linked_transactions.
+   */
+  public getPaymentSummaryStats(
+    txnType: 3 | 4 | 7,
+    filter?: {
+      start_date?: string;
+      end_date?: string;
+      party_id?: number;
+      search?: string;
+      category_name?: string;
+    }
+  ): {
+    totalCount: number;
+    totalAmount: number;
+    todayAmount: number;
+    linkedToBillsAmount: number;
+    unlinkedAmount: number;
+    directAmount?: number;
+    indirectAmount?: number;
+  } {
+    const conn = this.getConn();
+    const where: string[] = [`t.txn_type = ?`, SQL_ACTIVE_TXN('t')];
+    const params: any[] = [txnType];
+    if (filter?.start_date) {
+      where.push('SUBSTR(t.txn_date, 1, 10) >= ?');
+      params.push(filter.start_date);
+    }
+    if (filter?.end_date) {
+      where.push('SUBSTR(t.txn_date, 1, 10) <= ?');
+      params.push(filter.end_date);
+    }
+    if (filter?.party_id) {
+      where.push('t.txn_name_id = ?');
+      params.push(filter.party_id);
+    }
+    if (txnType === 7 && filter?.category_name && filter.category_name !== 'ALL') {
+      where.push('c.category_name = ?');
+      params.push(filter.category_name);
+    }
+    if (filter?.search && filter.search.trim()) {
+      const s = `%${filter.search.trim()}%`;
+      if (txnType === 7) {
+        where.push(
+          `(t.txn_ref_number_char LIKE ? OR COALESCE(c.category_name, '') LIKE ? OR COALESCE(t.txn_description, '') LIKE ?)`
+        );
+        params.push(s, s, s);
+      } else {
+        where.push(
+          `(t.txn_ref_number_char LIKE ? OR EXISTS (SELECT 1 FROM kb_names n WHERE n.name_id = t.txn_name_id AND n.full_name LIKE ?))`
+        );
+        params.push(s, s);
+      }
+    }
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const totalExpr = SQL_TXN_TOTAL('t');
+
+    if (txnType === 7) {
+      const isDirectExpr = `(LOWER(COALESCE(c.category_name, '')) LIKE '%freight%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%packing%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%wages%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%direct%')`;
+      const expRow = conn
+        .prepare(`
+          SELECT COUNT(t.txn_id) AS total_count,
+                 COALESCE(SUM(${totalExpr}), 0) AS total_amount,
+                 COALESCE(SUM(CASE WHEN SUBSTR(t.txn_date, 1, 10) = ? THEN ${totalExpr} ELSE 0 END), 0) AS today_amount,
+                 COALESCE(SUM(CASE WHEN ${isDirectExpr} THEN ${totalExpr} ELSE 0 END), 0) AS direct_amount,
+                 COALESCE(SUM(CASE WHEN NOT ${isDirectExpr} THEN ${totalExpr} ELSE 0 END), 0) AS indirect_amount
+          FROM kb_transactions t
+          LEFT JOIN kb_expense_categories c ON t.expense_category_id = c.category_id
+          WHERE ${where.join(' AND ')}
+        `)
+        .get(todayStr, ...params) as any;
+      const totalAmount = roundMoney(expRow?.total_amount || 0);
+      return {
+        totalCount: Number(expRow?.total_count || 0),
+        totalAmount,
+        todayAmount: roundMoney(expRow?.today_amount || 0),
+        linkedToBillsAmount: 0,
+        unlinkedAmount: totalAmount,
+        directAmount: roundMoney(expRow?.direct_amount || 0),
+        indirectAmount: roundMoney(expRow?.indirect_amount || 0),
+      };
+    }
+
+    const totalsRow = conn
+      .prepare(`
+        SELECT COUNT(t.txn_id) AS total_count,
+               COALESCE(SUM(${totalExpr}), 0) AS total_amount,
+               COALESCE(SUM(CASE WHEN SUBSTR(t.txn_date, 1, 10) = ? THEN ${totalExpr} ELSE 0 END), 0) AS today_amount
+        FROM kb_transactions t
+        WHERE ${where.join(' AND ')}
+      `)
+      .get(todayStr, ...params) as any;
+
+    const linkRow = conn
+      .prepare(`
+        SELECT COALESCE(SUM(l.linked_amount), 0) AS linked_total
+        FROM kb_linked_transactions l
+        WHERE EXISTS (
+          SELECT 1 FROM kb_transactions t
+          WHERE ${where.join(' AND ')}
+            AND (l.source_txn_id = t.txn_id OR l.target_txn_id = t.txn_id)
+        )
+      `)
+      .get(...params) as any;
+    const linkedToBillsAmount = roundMoney(linkRow?.linked_total || 0);
+
+    const totalAmount = roundMoney(totalsRow?.total_amount || 0);
+    return {
+      totalCount: Number(totalsRow?.total_count || 0),
+      totalAmount,
+      todayAmount: roundMoney(totalsRow?.today_amount || 0),
+      linkedToBillsAmount,
+      unlinkedAmount: Math.max(0, roundMoney(subMoney(totalAmount, linkedToBillsAmount))),
+    };
+  }
+
   public listPayments(filter?: { txn_type?: number; party_id?: number; start_date?: string; end_date?: string }): PaymentTransaction[] {
     const conn = this.getConn();
     const where: string[] = [
@@ -960,11 +1080,11 @@ export class PaymentRepository {
       params.push(filter.party_id);
     }
     if (filter?.start_date) {
-      where.push('t.txn_date >= ?');
+      where.push('SUBSTR(t.txn_date, 1, 10) >= ?');
       params.push(filter.start_date);
     }
     if (filter?.end_date) {
-      where.push('t.txn_date <= ?');
+      where.push('SUBSTR(t.txn_date, 1, 10) <= ?');
       params.push(filter.end_date);
     }
 
@@ -1008,31 +1128,50 @@ export class PaymentRepository {
     const rows = conn.prepare(query).all(...params) as any[];
     if (rows.length === 0) return [];
 
-    // Single batch query for allocated invoices (eliminates N+1 query per payment)
+    // Single batch query for allocated invoices — checks BOTH directions (source_txn_id & target_txn_id)
+    // so reversed Vyapar kb_txn_links (2->4 or 1->3) are ALWAYS resolved without dropping any link!
     const linksByPayment = new Map<number, Array<{ invoice_txn_id: number; invoice_ref: string; allocated_amount: number }>>();
+    const seenLinkIds = new Set<number>();
     try {
       const ids = rows.map((r) => Number(r.txn_id)).filter((id) => Number.isFinite(id) && id > 0);
+      const idSet = new Set<number>(ids);
       const chunkSize = 400;
       for (let i = 0; i < ids.length; i += chunkSize) {
         const chunk = ids.slice(i, i + chunkSize);
         const placeholders = chunk.map(() => '?').join(',');
         const linkRows = conn
           .prepare(`
-            SELECT l.source_txn_id as payment_txn_id,
-                   l.target_txn_id as invoice_txn_id,
+            SELECT l.link_id,
+                   l.source_txn_id,
+                   l.target_txn_id,
                    l.linked_amount as allocated_amount,
-                   inv.txn_ref_number_char as invoice_ref
+                   s.txn_type as src_type,
+                   t.txn_type as tgt_type,
+                   s.txn_ref_number_char as src_ref,
+                   t.txn_ref_number_char as tgt_ref
             FROM kb_linked_transactions l
-            LEFT JOIN kb_transactions inv ON l.target_txn_id = inv.txn_id
+            LEFT JOIN kb_transactions s ON l.source_txn_id = s.txn_id
+            LEFT JOIN kb_transactions t ON l.target_txn_id = t.txn_id
             WHERE l.source_txn_id IN (${placeholders})
+               OR l.target_txn_id IN (${placeholders})
           `)
-          .all(...chunk) as any[];
+          .all(...chunk, ...chunk) as any[];
         for (const lr of linkRows) {
-          const pId = Number(lr.payment_txn_id);
+          const linkId = Number(lr.link_id || 0);
+          if (linkId > 0) {
+            if (seenLinkIds.has(linkId)) continue;
+            seenLinkIds.add(linkId);
+          }
+          const srcId = Number(lr.source_txn_id);
+          const tgtId = Number(lr.target_txn_id);
+          const srcIsPay = idSet.has(srcId) && (Number(lr.src_type) === 3 || Number(lr.src_type) === 4);
+          const pId = srcIsPay ? srcId : tgtId;
+          const invId = srcIsPay ? tgtId : srcId;
+          const invRef = (srcIsPay ? lr.tgt_ref : lr.src_ref) || `INV-${invId}`;
           const list = linksByPayment.get(pId) || [];
           list.push({
-            invoice_txn_id: Number(lr.invoice_txn_id),
-            invoice_ref: lr.invoice_ref || `INV-${lr.invoice_txn_id}`,
+            invoice_txn_id: invId,
+            invoice_ref: invRef,
             allocated_amount: Number(lr.allocated_amount || 0),
           });
           linksByPayment.set(pId, list);
@@ -1076,11 +1215,11 @@ export class PaymentRepository {
       params.push(filter.category_id);
     }
     if (filter?.start_date) {
-      where.push('t.txn_date >= ?');
+      where.push('SUBSTR(t.txn_date, 1, 10) >= ?');
       params.push(filter.start_date);
     }
     if (filter?.end_date) {
-      where.push('t.txn_date <= ?');
+      where.push('SUBSTR(t.txn_date, 1, 10) <= ?');
       params.push(filter.end_date);
     }
 
