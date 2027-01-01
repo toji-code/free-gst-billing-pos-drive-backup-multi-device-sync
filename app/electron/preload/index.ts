@@ -304,6 +304,10 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('migration:verifyBackup', backupIdOrPath, passphrase),
   openBackupFolder: (filePath?: string) =>
     ipcRenderer.invoke('migration:openBackupFolder', filePath),
+  getBackupDirectory: () => ipcRenderer.invoke('backup:getDirectory'),
+  chooseBackupDirectory: () => ipcRenderer.invoke('backup:chooseDirectory'),
+  resetBackupDirectory: () => ipcRenderer.invoke('backup:resetDirectory'),
+  saveBackupAsDialog: (format?: 'sqlite' | 'bgs') => ipcRenderer.invoke('backup:saveAsDialog', format),
 
   // Utilities, Diagnostics & Year-End APIs
   getRecycleBin: () => ipcRenderer.invoke('utilities:getRecycleBin'),

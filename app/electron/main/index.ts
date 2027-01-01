@@ -605,10 +605,11 @@ app.whenReady().then(async () => {
         shouldRunScheduledBackup(settings, now, 'local')
       ) {
         console.log('[AutoBackup] Running scheduled Local encrypted backup...');
+        const effectiveLocalDir = settings.localBackupDir || companyManager.getCustomBackupsDir() || undefined;
         await BackupVaultService.createEncryptedBackup(
           {
             passphrase: 'bgs-auto-local-vault',
-            customDestDir: settings.localBackupDir || undefined,
+            customDestDir: effectiveLocalDir,
             notes: `Scheduled Auto Backup (${settings.backupFrequency})`,
           },
           companyManager

@@ -525,13 +525,48 @@ export interface ElectronAPI {
     error?: string;
   }>;
   openBackupFolder: (filePath?: string) => Promise<{ success: boolean; error?: string }>;
+  getBackupDirectory: () => Promise<{
+    success: boolean;
+    directory: string;
+    defaultDirectory: string;
+    isCustom: boolean;
+    writable: boolean;
+    exists: boolean;
+    warning?: string;
+    error?: string;
+  }>;
+  chooseBackupDirectory: () => Promise<{
+    success: boolean;
+    canceled?: boolean;
+    directory?: string;
+    defaultDirectory?: string;
+    isCustom?: boolean;
+    writable?: boolean;
+    exists?: boolean;
+    error?: string;
+  }>;
+  resetBackupDirectory: () => Promise<{
+    success: boolean;
+    directory?: string;
+    defaultDirectory?: string;
+    isCustom?: boolean;
+    error?: string;
+  }>;
+  saveBackupAsDialog: (format?: 'sqlite' | 'bgs') => Promise<{
+    success: boolean;
+    canceled?: boolean;
+    filePath?: string;
+    sizeBytes?: number;
+    checksumSha256?: string;
+    error?: string;
+  }>;
 
   // Utilities, Diagnostics & Year-End APIs
   getRecycleBin: () => Promise<{ success: boolean; data?: { transactions: any[]; items: any[]; parties: any[] }; error?: string }>;
   restoreFromRecycleBin: (entityType: 'transaction' | 'item' | 'party', id: number) => Promise<{ success: boolean; error?: string }>;
   purgeFromRecycleBin: (entityType: 'transaction' | 'item' | 'party', id: number) => Promise<{ success: boolean; error?: string }>;
   verifyData: () => Promise<{ success: boolean; report?: any; error?: string }>;
-  autoFixDataIssues: () => Promise<{ success: boolean; fixed_negative_stock?: number; reconciled_warehouse_items?: number; removed_orphan_lines?: number; reconciled_party_balances?: number; fixed_hsn?: number; error?: string }>;
+  autoFixDataIssues: () => Promise<{ success: boolean; fixed_negative_stock?: number; reconciled_warehouse_items?: number; removed_orphan_lines?: number; reconciled_party_balances?: number; fixed_hsn?: number; synced_batches?: number; cleaned_cheque_stubs?: number; normalized_links?: number; error?: string }>;
   closeFinancialYear: (
     closingDate: string,
     options?: { resetVoucherSequences?: boolean; lockClosedBooks?: boolean; nextFyLabel?: string }

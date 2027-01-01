@@ -186,10 +186,20 @@ export const BackupRecoveryHubView: React.FC = () => {
 
   const loadLocalBackups = useCallback(async () => {
     try {
-      const res = await window.api.listBackupVersions();
+      const [res, dirInfo] = await Promise.all([
+        window.api.listBackupVersions(),
+        window.api.getBackupDirectory ? window.api.getBackupDirectory() : Promise.resolve(null),
+      ]);
       if (res.success) {
         setLocalBackups(res.backups || []);
         if (res.backupsDir) setBackupsDir(res.backupsDir);
+      }
+      if (dirInfo && dirInfo.success) {
+        setBackupsDir(dirInfo.directory);
+        setCustomBackupFolder(dirInfo.isCustom ? dirInfo.directory : '');
+        if (dirInfo.warning) {
+          setActionMessage({ type: 'error', text: dirInfo.warning });
+        }
       }
     } catch (err) {
       console.error('[BackupRecoveryHub] local list error:', err);
@@ -419,10 +429,34 @@ export const BackupRecoveryHubView: React.FC = () => {
   };
 
   const handlePickCustomFolder = async () => {
+    if (window.api.chooseBackupDirectory) {
+      const res = await window.api.chooseBackupDirectory();
+      if (res.canceled) return;
+      if (res.success && res.directory) {
+        setCustomBackupFolder(res.directory);
+        setBackupsDir(res.directory);
+        setActionMessage({ type: 'success', text: `Backup storage folder updated to: ${res.directory}` });
+        await loadLocalBackups();
+      } else {
+        setActionMessage({ type: 'error', text: res.error || 'Selected folder is not writable — please choose another location.' });
+      }
+      return;
+    }
     const dirRes = await window.api.openDirDialog();
     if (!dirRes.canceled && dirRes.filePaths[0]) {
       setCustomBackupFolder(dirRes.filePaths[0]);
       await handleUpdateSchedule({ localBackupDir: dirRes.filePaths[0] });
+    }
+  };
+
+  const handleResetBackupFolder = async () => {
+    if (!window.api.resetBackupDirectory) return;
+    const res = await window.api.resetBackupDirectory();
+    if (res.success && res.directory) {
+      setCustomBackupFolder('');
+      setBackupsDir(res.directory);
+      setActionMessage({ type: 'success', text: `Reset backup storage folder to default: ${res.directory}` });
+      await loadLocalBackups();
     }
   };
 
@@ -667,8 +701,17 @@ export const BackupRecoveryHubView: React.FC = () => {
               {localBackups.length} Snapshots ({formatBytes(totalLocalBytes)})
             </span>
           </div>
-          <div className="text-[11px] font-mono text-muted-foreground truncate" title={backupsDir}>
-            Vault Path: {backupsDir || 'Default App Backups Folder'}
+          <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
+            <span className="truncate" title={backupsDir}>
+              Vault Path: {backupsDir || 'Default App Backups Folder'}
+            </span>
+            <span className={`shrink-0 text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${
+              customBackupFolder
+                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                : 'bg-secondary text-muted-foreground border-border'
+            }`}>
+              {customBackupFolder ? 'Custom' : 'Default'}
+            </span>
           </div>
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
             <span>Last Local Snapshot: {lastLocalTime}</span>
@@ -1045,9 +1088,14 @@ export const BackupRecoveryHubView: React.FC = () => {
                       value={customBackupFolder || backupsDir || 'Default Backups Folder'}
                       className="flex-1 px-2.5 py-1.5 rounded-xl bg-secondary/40 border border-border text-[11px] font-mono truncate"
                     />
-                    <Button variant="outline" size="sm" onClick={handlePickCustomFolder}>
-                      Folder
+                    <Button variant="outline" size="sm" onClick={() => void handlePickCustomFolder()}>
+                      Browse Folder...
                     </Button>
+                    {customBackupFolder && (
+                      <Button variant="ghost" size="sm" onClick={() => void handleResetBackupFolder()} title="Reset to default AppData backup folder">
+                        Reset
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>

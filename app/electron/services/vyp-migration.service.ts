@@ -540,6 +540,7 @@ export class VypMigrationService {
             const isCleanCompany = conflictMode === 'clean_company';
             const partyIdMap = new Map<number, number>();
             const expenseCategoryIdMap = new Map<number, number>();
+            const pureExpenseHeadIds = new Set<number>();
             let fallbackExpenseCatId = 1;
             const itemIdMap = new Map<number, number>();
             const itemNameBySrcId = new Map<number, string>();
@@ -895,17 +896,39 @@ export class VypMigrationService {
                   }
                 }
 
-  const srcItemDefaults = new Map<number, { unitId: number | null; taxId: number | null }>();
+  const srcItemDefaults = new Map<number, { unitId: number | null; taxId: number | null; hsn: string }>();
   if (tableExists(sourceDb, 'kb_items')) {
-    const defRows = getAll(sourceDb, 'SELECT item_id, base_unit_id, item_tax_id FROM kb_items');
+    const defRows = getAll(sourceDb, 'SELECT item_id, base_unit_id, item_tax_id, item_hsn_sac_code FROM kb_items');
     for (const dr of defRows) {
       const iid = Number(dr.item_id);
       if (iid > 0) {
         srcItemDefaults.set(iid, {
           unitId: dr.base_unit_id != null ? Number(dr.base_unit_id) : null,
           taxId: dr.item_tax_id != null ? Number(dr.item_tax_id) : null,
+          hsn: String(dr.item_hsn_sac_code || '').trim(),
         });
       }
+    }
+  }
+
+  // Preload Vyapar terms_and_conditions & tnc_txn_type_mapping so invoices & Print Settings inherit them
+  const tncTextById = new Map<number, string>();
+  const defaultTncByTxnType = new Map<number, string>();
+  if (tableExists(sourceDb, 'terms_and_conditions')) {
+    try {
+      for (const tr of getAll(sourceDb, 'SELECT tnc_id, description, is_active FROM terms_and_conditions')) {
+        const desc = String(tr.description || '').trim();
+        if (desc) tncTextById.set(Number(tr.tnc_id), desc);
+      }
+      if (tableExists(sourceDb, 'tnc_txn_type_mapping')) {
+        for (const tm of getAll(sourceDb, 'SELECT tnc_id, txn_type, is_default FROM tnc_txn_type_mapping ORDER BY is_default DESC, id ASC')) {
+          const tt = Number(tm.txn_type);
+          const txt = tncTextById.get(Number(tm.tnc_id));
+          if (txt && !defaultTncByTxnType.has(tt)) defaultTncByTxnType.set(tt, txt);
+        }
+      }
+    } catch {
+      // non-fatal
     }
   }
 
@@ -927,6 +950,27 @@ export class VypMigrationService {
       }
     }
   }
+
+                // 2B. Import Party Groups BEFORE kb_names so partyGroupIdMap remaps all 996+ parties accurately
+                if (selections.parties && tableExists(sourceDb, 'kb_party_groups') && tableExists(targetConn, 'kb_party_groups')) {
+                  try {
+                    const pgRows = getAll(sourceDb, 'SELECT * FROM kb_party_groups');
+                    for (const r of pgRows) {
+                      const gName = String(r.party_group_name || r.group_name || '').trim();
+                      if (!gName) continue;
+                      const srcGid = Number(r.party_group_id ?? r.group_id);
+                      const ex = targetConn.prepare('SELECT group_id FROM kb_party_groups WHERE LOWER(TRIM(group_name)) = LOWER(TRIM(?)) LIMIT 1').get(gName) as { group_id: number } | undefined;
+                      if (ex) {
+                        partyGroupIdMap.set(srcGid, Number(ex.group_id));
+                      } else {
+                        const res = targetConn.prepare('INSERT INTO kb_party_groups (group_name, group_description) VALUES (?, ?)').run(gName, r.group_description || '');
+                        partyGroupIdMap.set(srcGid, Number(res.lastInsertRowid));
+                      }
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
 
                 // 3. Parties (kb_names) with Carry-Forward Balances
                 if (selections.parties && tableExists(sourceDb, 'kb_names')) {
@@ -986,15 +1030,33 @@ export class VypMigrationService {
                     };
                     fallbackExpenseCatId = ensureExpCat('General / Operating Expenses');
                     const srcExpNames = new Set<number>();
+                    const srcNonExpPartyIds = new Set<number>();
                     if (tableExists(sourceDb, 'kb_transactions')) {
-                      for (const er of getAll(sourceDb, 'SELECT DISTINCT txn_name_id FROM kb_transactions WHERE txn_type = 7 AND txn_name_id IS NOT NULL')) {
-                        srcExpNames.add(Number(er.txn_name_id));
+                      const srcTxnCols = new Set(getAll(sourceDb, 'PRAGMA table_info(kb_transactions)').map((c: any) => String(c.name)));
+                      if (srcTxnCols.has('txn_category_id')) {
+                        for (const er of getAll(sourceDb, 'SELECT DISTINCT txn_category_id AS eid FROM kb_transactions WHERE txn_type = 7 AND txn_category_id IS NOT NULL')) {
+                          srcExpNames.add(Number(er.eid));
+                        }
+                      }
+                      for (const er of getAll(sourceDb, 'SELECT DISTINCT txn_name_id AS eid FROM kb_transactions WHERE txn_type = 7 AND txn_name_id IS NOT NULL')) {
+                        srcExpNames.add(Number(er.eid));
+                      }
+                      for (const nr of getAll(sourceDb, 'SELECT DISTINCT txn_name_id AS pid FROM kb_transactions WHERE txn_type != 7 AND txn_name_id IS NOT NULL')) {
+                        srcNonExpPartyIds.add(Number(nr.pid));
+                      }
+                    }
+                    if (tableExists(sourceDb, 'kb_party_item_rate')) {
+                      for (const rr of getAll(sourceDb, 'SELECT DISTINCT party_item_rate_party_id AS pid FROM kb_party_item_rate WHERE party_item_rate_party_id IS NOT NULL')) {
+                        srcNonExpPartyIds.add(Number(rr.pid));
                       }
                     }
                     for (const p of parties) {
                       const pid = Number(p.name_id);
                       if (Number(p.name_type) === 4 || srcExpNames.has(pid)) {
                         expenseCategoryIdMap.set(pid, ensureExpCat(String(p.full_name || 'General / Operating Expenses')));
+                        if (!srcNonExpPartyIds.has(pid)) {
+                          pureExpenseHeadIds.add(pid);
+                        }
                       }
                     }
                   } catch {
@@ -1018,6 +1080,12 @@ export class VypMigrationService {
                             ? partyOpeningFromTxns.get(Number(p.name_id)) ?? 0
                             : effectiveBal;
 
+                    const mappedPartyGroupId =
+                      p.name_group_id != null && partyGroupIdMap.has(Number(p.name_group_id))
+                        ? partyGroupIdMap.get(Number(p.name_group_id))!
+                        : 1;
+                    const resolvedNameType = pureExpenseHeadIds.has(Number(p.name_id)) ? 4 : (p.name_type ?? 1);
+
                     if (!isCleanCompany) {
                       const existing = targetConn
                         .prepare(`
@@ -1027,7 +1095,7 @@ export class VypMigrationService {
                              OR (? != '' AND TRIM(phone_number) = TRIM(?))
                           LIMIT 1
                         `)
-                        .get(fullName, Number(p.name_type ?? 1), gstinVal, gstinVal, phoneVal, phoneVal) as { name_id: number } | undefined;
+                        .get(fullName, Number(resolvedNameType), gstinVal, gstinVal, phoneVal, phoneVal) as { name_id: number } | undefined;
 
                       if (existing) {
                         partyIdMap.set(Number(p.name_id), existing.name_id);
@@ -1051,7 +1119,8 @@ export class VypMigrationService {
                                 opening_balance = ?,
                                 opening_balance_type = ?,
                                 credit_limit = ?,
-                                credit_limit_enabled = ?
+                                credit_limit_enabled = ?,
+                                party_group_id = ?
                               WHERE name_id = ?
                             `)
                             .run(
@@ -1068,6 +1137,7 @@ export class VypMigrationService {
                               openingBal < 0 ? 'to_pay' : 'to_receive',
                               Number(p.credit_limit) || 0,
                               Number(p.credit_limit) > 0 ? 1 : (p.credit_limit_enabled ?? 0),
+                              mappedPartyGroupId,
                               existing.name_id
                             );
                           stats.updatedCount++;
@@ -1082,8 +1152,8 @@ export class VypMigrationService {
                           name_id, full_name, phone_number, email, amount, name_gstin_number,
                           name_state, address, pincode, name_shipping_address, name_shipping_pincode,
                           name_type, name_is_active, credit_limit, credit_limit_enabled,
-                          opening_balance, opening_balance_type, gst_type
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          opening_balance, opening_balance_type, gst_type, party_group_id
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                       `)
                       .run(
                         isCleanCompany ? p.name_id : null,
@@ -1097,13 +1167,14 @@ export class VypMigrationService {
                         resolvedPincode || null,
                         p.name_shipping_address || null,
                         p.name_shipping_pincode || null,
-                        p.name_type ?? 1,
+                        resolvedNameType,
                         p.name_is_active ?? 1,
                         Number(p.credit_limit) || 0,
                         Number(p.credit_limit) > 0 ? 1 : (p.credit_limit_enabled ?? 0),
                         Math.abs(openingBal),
                         openingBal < 0 ? 'to_pay' : 'to_receive',
-                        gstinVal ? (p.gst_type || 'Registered') : (p.gst_type || 'Unregistered')
+                        gstinVal ? (p.gst_type || 'Registered') : (p.gst_type || 'Unregistered'),
+                        mappedPartyGroupId
                       );
                     const newId = isCleanCompany ? Number(p.name_id) : Number(ins.lastInsertRowid);
                     partyIdMap.set(Number(p.name_id), newId);
@@ -1774,10 +1845,20 @@ export class VypMigrationService {
                       }
                     }
 
+                    const rawExpKey =
+                      t.txn_category_id != null
+                        ? Number(t.txn_category_id)
+                        : (t.txn_name_id != null ? Number(t.txn_name_id) : null);
                     const mappedExpCatId =
                       txnTypeNum === 7
-                        ? (t.txn_name_id != null ? (expenseCategoryIdMap.get(Number(t.txn_name_id)) ?? fallbackExpenseCatId) : fallbackExpenseCatId)
+                        ? (rawExpKey != null ? (expenseCategoryIdMap.get(rawExpKey) ?? fallbackExpenseCatId) : fallbackExpenseCatId)
                         : null;
+                    const resolvedTxnTerms = String(
+                      t.txn_terms ||
+                        (t.tnc_id != null ? tncTextById.get(Number(t.tnc_id)) : '') ||
+                        defaultTncByTxnType.get(txnTypeNum) ||
+                        ''
+                    ).trim();
 
                     const insTxn = targetConn
                       .prepare(`
@@ -1839,7 +1920,7 @@ export class VypMigrationService {
                         mappedExpCatId,
                         t.txn_description || null,
                         t.txn_notes || '',
-                        t.txn_terms || ''
+                        resolvedTxnTerms
                       );
                     const newTxnId = isCleanCompany ? Number(t.txn_id) : Number(insTxn.lastInsertRowid);
                     txnIdMap.set(Number(t.txn_id), newTxnId);
@@ -1917,6 +1998,12 @@ export class VypMigrationService {
                         }
                       }
 
+                      const resolvedLineHsn = String(
+                        l.lineitem_hsn_sac_code ||
+                          l.hsn_sac_code ||
+                          srcItemDef?.hsn ||
+                          ''
+                      ).trim();
                       targetConn
                         .prepare(`
                           INSERT INTO kb_lineitems (
@@ -1926,8 +2013,8 @@ export class VypMigrationService {
                             lineitem_discount_amount, lineitem_discount_percent,
                             lineitem_unit_id, lineitem_tax_id, lineitem_mrp, lineitem_batch_number,
                             lineitem_expiry_date, lineitem_manufacturing_date, lineitem_serial_number,
-                            lineitem_free_quantity, lineitem_additional_cess
-                          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            lineitem_free_quantity, lineitem_additional_cess, lineitem_hsn_sac_code
+                          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         `)
                         .run(
                           isCleanCompany ? l.lineitem_id : null,
@@ -1953,7 +2040,8 @@ export class VypMigrationService {
                           l.lineitem_manufacturing_date || null,
                           l.lineitem_serial_number || null,
                           Number(l.lineitem_free_quantity) || 0,
-                          Number(l.lineitem_additional_cess) || 0
+                          Number(l.lineitem_additional_cess) || 0,
+                          resolvedLineHsn
                         );
                       stats.lineitems++;
                     }
@@ -2364,6 +2452,123 @@ export class VypMigrationService {
                   ]
                 );
 
+                // 6B.8B Sync Vyapar kb_item_stock_tracking (MRP / Batch / Expiry lots) -> live kb_item_batches
+                if (tableExists(targetConn, 'kb_item_stock_tracking') && tableExists(targetConn, 'kb_item_batches')) {
+                  try {
+                    const istRows = targetConn.prepare('SELECT * FROM kb_item_stock_tracking').all() as any[];
+                    const batchCheck = targetConn.prepare(
+                      'SELECT batch_id FROM kb_item_batches WHERE item_id = ? AND store_id = ? AND batch_number = ? LIMIT 1'
+                    );
+                    const batchIns = targetConn.prepare(
+                      `INSERT INTO kb_item_batches (
+                        item_id, store_id, batch_number, mfg_date, expiry_date, mrp, purchase_price, sale_price, available_qty, is_active
+                      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+                    );
+                    const markTrackBatch = targetConn.prepare('UPDATE kb_items SET track_batch = 1 WHERE item_id = ?');
+                    const getItemPrices = targetConn.prepare('SELECT item_purchase_unit_price, item_sale_unit_price FROM kb_items WHERE item_id = ?');
+                    const trackedIds = new Set<number>();
+                    for (const r of istRows) {
+                      const iid = Number(r.item_id);
+                      if (!iid) continue;
+                      const rawBatch = String(r.batch_number || '').trim();
+                      const rawExp = String(r.expiry_date || '').trim();
+                      const mrpVal = Number(r.mrp) || 0;
+                      if (!rawBatch && !rawExp && mrpVal <= 0) continue;
+                      const batchNum = rawBatch || (rawExp ? `EXP-${rawExp.slice(0, 10)}` : `MRP-${mrpVal}`);
+                      if (batchCheck.get(iid, defaultTargetStoreId, batchNum)) continue;
+                      const prices = getItemPrices.get(iid) as { item_purchase_unit_price?: number; item_sale_unit_price?: number } | undefined;
+                      if (!prices) continue;
+                      batchIns.run(
+                        iid,
+                        defaultTargetStoreId,
+                        batchNum,
+                        r.manufacturing_date ? String(r.manufacturing_date).slice(0, 10) : null,
+                        rawExp ? rawExp.slice(0, 10) : null,
+                        mrpVal,
+                        Number(prices.item_purchase_unit_price) || 0,
+                        Number(prices.item_sale_unit_price) || 0,
+                        Number(r.current_quantity) || 0
+                      );
+                      if (rawBatch || rawExp) trackedIds.add(iid);
+                    }
+                    for (const iid of trackedIds) markTrackBatch.run(iid);
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // 6B.8C Import Vyapar recycle_bin (strictly isolated with txn_status=4, is_deleted=1 — zero active/accounting leak!)
+                if (selections.historicalTransactions && historicalMode === 'full_history' && tableExists(sourceDb, 'recycle_bin') && tableExists(targetConn, 'kb_transactions')) {
+                  try {
+                    const rbRows = getAll(sourceDb, 'SELECT * FROM recycle_bin');
+                    const insRbTxn = targetConn.prepare(`
+                      INSERT INTO kb_transactions (
+                        txn_date_created, txn_date_modified, txn_name_id, txn_firm_id,
+                        txn_cash_amount, txn_balance_amount, txn_total_amount, txn_type, txn_sub_type,
+                        txn_date, txn_ref_number_char, txn_status, is_deleted, txn_description
+                      ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 4, 1, ?)
+                    `);
+                    const insRbLine = targetConn.prepare(`
+                      INSERT INTO kb_lineitems (
+                        lineitem_txn_id, item_id, item_name, quantity, priceperunit,
+                        total_amount, lineitem_tax_amount, lineitem_unit_id, lineitem_tax_id,
+                        lineitem_hsn_sac_code, is_deleted
+                      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                    `);
+                    for (const rb of rbRows) {
+                      let parsed: any = null;
+                      try {
+                        parsed = JSON.parse(String(rb.txn_data_json || ''));
+                      } catch {
+                        continue;
+                      }
+                      const kt = parsed?.kb_transaction;
+                      if (!kt) continue;
+                      const srcPid = kt.txn_name_id != null ? Number(kt.txn_name_id) : null;
+                      const mappedPid = srcPid && partyIdMap.has(srcPid) ? partyIdMap.get(srcPid)! : null;
+                      const cashA = round2(Number(kt.txn_cash_amount) || 0);
+                      const balA = round2(Number(kt.txn_balance_amount) || 0);
+                      const totA = round2(Number(kt.txn_total_amount) || (cashA + balA));
+                      const delDate = String(rb.txn_deleted_date || kt.txn_date_created || kt.txn_date || '').trim() || new Date().toISOString();
+                      const dOnly = normalizeDateStr(kt.txn_date || rb.txn_date || delDate);
+                      const res = insRbTxn.run(
+                        normalizeSqliteUtcIso(kt.txn_date_created) || delDate,
+                        delDate,
+                        mappedPid,
+                        cashA,
+                        balA,
+                        totA,
+                        Number(kt.txn_type ?? rb.txn_type ?? 1),
+                        Number(kt.txn_sub_type ?? 1),
+                        dOnly,
+                        String(kt.txn_ref_number_char || `RB-${rb.id}`).trim(),
+                        String(kt.txn_description || 'Imported from Vyapar Recycle Bin').trim()
+                      );
+                      const rbTxnId = Number(res.lastInsertRowid);
+                      const rbLines = Array.isArray(parsed?.kb_lineitems) ? parsed.kb_lineitems : [];
+                      for (const li of rbLines) {
+                        const sIid = li.item_id != null ? Number(li.item_id) : null;
+                        const mIid = sIid && itemIdMap.has(sIid) ? itemIdMap.get(sIid)! : null;
+                        const def = sIid ? srcItemDefaults.get(sIid) : undefined;
+                        insRbLine.run(
+                          rbTxnId,
+                          mIid,
+                          String(li.item_name || 'Deleted Item').trim(),
+                          Number(li.quantity) || 0,
+                          Number(li.priceperunit) || 0,
+                          Number(li.total_amount) || 0,
+                          Number(li.lineitem_tax_amount) || 0,
+                          unitIdMap.get(Number(li.lineitem_unit_id ?? def?.unitId ?? 1)) ?? 1,
+                          taxIdMap.get(Number(li.lineitem_tax_id ?? def?.taxId ?? 1)) ?? 1,
+                          String(li.lineitem_hsn_sac_code || def?.hsn || '').trim()
+                        );
+                      }
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
                 // 6B.9 Safe business-precision flags from kb_settings (never overwrite printer/sync/theme settings)
                 if (tableExists(sourceDb, 'kb_settings') && tableExists(targetConn, 'kb_settings')) {
                   try {
@@ -2389,6 +2594,33 @@ export class VypMigrationService {
                       const k = String(s.setting_key || '').trim();
                       if (SAFE_SETTING_KEYS.has(k) && s.setting_value != null) {
                         upsertSetting.run(`vyp_${k.toLowerCase()}`, String(s.setting_value));
+                      }
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+                }
+
+                // Seed default Terms & Conditions into kb_settings / print_config_v2 whenever Vyapar T&C exists
+                if (tableExists(targetConn, 'kb_settings') && defaultTncByTxnType.get(1)) {
+                  try {
+                    const saleDefaultTnc = defaultTncByTxnType.get(1)!;
+                    const upsertTnc = targetConn.prepare(
+                      `INSERT INTO kb_settings (setting_key, setting_value) VALUES (?, ?)
+                       ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+                    );
+                    upsertTnc.run('vyp_default_terms', saleDefaultTnc);
+                    const existingPrintCfgRow = targetConn
+                      .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'print_config_v2'")
+                      .get() as { setting_value?: string } | undefined;
+                    if (existingPrintCfgRow?.setting_value) {
+                      try {
+                        const parsedCfg = JSON.parse(existingPrintCfgRow.setting_value);
+                        if (!String(parsedCfg.defaultTerms || '').trim()) parsedCfg.defaultTerms = saleDefaultTnc;
+                        if (!String(parsedCfg.termsAndConditionsText || '').trim()) parsedCfg.termsAndConditionsText = saleDefaultTnc;
+                        upsertTnc.run('print_config_v2', JSON.stringify(parsedCfg));
+                      } catch {
+                        // non-fatal
                       }
                     }
                   } catch {

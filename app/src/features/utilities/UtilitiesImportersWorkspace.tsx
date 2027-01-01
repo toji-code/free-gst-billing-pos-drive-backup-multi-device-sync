@@ -1606,11 +1606,13 @@ export const ExportMastersAndDataWorkspace: React.FC<{
           onClick={async () => {
             setBusy(true);
             try {
-              const pathRes = await window.api.backupCompany();
-              if (pathRes) {
-                onFeedback('success', `Saved SQLite snapshot backup to: ${pathRes}`);
+              const res: any = await window.api.backupCompany();
+              if (res && typeof res === 'object' && res.success && res.backupPath) {
+                onFeedback('success', `Saved SQLite snapshot backup to: ${res.backupPath}`);
+              } else if (typeof res === 'string' && res.trim()) {
+                onFeedback('success', `Saved SQLite snapshot backup to: ${res}`);
               } else {
-                onFeedback('info', 'SQLite backup canceled or completed cleanly.');
+                onFeedback('error', res?.error || 'SQLite backup failed.');
               }
             } finally {
               setBusy(false);
@@ -1619,6 +1621,72 @@ export const ExportMastersAndDataWorkspace: React.FC<{
         >
           <Database className="w-4 h-4 mr-1.5" />
           Create Full SQLite File Backup
+        </Button>
+
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const res = await window.api.saveBackupAsDialog('sqlite');
+              if (res.canceled) return;
+              if (res.success && res.filePath) {
+                onFeedback('success', `Saved SQLite backup to: ${res.filePath}`);
+              } else {
+                onFeedback('error', res.error || 'Save As SQLite backup failed.');
+              }
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Save SQLite As...
+        </Button>
+
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const res = await window.api.saveBackupAsDialog('bgs');
+              if (res.canceled) return;
+              if (res.success && res.filePath) {
+                onFeedback('success', `Saved encrypted .bgs backup to: ${res.filePath}`);
+              } else {
+                onFeedback('error', res.error || 'Save As .bgs backup failed.');
+              }
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Save .bgs As...
+        </Button>
+
+        <Button
+          variant="ghost"
+          disabled={busy}
+          onClick={async () => {
+            const res = await window.api.chooseBackupDirectory();
+            if (res.canceled) return;
+            if (res.success && res.directory) {
+              onFeedback('success', `Default backup folder set to: ${res.directory}`);
+            } else {
+              onFeedback('error', res.error || 'Folder is not writable.');
+            }
+          }}
+        >
+          Choose Folder...
+        </Button>
+
+        <Button
+          variant="ghost"
+          disabled={busy}
+          onClick={() => void window.api.openBackupFolder()}
+        >
+          Open Folder
         </Button>
       </div>
     </div>

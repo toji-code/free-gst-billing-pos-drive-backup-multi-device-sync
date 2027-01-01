@@ -262,4 +262,100 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
       return { success: false, error: err.message };
     }
   });
+
+  // 6. Custom Backup Storage Directory & Save-As Dialog Handlers
+  ipcMain.handle('backup:getDirectory', async () => {
+    try {
+      return { success: true, ...companyManager.getBackupDirectoryInfo() };
+    } catch (err: any) {
+      return {
+        success: false,
+        directory: companyManager.getDefaultBackupsDir(),
+        defaultDirectory: companyManager.getDefaultBackupsDir(),
+        isCustom: false,
+        writable: false,
+        exists: false,
+        error: err.message,
+      };
+    }
+  });
+
+  ipcMain.handle('backup:chooseDirectory', async () => {
+    try {
+      const dlg = await dialog.showOpenDialog({
+        title: 'Select Backup Storage Folder',
+        defaultPath: companyManager.getBackupsDir(),
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (dlg.canceled || !dlg.filePaths?.[0]) {
+        return { success: false, canceled: true, ...companyManager.getBackupDirectoryInfo() };
+      }
+      const res = companyManager.setCustomBackupDirectory(dlg.filePaths[0]);
+      if (res.success) {
+        try {
+          const { SecureVaultService } = require('../services/secure-vault.service');
+          SecureVaultService.updateDriveBackupSettings({ localBackupDir: res.directory });
+        } catch {
+          // non-fatal
+        }
+      }
+      return res;
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('backup:resetDirectory', async () => {
+    try {
+      const res = companyManager.resetBackupDirectory();
+      try {
+        const { SecureVaultService } = require('../services/secure-vault.service');
+        SecureVaultService.updateDriveBackupSettings({ localBackupDir: '' });
+      } catch {
+        // non-fatal
+      }
+      return res;
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('backup:saveAsDialog', async (_, format: 'sqlite' | 'bgs' = 'sqlite') => {
+    try {
+      const active = companyManager.getActiveCompany();
+      const safeName = String(active?.name || 'Company').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const ext = format === 'bgs' ? 'bgs' : 'sqlite';
+      const defaultPath = path.join(companyManager.getBackupsDir(), `BACKUP_${safeName}_${stamp}.${ext}`);
+      const dlg = await dialog.showSaveDialog({
+        title: `Save ${ext.toUpperCase()} Backup As`,
+        defaultPath,
+        filters: [
+          ext === 'bgs'
+            ? { name: 'Encrypted BGS Backup (.bgs)', extensions: ['bgs'] }
+            : { name: 'SQLite Database Snapshot (.sqlite)', extensions: ['sqlite', 'db'] },
+        ],
+      });
+      if (dlg.canceled || !dlg.filePath) {
+        return { success: false, canceled: true };
+      }
+      if (format === 'bgs') {
+        const backup = await BackupVaultService.createEncryptedBackup(
+          {
+            passphrase: 'DefaultBGSBackupPassword2026',
+            format: 'bgs',
+            customDestDir: dlg.filePath,
+            notes: 'Manual BGS Save-As Snapshot',
+          },
+          companyManager
+        );
+        return { success: true, filePath: backup.filePath, sizeBytes: backup.sizeBytes, checksumSha256: backup.checksumSha256 };
+      }
+      const savedPath = await companyManager.backupActiveCompany(dlg.filePath);
+      const sizeBytes = fs.existsSync(savedPath) ? fs.statSync(savedPath).size : 0;
+      return { success: true, filePath: savedPath, sizeBytes };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
 }

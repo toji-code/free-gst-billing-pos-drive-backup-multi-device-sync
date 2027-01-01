@@ -266,7 +266,163 @@ export class CompanyManager {
   }
 
   public getBackupsDir(): string {
+    const custom = this.getCustomBackupsDir();
+    if (custom) {
+      try {
+        if (!fs.existsSync(custom)) fs.mkdirSync(custom, { recursive: true });
+        return custom;
+      } catch {
+        // Disconnected drive or read-only folder — fall back safely to default AppData folder
+      }
+    }
+    if (!fs.existsSync(this.backupsDir)) {
+      fs.mkdirSync(this.backupsDir, { recursive: true });
+    }
     return this.backupsDir;
+  }
+
+  public getDefaultBackupsDir(): string {
+    return this.backupsDir;
+  }
+
+  private getBackupConfigPath(): string {
+    return path.join(this.baseDir, 'backup-config.json');
+  }
+
+  public getCustomBackupsDir(): string {
+    try {
+      const cfgPath = this.getBackupConfigPath();
+      if (!fs.existsSync(cfgPath)) return '';
+      const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+      const dir = String(raw?.customBackupDirectory || '').trim();
+      return dir;
+    } catch {
+      return '';
+    }
+  }
+
+  private probeWritableDirectory(dirPath: string): { ok: boolean; exists: boolean; error?: string } {
+    const clean = String(dirPath || '').trim();
+    if (!clean) return { ok: false, exists: false, error: 'Folder path cannot be empty.' };
+    try {
+      const root = path.parse(path.resolve(clean)).root;
+      if (root && !fs.existsSync(root)) {
+        return { ok: false, exists: false, error: `Drive or mount point "${root}" is not connected.` };
+      }
+      if (!fs.existsSync(clean)) {
+        fs.mkdirSync(clean, { recursive: true });
+      }
+      const stat = fs.statSync(clean);
+      if (!stat.isDirectory()) {
+        return { ok: false, exists: false, error: 'Selected path is not a folder.' };
+      }
+      const probe = path.join(clean, `.bgs-write-probe-${process.pid}-${Date.now()}.tmp`);
+      fs.writeFileSync(probe, 'ok', 'utf-8');
+      fs.unlinkSync(probe);
+      return { ok: true, exists: true };
+    } catch (err: any) {
+      return {
+        ok: false,
+        exists: fs.existsSync(clean),
+        error: `Selected folder is not writable — please choose another location. (${err?.code || err?.message || 'Permission denied'})`,
+      };
+    }
+  }
+
+  public getBackupDirectoryInfo(): {
+    directory: string;
+    defaultDirectory: string;
+    isCustom: boolean;
+    writable: boolean;
+    exists: boolean;
+    warning?: string;
+  } {
+    const custom = this.getCustomBackupsDir();
+    if (custom) {
+      const probe = this.probeWritableDirectory(custom);
+      if (probe.ok) {
+        return {
+          directory: custom,
+          defaultDirectory: this.backupsDir,
+          isCustom: true,
+          writable: true,
+          exists: true,
+        };
+      }
+      return {
+        directory: this.backupsDir,
+        defaultDirectory: this.backupsDir,
+        isCustom: false,
+        writable: true,
+        exists: fs.existsSync(this.backupsDir),
+        warning: `Custom backup folder "${custom}" unavailable (${probe.error}). Falling back to default folder.`,
+      };
+    }
+    return {
+      directory: this.backupsDir,
+      defaultDirectory: this.backupsDir,
+      isCustom: false,
+      writable: this.probeWritableDirectory(this.backupsDir).ok,
+      exists: fs.existsSync(this.backupsDir),
+    };
+  }
+
+  public setCustomBackupDirectory(dirPath: string): {
+    success: boolean;
+    directory: string;
+    defaultDirectory: string;
+    isCustom: boolean;
+    writable: boolean;
+    exists: boolean;
+    error?: string;
+  } {
+    const clean = path.resolve(String(dirPath || '').trim());
+    const probe = this.probeWritableDirectory(clean);
+    if (!probe.ok) {
+      return {
+        success: false,
+        directory: this.getBackupsDir(),
+        defaultDirectory: this.backupsDir,
+        isCustom: Boolean(this.getCustomBackupsDir()),
+        writable: false,
+        exists: probe.exists,
+        error: probe.error,
+      };
+    }
+    fs.writeFileSync(
+      this.getBackupConfigPath(),
+      JSON.stringify({ customBackupDirectory: clean, updatedAt: new Date().toISOString() }, null, 2),
+      'utf-8'
+    );
+    return {
+      success: true,
+      directory: clean,
+      defaultDirectory: this.backupsDir,
+      isCustom: true,
+      writable: true,
+      exists: true,
+    };
+  }
+
+  public resetBackupDirectory(): {
+    success: boolean;
+    directory: string;
+    defaultDirectory: string;
+    isCustom: boolean;
+  } {
+    try {
+      const cfgPath = this.getBackupConfigPath();
+      if (fs.existsSync(cfgPath)) fs.unlinkSync(cfgPath);
+    } catch {
+      // ignore
+    }
+    if (!fs.existsSync(this.backupsDir)) fs.mkdirSync(this.backupsDir, { recursive: true });
+    return {
+      success: true,
+      directory: this.backupsDir,
+      defaultDirectory: this.backupsDir,
+      isCustom: false,
+    };
   }
 
   public getCompaniesDir(): string {
@@ -1360,8 +1516,22 @@ export class CompanyManager {
     const conn = getDatabaseConnection();
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const backupName = `BACKUP_${active.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_${timestamp}.sqlite`;
-    const targetDir = customDestDir || this.backupsDir;
-    const backupPath = path.join(targetDir, backupName);
+    let backupPath = '';
+    const trimmed = String(customDestDir || '').trim();
+    if (trimmed) {
+      if (trimmed.toLowerCase().endsWith('.sqlite') || trimmed.toLowerCase().endsWith('.db')) {
+        const parentDir = path.dirname(trimmed);
+        if (!fs.existsSync(parentDir)) fs.mkdirSync(parentDir, { recursive: true });
+        backupPath = trimmed;
+      } else {
+        if (!fs.existsSync(trimmed)) fs.mkdirSync(trimmed, { recursive: true });
+        backupPath = path.join(trimmed, backupName);
+      }
+    } else {
+      const targetDir = this.getBackupsDir();
+      if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true });
+      backupPath = path.join(targetDir, backupName);
+    }
 
     conn.backup(backupPath);
     console.log(`[CompanyManager] Backup created at: ${backupPath}`);

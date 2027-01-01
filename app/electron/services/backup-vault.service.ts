@@ -259,16 +259,36 @@ export class BackupVaultService {
     let fileName = defaultFileName;
     if (options.customDestDir) {
       const lower = options.customDestDir.toLowerCase();
-      if (lower.endsWith('.bgs') || lower.endsWith('.bgsbak') || lower.endsWith('.sqlite') || lower.endsWith('.db')) {
-        filePath = options.customDestDir;
-        fileName = path.basename(filePath);
-        const parentDir = path.dirname(filePath);
-        if (!fs.existsSync(parentDir)) fs.mkdirSync(parentDir, { recursive: true });
-      } else {
-        if (!fs.existsSync(options.customDestDir)) {
-          fs.mkdirSync(options.customDestDir, { recursive: true });
+      try {
+        if (lower.endsWith('.bgs') || lower.endsWith('.bgsbak') || lower.endsWith('.sqlite') || lower.endsWith('.db')) {
+          filePath = options.customDestDir;
+          fileName = path.basename(filePath);
+          const parentDir = path.dirname(filePath);
+          if (!fs.existsSync(parentDir)) fs.mkdirSync(parentDir, { recursive: true });
+        } else {
+          if (!fs.existsSync(options.customDestDir)) {
+            fs.mkdirSync(options.customDestDir, { recursive: true });
+          }
+          filePath = path.join(options.customDestDir, defaultFileName);
         }
-        filePath = path.join(options.customDestDir, defaultFileName);
+        // Verify write access before writing the full snapshot
+        const probePath = path.join(path.dirname(filePath), `.bgs-bak-probe-${process.pid}-${Date.now()}.tmp`);
+        fs.writeFileSync(probePath, 'ok', 'utf-8');
+        fs.unlinkSync(probePath);
+      } catch (dirErr: any) {
+        if (String(options.notes || '').toLowerCase().includes('scheduled')) {
+          console.warn(
+            `[BackupVaultService] Custom backup folder "${options.customDestDir}" unavailable (${dirErr?.code || dirErr?.message}). Falling back to default AppData folder.`
+          );
+          const fallbackDir = companyManager.getDefaultBackupsDir();
+          if (!fs.existsSync(fallbackDir)) fs.mkdirSync(fallbackDir, { recursive: true });
+          fileName = defaultFileName;
+          filePath = path.join(fallbackDir, defaultFileName);
+        } else {
+          throw new Error(
+            `Selected backup folder "${options.customDestDir}" is unavailable or not writable (${dirErr?.code || dirErr?.message}). Please choose another location.`
+          );
+        }
       }
     } else {
       const targetDir = companyManager.getBackupsDir();

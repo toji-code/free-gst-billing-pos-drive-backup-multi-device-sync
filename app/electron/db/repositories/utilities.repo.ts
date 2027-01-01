@@ -133,7 +133,7 @@ export class UtilitiesRepository {
           name_date_modified AS deleted_at,
           'party' AS entity_type
         FROM kb_names
-        WHERE COALESCE(name_is_active, 1) = 0${hasPartyDeleted ? ' OR COALESCE(is_deleted, 0) = 1' : ''}
+        WHERE (COALESCE(name_is_active, 1) = 0${hasPartyDeleted ? ' OR COALESCE(is_deleted, 0) = 1' : ''}) AND COALESCE(name_type, 1) != 4
         ORDER BY full_name ASC
         LIMIT 250
       `
@@ -842,6 +842,10 @@ export class UtilitiesRepository {
     reconciled_warehouse_items: number;
     removed_orphan_lines: number;
     reconciled_party_balances: number;
+    fixed_hsn: number;
+    synced_batches: number;
+    cleaned_cheque_stubs: number;
+    normalized_links: number;
   } {
     const conn = this.getConn();
     return conn.transaction(() => {
@@ -912,6 +916,125 @@ export class UtilitiesRepository {
         reconciledPartyBalances++;
       }
 
+      // 5. Backfill blank kb_lineitems.lineitem_hsn_sac_code from kb_items.item_hsn_sac_code
+      let fixedHsn = 0;
+      try {
+        const hsnRes = conn
+          .prepare(
+            `UPDATE kb_lineitems
+             SET lineitem_hsn_sac_code = (
+               SELECT TRIM(i.item_hsn_sac_code)
+               FROM kb_items i
+               WHERE i.item_id = kb_lineitems.item_id
+             )
+             WHERE COALESCE(TRIM(lineitem_hsn_sac_code), '') = ''
+               AND item_id IS NOT NULL
+               AND EXISTS (
+                 SELECT 1 FROM kb_items i
+                 WHERE i.item_id = kb_lineitems.item_id
+                   AND COALESCE(TRIM(i.item_hsn_sac_code), '') != ''
+               )`
+          )
+          .run();
+        fixedHsn = Number(hsnRes.changes || 0);
+      } catch {
+        // non-fatal
+      }
+
+      // 6. Sync un-migrated kb_item_stock_tracking rows into live kb_item_batches
+      let syncedBatches = 0;
+      try {
+        const hasIst = conn
+          .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='kb_item_stock_tracking'")
+          .get();
+        const hasBatches = conn
+          .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='kb_item_batches'")
+          .get();
+        if (hasIst && hasBatches) {
+          const primaryStoreId = getPrimaryStoreId(conn);
+          const istRows = conn.prepare('SELECT * FROM kb_item_stock_tracking').all() as any[];
+          const checkB = conn.prepare(
+            'SELECT batch_id FROM kb_item_batches WHERE item_id = ? AND store_id = ? AND batch_number = ? LIMIT 1'
+          );
+          const insB = conn.prepare(
+            `INSERT INTO kb_item_batches (
+              item_id, store_id, batch_number, mfg_date, expiry_date, mrp, purchase_price, sale_price, available_qty, is_active
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+          );
+          const markTrack = conn.prepare('UPDATE kb_items SET track_batch = 1 WHERE item_id = ?');
+          const itemLookup = conn.prepare('SELECT item_purchase_unit_price, item_sale_unit_price FROM kb_items WHERE item_id = ?');
+          for (const r of istRows) {
+            const iid = Number(r.item_id);
+            if (!iid) continue;
+            const prices = itemLookup.get(iid) as { item_purchase_unit_price?: number; item_sale_unit_price?: number } | undefined;
+            if (!prices) continue;
+            const rawBatch = String(r.batch_number || '').trim();
+            const rawExp = String(r.expiry_date || '').trim();
+            const mrpVal = Number(r.mrp) || 0;
+            if (!rawBatch && !rawExp && mrpVal <= 0) continue;
+            const batchNum = rawBatch || (rawExp ? `EXP-${rawExp.slice(0, 10)}` : `MRP-${mrpVal}`);
+            if (checkB.get(iid, primaryStoreId, batchNum)) continue;
+            insB.run(
+              iid,
+              primaryStoreId,
+              batchNum,
+              r.manufacturing_date ? String(r.manufacturing_date).slice(0, 10) : null,
+              rawExp ? rawExp.slice(0, 10) : null,
+              mrpVal,
+              Number(prices.item_purchase_unit_price) || 0,
+              Number(prices.item_sale_unit_price) || 0,
+              Number(r.current_quantity) || 0
+            );
+            syncedBatches++;
+            if (rawBatch || rawExp) markTrack.run(iid);
+          }
+        }
+      } catch {
+        // non-fatal
+      }
+
+      // 7. Clean up empty zero-balance legacy Cheque stub rows in kb_bank_accounts
+      let cleanedChequeStubs = 0;
+      try {
+        const chqRes = conn
+          .prepare(
+            `DELETE FROM kb_bank_accounts
+             WHERE account_id > 1
+               AND LOWER(TRIM(account_display_name)) = 'cheque'
+               AND ABS(COALESCE(opening_balance, 0)) < 0.001
+               AND ABS(COALESCE(current_balance, 0)) < 0.001
+               AND NOT EXISTS (SELECT 1 FROM kb_transactions t WHERE t.bank_account_id = kb_bank_accounts.account_id)`
+          )
+          .run();
+        cleanedChequeStubs = Number(chqRes.changes || 0);
+      } catch {
+        // non-fatal
+      }
+
+      // 8. Normalize any reversed kb_linked_transactions directions (2->4, 1->3 => payment->bill)
+      let normalizedLinks = 0;
+      try {
+        const linkRes = conn
+          .prepare(
+            `UPDATE kb_linked_transactions
+             SET source_txn_id = target_txn_id,
+                 target_txn_id = source_txn_id,
+                 payment_txn_id = target_txn_id,
+                 invoice_txn_id = source_txn_id
+             WHERE EXISTS (
+               SELECT 1 FROM kb_transactions s
+               JOIN kb_transactions tg ON tg.txn_id = kb_linked_transactions.target_txn_id
+               WHERE s.txn_id = kb_linked_transactions.source_txn_id
+                 AND s.txn_type IN (1, 2, 101)
+                 AND tg.txn_type IN (3, 4)
+             )`
+          )
+          .run();
+        normalizedLinks = Number(linkRes.changes || 0);
+      } catch {
+        // non-fatal
+      }
+
       try {
         conn.exec('PRAGMA optimize;');
       } catch {}
@@ -921,6 +1044,10 @@ export class UtilitiesRepository {
         reconciled_warehouse_items: totalReconciledWarehouse,
         removed_orphan_lines: Number(delOrphans.changes || 0),
         reconciled_party_balances: reconciledPartyBalances,
+        fixed_hsn: fixedHsn,
+        synced_batches: syncedBatches,
+        cleaned_cheque_stubs: cleanedChequeStubs,
+        normalized_links: normalizedLinks,
       };
     });
   }
