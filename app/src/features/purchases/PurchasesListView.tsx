@@ -664,18 +664,14 @@ export const PurchasesListView: React.FC = () => {
               title: 'PURCHASE TRANSACTIONS REGISTER',
               dateRange: `${customStartDate} to ${customEndDate}`,
               summaryCards: [
-                { label: 'Bills Count', value: `${sortedAndFilteredTxns.length}` },
+                { label: 'Bills Count', value: `${dynamicKpis.count}` },
                 {
                   label: 'Total Purchase',
-                  value: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                    .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                    .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                  value: `${getActiveCurrencySymbol()}${dynamicKpis.totalAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 },
                 {
                   label: 'Payable Balance',
-                  value: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                    .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
-                    .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                  value: `${getActiveCurrencySymbol()}${dynamicKpis.balanceDue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 },
               ],
               columns: [
@@ -696,15 +692,9 @@ export const PurchasesListView: React.FC = () => {
               })),
               totalsRow: {
                 supplier: 'TOTAL',
-                total: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                  .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                paid: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                  .reduce((s, t) => s + (t.txn_cash_amount || 0), 0)
-                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                balance: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                  .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
-                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                total: `${getActiveCurrencySymbol()}${dynamicKpis.totalAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                paid: `${getActiveCurrencySymbol()}${dynamicKpis.paidAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                balance: `${getActiveCurrencySymbol()}${dynamicKpis.balanceDue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               },
             },
           })

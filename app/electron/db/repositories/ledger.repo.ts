@@ -160,8 +160,11 @@ export class LedgerRepository {
     const accIds = conn
       .prepare('SELECT account_id FROM chart_of_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0')
       .all() as Array<{ account_id: number }>;
+    const liveCoaBalances = new Map<number, number>();
     for (const row of accIds) {
-      recalculateCoaCurrentBalance(conn, Number(row.account_id));
+      const id = Number(row.account_id);
+      const bal = recalculateCoaCurrentBalance(conn, id);
+      if (bal !== null) liveCoaBalances.set(id, bal);
     }
 
     const rows = conn
@@ -194,7 +197,9 @@ export class LedgerRepository {
       parent_account_id: r.parent_account_id,
       opening_balance: round2(r.opening_balance),
       opening_balance_type: r.opening_balance_type === 'CREDIT' ? 'CREDIT' : 'DEBIT',
-      current_balance: round2(r.current_balance),
+      current_balance: liveCoaBalances.has(Number(r.account_id))
+        ? liveCoaBalances.get(Number(r.account_id))!
+        : round2(r.current_balance),
       bank_account_id: r.bank_account_id ?? null,
       description: r.description || '',
       is_system: Number(r.is_system || 0),
@@ -659,7 +664,7 @@ export class LedgerRepository {
 
   public getDayBook(dateRange?: { startDate?: string; endDate?: string; voucherType?: string; limit?: number }): DayBookItem[] {
     const conn = this.getConn();
-    const limit = Math.min(Math.max(1, Number(dateRange?.limit || 500)), 5000);
+    const limit = Math.min(Math.max(1, Number(dateRange?.limit || 500)), 50000);
     const where: string[] = [
       't.txn_status != 4',
       'COALESCE(t.is_deleted, 0) = 0',
@@ -1135,15 +1140,16 @@ export class LedgerRepository {
 
     const opExpenseRows = conn
       .prepare(`
-        SELECT c.category_name, COALESCE(SUM(t.txn_total_amount - COALESCE(t.txn_tax_amount, 0)), 0) as amt
-        FROM kb_expense_categories c
-        JOIN kb_transactions t ON t.expense_category_id = c.category_id
+        SELECT COALESCE(NULLIF(TRIM(c.category_name), ''), 'General / Operating Expenses') AS category_name,
+               COALESCE(SUM(t.txn_total_amount - COALESCE(t.txn_tax_amount, 0)), 0) as amt
+        FROM kb_transactions t
+        LEFT JOIN kb_expense_categories c ON t.expense_category_id = c.category_id
         WHERE t.txn_type = 7
           AND t.txn_status != 4
           AND COALESCE(t.is_deleted, 0) = 0
           AND DATE(SUBSTR(t.txn_date, 1, 10)) >= DATE(?)
           AND DATE(SUBSTR(t.txn_date, 1, 10)) <= DATE(?)
-        GROUP BY c.category_id, c.category_name
+        GROUP BY COALESCE(NULLIF(TRIM(c.category_name), ''), 'General / Operating Expenses')
         HAVING amt > 0
       `)
       .all(sDate, eDate) as any[];
@@ -1173,13 +1179,24 @@ export class LedgerRepository {
     const netMarginPercent = salesNet > 0 ? round2((netProfit / salesNet) * 100) : 0;
 
     // 3. Balance Sheet as of endDate (reconciled against BankingRepository & live subledgers)
+    // Use the RETURN value of syncAccountBalanceFromLedger() rather than re-reading kb_bank_accounts.current_balance
+    // so read-only Read Worker connections (PRAGMA query_only = ON) never read stale cached balances!
     const bankingRepo = new BankingRepository(conn);
-    const activeBankIds = conn
-      .prepare('SELECT account_id FROM kb_bank_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0')
-      .all() as Array<{ account_id: number }>;
-    for (const ab of activeBankIds) {
-      bankingRepo.syncAccountBalanceFromLedger(Number(ab.account_id));
+    const activeBankRows = conn
+      .prepare('SELECT account_id, account_type FROM kb_bank_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0')
+      .all() as Array<{ account_id: number; account_type?: number | null }>;
+    let liveCash = 0;
+    let liveBank = 0;
+    for (const ab of activeBankRows) {
+      const bal = bankingRepo.syncAccountBalanceFromLedger(Number(ab.account_id));
+      if (Number(ab.account_id) === 1 || Number(ab.account_type) === 2) {
+        liveCash += bal;
+      } else {
+        liveBank += bal;
+      }
     }
+    liveCash = round2(liveCash);
+    liveBank = round2(liveBank);
 
     const fixedAssetRows = conn
       .prepare(`
@@ -1198,12 +1215,6 @@ export class LedgerRepository {
       .get() as any;
     const creditorsRow = conn
       .prepare('SELECT COALESCE(SUM(ABS(amount)), 0) as creditors FROM kb_names WHERE amount < 0 AND name_is_active = 1 AND COALESCE(is_deleted, 0) = 0')
-      .get() as any;
-    const cashRow = conn
-      .prepare('SELECT COALESCE(SUM(current_balance), 0) as cash FROM kb_bank_accounts WHERE (account_id = 1 OR account_type = 2) AND is_active = 1 AND COALESCE(is_deleted, 0) = 0')
-      .get() as any;
-    const bankRow = conn
-      .prepare('SELECT COALESCE(SUM(current_balance), 0) as bank_bal FROM kb_bank_accounts WHERE account_id != 1 AND COALESCE(account_type, 1) != 2 AND is_active = 1 AND COALESCE(is_deleted, 0) = 0')
       .get() as any;
 
     const borrowedLoansRow = conn
@@ -1245,12 +1256,18 @@ export class LedgerRepository {
       let c = Number(gt.txn_cgst_amount || 0);
       let s = Number(gt.txn_sgst_amount || 0);
       let ig = Number(gt.txn_igst_amount || 0);
-      if (totTax > 0 && c === 0 && s === 0 && ig === 0) {
+      const compSum = c + s + ig;
+      if (totTax > 0 && (compSum === 0 || Math.abs(compSum - totTax) > 0.001)) {
+        // Reconcile CGST/SGST/IGST components to authoritative txn_tax_amount so P&L (total - txn_tax_amount)
+        // and Balance Sheet Duties & Taxes / ITC agree to ₹0.00 with zero rounding drift!
         const pos = String(gt.txn_place_of_supply || '').trim();
-        const isInter = isInterStateGstSupply(companyState, pos);
+        const isInter = ig > 0 && c === 0 && s === 0 ? true : compSum === 0 ? isInterStateGstSupply(companyState, pos) : false;
         if (isInter) {
+          c = 0;
+          s = 0;
           ig = totTax;
         } else {
+          ig = 0;
           c = round2(totTax / 2);
           s = round2(totTax - c);
         }
@@ -1289,8 +1306,8 @@ export class LedgerRepository {
     const currentAssetsList: FinancialLineItem[] = [
       { account_id: 4, label: 'Closing Stock-in-Hand', group: 'Stock-in-Hand', amount: closingStock },
       { account_id: 3, label: 'Sundry Debtors (Receivables)', group: 'Sundry Debtors', amount: round2(debtorsRow?.debtors || 0) },
-      { account_id: 1, label: 'Cash-in-Hand', group: 'Cash-in-Hand', amount: round2(cashRow?.cash || 0) },
-      { account_id: 2, label: 'Bank Accounts', group: 'Bank Accounts', amount: round2(bankRow?.bank_bal || 0) },
+      { account_id: 1, label: 'Cash-in-Hand', group: 'Cash-in-Hand', amount: liveCash },
+      { account_id: 2, label: 'Bank Accounts', group: 'Bank Accounts', amount: liveBank },
       ...(chequesInHand > 0
         ? [{ account_id: Number(cheqHandRow?.account_id || 0) || undefined, label: 'Cheques in Hand', group: 'Cash & Bank Equivalents', amount: chequesInHand }]
         : []),

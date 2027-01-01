@@ -811,7 +811,6 @@ export interface ElectronAPI {
   }>;
 
   // Universal Global Search APIs
-  searchQuery: (query: string) => Promise<{ success: boolean; results: SearchResultItem[]; error?: string }>;
   searchItems: (params: { query: string; limit?: number; inStockOnly?: boolean }) => Promise<{
     success: boolean;
     results: Array<{

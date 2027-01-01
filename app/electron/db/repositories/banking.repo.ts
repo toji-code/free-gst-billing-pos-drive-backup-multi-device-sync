@@ -359,8 +359,10 @@ export class BankingRepository {
     const activeIds = conn
       .prepare('SELECT account_id FROM kb_bank_accounts WHERE is_active = 1')
       .all() as Array<{ account_id: number }>;
+    const syncedBalances = new Map<number, number>();
     for (const row of activeIds) {
-      this.syncAccountBalanceFromLedger(Number(row.account_id));
+      const id = Number(row.account_id);
+      syncedBalances.set(id, this.syncAccountBalanceFromLedger(id));
     }
     const rows = (conn
       .prepare(`
@@ -392,7 +394,9 @@ export class BankingRepository {
       ifsc_code: r.ifsc_code || '',
       upi_id: r.upi_id || '',
       opening_balance: Number(r.opening_balance || 0),
-      current_balance: Number(r.current_balance || 0),
+      current_balance: syncedBalances.has(Number(r.account_id))
+        ? syncedBalances.get(Number(r.account_id))!
+        : Number(r.current_balance || 0),
       account_type: r.account_type === 2 ? 'CASH' : r.account_type === 3 ? 'OD_LOAN' : r.account_type || 'BANK',
       is_default: Number(r.is_default || 0),
       is_active: Number(r.is_active || 1),
@@ -1808,68 +1812,75 @@ export class BankingRepository {
           }
         }
 
-        if (cheque.direction === 'INWARD') {
+        if (cheque.direction === 'INWARD' || cheque.direction === 'OUTWARD') {
           if (cheque.party_id) {
-            conn
-              .prepare('UPDATE kb_names SET amount = amount + ? WHERE name_id = ?')
-              .run(cheque.amount, cheque.party_id);
+            if (cheque.direction === 'INWARD') {
+              conn
+                .prepare('UPDATE kb_names SET amount = amount + ? WHERE name_id = ?')
+                .run(cheque.amount, cheque.party_id);
+            } else {
+              conn
+                .prepare('UPDATE kb_names SET amount = amount - ? WHERE name_id = ?')
+                .run(cheque.amount, cheque.party_id);
+            }
           }
 
           if (cheque.txn_id) {
+            const pId = Number(cheque.txn_id);
+            const ltCols = conn.prepare('PRAGMA table_info(kb_linked_transactions)').all() as any[];
+            const hasPayCol = ltCols.some((c) => c.name === 'payment_txn_id');
             const links = conn
-              .prepare('SELECT invoice_txn_id, allocated_amount FROM kb_linked_transactions WHERE payment_txn_id = ?')
-              .all(cheque.txn_id) as any[];
+              .prepare(
+                hasPayCol
+                  ? `SELECT link_id, source_txn_id, target_txn_id, payment_txn_id, invoice_txn_id,
+                            COALESCE(NULLIF(allocated_amount, 0), linked_amount, 0) AS alloc_amt
+                     FROM kb_linked_transactions
+                     WHERE payment_txn_id = ? OR source_txn_id = ? OR target_txn_id = ?`
+                  : `SELECT link_id, source_txn_id, target_txn_id, linked_amount AS alloc_amt
+                     FROM kb_linked_transactions
+                     WHERE source_txn_id = ? OR target_txn_id = ?`
+              )
+              .all(...(hasPayCol ? [pId, pId, pId] : [pId, pId])) as any[];
 
+            const seenLinkIds = new Set<number>();
             for (const l of links) {
+              const lid = Number(l.link_id || 0);
+              if (lid > 0) {
+                if (seenLinkIds.has(lid)) continue;
+                seenLinkIds.add(lid);
+              }
+              const invId =
+                hasPayCol && l.invoice_txn_id && Number(l.invoice_txn_id) !== pId
+                  ? Number(l.invoice_txn_id)
+                  : Number(l.source_txn_id) === pId
+                    ? Number(l.target_txn_id)
+                    : Number(l.source_txn_id);
+              const allocAmt = Number(l.alloc_amt || 0);
+              if (!invId || allocAmt <= 0) continue;
+
               const inv = conn
                 .prepare('SELECT txn_balance_amount, txn_cash_amount, txn_total_amount FROM kb_transactions WHERE txn_id = ?')
-                .get(l.invoice_txn_id) as any;
+                .get(invId) as any;
 
               if (inv) {
-                const restoredBalance = Number(inv.txn_balance_amount || 0) + Number(l.allocated_amount || 0);
-                const restoredPaid = Math.max(0, Number(inv.txn_cash_amount || 0) - Number(l.allocated_amount || 0));
-                const restoredStatus = restoredBalance >= Number(inv.txn_total_amount || 0) ? TXN_STATUS_UNPAID : TXN_STATUS_PARTIAL;
+                // NEVER subtract allocated_amount from billing-time inv.txn_cash_amount!
+                const total = Number(inv.txn_total_amount || 0);
+                const restoredBalance = Math.max(0, Math.min(total, Number(inv.txn_balance_amount || 0) + allocAmt));
+                const restoredStatus =
+                  restoredBalance <= 0.001
+                    ? TXN_STATUS_PAID
+                    : restoredBalance >= total - 0.01
+                      ? TXN_STATUS_UNPAID
+                      : TXN_STATUS_PARTIAL;
 
                 conn
-                  .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_cash_amount = ?, txn_status = ? WHERE txn_id = ?')
-                  .run(restoredBalance, restoredPaid, restoredStatus, l.invoice_txn_id);
+                  .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_status = ? WHERE txn_id = ?')
+                  .run(restoredBalance, restoredStatus, invId);
               }
             }
 
             conn
-              .prepare('UPDATE kb_transactions SET txn_status = 4, txn_description = txn_description || " [CHEQUE BOUNCED]" WHERE txn_id = ?')
-              .run(cheque.txn_id);
-          }
-        } else {
-          if (cheque.party_id) {
-            conn
-              .prepare('UPDATE kb_names SET amount = amount - ? WHERE name_id = ?')
-              .run(cheque.amount, cheque.party_id);
-          }
-
-          if (cheque.txn_id) {
-            const links = conn
-              .prepare('SELECT invoice_txn_id, allocated_amount FROM kb_linked_transactions WHERE payment_txn_id = ?')
-              .all(cheque.txn_id) as any[];
-
-            for (const l of links) {
-              const bill = conn
-                .prepare('SELECT txn_balance_amount, txn_cash_amount, txn_total_amount FROM kb_transactions WHERE txn_id = ?')
-                .get(l.invoice_txn_id) as any;
-
-              if (bill) {
-                const restoredBalance = Number(bill.txn_balance_amount || 0) + Number(l.allocated_amount || 0);
-                const restoredPaid = Math.max(0, Number(bill.txn_cash_amount || 0) - Number(l.allocated_amount || 0));
-                const restoredStatus = restoredBalance >= Number(bill.txn_total_amount || 0) ? TXN_STATUS_UNPAID : TXN_STATUS_PARTIAL;
-
-                conn
-                  .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_cash_amount = ?, txn_status = ? WHERE txn_id = ?')
-                  .run(restoredBalance, restoredPaid, restoredStatus, l.invoice_txn_id);
-              }
-            }
-
-            conn
-              .prepare('UPDATE kb_transactions SET txn_status = 4, txn_description = txn_description || " [CHEQUE BOUNCED]" WHERE txn_id = ?')
+              .prepare("UPDATE kb_transactions SET txn_status = 4, txn_description = COALESCE(txn_description, '') || ' [CHEQUE BOUNCED]' WHERE txn_id = ?")
               .run(cheque.txn_id);
           }
         }

@@ -205,35 +205,28 @@ export class ReportsRepository {
     const sDate = cleanYMD(startDate) || '1970-01-01';
     const eDate = cleanYMD(endDate) || '2099-12-31';
 
-    // Sync Cash & Bank accounts before reading closing cash+bank
+    // Sync Cash & Bank accounts before reading closing cash+bank.
+    // Sum the RETURN values directly so read-only Read Worker connections (PRAGMA query_only = ON)
+    // never read stale cached kb_bank_accounts.current_balance!
     const bankingRepo = new BankingRepository(conn);
     const activeAccounts = conn
       .prepare('SELECT account_id FROM kb_bank_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0')
       .all() as Array<{ account_id: number }>;
+    let liveTotal = 0;
     for (const acc of activeAccounts) {
-      bankingRepo.syncAccountBalanceFromLedger(Number(acc.account_id));
+      liveTotal += bankingRepo.syncAccountBalanceFromLedger(Number(acc.account_id));
     }
+    const closingCashAndBank = roundMoney(liveTotal);
 
-    const currentCashBankRow = conn
-      .prepare('SELECT COALESCE(SUM(current_balance), 0.0) as total FROM kb_bank_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0')
-      .get() as any;
-    const closingCashAndBank = roundMoney((currentCashBankRow?.total || 0));
-
-    // Deduplicate bill-time cash vs linked Payment-In / Payment-Out allocations & exclude pending/bounced cheques
+    // Strictly use actual billing-time cash/bank movement (txn_cash_amount > 0) for invoices/bills,
+    // matching BankingRepository.resolveCashFlowDelta(). NEVER substitute txn_total_amount when
+    // txn_cash_amount = 0 and txn_status = 3, because linked Payment-In / Payment-Out vouchers
+    // already carry their own cash/bank flow!
     const txRows = conn
       .prepare(`
         SELECT t.txn_id, t.txn_type, t.txn_status, t.txn_cash_amount, t.txn_total_amount,
-               t.txn_balance_amount, t.txn_payment_type_id,
-               COALESCE(lsum.linked_settled, 0.0) as linked_settled
+               t.txn_balance_amount, t.txn_payment_type_id
         FROM kb_transactions t
-        LEFT JOIN (
-          SELECT COALESCE(lt.invoice_txn_id, lt.target_txn_id) AS invoice_txn_id,
-                 COALESCE(SUM(COALESCE(NULLIF(lt.allocated_amount, 0), lt.linked_amount, 0)), 0.0) AS linked_settled
-          FROM kb_linked_transactions lt
-          JOIN kb_transactions pt ON pt.txn_id = COALESCE(lt.payment_txn_id, lt.source_txn_id)
-          WHERE pt.txn_status != 4 AND COALESCE(pt.is_deleted, 0) = 0
-          GROUP BY COALESCE(lt.invoice_txn_id, lt.target_txn_id)
-        ) lsum ON lsum.invoice_txn_id = t.txn_id
         WHERE t.txn_status != 4
           AND COALESCE(t.is_deleted, 0) = 0
           AND COALESCE(t.cheque_number, '') = ''
@@ -249,20 +242,14 @@ export class ReportsRepository {
     for (const r of txRows) {
       const cash = Number(r.txn_cash_amount || 0);
       const total = Number(r.txn_total_amount || 0);
-      const bal = Number(r.txn_balance_amount || 0);
-      const linked = Math.max(0, Number(r.linked_settled || 0));
 
-      let flowAmt = cash;
+      let flowAmt = 0;
       if (r.txn_type === 1 || r.txn_type === 101 || r.txn_type === 2 || r.txn_type === 21 || r.txn_type === 23) {
-        const basePaid =
-          cash > 0
-            ? cash
-            : Number(r.txn_status) === 3 && bal <= 0.01 && total > 0
-              ? total
-              : 0;
-        flowAmt = Math.max(0, roundMoney((basePaid - linked)));
-      } else if (cash <= 0 && Number(r.txn_status) !== 1 && total > 0) {
-        flowAmt = total;
+        // Invoice/bill/return: ONLY actual billing-time cash/bank payment (never linked settlements!)
+        flowAmt = Math.max(0, roundMoney(cash));
+      } else {
+        // Payment-In (3), Payment-Out (4), Expense (7): use cash when positive, else total amount
+        flowAmt = Math.max(0, roundMoney(cash > 0 ? cash : total));
       }
 
       if (flowAmt <= 0) continue;

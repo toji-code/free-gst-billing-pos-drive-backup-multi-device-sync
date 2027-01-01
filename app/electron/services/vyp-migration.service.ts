@@ -521,6 +521,8 @@ export class VypMigrationService {
 
             const isCleanCompany = conflictMode === 'clean_company';
             const partyIdMap = new Map<number, number>();
+            const expenseCategoryIdMap = new Map<number, number>();
+            let fallbackExpenseCatId = 1;
             const itemIdMap = new Map<number, number>();
             const itemNameBySrcId = new Map<number, string>();
             const storeIdMap = new Map<number, number>();
@@ -915,6 +917,72 @@ export class VypMigrationService {
                     targetConn.exec('DELETE FROM kb_names WHERE name_id > 0;');
                   }
                   const parties = getAll(sourceDb, 'SELECT * FROM kb_names');
+
+                  // Map true opening party balances from Vyapar txn_type IN (5=Receivable, 6=Payable)
+                  // so full_history imports NEVER copy closing p.amount into kb_names.opening_balance!
+                  const partyOpeningFromTxns = new Map<number, number>();
+                  let hasExplicitPartyObTxns = false;
+                  if (tableExists(sourceDb, 'kb_transactions')) {
+                    try {
+                      const obRows = getAll(
+                        sourceDb,
+                        `SELECT txn_name_id, txn_type, txn_cash_amount, txn_balance_amount, txn_status
+                         FROM kb_transactions
+                         WHERE txn_type IN (5, 6) AND COALESCE(txn_status, 1) != 4`
+                      );
+                      for (const obr of obRows) {
+                        const pid = Number(obr.txn_name_id);
+                        if (!pid) continue;
+                        hasExplicitPartyObTxns = true;
+                        const amt = round2((Number(obr.txn_cash_amount) || 0) + (Number(obr.txn_balance_amount) || 0));
+                        const signed = Number(obr.txn_type) === 5 ? amt : -amt;
+                        partyOpeningFromTxns.set(pid, round2((partyOpeningFromTxns.get(pid) || 0) + signed));
+                      }
+                    } catch {
+                      // non-fatal
+                    }
+                  }
+
+                  // Map Vyapar expense heads (kb_names where name_type = 4 or referenced by txn_type = 7)
+                  // into target kb_expense_categories so P&L always captures 100% of imported expenses!
+                  try {
+                    const existingCats = targetConn
+                      .prepare('SELECT category_id, category_name FROM kb_expense_categories')
+                      .all() as Array<{ category_id: number; category_name: string }>;
+                    const catByLower = new Map<string, number>();
+                    for (const ec of existingCats) {
+                      catByLower.set(String(ec.category_name || '').trim().toLowerCase(), Number(ec.category_id));
+                    }
+                    if (existingCats.length > 0) fallbackExpenseCatId = Number(existingCats[0].category_id);
+                    const ensureExpCat = (rawName: string): number => {
+                      const clean = String(rawName || '').trim() || 'General / Operating Expenses';
+                      const key = clean.toLowerCase();
+                      const hit = catByLower.get(key);
+                      if (hit) return hit;
+                      const res = targetConn
+                        .prepare('INSERT INTO kb_expense_categories (category_name, description, is_active) VALUES (?, ?, 1)')
+                        .run(clean, 'Imported from Vyapar');
+                      const nid = Number(res.lastInsertRowid);
+                      catByLower.set(key, nid);
+                      return nid;
+                    };
+                    fallbackExpenseCatId = ensureExpCat('General / Operating Expenses');
+                    const srcExpNames = new Set<number>();
+                    if (tableExists(sourceDb, 'kb_transactions')) {
+                      for (const er of getAll(sourceDb, 'SELECT DISTINCT txn_name_id FROM kb_transactions WHERE txn_type = 7 AND txn_name_id IS NOT NULL')) {
+                        srcExpNames.add(Number(er.txn_name_id));
+                      }
+                    }
+                    for (const p of parties) {
+                      const pid = Number(p.name_id);
+                      if (Number(p.name_type) === 4 || srcExpNames.has(pid)) {
+                        expenseCategoryIdMap.set(pid, ensureExpCat(String(p.full_name || 'General / Operating Expenses')));
+                      }
+                    }
+                  } catch {
+                    // non-fatal
+                  }
+
                   for (const p of parties) {
                     const fullName = String(p.full_name || 'Unnamed Party').trim();
                     const gstinVal = String(p.name_gstin_number || '').trim();
@@ -926,7 +994,11 @@ export class VypMigrationService {
                     const openingBal =
                       historicalMode === 'carry_forward'
                         ? effectiveBal
-                        : Number(firstDefined(p.opening_balance, p.amount, 0)) || 0;
+                        : p.opening_balance !== undefined && p.opening_balance !== null
+                          ? Number(p.opening_balance) || 0
+                          : hasExplicitPartyObTxns
+                            ? partyOpeningFromTxns.get(Number(p.name_id)) ?? 0
+                            : effectiveBal;
 
                     if (!isCleanCompany) {
                       const existing = targetConn
@@ -1684,6 +1756,11 @@ export class VypMigrationService {
                       }
                     }
 
+                    const mappedExpCatId =
+                      txnTypeNum === 7
+                        ? (t.txn_name_id != null ? (expenseCategoryIdMap.get(Number(t.txn_name_id)) ?? fallbackExpenseCatId) : fallbackExpenseCatId)
+                        : null;
+
                     const insTxn = targetConn
                       .prepare(`
                         INSERT INTO kb_transactions (
@@ -1693,8 +1770,8 @@ export class VypMigrationService {
                           txn_cgst_amount, txn_sgst_amount, txn_igst_amount, txn_cess_amount,
                           txn_ref_number_char, supplier_invoice_number, txn_status, txn_reverse_charge, txn_place_of_supply,
                           txn_round_off_amount, txn_itc_applicable, txn_eway_bill_number, txn_irn_number,
-                          txn_einvoice_qr, txn_payment_type_id, bank_account_id, store_id, txn_description, txn_notes, txn_terms
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          txn_einvoice_qr, txn_payment_type_id, bank_account_id, store_id, expense_category_id, txn_description, txn_notes, txn_terms
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                       `)
                       .run(
                         isCleanCompany ? t.txn_id : null,
@@ -1741,6 +1818,7 @@ export class VypMigrationService {
                         resolvedPayTypeId,
                         resolvedBankAccountId,
                         mappedStoreId,
+                        mappedExpCatId,
                         t.txn_description || null,
                         t.txn_notes || '',
                         t.txn_terms || ''
@@ -2404,6 +2482,25 @@ export class VypMigrationService {
             try {
               const { repairCanonicalInvoiceNumbers } = require('../db/repositories/anomalies.repo');
               repairCanonicalInvoiceNumbers(targetConn);
+            } catch {
+              // non-fatal
+            }
+            try {
+              const { repairCoaMetadata, syncOpeningBalanceJournals } = require('../db/repositories/ledger-posting');
+              repairCoaMetadata(targetConn);
+              syncOpeningBalanceJournals(targetConn);
+            } catch {
+              // non-fatal
+            }
+            try {
+              const { BankingRepository } = require('../db/repositories/banking.repo');
+              const bankingRepo = new BankingRepository(targetConn);
+              const activeBankIds = targetConn
+                .prepare('SELECT account_id FROM kb_bank_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0')
+                .all() as Array<{ account_id: number }>;
+              for (const ab of activeBankIds) {
+                bankingRepo.syncAccountBalanceFromLedger(Number(ab.account_id));
+              }
             } catch {
               // non-fatal
             }

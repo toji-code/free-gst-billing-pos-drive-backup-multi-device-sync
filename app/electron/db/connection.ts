@@ -386,6 +386,25 @@ export async function openDatabase(dbFilePath: string): Promise<SQLiteConnection
     } catch {
       // non-fatal during initial boot before migrations
     }
+    try {
+      const { repairCoaMetadata, syncOpeningBalanceJournals } = require('./repositories/ledger-posting');
+      repairCoaMetadata(activeDbConnection);
+      syncOpeningBalanceJournals(activeDbConnection);
+    } catch {
+      // non-fatal during initial boot before migrations
+    }
+    try {
+      const { BankingRepository } = require('./repositories/banking.repo');
+      const bankingRepo = new BankingRepository(activeDbConnection);
+      const activeBankIds = activeDbConnection
+        .prepare('SELECT account_id FROM kb_bank_accounts WHERE is_active = 1 AND COALESCE(is_deleted, 0) = 0')
+        .all() as Array<{ account_id: number }>;
+      for (const ab of activeBankIds) {
+        bankingRepo.syncAccountBalanceFromLedger(Number(ab.account_id));
+      }
+    } catch {
+      // non-fatal during initial boot before migrations
+    }
   }
   return activeDbConnection;
 }

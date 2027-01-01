@@ -832,18 +832,14 @@ export const SalesListView: React.FC = () => {
                     title: 'SALES TRANSACTIONS REGISTER',
                     dateRange: `${customStartDate} to ${customEndDate}`,
                     summaryCards: [
-                      { label: 'Bills Count', value: `${sortedAndFilteredTxns.length}` },
+                      { label: 'Bills Count', value: `${dynamicKpis.count}` },
                       {
                         label: 'Total Amount',
-                        value: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                          .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                          .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                        value: `${getActiveCurrencySymbol()}${dynamicKpis.totalAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                       },
                       {
                         label: 'Balance Due',
-                        value: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                          .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
-                          .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                        value: `${getActiveCurrencySymbol()}${dynamicKpis.balanceDue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                       },
                     ],
                     columns: [
@@ -864,15 +860,9 @@ export const SalesListView: React.FC = () => {
                     })),
                     totalsRow: {
                       customer: 'TOTAL',
-                      total: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                        .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                        .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                      received: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                        .reduce((s, t) => s + Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))), 0)
-                        .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                      balance: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                        .reduce((s, t) => s + (t.txn_balance_amount || 0), 0)
-                        .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      total: `${getActiveCurrencySymbol()}${dynamicKpis.totalAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      received: `${getActiveCurrencySymbol()}${dynamicKpis.receivedAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                      balance: `${getActiveCurrencySymbol()}${dynamicKpis.balanceDue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                     },
                   },
                 })

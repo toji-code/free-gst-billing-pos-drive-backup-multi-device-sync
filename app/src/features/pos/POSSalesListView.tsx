@@ -23,6 +23,7 @@ import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useEmailShareStore } from '../../store/email-share.store';
 import { buildInvoiceAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import {
+  SalesSummaryStats,
   SalesTransaction,
   TXN_STATUS_CANCELLED,
   TXN_STATUS_PAID,
@@ -77,6 +78,7 @@ export const POSSalesListView: React.FC = () => {
   const appSettings = useAppSettingsStore((s) => s.settings);
   const defaultSalesPeriod = appSettings.default_period_sales;
   const [transactions, setTransactions] = useState<SalesTransaction[]>([]);
+  const [stats, setStats] = useState<SalesSummaryStats | null>(null);
   const [searchQuery, setSearchQuery] = useState(
     () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
   );
@@ -118,16 +120,29 @@ export const POSSalesListView: React.FC = () => {
     setIsLoading(true);
     try {
       const q = searchQuery.trim();
-      const [txns, ftsRes] = await Promise.all([
+      const [txns, statsRes, ftsRes] = await Promise.all([
         window.api.listSalesTransactions({
           txn_type: TXN_TYPE_POS_SALE,
           search: q || undefined,
+          start_date: customStartDate || undefined,
+          end_date: customEndDate || undefined,
+          status: statusFilter ?? undefined,
         }),
+        window.api
+          .getSalesStats({
+            txn_type: TXN_TYPE_POS_SALE,
+            search: q || undefined,
+            start_date: customStartDate || undefined,
+            end_date: customEndDate || undefined,
+            status: statusFilter ?? undefined,
+          })
+          .catch(() => null),
         q
           ? window.api.searchTransactions({ query: q, txnType: TXN_TYPE_POS_SALE, limit: 100 }).catch(() => null)
           : Promise.resolve(null),
       ]);
       if (reqId !== searchReqIdRef.current) return;
+      if (statsRes) setStats(statsRes);
       const base = txns || [];
       if (q && ftsRes?.success && ftsRes.results && ftsRes.results.length > 0) {
         const order = new Map(ftsRes.results.map((r, i) => [r.id, i]));
@@ -143,7 +158,7 @@ export const POSSalesListView: React.FC = () => {
     } finally {
       if (reqId === searchReqIdRef.current) setIsLoading(false);
     }
-  }, [searchQuery]);
+  }, [searchQuery, customStartDate, customEndDate, statusFilter]);
 
   useEffect(() => {
     loadPosTransactions();
@@ -274,12 +289,16 @@ export const POSSalesListView: React.FC = () => {
   });
 
   const dynamicKpis = useMemo(() => {
-    const totalAmount = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_total_amount || 0), 0);
-    const receivedAmount = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_cash_amount || 0), 0);
-    const balanceDue = sortedAndFilteredTxns.reduce((sum, t) => sum + (t.txn_balance_amount || 0), 0);
-    const count = sortedAndFilteredTxns.length;
-    return { totalAmount, receivedAmount, balanceDue, count };
-  }, [sortedAndFilteredTxns]);
+    if (stats) {
+      return {
+        totalAmount: stats.totalSalesAmount || 0,
+        receivedAmount: stats.totalReceivedAmount || 0,
+        balanceDue: stats.totalBalanceDue || 0,
+        count: stats.totalInvoicesCount || 0,
+      };
+    }
+    return { totalAmount: 0, receivedAmount: 0, balanceDue: 0, count: 0 };
+  }, [stats]);
 
   const handleExportXLS = () => {
     const headers = [
@@ -550,12 +569,10 @@ export const POSSalesListView: React.FC = () => {
               title: 'POS SALES REGISTER',
               dateRange: `${customStartDate} to ${customEndDate}`,
               summaryCards: [
-                { label: 'POS Bills', value: `${sortedAndFilteredTxns.length}` },
+                { label: 'POS Bills', value: `${dynamicKpis.count}` },
                 {
                   label: 'Total Sales',
-                  value: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                    .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                    .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                  value: `${getActiveCurrencySymbol()}${dynamicKpis.totalAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 },
               ],
               columns: [
@@ -571,14 +588,14 @@ export const POSSalesListView: React.FC = () => {
                 ref: t.txn_ref_number_char,
                 customer: t.customer_name || 'Walk-in Cash',
                 total: `${getActiveCurrencySymbol()}${(t.txn_total_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                received: `${getActiveCurrencySymbol()}${(t.txn_cash_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                received: `${getActiveCurrencySymbol()}${Math.max(t.txn_cash_amount || 0, Math.max(0, (t.txn_total_amount || 0) - (t.txn_balance_amount || 0))).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
                 balance: `${getActiveCurrencySymbol()}${(t.txn_balance_amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               })),
               totalsRow: {
                 customer: 'TOTAL POS SALES',
-                total: `${getActiveCurrencySymbol()}${sortedAndFilteredTxns
-                  .reduce((s, t) => s + (t.txn_total_amount || 0), 0)
-                  .toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                total: `${getActiveCurrencySymbol()}${dynamicKpis.totalAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                received: `${getActiveCurrencySymbol()}${dynamicKpis.receivedAmount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                balance: `${getActiveCurrencySymbol()}${dynamicKpis.balanceDue.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
               },
             },
           })

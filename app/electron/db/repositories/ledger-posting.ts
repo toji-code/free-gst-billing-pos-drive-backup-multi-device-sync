@@ -44,6 +44,7 @@ export interface PostBalancedJournalInput {
  * never get dropped from P&L or Balance Sheet queries.
  */
 export function repairCoaMetadata(conn: SQLiteConnection): void {
+  if (typeof (conn as any).isReadOnly === 'function' && (conn as any).isReadOnly()) return;
   const updates: Array<[string, string, string]> = [
     ['1015', 'Cash & Bank Equivalents', 'Cash & Cash Equivalents'],
     ['1060', 'Deposits & Advances', 'Short-Term Loans & Advances'],
@@ -145,11 +146,11 @@ export function resolveStandardCoaId(conn: SQLiteConnection, code: string): numb
   }
 }
 
-export function recalculateCoaCurrentBalance(conn: SQLiteConnection, accountId: number): void {
+export function recalculateCoaCurrentBalance(conn: SQLiteConnection, accountId: number): number | null {
   const acc = conn
     .prepare('SELECT account_id, account_type FROM chart_of_accounts WHERE account_id = ?')
     .get(accountId) as { account_id: number; account_type: string } | undefined;
-  if (!acc) return;
+  if (!acc) return null;
 
   const jeCols = conn.prepare('PRAGMA table_info(journal_entries)').all() as any[];
   const jlCols = conn.prepare('PRAGMA table_info(journal_entry_lines)').all() as any[];
@@ -175,9 +176,13 @@ export function recalculateCoaCurrentBalance(conn: SQLiteConnection, accountId: 
   const bal =
     acc.account_type === 'ASSET' || acc.account_type === 'EXPENSE' ? round2(d - c) : round2(c - d);
 
-  conn
-    .prepare('UPDATE chart_of_accounts SET current_balance = ? WHERE account_id = ?')
-    .run(bal, accountId);
+  const isRo = typeof (conn as any).isReadOnly === 'function' ? Boolean((conn as any).isReadOnly()) : false;
+  if (!isRo) {
+    conn
+      .prepare('UPDATE chart_of_accounts SET current_balance = ? WHERE account_id = ?')
+      .run(bal, accountId);
+  }
+  return bal;
 }
 
 export function postBalancedJournal(conn: SQLiteConnection, input: PostBalancedJournalInput): number | null {
@@ -366,6 +371,7 @@ export function upsertOpeningBalanceJournal(
  * opening balances were imported or edited directly.
  */
 export function syncOpeningBalanceJournals(conn: SQLiteConnection): void {
+  if (typeof (conn as any).isReadOnly === 'function' && (conn as any).isReadOnly()) return;
   repairCoaMetadata(conn);
 
   const equityId = resolveStandardCoaId(conn, '3020');
@@ -401,27 +407,52 @@ export function syncOpeningBalanceJournals(conn: SQLiteConnection): void {
   syncSingleOpeningEntry(conn, 'OB-OPENING-BANK', bankCoaId, equityId, bankOp, 'Opening Bank Balances');
 
   // 3. Party Opening Receivable / Payable
-  const nameCols = conn.prepare('PRAGMA table_info(kb_names)').all() as any[];
-  const hasNameDeleted = nameCols.some((c) => c.name === 'is_deleted');
-  const partyRow = conn
+  // When explicit opening balance transactions (txn_type = 5 Receivable / 6 Payable) exist
+  // (e.g. imported Vyapar companies), use those TRUE opening amounts — NEVER closing kb_names.amount!
+  const txnObCols = conn.prepare('PRAGMA table_info(kb_transactions)').all() as any[];
+  const hasTxnDeleted = txnObCols.some((c) => c.name === 'is_deleted');
+  const obTxnRow = conn
     .prepare(`
       SELECT
-        COALESCE(SUM(CASE
-          WHEN COALESCE(opening_balance, 0) != 0 AND COALESCE(opening_balance_type, 'to_receive') != 'to_pay'
-            THEN ABS(opening_balance)
-          ELSE 0
-        END), 0) AS op_ar,
-        COALESCE(SUM(CASE
-          WHEN COALESCE(opening_balance, 0) != 0 AND opening_balance_type = 'to_pay'
-            THEN ABS(opening_balance)
-          ELSE 0
-        END), 0) AS op_ap
-      FROM kb_names
-      WHERE name_is_active = 1 ${hasNameDeleted ? 'AND COALESCE(is_deleted, 0) = 0' : ''}
+        COUNT(*) AS ob_cnt,
+        COALESCE(SUM(CASE WHEN txn_type = 5 THEN COALESCE(NULLIF(txn_total_amount, 0), txn_cash_amount + txn_balance_amount) ELSE 0 END), 0) AS ob_ar,
+        COALESCE(SUM(CASE WHEN txn_type = 6 THEN COALESCE(NULLIF(txn_total_amount, 0), txn_cash_amount + txn_balance_amount) ELSE 0 END), 0) AS ob_ap
+      FROM kb_transactions
+      WHERE txn_type IN (5, 6)
+        AND COALESCE(txn_status, 1) != 4
+        ${hasTxnDeleted ? 'AND COALESCE(is_deleted, 0) = 0' : ''}
     `)
     .get() as any;
-  syncSingleOpeningEntry(conn, 'OB-OPENING-AR', arId, equityId, round2(partyRow?.op_ar || 0), 'Opening Customer Receivables');
-  const opAp = round2(partyRow?.op_ap || 0);
+
+  let opAr = 0;
+  let opAp = 0;
+  if (Number(obTxnRow?.ob_cnt || 0) > 0) {
+    opAr = round2(obTxnRow?.ob_ar || 0);
+    opAp = round2(obTxnRow?.ob_ap || 0);
+  } else {
+    const nameCols = conn.prepare('PRAGMA table_info(kb_names)').all() as any[];
+    const hasNameDeleted = nameCols.some((c) => c.name === 'is_deleted');
+    const partyRow = conn
+      .prepare(`
+        SELECT
+          COALESCE(SUM(CASE
+            WHEN COALESCE(opening_balance, 0) != 0 AND COALESCE(opening_balance_type, 'to_receive') != 'to_pay'
+              THEN ABS(opening_balance)
+            ELSE 0
+          END), 0) AS op_ar,
+          COALESCE(SUM(CASE
+            WHEN COALESCE(opening_balance, 0) != 0 AND opening_balance_type = 'to_pay'
+              THEN ABS(opening_balance)
+            ELSE 0
+          END), 0) AS op_ap
+        FROM kb_names
+        WHERE name_is_active = 1 ${hasNameDeleted ? 'AND COALESCE(is_deleted, 0) = 0' : ''}
+      `)
+      .get() as any;
+    opAr = round2(partyRow?.op_ar || 0);
+    opAp = round2(partyRow?.op_ap || 0);
+  }
+  syncSingleOpeningEntry(conn, 'OB-OPENING-AR', arId, equityId, opAr, 'Opening Customer Receivables');
   syncSingleOpeningEntry(conn, 'OB-OPENING-AP', equityId, apId, opAp, 'Opening Supplier Payables');
 
   // 4. Opening Stock Valuation

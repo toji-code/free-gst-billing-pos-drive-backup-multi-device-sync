@@ -1308,9 +1308,9 @@ export class SalesRepository {
         COALESCE(SUM(${tSettled}), 0) AS total_received,
         COALESCE(SUM(${tBal}), 0) AS total_balance,
         COUNT(txn_id) AS total_count,
-        SUM(CASE WHEN txn_status = ${TXN_STATUS_PAID} THEN 1 ELSE 0 END) AS paid_count,
-        SUM(CASE WHEN txn_status = ${TXN_STATUS_UNPAID} THEN 1 ELSE 0 END) AS unpaid_count,
-        SUM(CASE WHEN txn_status = ${TXN_STATUS_PARTIAL} THEN 1 ELSE 0 END) AS partial_count
+        COALESCE(SUM(CASE WHEN txn_status = ${TXN_STATUS_PAID} THEN 1 ELSE 0 END), 0) AS paid_count,
+        COALESCE(SUM(CASE WHEN txn_status = ${TXN_STATUS_UNPAID} THEN 1 ELSE 0 END), 0) AS unpaid_count,
+        COALESCE(SUM(CASE WHEN txn_status = ${TXN_STATUS_PARTIAL} THEN 1 ELSE 0 END), 0) AS partial_count
       FROM kb_transactions
       WHERE ${where.join(' AND ')}
     `;

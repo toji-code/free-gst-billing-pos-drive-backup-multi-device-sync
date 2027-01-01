@@ -183,20 +183,18 @@ export class PaymentRepository {
 
         if (inv) {
           const currentBal = Number(inv.txn_balance_amount || 0);
-          const currentPaid = Number(inv.txn_cash_amount || 0);
-          const totalAmt = Number(inv.txn_total_amount || 0);
-
           const newBal = Math.max(0, currentBal - alloc.allocated_amount);
-          const newPaid = currentPaid + alloc.allocated_amount;
           const newStatus = newBal <= 0.001 ? TXN_STATUS_PAID : TXN_STATUS_PARTIAL;
 
+          // Keep inv.txn_cash_amount strictly equal to billing-time cash/bank paid!
+          // The Payment-In/Out voucher itself posts the settlement cash/bank flow once.
           conn
             .prepare(`
               UPDATE kb_transactions 
-              SET txn_balance_amount = ?, txn_cash_amount = ?, txn_status = ? 
+              SET txn_balance_amount = ?, txn_status = ? 
               WHERE txn_id = ?
             `)
-            .run(newBal, newPaid, newStatus, inv.txn_id);
+            .run(newBal, newStatus, inv.txn_id);
 
           conn
             .prepare(`
@@ -377,16 +375,15 @@ export class PaymentRepository {
         if (!inv) continue;
 
         const currentBal = Number(inv.txn_balance_amount || 0);
-        const currentPaid = Number(inv.txn_cash_amount || 0);
         const appliedAmt = Math.min(allocAmt, currentBal > 0 ? currentBal : allocAmt);
 
         const newBal = Math.max(0, currentBal - appliedAmt);
-        const newPaid = currentPaid + appliedAmt;
         const newStatus = newBal <= 0.001 ? TXN_STATUS_PAID : TXN_STATUS_PARTIAL;
 
+        // Keep inv.txn_cash_amount strictly equal to billing-time cash/bank paid!
         conn
-          .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_cash_amount = ?, txn_status = ? WHERE txn_id = ?')
-          .run(newBal, newPaid, newStatus, inv.txn_id);
+          .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_status = ? WHERE txn_id = ?')
+          .run(newBal, newStatus, inv.txn_id);
 
         const existingLink = conn
           .prepare('SELECT link_id, allocated_amount FROM kb_linked_transactions WHERE payment_txn_id = ? AND invoice_txn_id = ?')
@@ -440,28 +437,69 @@ export class PaymentRepository {
       return p;
     }
 
-    // 1. Rollback linked invoices
+    // 1. Rollback linked invoices (bidirectional lookup, deduplicated by link_id).
+    // NEVER subtract allocated_amount from inv.txn_cash_amount (billing-time cash paid is separate!).
+    const ltCols = conn.prepare('PRAGMA table_info(kb_linked_transactions)').all() as any[];
+    const hasPayCol = ltCols.some((c) => c.name === 'payment_txn_id');
     const links = conn
-      .prepare('SELECT invoice_txn_id, allocated_amount FROM kb_linked_transactions WHERE payment_txn_id = ?')
-      .all(txnId) as any[];
+      .prepare(
+        hasPayCol
+          ? `SELECT link_id, source_txn_id, target_txn_id, payment_txn_id, invoice_txn_id,
+                    COALESCE(NULLIF(allocated_amount, 0), linked_amount, 0) AS alloc_amt
+             FROM kb_linked_transactions
+             WHERE payment_txn_id = ? OR source_txn_id = ? OR target_txn_id = ?`
+          : `SELECT link_id, source_txn_id, target_txn_id, linked_amount AS alloc_amt
+             FROM kb_linked_transactions
+             WHERE source_txn_id = ? OR target_txn_id = ?`
+      )
+      .all(...(hasPayCol ? [txnId, txnId, txnId] : [txnId, txnId])) as any[];
 
+    const seenLinkIds = new Set<number>();
+    const linkIdsToDelete: number[] = [];
     for (const l of links) {
+      const lid = Number(l.link_id || 0);
+      if (lid > 0) {
+        if (seenLinkIds.has(lid)) continue;
+        seenLinkIds.add(lid);
+        linkIdsToDelete.push(lid);
+      }
+      const invId =
+        hasPayCol && l.invoice_txn_id && Number(l.invoice_txn_id) !== txnId
+          ? Number(l.invoice_txn_id)
+          : Number(l.source_txn_id) === txnId
+            ? Number(l.target_txn_id)
+            : Number(l.source_txn_id);
+      const allocAmt = Number(l.alloc_amt || 0);
+      if (!invId || allocAmt <= 0) continue;
+
       const inv = conn
         .prepare('SELECT txn_balance_amount, txn_cash_amount, txn_total_amount FROM kb_transactions WHERE txn_id = ?')
-        .get(l.invoice_txn_id) as any;
+        .get(invId) as any;
 
       if (inv) {
-        const restoredBal = Number(inv.txn_balance_amount || 0) + Number(l.allocated_amount || 0);
-        const restoredPaid = Math.max(0, Number(inv.txn_cash_amount || 0) - Number(l.allocated_amount || 0));
-        const restoredStatus = restoredBal >= Number(inv.txn_total_amount || 0) ? TXN_STATUS_UNPAID : TXN_STATUS_PARTIAL;
+        const total = Number(inv.txn_total_amount || 0);
+        const restoredBal = Math.max(0, Math.min(total, Number(inv.txn_balance_amount || 0) + allocAmt));
+        const restoredStatus =
+          restoredBal <= 0.001
+            ? TXN_STATUS_PAID
+            : restoredBal >= total - 0.01
+              ? TXN_STATUS_UNPAID
+              : TXN_STATUS_PARTIAL;
 
         conn
-          .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_cash_amount = ?, txn_status = ? WHERE txn_id = ?')
-          .run(restoredBal, restoredPaid, restoredStatus, l.invoice_txn_id);
+          .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_status = ? WHERE txn_id = ?')
+          .run(restoredBal, restoredStatus, invId);
       }
     }
 
-    conn.prepare('DELETE FROM kb_linked_transactions WHERE payment_txn_id = ?').run(txnId);
+    if (linkIdsToDelete.length > 0) {
+      const placeholders = linkIdsToDelete.map(() => '?').join(',');
+      conn.prepare(`DELETE FROM kb_linked_transactions WHERE link_id IN (${placeholders})`).run(...linkIdsToDelete);
+    } else if (hasPayCol) {
+      conn.prepare('DELETE FROM kb_linked_transactions WHERE payment_txn_id = ? OR source_txn_id = ? OR target_txn_id = ?').run(txnId, txnId, txnId);
+    } else {
+      conn.prepare('DELETE FROM kb_linked_transactions WHERE source_txn_id = ? OR target_txn_id = ?').run(txnId, txnId);
+    }
 
     // 2. Rollback party balance
     if (partyId) {
@@ -552,11 +590,11 @@ export class PaymentRepository {
           .get(alloc.invoice_txn_id) as any;
         if (inv) {
           const newBal = Math.max(0, Number(inv.txn_balance_amount || 0) - alloc.allocated_amount);
-          const newPaid = Number(inv.txn_cash_amount || 0) + alloc.allocated_amount;
           const newStatus = newBal <= 0.001 ? TXN_STATUS_PAID : TXN_STATUS_PARTIAL;
+          // Keep inv.txn_cash_amount strictly equal to billing-time cash/bank paid!
           conn
-            .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_cash_amount = ?, txn_status = ? WHERE txn_id = ?')
-            .run(newBal, newPaid, newStatus, inv.txn_id);
+            .prepare('UPDATE kb_transactions SET txn_balance_amount = ?, txn_status = ? WHERE txn_id = ?')
+            .run(newBal, newStatus, inv.txn_id);
           conn
             .prepare(`
               INSERT INTO kb_linked_transactions (
@@ -649,7 +687,9 @@ export class PaymentRepository {
       assertPeriodNotLocked(conn, p.txn_date, 'delete payment');
 
       // 5. Mark payment transaction as cancelled
-      conn.prepare('UPDATE kb_transactions SET txn_status = ?, txn_description = txn_description || " [CANCELLED]" WHERE txn_id = ?').run(TXN_STATUS_CANCELLED, txnId);
+      conn
+        .prepare("UPDATE kb_transactions SET txn_status = ?, txn_description = COALESCE(txn_description, '') || ' [CANCELLED]' WHERE txn_id = ?")
+        .run(TXN_STATUS_CANCELLED, txnId);
 
       recordTransactionGraphLazy(txnId, conn, true);
       ActivityLoggerService.log(
@@ -1004,7 +1044,7 @@ export class PaymentRepository {
     const totalExpr = SQL_TXN_TOTAL('t');
 
     if (txnType === 7) {
-      const isDirectExpr = `(LOWER(COALESCE(c.category_name, '')) LIKE '%freight%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%packing%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%wages%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%direct%')`;
+      const isDirectExpr = `((LOWER(COALESCE(c.category_name, '')) LIKE '%freight%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%packing%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%wages%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%factory%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%manufacturing%' OR LOWER(COALESCE(c.category_name, '')) LIKE '%direct%') AND LOWER(COALESCE(c.category_name, '')) NOT LIKE '%indirect%')`;
       const expRow = conn
         .prepare(`
           SELECT COUNT(t.txn_id) AS total_count,
