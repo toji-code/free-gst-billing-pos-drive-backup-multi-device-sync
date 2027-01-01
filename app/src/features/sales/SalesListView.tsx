@@ -904,8 +904,42 @@ export const SalesListView: React.FC = () => {
                     <FileText className="w-8 h-8 mx-auto mb-2 opacity-30" />
                     <p className="font-medium">No transactions found</p>
                     <p className="text-[10px] mt-0.5">
-                      Create your first invoice or quotation using the button above.
+                      {transactions.length > 0
+                        ? 'No invoices in the selected date range — earlier bills exist.'
+                        : 'Create your first invoice or quotation using the button above.'}
                     </p>
+                    {(dateFilter === 'this_month' || dateFilter === 'today' || dateFilter === 'this_week' || transactions.length > 0) && (
+                      <div className="flex items-center justify-center gap-2 mt-3">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-[11px]"
+                          onClick={() => {
+                            const r = getPresetDateRange('last_month');
+                            setDateFilter('last_month');
+                            setCustomStartDate(r.startDate);
+                            setCustomEndDate(r.endDate);
+                          }}
+                        >
+                          View Last Month
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-[11px]"
+                          onClick={() => {
+                            const r = getPresetDateRange('this_fiscal_year');
+                            setDateFilter('this_fiscal_year');
+                            setCustomStartDate(r.startDate);
+                            setCustomEndDate(r.endDate);
+                          }}
+                        >
+                          View This Fiscal Year
+                        </Button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (

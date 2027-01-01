@@ -767,8 +767,38 @@ export const PurchasesListView: React.FC = () => {
                     <ShoppingBag className="w-8 h-8 mx-auto mb-2 opacity-30" />
                     <p className="font-medium">No purchase transactions found</p>
                     <p className="text-[11px] mt-0.5">
-                      Click the button above to create a new purchase bill or order.
+                      {transactions.length > 0
+                        ? 'No purchase bills in the selected date range — earlier bills exist.'
+                        : 'Click the button above to create a new purchase bill or order.'}
                     </p>
+                    {(dateFilter === 'this_month' || dateFilter === 'today' || dateFilter === 'this_week' || transactions.length > 0) && (
+                      <div className="flex items-center justify-center gap-2 mt-3">
+                        <button
+                          type="button"
+                          className="h-7 px-3 rounded-lg border border-border bg-background hover:bg-muted text-[11px] font-medium text-foreground transition-colors cursor-pointer"
+                          onClick={() => {
+                            const r = getPresetDateRange('last_month');
+                            setDateFilter('last_month');
+                            setCustomStartDate(r.startDate);
+                            setCustomEndDate(r.endDate);
+                          }}
+                        >
+                          View Last Month
+                        </button>
+                        <button
+                          type="button"
+                          className="h-7 px-3 rounded-lg border border-border bg-background hover:bg-muted text-[11px] font-medium text-foreground transition-colors cursor-pointer"
+                          onClick={() => {
+                            const r = getPresetDateRange('this_fiscal_year');
+                            setDateFilter('this_fiscal_year');
+                            setCustomStartDate(r.startDate);
+                            setCustomEndDate(r.endDate);
+                          }}
+                        >
+                          View This Fiscal Year
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (

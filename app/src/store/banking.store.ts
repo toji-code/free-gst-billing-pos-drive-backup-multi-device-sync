@@ -19,6 +19,13 @@ import {
 } from '../types/banking';
 
 let latestStatementRequestId = 0;
+let latestAccountsRequestId = 0;
+let latestCashSummaryRequestId = 0;
+
+function getBankingWorkspaceEpoch(): number {
+  const raw = (globalThis as any).__BGS_WORKSPACE_EPOCH__;
+  return typeof raw === 'number' ? raw : 0;
+}
 
 function emitDataChanged() {
   if (typeof window !== 'undefined') {
@@ -129,26 +136,38 @@ export const useBankingStore = create<BankingState>((set, get) => ({
   setIsTransferOpen: (open) => set({ isTransferOpen: open }),
 
   loadAccounts: async () => {
+    const reqId = ++latestAccountsRequestId;
+    const epochAtStart = getBankingWorkspaceEpoch();
     set({ loading: true, error: null });
     try {
       const res = await window.api.listBankAccounts();
+      if (reqId !== latestAccountsRequestId || epochAtStart !== getBankingWorkspaceEpoch()) return;
+      if ((res as any)?.superseded) return;
       if (res.success && res.accounts) {
         set({ accounts: res.accounts, loading: false });
       } else {
         set({ error: res.error || 'Failed to load accounts', loading: false });
       }
     } catch (err: any) {
+      if (reqId !== latestAccountsRequestId || epochAtStart !== getBankingWorkspaceEpoch()) return;
+      if (err?.superseded || err?.name === 'SupersededTaskError') return;
       set({ error: err.message, loading: false });
     }
   },
 
   loadCashSummary: async () => {
+    const reqId = ++latestCashSummaryRequestId;
+    const epochAtStart = getBankingWorkspaceEpoch();
     try {
       const res = await window.api.getCashRegisterSummary();
+      if (reqId !== latestCashSummaryRequestId || epochAtStart !== getBankingWorkspaceEpoch()) return;
+      if ((res as any)?.superseded) return;
       if (res.success && res.summary) {
         set({ cashSummary: res.summary });
       }
     } catch (err: any) {
+      if (reqId !== latestCashSummaryRequestId || epochAtStart !== getBankingWorkspaceEpoch()) return;
+      if (err?.superseded || err?.name === 'SupersededTaskError') return;
       console.error('[BankingStore] loadCashSummary error:', err);
     }
   },
@@ -188,13 +207,20 @@ export const useBankingStore = create<BankingState>((set, get) => ({
 
   loadAccountStatement: async (accountId, filter) => {
     const reqId = ++latestStatementRequestId;
+    const epochAtStart = getBankingWorkspaceEpoch();
     const { append, ...ipcFilter } = filter || {};
     if (!append) {
       set({ statementLoading: true });
     }
     try {
       const res = await window.api.getAccountStatement(accountId, ipcFilter);
-      if (reqId !== latestStatementRequestId || (res as any)?.superseded) return null;
+      if (
+        reqId !== latestStatementRequestId ||
+        epochAtStart !== getBankingWorkspaceEpoch() ||
+        (res as any)?.superseded
+      ) {
+        return null;
+      }
       if (res.success && res.statement) {
         const prev = get().accountStatement;
         if (append && prev && prev.account.account_id === accountId) {

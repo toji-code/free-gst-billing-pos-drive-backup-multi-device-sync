@@ -68,7 +68,7 @@ export function registerPaymentIPC(): void {
           dbPath,
           'payment:list',
           { filter },
-          { channel: 'txn-list' }
+          { channel: 'payment:list' }
         );
         return { success: true, payments };
       }
@@ -111,7 +111,7 @@ export function registerPaymentIPC(): void {
           dbPath,
           'payment:list-expenses',
           { filter },
-          { channel: 'txn-list' }
+          { channel: 'payment:list-expenses' }
         );
         return { success: true, expenses };
       }
