@@ -305,6 +305,12 @@ export class CompanyManager {
   private probeWritableDirectory(dirPath: string): { ok: boolean; exists: boolean; error?: string } {
     const clean = String(dirPath || '').trim();
     if (!clean) return { ok: false, exists: false, error: 'Folder path cannot be empty.' };
+    if (process.platform !== 'win32' && /^[A-Za-z]:[\\/]/.test(clean)) {
+      return { ok: false, exists: false, error: 'Windows drive path is unavailable on this platform.' };
+    }
+    if (!path.isAbsolute(clean)) {
+      return { ok: false, exists: false, error: 'Backup directory must be an absolute path.' };
+    }
     try {
       const root = path.parse(path.resolve(clean)).root;
       if (root && !fs.existsSync(root)) {
@@ -377,7 +383,24 @@ export class CompanyManager {
     exists: boolean;
     error?: string;
   } {
-    const clean = path.resolve(String(dirPath || '').trim());
+    const raw = String(dirPath || '').trim();
+    if (!raw || (process.platform !== 'win32' && /^[A-Za-z]:[\\/]/.test(raw)) || !path.isAbsolute(raw)) {
+      const errMsg = !raw
+        ? 'Folder path cannot be empty.'
+        : process.platform !== 'win32' && /^[A-Za-z]:[\\/]/.test(raw)
+        ? 'Windows drive path is unavailable on this platform.'
+        : 'Backup directory must be an absolute path.';
+      return {
+        success: false,
+        directory: this.getBackupsDir(),
+        defaultDirectory: this.backupsDir,
+        isCustom: Boolean(this.getCustomBackupsDir()),
+        writable: false,
+        exists: false,
+        error: errMsg,
+      };
+    }
+    const clean = path.resolve(raw);
     const probe = this.probeWritableDirectory(clean);
     if (!probe.ok) {
       return {

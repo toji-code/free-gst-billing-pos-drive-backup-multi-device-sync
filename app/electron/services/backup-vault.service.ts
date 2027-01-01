@@ -258,18 +258,31 @@ export class BackupVaultService {
     let filePath = '';
     let fileName = defaultFileName;
     if (options.customDestDir) {
-      const lower = options.customDestDir.toLowerCase();
+      const trimmedDest = String(options.customDestDir).trim();
+      const lower = trimmedDest.toLowerCase();
       try {
+        if (process.platform !== 'win32' && /^[A-Za-z]:[\\/]/.test(trimmedDest)) {
+          throw new Error('Windows drive path is unavailable on this platform');
+        }
+        if (!path.isAbsolute(trimmedDest)) {
+          throw new Error('Backup directory must be an absolute path');
+        }
         if (lower.endsWith('.bgs') || lower.endsWith('.bgsbak') || lower.endsWith('.sqlite') || lower.endsWith('.db')) {
-          filePath = options.customDestDir;
+          filePath = trimmedDest;
           fileName = path.basename(filePath);
           const parentDir = path.dirname(filePath);
           if (!fs.existsSync(parentDir)) fs.mkdirSync(parentDir, { recursive: true });
-        } else {
-          if (!fs.existsSync(options.customDestDir)) {
-            fs.mkdirSync(options.customDestDir, { recursive: true });
+          if (!fs.statSync(parentDir).isDirectory()) {
+            throw new Error('Backup parent path is not a directory');
           }
-          filePath = path.join(options.customDestDir, defaultFileName);
+        } else {
+          if (!fs.existsSync(trimmedDest)) {
+            fs.mkdirSync(trimmedDest, { recursive: true });
+          }
+          if (!fs.statSync(trimmedDest).isDirectory()) {
+            throw new Error('Selected backup path is not a directory');
+          }
+          filePath = path.join(trimmedDest, defaultFileName);
         }
         // Verify write access before writing the full snapshot
         const probePath = path.join(path.dirname(filePath), `.bgs-bak-probe-${process.pid}-${Date.now()}.tmp`);

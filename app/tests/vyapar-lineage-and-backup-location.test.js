@@ -240,22 +240,35 @@ test('Custom backup directory (path with spaces), BGS round-trip & unwritable fa
       { passphrase: 'TestPassword123', format: 'bgs', customDestDir: customDir, notes: 'Custom Folder Test' },
       fakeManager
     );
-    assert.ok(meta.filePath.startsWith(customDir), 'Backup must be saved inside custom directory with spaces');
+    assert.ok(path.resolve(meta.filePath).startsWith(path.resolve(customDir)), 'Backup must be saved inside custom directory with spaces');
     assert.ok(fs.existsSync(meta.filePath), 'Backup file must exist on disk');
     assert.ok(fs.existsSync(path.join(customDir, 'backups_manifest.json')), 'Manifest must exist in custom directory');
 
     const verify = BackupVaultService.verifyBackupIntegrity(meta.id, fakeManager, 'TestPassword123');
     assert.equal(verify.valid, true, 'Encrypted backup integrity check must pass');
 
-    // Scheduled backup to a non-existent drive falls back safely to defaultDir (no crash!)
+    // Scheduled backup to a non-existent Windows drive falls back safely to defaultDir on BOTH Windows and Linux!
     const missingDriveDir = 'Z:\\__NON_EXISTENT_BGS_DRIVE__\\backups';
     const fallbackMeta = await BackupVaultService.createEncryptedBackup(
       { passphrase: 'bgs-auto-local-vault', format: 'bgs', customDestDir: missingDriveDir, notes: 'Scheduled Auto Backup (DAILY)' },
       fakeManager
     );
     assert.ok(
-      fallbackMeta.filePath.startsWith(defaultDir),
+      path.resolve(fallbackMeta.filePath).startsWith(path.resolve(defaultDir)),
       `Scheduled backup on missing drive must fall back safely to defaultDir, got ${fallbackMeta.filePath}`
+    );
+
+    // Universal OS-independent unwritable blocker-file test (ENOTDIR / EEXIST on Windows, Linux, macOS & root CI)
+    const blockerFile = path.join(tmpDir, 'not-a-dir-blocker');
+    fs.writeFileSync(blockerFile, 'x', 'utf-8');
+    const blockedNestedDir = path.join(blockerFile, 'nested-backups');
+    const blockerFallbackMeta = await BackupVaultService.createEncryptedBackup(
+      { passphrase: 'bgs-auto-local-vault', format: 'bgs', customDestDir: blockedNestedDir, notes: 'Scheduled Auto Backup (BLOCKER)' },
+      fakeManager
+    );
+    assert.ok(
+      path.resolve(blockerFallbackMeta.filePath).startsWith(path.resolve(defaultDir)),
+      `Scheduled backup behind regular blocker file must fall back safely to defaultDir, got ${blockerFallbackMeta.filePath}`
     );
 
     // Static check: [object Object] toast bug permanently fixed in UtilitiesImportersWorkspace.tsx
