@@ -184,4 +184,19 @@ export class CompanyRepository {
     const updated = this.getProfile();
     return updated || { ...profile, firm_id: savedFirmId };
   }
+
+  public listPaymentTerms(): Array<{ payment_term_id: number; term_name: string; term_days: number; is_default: number }> {
+    const db = this.getConn();
+    try {
+      const hasTbl = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='kb_payment_terms'")
+        .get();
+      if (!hasTbl) return [];
+      return db
+        .prepare('SELECT payment_term_id, term_name, term_days, is_default FROM kb_payment_terms ORDER BY is_default DESC, term_days ASC')
+        .all() as Array<{ payment_term_id: number; term_name: string; term_days: number; is_default: number }>;
+    } catch {
+      return [];
+    }
+  }
 }

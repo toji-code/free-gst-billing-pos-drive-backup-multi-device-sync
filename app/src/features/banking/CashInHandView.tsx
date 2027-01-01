@@ -768,8 +768,34 @@ export const CashInHandView: React.FC = () => {
                 </tr>
               ) : sortedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
-                    No physical cash drawer entries found for this date range.
+                  <td colSpan={8} className="py-12 text-center text-muted-foreground space-y-2.5">
+                    <div>No physical cash drawer entries found for this date range.</div>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const r = getPresetDateRange('last_month');
+                          setDateFilter('last_month');
+                          setStartDate(r.startDate);
+                          setEndDate(r.endDate);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold transition-colors"
+                      >
+                        View Last Month
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const r = getPresetDateRange('this_fiscal_year');
+                          setDateFilter('this_fiscal_year');
+                          setStartDate(r.startDate);
+                          setEndDate(r.endDate);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold transition-colors"
+                      >
+                        View This Fiscal Year
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ) : (

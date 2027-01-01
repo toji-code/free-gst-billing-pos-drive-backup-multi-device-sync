@@ -846,6 +846,7 @@ export class UtilitiesRepository {
     synced_batches: number;
     cleaned_cheque_stubs: number;
     normalized_links: number;
+    cleaned_expense_heads: number;
   } {
     const conn = this.getConn();
     return conn.transaction(() => {
@@ -1035,6 +1036,39 @@ export class UtilitiesRepository {
         // non-fatal
       }
 
+      // 9. Mark pure Vyapar expense-head rows in kb_names as name_type = 4 so search/dropdowns hide them
+      let cleanedExpenseHeads = 0;
+      try {
+        const expHeadRes = conn
+          .prepare(
+            `UPDATE kb_names
+             SET name_type = 4, name_date_modified = CURRENT_TIMESTAMP
+             WHERE COALESCE(name_type, 1) != 4
+               AND ABS(COALESCE(amount, 0)) < 0.01
+               AND NOT EXISTS (
+                 SELECT 1 FROM kb_transactions t
+                 WHERE t.txn_name_id = kb_names.name_id AND t.txn_type != 7 AND COALESCE(t.is_deleted, 0) = 0
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM kb_party_rates pr WHERE pr.party_id = kb_names.name_id
+               )
+               AND (
+                 EXISTS (
+                   SELECT 1 FROM kb_transactions t
+                   WHERE t.txn_name_id = kb_names.name_id AND t.txn_type = 7 AND COALESCE(t.is_deleted, 0) = 0
+                 )
+                 OR EXISTS (
+                   SELECT 1 FROM kb_expense_categories ec
+                   WHERE LOWER(TRIM(ec.category_name)) = LOWER(TRIM(kb_names.full_name))
+                 )
+               )`
+          )
+          .run();
+        cleanedExpenseHeads = Number(expHeadRes.changes || 0);
+      } catch {
+        // non-fatal
+      }
+
       try {
         conn.exec('PRAGMA optimize;');
       } catch {}
@@ -1048,6 +1082,7 @@ export class UtilitiesRepository {
         synced_batches: syncedBatches,
         cleaned_cheque_stubs: cleanedChequeStubs,
         normalized_links: normalizedLinks,
+        cleaned_expense_heads: cleanedExpenseHeads,
       };
     });
   }

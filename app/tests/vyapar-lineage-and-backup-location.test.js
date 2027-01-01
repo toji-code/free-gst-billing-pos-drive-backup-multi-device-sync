@@ -269,3 +269,93 @@ test('Custom backup directory (path with spaces), BGS round-trip & unwritable fa
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Pre-v1.0.15 loose ends: global search name_type!=4, VYAPAR T&C prefix, Stock Summary ₹0.00 parity, 32/32 odd-paisa header GST symmetry, metadata reads, 041 indexes & asarUnpack', async () => {
+  const { SearchService, ensureSearchIndexes } = require('../dist-electron/electron/services/search.service');
+  const { ReportsRepository } = require('../dist-electron/electron/db/repositories/reports.repo');
+  const { LedgerRepository } = require('../dist-electron/electron/db/repositories/ledger.repo');
+  const { ItemRepository } = require('../dist-electron/electron/db/repositories/item.repo');
+  const { CompanyRepository } = require('../dist-electron/electron/db/repositories/company.repo');
+  const { calculateInvoice } = require('../dist-electron/src/utils/gst-calculator');
+
+  // 1. 32 / 32 odd-paisa intra-state header CGST === SGST symmetry
+  const slabs = [0, 0.25, 3, 5, 12, 18, 28, 40];
+  const prices = [0.01, 1.0, 33.33, 99999999.99];
+  let checked = 0;
+  for (const rate of slabs) {
+    for (const price of prices) {
+      const calc = calculateInvoice({
+        isInterState: false,
+        autoRoundOff: false,
+        lineItems: [{ quantity: 1, pricePerUnit: price, taxRatePercent: rate, taxType: 1 }],
+      });
+      assert.equal(calc.totalCgst, calc.totalSgst, `Header CGST(${calc.totalCgst}) !== SGST(${calc.totalSgst}) for ₹${price} @ ${rate}%`);
+      checked++;
+    }
+  }
+  assert.equal(checked, 32);
+
+  // 2. app/package.json explicitly pins better-sqlite3 in build.asarUnpack
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.ok(Array.isArray(pkg.build?.asarUnpack) && pkg.build.asarUnpack.includes('**/better-sqlite3/**'));
+
+  // 3. Empty-month 1-click buttons exist in BankAccountsView & CashInHandView
+  for (const f of ['BankAccountsView.tsx', 'CashInHandView.tsx']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'features', 'banking', f), 'utf8');
+    assert.ok(src.includes('View Last Month') && src.includes('View This Fiscal Year'), `${f} must include 1-click empty-month buttons`);
+  }
+
+  // 4. DB checks: SearchService name_type!=4, VYAPAR. T&C prefix, 041 indexes, kb_item_images, kb_payment_terms, Stock Summary parity
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-loose-'));
+  const dbPath = path.join(tmpDir, 'test.sqlite');
+  let conn = null;
+  try {
+    conn = await SQLiteConnection.open(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    // 041 migration applied
+    assert.ok(conn.prepare("SELECT 1 FROM schema_migrations WHERE version = '041_audit_query_plan_indexes'").get());
+    assert.ok(conn.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_names_type_active_amount'").get());
+    assert.ok(conn.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_txn_cash_register'").get());
+
+    // Search excludes name_type = 4 expense heads while finding real parties
+    ensureSearchIndexes(conn);
+    conn.prepare("INSERT INTO kb_names (name_id, full_name, name_type, name_is_active, amount) VALUES (10, 'ELECTRIC BILL', 4, 1, 0), (11, 'Ramesh Traders', 1, 1, 500)").run();
+    assert.equal(SearchService.searchParties(conn, { query: 'ELECTRIC BILL' }).length, 0, 'FTS/search must return 0 hits for name_type=4 expense heads');
+    assert.ok(SearchService.searchParties(conn, { query: 'Ramesh' }).some((p) => p.name === 'Ramesh Traders'));
+
+    // kb_item_images attached ONLY on getItemById(), not listItems()
+    conn.exec('CREATE TABLE IF NOT EXISTS kb_item_images (item_image_id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL, image_blob BLOB);');
+    conn.prepare("INSERT INTO kb_items (item_id, item_name, item_type, item_purchase_unit_price, item_stock_quantity, item_is_active) VALUES (50, 'Photo Item', 1, 10.1234, 100, 1)").run();
+    conn.prepare('INSERT INTO store_stock (store_id, item_id, quantity) VALUES (1, 50, 100)').run();
+    const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01, 0x02]);
+    conn.prepare('INSERT INTO kb_item_images (item_image_id, item_id, image_blob) VALUES (1, 50, ?)').run(fakeJpeg);
+    const itemDetail = new ItemRepository(conn).getItemById(50);
+    assert.ok(itemDetail?.image_data_url?.startsWith('data:image/jpeg;base64,'), 'getItemById must attach base64 data URL');
+    const listed = new ItemRepository(conn).listItems();
+    assert.equal(listed.find((i) => i.item_id === 50)?.image_data_url, undefined, 'listItems must NOT bloat rows with BLOBs');
+
+    // kb_payment_terms helper
+    conn.exec('CREATE TABLE IF NOT EXISTS kb_payment_terms (payment_term_id INTEGER PRIMARY KEY, term_name TEXT, term_days INTEGER, is_default INTEGER);');
+    conn.prepare("INSERT INTO kb_payment_terms VALUES (1, 'Due on Receipt', 0, 1), (2, 'Net 15', 15, 0)").run();
+    assert.equal(new CompanyRepository(conn).listPaymentTerms().length, 2);
+
+    // Stock Summary === Dashboard === Balance Sheet (exact ₹0.00 diff even with 4-decimal purchase price!)
+    const rep = new ReportsRepository(conn);
+    const stockRows = rep.getStockSummaryReport();
+    const sumStock = Math.round(stockRows.reduce((s, r) => s + Number(r.stock_value || 0), 0) * 100) / 100;
+    const dashStock = rep.getDashboardMetrics().stockValue;
+    const fsData = new LedgerRepository(conn).getFinancialStatements('2026-04-01', '2027-03-31');
+    const bsStock = fsData.tradingAccount.closingStock;
+    assert.equal(sumStock, 1012.34, 'Stock Summary must NOT pre-round price to 10.12 -> 1012.00');
+    assert.equal(sumStock, dashStock, 'Stock Summary must equal Dashboard stockValue exactly');
+    assert.equal(sumStock, bsStock, 'Stock Summary must equal Balance Sheet closingStock exactly');
+
+    // VYAPAR. prefix key in wyp-migration SAFE_SETTING_KEYS
+    const vypSrc = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services', 'vyp-migration.service.ts'), 'utf8');
+    assert.ok(vypSrc.includes("'VYAPAR.SALEINVOICETERMSANDCONDITIONS'"));
+    assert.ok(vypSrc.includes("'VYAPAR.TERMSANDCONDITIONS'"));
+  } finally {
+    if (conn) conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

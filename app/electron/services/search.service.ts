@@ -434,8 +434,9 @@ export class SearchService {
     const pinExpr = hasPin ? "COALESCE(n.pincode, '')" : "''";
 
     const activeFilter = hasActive ? 'AND COALESCE(n.name_is_active, 1) != 0' : '';
+    const expenseExcludeFilter = 'AND COALESCE(n.name_type, 1) != 4';
     const typeFilter = params.type ? `AND n.name_type = ${Number(params.type)}` : '';
-    const baseFilters = `${activeFilter} ${typeFilter}`;
+    const baseFilters = `${activeFilter} ${expenseExcludeFilter} ${typeFilter}`;
 
     const baseSelect = `
       SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') AS phone_number,

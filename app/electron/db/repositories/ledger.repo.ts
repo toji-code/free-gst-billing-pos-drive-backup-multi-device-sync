@@ -1,3 +1,4 @@
+import { SQL_ITEM_STOCK_VALUE_TOTAL } from '../accounting-metrics';
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import {
   ACCOUNTING_VOUCHER_META,
@@ -1111,17 +1112,11 @@ export class LedgerRepository {
       `)
       .get() as any;
     const clStockRow = conn
-      .prepare(`
-        SELECT COALESCE(SUM(ss.quantity * i.item_purchase_unit_price), 0) as cl
-        FROM store_stock ss
-        JOIN stores s ON ss.store_id = s.store_id AND s.is_active = 1 AND COALESCE(s.is_deleted, 0) = 0
-        JOIN kb_items i ON ss.item_id = i.item_id AND i.item_is_active = 1 AND i.item_type = 1 AND COALESCE(i.is_deleted, 0) = 0
-        WHERE COALESCE(ss.is_deleted, 0) = 0
-      `)
+      .prepare(SQL_ITEM_STOCK_VALUE_TOTAL)
       .get() as any;
 
     const openingStock = round2(opStockRow?.op || 0);
-    const closingStock = round2(clStockRow?.cl || 0);
+    const closingStock = round2(clStockRow?.stock_val || 0);
     const cogs = round2(openingStock + purchasesNet + directExpenses - closingStock);
     const grossProfit = round2(salesNet + directIncomes - cogs);
     const grossMarginPercent = salesNet > 0 ? round2((grossProfit / salesNet) * 100) : 0;

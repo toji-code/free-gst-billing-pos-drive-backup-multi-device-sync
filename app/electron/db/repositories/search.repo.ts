@@ -26,6 +26,7 @@ export class SearchRepository {
           SELECT name_id, full_name, phone_number, name_gstin_number, amount, name_type 
           FROM kb_names 
           WHERE name_is_active = 1 
+            AND COALESCE(name_type, 1) != 4
             AND (full_name LIKE ? OR phone_number LIKE ? OR name_gstin_number LIKE ?)
           LIMIT 6
         `)

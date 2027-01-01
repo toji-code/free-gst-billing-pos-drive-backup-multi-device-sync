@@ -865,21 +865,47 @@ export const BankAccountsView: React.FC = () => {
                         <tr>
                           <td colSpan={8} className="py-12 text-center text-muted-foreground space-y-2.5">
                             <div>No bank statement entries found in this period.</div>
-                            {accountStatement?.account.account_id === selectedBankId &&
-                              accountStatement.hasAnyEntries &&
-                              !(startDate === '1970-01-01' && endDate === '2099-12-31') && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDateFilter('custom');
-                                    setStartDate('1970-01-01');
-                                    setEndDate('2099-12-31');
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold transition-colors"
-                                >
-                                  View All Time
-                                </button>
-                              )}
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const r = getPresetDateRange('last_month');
+                                  setDateFilter('last_month');
+                                  setStartDate(r.startDate);
+                                  setEndDate(r.endDate);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold transition-colors"
+                              >
+                                View Last Month
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const r = getPresetDateRange('this_fiscal_year');
+                                  setDateFilter('this_fiscal_year');
+                                  setStartDate(r.startDate);
+                                  setEndDate(r.endDate);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold transition-colors"
+                              >
+                                View This Fiscal Year
+                              </button>
+                              {accountStatement?.account.account_id === selectedBankId &&
+                                accountStatement.hasAnyEntries &&
+                                !(startDate === '1970-01-01' && endDate === '2099-12-31') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDateFilter('custom');
+                                      setStartDate('1970-01-01');
+                                      setEndDate('2099-12-31');
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold transition-colors"
+                                  >
+                                    View All Time
+                                  </button>
+                                )}
+                            </div>
                           </td>
                         </tr>
                       ) : (

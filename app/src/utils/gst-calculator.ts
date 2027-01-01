@@ -262,6 +262,15 @@ export function calculateInvoice(input: InvoiceCalculationInput): InvoiceCalcula
     totalCess = round2(totalCess + l.cessAmount);
   }
 
+  // Enforce strict CGST === SGST (or UTGST) header symmetry on intra-state bills
+  if (!isInter && totalTax > 0) {
+    const intraTax = round2(totalCgst + (isUtgst ? totalUtgst : totalSgst));
+    const symHalf = round2(intraTax / 2);
+    totalCgst = symHalf;
+    totalSgst = symHalf;
+    if (isUtgst) totalUtgst = symHalf;
+  }
+
   // 2. Additional Charges (Freight, Packaging, Delivery)
   const additionalCharges: AdditionalChargeResult[] = (input.additionalCharges || []).map((ac) => {
     const base = round2(Math.max(0, ac.baseAmount || 0));

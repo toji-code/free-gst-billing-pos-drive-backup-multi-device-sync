@@ -2584,6 +2584,8 @@ export class VypMigrationService {
                       'ITEMMRPENABLED',
                       'ITEMCALCULATESALEFROMMRPANDDISCOUNT',
                       'SALEINVOICETERMSANDCONDITIONS',
+                      'VYAPAR.SALEINVOICETERMSANDCONDITIONS',
+                      'VYAPAR.TERMSANDCONDITIONS',
                     ]);
                     const srcSettings = getAll(sourceDb, 'SELECT setting_key, setting_value FROM kb_settings');
                     const upsertSetting = targetConn.prepare(
@@ -2602,25 +2604,37 @@ export class VypMigrationService {
                 }
 
                 // Seed default Terms & Conditions into kb_settings / print_config_v2 whenever Vyapar T&C exists
-                if (tableExists(targetConn, 'kb_settings') && defaultTncByTxnType.get(1)) {
+                if (tableExists(targetConn, 'kb_settings')) {
                   try {
-                    const saleDefaultTnc = defaultTncByTxnType.get(1)!;
-                    const upsertTnc = targetConn.prepare(
-                      `INSERT INTO kb_settings (setting_key, setting_value) VALUES (?, ?)
-                       ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
-                    );
-                    upsertTnc.run('vyp_default_terms', saleDefaultTnc);
-                    const existingPrintCfgRow = targetConn
-                      .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'print_config_v2'")
-                      .get() as { setting_value?: string } | undefined;
-                    if (existingPrintCfgRow?.setting_value) {
-                      try {
-                        const parsedCfg = JSON.parse(existingPrintCfgRow.setting_value);
-                        if (!String(parsedCfg.defaultTerms || '').trim()) parsedCfg.defaultTerms = saleDefaultTnc;
-                        if (!String(parsedCfg.termsAndConditionsText || '').trim()) parsedCfg.termsAndConditionsText = saleDefaultTnc;
-                        upsertTnc.run('print_config_v2', JSON.stringify(parsedCfg));
-                      } catch {
-                        // non-fatal
+                    const readSetting = (key: string): string => {
+                      const r = targetConn
+                        .prepare('SELECT setting_value FROM kb_settings WHERE setting_key = ?')
+                        .get(key) as { setting_value?: string } | undefined;
+                      return String(r?.setting_value || '').trim();
+                    };
+                    const saleDefaultTnc =
+                      defaultTncByTxnType.get(1) ||
+                      readSetting('vyp_vyapar.saleinvoicetermsandconditions') ||
+                      readSetting('vyp_saleinvoicetermsandconditions') ||
+                      readSetting('vyp_vyapar.termsandconditions');
+                    if (saleDefaultTnc) {
+                      const upsertTnc = targetConn.prepare(
+                        `INSERT INTO kb_settings (setting_key, setting_value) VALUES (?, ?)
+                         ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+                      );
+                      upsertTnc.run('vyp_default_terms', saleDefaultTnc);
+                      const existingPrintCfgRow = targetConn
+                        .prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'print_config_v2'")
+                        .get() as { setting_value?: string } | undefined;
+                      if (existingPrintCfgRow?.setting_value) {
+                        try {
+                          const parsedCfg = JSON.parse(existingPrintCfgRow.setting_value);
+                          if (!String(parsedCfg.defaultTerms || '').trim()) parsedCfg.defaultTerms = saleDefaultTnc;
+                          if (!String(parsedCfg.termsAndConditionsText || '').trim()) parsedCfg.termsAndConditionsText = saleDefaultTnc;
+                          upsertTnc.run('print_config_v2', JSON.stringify(parsedCfg));
+                        } catch {
+                          // non-fatal
+                        }
                       }
                     }
                   } catch {

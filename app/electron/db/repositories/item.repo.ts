@@ -218,6 +218,31 @@ export class ItemRepository {
     `;
     const row = conn.prepare(query).get(id) as any;
     if (!row) return null;
+    // Attach item image preview on single-item detail load only (never bloat listItems())
+    try {
+      const hasImgTbl = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='kb_item_images'")
+        .get();
+      if (hasImgTbl) {
+        const imgRow = conn
+          .prepare('SELECT image_blob FROM kb_item_images WHERE item_id = ? LIMIT 1')
+          .get(id) as { image_blob?: Buffer | Uint8Array } | undefined;
+        if (imgRow?.image_blob && imgRow.image_blob.length > 0) {
+          const buf = Buffer.isBuffer(imgRow.image_blob)
+            ? imgRow.image_blob
+            : Buffer.from(imgRow.image_blob);
+          const mime =
+            buf[0] === 0x89 && buf[1] === 0x50
+              ? 'image/png'
+              : buf[0] === 0x47 && buf[1] === 0x49
+                ? 'image/gif'
+                : 'image/jpeg';
+          row.image_data_url = `data:${mime};base64,${buf.toString('base64')}`;
+        }
+      }
+    } catch {
+      // non-fatal
+    }
     return this.attachWarehouseBreakdown(conn, [row], true)[0] || null;
   }
 

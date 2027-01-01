@@ -1,3 +1,4 @@
+import { SQL_ITEM_STOCK_VALUE, SQL_ITEM_STOCK_VALUE_TOTAL } from '../accounting-metrics';
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
 import { roundMoney } from '../../../src/utils/money';
 import { BankingRepository } from './banking.repo';
@@ -417,6 +418,7 @@ export class ReportsRepository {
           WHERE ss.item_id = i.item_id AND COALESCE(ss.is_deleted, 0) = 0
         ), i.item_stock_quantity, 0.0) as closing_qty,
         COALESCE(i.item_purchase_unit_price, 0.0) as purchase_price,
+        ${SQL_ITEM_STOCK_VALUE('i')} as raw_stock_value,
         COALESCE(i.item_min_stock_quantity, 0.0) as min_stock_alert,
         COALESCE(SUM(CASE WHEN t.txn_type IN (2, 21) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0 AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?) THEN l.quantity ELSE 0 END), 0.0) as inward_qty,
         COALESCE(SUM(CASE WHEN t.txn_type IN (1, 101, 23) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0 AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?) THEN l.quantity ELSE 0 END), 0.0) as outward_qty
@@ -445,7 +447,7 @@ export class ReportsRepository {
       const outward = roundMoney(r.outward_qty);
       const opening = roundMoney((closing - inward + outward));
       const price = roundMoney(r.purchase_price);
-      const stock_value = roundMoney(closing * price);
+      const stock_value = roundMoney(Number(r.raw_stock_value) || 0);
 
       return {
         item_id: r.item_id,
@@ -754,7 +756,7 @@ export class ReportsRepository {
           COUNT(CASE WHEN name_type IN (1, 3) THEN 1 END) as cust_cnt,
           COUNT(CASE WHEN name_type IN (2, 3) THEN 1 END) as supp_cnt
         FROM kb_names
-        WHERE name_is_active = 1 AND COALESCE(is_deleted, 0) = 0
+        WHERE name_is_active = 1 AND COALESCE(name_type, 1) != 4 AND COALESCE(is_deleted, 0) = 0
       `)
       .get() as any;
     const receivables = roundMoney((partyBalances?.receivables || 0));
@@ -786,15 +788,9 @@ export class ReportsRepository {
     }
     bankBalances = roundMoney(bankBalances);
 
-    // Stock Valuation (Single Source of Truth: store_stock across active warehouses, item_type = 1)
+    // Stock Valuation (Single Source of Truth: canonical SQL_ITEM_STOCK_VALUE_TOTAL)
     const stockRow = this.getConn()
-      .prepare(`
-        SELECT COALESCE(SUM(ss.quantity * i.item_purchase_unit_price), 0.0) as stock_val
-        FROM store_stock ss
-        JOIN stores s ON ss.store_id = s.store_id AND s.is_active = 1 AND COALESCE(s.is_deleted, 0) = 0
-        JOIN kb_items i ON ss.item_id = i.item_id AND i.item_is_active = 1 AND i.item_type = 1 AND COALESCE(i.is_deleted, 0) = 0
-        WHERE COALESCE(ss.is_deleted, 0) = 0
-      `)
+      .prepare(SQL_ITEM_STOCK_VALUE_TOTAL)
       .get() as any;
     const stockValue = roundMoney((stockRow?.stock_val || 0));
 
@@ -1832,7 +1828,7 @@ export class ReportsRepository {
       FROM kb_names n
       JOIN kb_transactions t ON n.name_id = t.txn_name_id
       WHERE t.txn_type IN (${primaryTypesSql}) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
-        AND COALESCE(n.is_deleted, 0) = 0
+        AND COALESCE(n.is_deleted, 0) = 0 AND COALESCE(n.name_type, 1) != 4
         AND DATE(SUBSTR(t.txn_date, 1, 10)) BETWEEN DATE(?) AND DATE(?)
       GROUP BY n.name_id
       ORDER BY totalSales DESC
@@ -1875,7 +1871,7 @@ export class ReportsRepository {
         ${isPurchase ? 'ABS(MIN(0, COALESCE(n.amount, 0.0)))' : 'MAX(0, COALESCE(n.amount, 0.0))'} as receivableBalance
       FROM kb_names n
       LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id AND t.txn_type IN (${primaryTypesSql}) AND t.txn_status != 4 AND COALESCE(t.is_deleted, 0) = 0
-      WHERE n.name_is_active = 1 AND COALESCE(n.is_deleted, 0) = 0
+      WHERE n.name_is_active = 1 AND COALESCE(n.name_type, 1) != 4 AND COALESCE(n.is_deleted, 0) = 0
         ${inactivePartyFilter}
         AND n.name_id NOT IN (
           SELECT DISTINCT t2.txn_name_id 
@@ -1907,7 +1903,7 @@ export class ReportsRepository {
         COUNT(CASE WHEN t.txn_type IN (${primaryTypesSql}) AND t.txn_status IN (1, 2) AND COALESCE(t.is_deleted, 0) = 0 THEN 1 END) as pendingInvoicesCount
       FROM kb_names n
       LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id
-      WHERE n.name_is_active = 1 AND COALESCE(n.is_deleted, 0) = 0 AND ${isPurchase ? 'n.amount < 0' : 'n.amount > 0'}
+      WHERE n.name_is_active = 1 AND COALESCE(n.name_type, 1) != 4 AND COALESCE(n.is_deleted, 0) = 0 AND ${isPurchase ? 'n.amount < 0' : 'n.amount > 0'}
       GROUP BY n.name_id
       ORDER BY receivableBalance DESC
       LIMIT 10
@@ -2341,7 +2337,7 @@ export class ReportsRepository {
           AND t.txn_type IN (${primaryTypesSql})
           AND t.txn_status != 4
           AND COALESCE(t.is_deleted, 0) = 0
-        WHERE n.name_is_active = 1 AND COALESCE(n.is_deleted, 0) = 0
+        WHERE n.name_is_active = 1 AND COALESCE(n.name_type, 1) != 4 AND COALESCE(n.is_deleted, 0) = 0
           ${inactivePartyFilter}
           AND n.name_id NOT IN (
             SELECT DISTINCT t2.txn_name_id
@@ -2428,6 +2424,7 @@ export class ReportsRepository {
       FROM kb_names n
       LEFT JOIN kb_transactions t ON n.name_id = t.txn_name_id
       WHERE n.name_is_active = 1
+        AND COALESCE(n.name_type, 1) != 4
         AND COALESCE(n.is_deleted, 0) = 0
         AND ${isPurchase ? 'n.amount < -0.01' : 'n.amount > 0.01'}
         ${searchClause}

@@ -46,6 +46,9 @@
       "dist-electron/**/*",
       "package.json"
     ],
+    "asarUnpack": [
+      "**/better-sqlite3/**"
+    ],
     "win": {
       "icon": "build/icon.ico",
       "executableName": "BGS-BILLING-GST-SOFTWARE",

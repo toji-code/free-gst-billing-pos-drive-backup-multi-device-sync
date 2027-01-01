@@ -1448,6 +1448,30 @@ export class MigrationRunner {
       console.log('[Migration] 040_appwide_performance_indexes applied successfully.');
     }
 
+    const applied041 = this.db
+      .prepare('SELECT version FROM schema_migrations WHERE version = ?')
+      .get('041_audit_query_plan_indexes');
+
+    if (!applied041) {
+      console.log('[Migration] Applying 041_audit_query_plan_indexes...');
+      this.db.transaction(() => {
+        this.db.exec(`
+          CREATE INDEX IF NOT EXISTS idx_names_type_active_amount
+            ON kb_names(name_type, name_is_active, amount);
+          CREATE INDEX IF NOT EXISTS idx_linked_txn_payment
+            ON kb_linked_transactions(payment_txn_id);
+          CREATE INDEX IF NOT EXISTS idx_linked_txn_invoice
+            ON kb_linked_transactions(invoice_txn_id);
+          CREATE INDEX IF NOT EXISTS idx_txn_cash_register
+            ON kb_transactions(bank_account_id, txn_payment_type_id, is_deleted, txn_status, txn_date DESC, txn_id DESC);
+        `);
+        this.db
+          .prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)')
+          .run('041_audit_query_plan_indexes');
+      });
+      console.log('[Migration] 041_audit_query_plan_indexes applied successfully.');
+    }
+
     // Idempotent startup cleanup: remove legacy 'Administrator' & consolidate strictly ONE Master OWNER
     this.consolidateSingleMasterOwner();
   }

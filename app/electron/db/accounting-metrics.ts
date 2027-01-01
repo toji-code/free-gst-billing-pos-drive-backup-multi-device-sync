@@ -84,3 +84,24 @@ export function isPaymentModeStubAccount(name: string | null | undefined, accoun
   const typeUpper = String(accountTypeRaw || '').trim().toUpperCase();
   return lower === 'cheque' || lower === 'check' || typeUpper === 'CHEQUE';
 }
+
+/**
+ * Canonical Single-Source-of-Truth Stock Valuation SQL (unrounded store_stock * purchase price).
+ * Guarantees Dashboard Stock Value === Balance Sheet Inventory === Stock Summary Total Value (diff = ₹0.00).
+ */
+export const SQL_ITEM_STOCK_VALUE_TOTAL = `
+  SELECT COALESCE(SUM(ss.quantity * i.item_purchase_unit_price), 0.0) AS stock_val
+  FROM store_stock ss
+  JOIN stores s ON ss.store_id = s.store_id AND s.is_active = 1 AND COALESCE(s.is_deleted, 0) = 0
+  JOIN kb_items i ON ss.item_id = i.item_id AND i.item_is_active = 1 AND i.item_type = 1 AND COALESCE(i.is_deleted, 0) = 0
+  WHERE COALESCE(ss.is_deleted, 0) = 0
+`;
+
+/** Per-item canonical unrounded stock value expression (safe for Stock Summary rows). */
+export function SQL_ITEM_STOCK_VALUE(itemAlias = 'i'): string {
+  return `COALESCE((
+    SELECT SUM(ss.quantity * ${itemAlias}.item_purchase_unit_price) FROM store_stock ss
+    JOIN stores s ON ss.store_id = s.store_id AND s.is_active = 1 AND COALESCE(s.is_deleted, 0) = 0
+    WHERE ss.item_id = ${itemAlias}.item_id AND COALESCE(ss.is_deleted, 0) = 0
+  ), 0.0)`;
+}

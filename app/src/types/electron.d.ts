@@ -566,7 +566,7 @@ export interface ElectronAPI {
   restoreFromRecycleBin: (entityType: 'transaction' | 'item' | 'party', id: number) => Promise<{ success: boolean; error?: string }>;
   purgeFromRecycleBin: (entityType: 'transaction' | 'item' | 'party', id: number) => Promise<{ success: boolean; error?: string }>;
   verifyData: () => Promise<{ success: boolean; report?: any; error?: string }>;
-  autoFixDataIssues: () => Promise<{ success: boolean; fixed_negative_stock?: number; reconciled_warehouse_items?: number; removed_orphan_lines?: number; reconciled_party_balances?: number; fixed_hsn?: number; synced_batches?: number; cleaned_cheque_stubs?: number; normalized_links?: number; error?: string }>;
+  autoFixDataIssues: () => Promise<{ success: boolean; fixed_negative_stock?: number; reconciled_warehouse_items?: number; removed_orphan_lines?: number; reconciled_party_balances?: number; fixed_hsn?: number; synced_batches?: number; cleaned_cheque_stubs?: number; normalized_links?: number; cleaned_expense_heads?: number; error?: string }>;
   closeFinancialYear: (
     closingDate: string,
     options?: { resetVoucherSequences?: boolean; lockClosedBooks?: boolean; nextFyLabel?: string }
