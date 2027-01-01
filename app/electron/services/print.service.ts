@@ -444,7 +444,7 @@ export class PrintService {
             const widthMm = resolveThermalWidthMm(options.paperSize);
             const heightMicrons = Math.max(
               30_000,
-              Math.min(2_000_000, Math.round(measuredPx * 264.583 + 1_500))
+              Math.min(2_000_000, Math.round(measuredPx * 264.583 + 500))
             );
             pageSize = { width: Math.round(widthMm * 1000), height: heightMicrons };
           }
@@ -456,11 +456,7 @@ export class PrintService {
       const mmToMicrons = (mm: number) => Math.max(0, Math.round(mm * 1000));
       const margins = isThermal
         ? {
-            marginType: 'custom' as const,
-            top: mmToMicrons(2),
-            bottom: mmToMicrons(2),
-            left: mmToMicrons(0),
-            right: mmToMicrons(0),
+            marginType: 'none' as const,
           }
         : {
             marginType: 'custom' as const,
@@ -541,7 +537,7 @@ export class PrintService {
         landscape: isThermal ? false : options.orientation === 'landscape',
         pageSize: resolvePdfPageSize(options) as any,
         margins: isThermal
-          ? { top: 0.05, bottom: 0.05, left: 0.05, right: 0.05 }
+          ? { top: 0, bottom: 0, left: 0, right: 0 }
           : {
               top: mmToInches(options.marginTopMm ?? 6),
               bottom: mmToInches(options.marginBottomMm ?? 6),

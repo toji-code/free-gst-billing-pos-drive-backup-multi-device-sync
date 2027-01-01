@@ -212,7 +212,7 @@ export function buildPrintableHtmlDocument(params: {
       }`;
 
   const pageMargin = isThermal
-    ? '1.5mm'
+    ? '0 !important'
     : `${params.marginTopMm ?? 6}mm ${params.marginRightMm ?? 6}mm ${params.marginBottomMm ?? 6}mm ${
         params.marginLeftMm ?? 6
       }mm`;

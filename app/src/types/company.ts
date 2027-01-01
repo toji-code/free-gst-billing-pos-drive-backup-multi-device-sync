@@ -52,6 +52,9 @@ export interface CompanyMeta {
   gstin?: string;
   state: string;
   phone?: string;
+  email?: string;
+  address?: string;
+  pincode?: string;
   logoDataUrl?: string | null;
   dbFileName: string;
   dbPath: string;

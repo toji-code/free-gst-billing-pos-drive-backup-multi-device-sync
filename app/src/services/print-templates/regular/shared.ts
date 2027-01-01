@@ -1,13 +1,17 @@
 import {
   NormalizedPrintDocument,
   NormalizedTemplateLineItem,
+  REGULAR_TYPOGRAPHY,
   basePrintCss,
+  displayUnitPrice,
   escapeHtml,
   fmtMoney,
   fmtNum,
   renderResponsiveQrBlock,
 } from '../helpers';
 import { CanonicalRegularTemplateId } from '../types';
+
+export { REGULAR_TYPOGRAPHY, displayUnitPrice };
 
 export function dec(doc: NormalizedPrintDocument): number {
   return doc.flags?.showDecimal === false ? 0 : 2;
@@ -57,23 +61,25 @@ export function logoHtml(doc: NormalizedPrintDocument, size = 44): string {
   return '';
 }
 
+/**
+ * Exact standardized 5-line shop header order across ALL 11 Regular templates:
+ * 1. Company Name (bold uppercase) -> 2. Shop Address -> 3. Phone -> 4. Email -> 5. GSTIN.
+ * Zero PAN card lines anywhere.
+ */
 export function companyIdentityHtml(
   doc: NormalizedPrintDocument,
   accent: string,
-  titleSize = '16px',
+  _titleSize?: string,
   inverted = false
 ): string {
   const textCol = inverted ? '#e2e8f0' : '#334155';
   const nameCol = inverted ? '#ffffff' : accent;
-  const metaParts: string[] = [];
-  if (doc.flags.showCompanyPhone && doc.companyPhone) metaParts.push(`Ph: ${escapeHtml(doc.companyPhone)}`);
-  if (doc.companyEmail) metaParts.push(`Email: ${escapeHtml(doc.companyEmail)}`);
-  if (doc.flags.showCompanyGstin && doc.companyGstin) metaParts.push(`GSTIN: ${escapeHtml(doc.companyGstin)}`);
-  if (doc.flags.showCompanyGstin && doc.companyPan) metaParts.push(`PAN: ${escapeHtml(doc.companyPan)}`);
   return `
-    ${doc.flags.showCompanyName ? `<div style="font-size:${titleSize};font-weight:900;color:${escapeHtml(nameCol)};line-height:1.15;">${escapeHtml(doc.companyName)}</div>` : ''}
-    ${doc.flags.showCompanyAddress && doc.companyAddress ? `<div style="font-size:9.2px;color:${textCol};margin-top:2px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
-    ${metaParts.length ? `<div style="font-size:8.6px;color:${textCol};margin-top:1px;">${metaParts.join(' | ')}</div>` : ''}
+    ${doc.flags.showCompanyName ? `<div style="font-size:${REGULAR_TYPOGRAPHY.shopName};font-weight:700;color:${escapeHtml(nameCol)};line-height:${REGULAR_TYPOGRAPHY.shopNameLineHeight};text-transform:uppercase;">${escapeHtml(doc.companyName)}</div>` : ''}
+    ${doc.flags.showCompanyAddress && doc.companyAddress ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};margin-top:2px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
+    ${doc.flags.showCompanyPhone && doc.companyPhone ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};margin-top:1px;">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
+    ${doc.flags.showCompanyEmail !== false && doc.companyEmail ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};color:${textCol};margin-top:1px;overflow-wrap:anywhere;">Email: ${escapeHtml(doc.companyEmail)}</div>` : ''}
+    ${doc.flags.showCompanyGstin && doc.companyGstin ? `<div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:${textCol};margin-top:1px;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
   `;
 }
 
@@ -90,10 +96,10 @@ export function bankLinesHtml(doc: NormalizedPrintDocument): string {
 export function complianceNoticesHtml(doc: NormalizedPrintDocument): string {
   const notices: string[] = [];
   if (doc.isComposition && doc.compositionNotice) {
-    notices.push(`<div data-testid="composition-notice" style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:8.5px;font-weight:700;padding:3px 7px;text-align:center;">${escapeHtml(doc.compositionNotice)}</div>`);
+    notices.push(`<div data-testid="composition-notice" style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;padding:3px 7px;text-align:center;">${escapeHtml(doc.compositionNotice)}</div>`);
   }
   if (doc.reverseCharge && doc.reverseChargeNotice) {
-    notices.push(`<div data-testid="rcm-notice" style="background:#fee2e2;border:1px solid #ef4444;color:#991b1b;font-size:8.5px;font-weight:700;padding:2px 7px;text-align:center;">${escapeHtml(doc.reverseChargeNotice)}</div>`);
+    notices.push(`<div data-testid="rcm-notice" style="background:#fee2e2;border:1px solid #ef4444;color:#991b1b;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;padding:2px 7px;text-align:center;">${escapeHtml(doc.reverseChargeNotice)}</div>`);
   }
   return notices.join('');
 }
@@ -105,17 +111,17 @@ export function originalInvoiceRefHtml(doc: NormalizedPrintDocument): string {
 
 export function youSavedBarHtml(doc: NormalizedPrintDocument, accent: string): string {
   if (!doc.flags.showYouSaved || doc.isPurchaseDoc || doc.totalSaved <= 0.01) return '';
-  return `<div class="no-break" style="margin:4px 0;padding:3px 8px;border:1px dashed ${escapeHtml(accent)};color:${escapeHtml(accent)};font-size:9px;font-weight:800;text-align:center;">*** YOU SAVED ${money(doc, doc.totalSaved)} ***</div>`;
+  return `<div class="no-break" style="margin:4px 0;padding:3px 8px;border:1px dashed ${escapeHtml(accent)};color:${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.youSaved};font-weight:700;text-align:center;">*** YOU SAVED ${money(doc, doc.totalSaved)} ***</div>`;
 }
 
 export function footerNoteAndGreetingHtml(doc: NormalizedPrintDocument, accent: string): string {
   const note =
     doc.flags.showFooterNote && doc.footerNote
-      ? `<div style="font-size:8.8px;color:#334155;margin-top:3px;">${escapeHtml(doc.footerNote)}</div>`
+      ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};color:#334155;margin-top:3px;">${escapeHtml(doc.footerNote)}</div>`
       : '';
   const greet =
     doc.flags.showGreeting && doc.greetingText
-      ? `<div style="font-size:9.2px;font-weight:700;color:${escapeHtml(accent)};text-align:center;margin-top:4px;">${escapeHtml(doc.greetingText)}</div>`
+      ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;color:${escapeHtml(accent)};text-align:center;margin-top:4px;">${escapeHtml(doc.greetingText)}</div>`
       : '';
   return `${note}${greet}`;
 }
@@ -124,22 +130,22 @@ export function sigHtml(doc: NormalizedPrintDocument, opts?: { center?: boolean;
   const align = opts?.center ? 'center' : 'right';
   const imgMargin = opts?.center ? '0 auto' : '0 0 0 auto';
   return `<div style="text-align:${align};position:relative;">
-    ${opts?.watermark ? `<div style="font-size:7.8px;color:#94a3b8;font-style:italic;transform:rotate(-8deg);margin:2px 0;opacity:0.85;">This is a computer generated invoice no signature required.</div>` : ''}
-    ${doc.flags.showCompanyName ? `<div style="font-size:8.8px;font-weight:700;color:#0f172a;margin-bottom:3px;">For ${escapeHtml(doc.companyName)}</div>` : ''}
+    ${opts?.watermark ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};color:#94a3b8;font-style:italic;transform:rotate(-8deg);margin:2px 0;opacity:0.85;">This is a computer generated invoice no signature required.</div>` : ''}
+    ${doc.flags.showCompanyName ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;color:#0f172a;margin-bottom:3px;">For ${escapeHtml(doc.companyName)}</div>` : ''}
     ${doc.signatureUrl ? `<img src="${escapeHtml(doc.signatureUrl)}" alt="Sign" style="max-height:34px;max-width:120px;object-fit:contain;margin:${imgMargin};display:block;" />` : `<div style="height:${opts?.watermark ? '14px' : '26px'};"></div>`}
-    <div style="font-size:8.8px;font-weight:700;border-top:1px solid #64748b;display:inline-block;padding-top:2px;min-width:110px;">${escapeHtml(doc.signatureLabel || 'Authorised Signatory')}</div>
+    <div style="font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;border-top:1px solid #64748b;display:inline-block;padding-top:2px;min-width:110px;">${escapeHtml(doc.signatureLabel || 'Authorised Signatory')}</div>
   </div>`;
 }
 
 export function customerSigHtml(doc: NormalizedPrintDocument): string {
   if (!doc.flags.showCustomerSignature) return '';
-  return `<div style="margin-top:10px;border-top:1px solid #94a3b8;padding-top:2px;font-size:8.5px;font-weight:700;width:130px;">Customer Signature</div>`;
+  return `<div style="margin-top:10px;border-top:1px solid #94a3b8;padding-top:2px;font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;width:130px;">Customer Signature</div>`;
 }
 
 export function copyCheckboxesHtml(doc: NormalizedPrintDocument, border = '#334155'): string {
   if (!doc.flags.showCopyCheckboxes) return '';
   const labels = ['Original', 'Duplicate', 'Triplicate', 'Extra OC'];
-  return `<table data-testid="copy-checkboxes" style="width:116px;font-size:7.8px;border-collapse:collapse;">
+  return `<table data-testid="copy-checkboxes" style="width:120px;font-size:${REGULAR_TYPOGRAPHY.meta};border-collapse:collapse;">
     ${labels
       .map(
         (lbl, idx) => `<tr>
@@ -198,7 +204,7 @@ export function renderFillerRow(
 
 export function itemMrpSubHtml(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem): string {
   if (!doc.flags.showMrp || !it.mrp || it.mrp <= 0) return '';
-  return `<span style="font-size:7.6px;color:#475569;font-weight:500;">MRP: ${num(doc, it.mrp)}</span>`;
+  return `<span style="font-size:${REGULAR_TYPOGRAPHY.meta};color:#475569;font-weight:500;">MRP: ${num(doc, it.mrp)}</span>`;
 }
 
 export function wrapRegularDoc(
@@ -214,7 +220,7 @@ export function wrapRegularDoc(
 
 export function taxSummaryLinesHtml(
   doc: NormalizedPrintDocument,
-  rowStyle = 'display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #e2e8f0;font-size:9px;'
+  rowStyle = `display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #e2e8f0;font-size:${REGULAR_TYPOGRAPHY.taxSummary};`
 ): string {
   if (doc.isComposition || !doc.flags.showTaxBreakup) return '';
   const parts: string[] = [];
@@ -232,7 +238,7 @@ export function taxSummaryLinesHtml(
 
 export function extraChargesSummaryHtml(
   doc: NormalizedPrintDocument,
-  rowStyle = 'display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #e2e8f0;font-size:9px;'
+  rowStyle = `display:flex;justify-content:space-between;padding:2px 6px;border-bottom:1px solid #e2e8f0;font-size:${REGULAR_TYPOGRAPHY.taxSummary};`
 ): string {
   if (!doc.flags.showExtraCharges || doc.extraCharges <= 0.001) return '';
   const b = doc.extraChargesBreakdown;

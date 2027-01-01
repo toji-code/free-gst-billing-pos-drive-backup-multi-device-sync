@@ -11,6 +11,8 @@ import { generateQrDataUrl } from '../utils/upi-qr';
 import {
   buildNormalizedPrintDocument,
   calculateYouSaved,
+  formatShopAddress,
+  getThermalTypography,
   normalizeTemplateId,
   renderTemplateHtml,
   resolveTemplateAccent,
@@ -192,6 +194,7 @@ export function resolveDefaultUpiQrPayload(params: {
 export interface ActiveCompanyPrintMeta {
   name: string;
   address?: string;
+  pincode?: string;
   phone?: string;
   email?: string;
   gstin?: string;
@@ -208,6 +211,38 @@ export interface ActiveCompanyPrintMeta {
 }
 
 /**
+ * Hydrates active company print metadata directly from live SQLite kb_firms via getCompanyProfile()
+ * so newly imported or edited shop address, pincode, phone, email, and GSTIN always appear on bills.
+ */
+export async function hydrateCompanyPrintMetaFromProfile(
+  baseMeta: ActiveCompanyPrintMeta,
+  apiAny: any
+): Promise<ActiveCompanyPrintMeta> {
+  if (typeof apiAny?.getCompanyProfile !== 'function') return baseMeta;
+  try {
+    const res = await apiAny.getCompanyProfile();
+    const p = res?.profile || res;
+    if (!p || typeof p !== 'object') return baseMeta;
+    const rawAddr = String(p.firm_address || baseMeta.address || '').trim();
+    const rawPin = String(p.firm_pincode || baseMeta.pincode || '').trim();
+    const rawState = String(p.firm_state || baseMeta.state || '').trim();
+    return {
+      ...baseMeta,
+      name: String(p.firm_name || baseMeta.name || '').trim(),
+      address: rawAddr || undefined,
+      pincode: rawPin || undefined,
+      phone: String(p.firm_phone || baseMeta.phone || '').trim() || undefined,
+      email: String(p.firm_email || baseMeta.email || '').trim() || undefined,
+      gstin: String(p.firm_gstin_number || baseMeta.gstin || '').trim() || undefined,
+      state: rawState || undefined,
+      logoDataUrl: String(p.extended?.logo_data_url || baseMeta.logoDataUrl || '').trim() || undefined,
+    };
+  } catch {
+    return baseMeta;
+  }
+}
+
+/**
  * Resolves the real active company profile for both Live Settings Preview and Direct Print.
  * Reads from the active company store and SQLite kb_settings map; never injects fake store placeholders.
  */
@@ -221,6 +256,9 @@ export function resolveActiveCompanyPrintMeta(
   ).trim();
   const address = String(
     activeCompany?.address || activeCompany?.firm_address || s.company_address || s.business_address || s.firm_address || ''
+  ).trim();
+  const pincode = String(
+    activeCompany?.pincode || activeCompany?.firm_pincode || s.company_pincode || s.business_pincode || s.firm_pincode || ''
   ).trim();
   const phone = String(
     activeCompany?.phone || activeCompany?.firm_phone || s.company_phone || s.business_phone || s.firm_phone || ''
@@ -250,6 +288,7 @@ export function resolveActiveCompanyPrintMeta(
   return {
     name,
     address: address || undefined,
+    pincode: pincode || undefined,
     phone: phone || undefined,
     email: email || undefined,
     gstin: gstin || undefined,
@@ -441,20 +480,29 @@ export function mapToThermalDoc(
 
   const mappedLines = rawLines.map((li: any) => {
     const qty = Number(li.lineitem_qty ?? li.qty ?? 1) || 1;
-    const rate = Number(li.lineitem_price_per_unit ?? li.rate ?? 0) || 0;
+    const preGstRate = Number(li.lineitem_price_per_unit ?? li.rate ?? 0) || 0;
     const mrp = Number(li.lineitem_mrp ?? li.mrp ?? 0) || 0;
     const discount = Number(li.lineitem_discount_amount ?? li.discount ?? 0) || 0;
     const taxPercent = Number(li.lineitem_tax_percent ?? li.taxPercent ?? 0) || 0;
     const taxable = Number(li.lineitem_taxable_amount ?? li.taxable ?? 0) || 0;
     const taxAmt = Number(li.lineitem_tax_amount ?? li.taxAmt ?? 0) || 0;
     const cessAmt = Number(li.lineitem_cess_amount ?? li.cessAmt ?? 0) || 0;
-    const amount = Number(li.lineitem_total_amount ?? li.total_amount ?? li.amount ?? qty * rate - discount) || 0;
+    const rawAmount = Number(li.lineitem_total_amount ?? li.total_amount ?? li.amount ?? qty * preGstRate - discount) || 0;
+    const amount =
+      taxAmt > 0.001 && taxable > 0.01 && Math.abs(rawAmount - taxable) < 0.02
+        ? Math.round((taxable + taxAmt + cessAmt) * 100) / 100
+        : rawAmount;
+    const inclusiveUnitPrice =
+      qty > 0
+        ? Math.round((amount / qty) * 100) / 100
+        : Math.round(preGstRate * (1 + taxPercent / 100) * 100) / 100;
+    const displayRate = config.showInclusiveUnitPrice === false ? preGstRate : inclusiveUnitPrice;
     return {
       name: String(li.item_name ?? li.lineitem_description ?? li.name ?? 'Item'),
       qty,
       unit: li.unit_short_name || li.unit || undefined,
       mrp: mrp > 0 ? mrp : undefined,
-      rate,
+      rate: displayRate,
       taxable: taxable > 0 ? taxable : undefined,
       discount: discount > 0 ? discount : undefined,
       taxPercent: taxPercent > 0 ? taxPercent : undefined,
@@ -482,9 +530,11 @@ export function mapToThermalDoc(
   const isUtgst = !isComposition && !isInterState && ['04', '26', '31', '35', '38'].includes(posCode);
   const prevBal = Number(txn.previous_balance ?? txn.party_previous_balance ?? 0) || 0;
 
+  const fullCompanyAddress = formatShopAddress(company?.address, company?.pincode, company?.state);
+
   return {
     companyName,
-    companyAddress: company?.address || undefined,
+    companyAddress: fullCompanyAddress || undefined,
     companyPhone: company?.phone || undefined,
     companyEmail: company?.email || undefined,
     companyGstin: company?.gstin || undefined,
@@ -619,7 +669,6 @@ export function buildDeterministicPrintHtml(
     );
   }
   const isBoldHeader = isThermal && thermalTpl === 'theme4';
-  const isMinimalThermal = isThermal && thermalTpl === 'theme1';
   const isCompact =
     (isThermal && thermalTpl === 'theme3') || (!isThermal && regularTpl === 'compact-half');
   const isExecRegular = !isThermal && regularTpl === 'modern';
@@ -686,18 +735,20 @@ export function buildDeterministicPrintHtml(
     })
     .join('');
 
+  const thermalTypo = getThermalTypography(printableWidthMm);
   const wrapperStyle = isThermal
-    ? `width:${printableWidthMm}mm;max-width:100%;margin:0 auto;padding:1mm 1.5mm;box-sizing:border-box;font-family:"Courier New",Consolas,monospace;color:#000;-webkit-font-smoothing:none;font-weight:${weight};`
-    : `font-family:Inter,Arial,sans-serif;color:#000;font-weight:${weight};padding:${isCompact ? '6px' : '10px'};`;
+    ? `width:${printableWidthMm}mm;max-width:100%;margin:0 auto;padding:1.5mm 2mm 2mm;box-sizing:border-box;font-family:${thermalTypo.fontFamily};font-size:${thermalTypo.body};line-height:${thermalTypo.bodyLineHeight};color:#000;-webkit-font-smoothing:none;font-weight:${weight};`
+    : `font-family:'Segoe UI',Inter,Arial,sans-serif;font-size:11px;line-height:1.35;color:#000;font-weight:${weight};padding:${isCompact ? '6px' : '10px'};`;
 
   const bodyHtml = `
     <div data-template="${escapeHtml(isThermal ? thermalTpl : regularTpl)}" data-width-mm="${isThermal ? printableWidthMm : ''}" style="${wrapperStyle}">
       <div style="text-align:${isMinimalRegular ? 'left' : 'center'};${isExecRegular ? 'background:#0f172a;color:#fff;padding:12px;border-radius:6px;' : isBoldHeader ? 'border-bottom:2px solid #000;padding-bottom:4px;' : isMinimalRegular ? 'border-left:3px solid #2563eb;padding-left:10px;' : ''}">
         ${config.showLogo !== false && !isThermal && doc.companyLogoDataUrl ? `<img src="${escapeHtml(doc.companyLogoDataUrl)}" alt="" style="max-height:42px;max-width:120px;margin:${isMinimalRegular ? '0 0 4px 0' : '0 auto 4px auto'};display:block;object-fit:contain;" />` : ''}
-        ${config.showCompanyName !== false ? `<div style="font-size:${isThermal ? (isBoldHeader ? '15px' : '13px') : isCompact ? '15px' : '18px'};font-weight:800;">${escapeHtml(doc.companyName)}</div>` : ''}
-        ${!isMinimalThermal && config.showCompanyAddress !== false && doc.companyAddress ? `<div style="font-size:10px;">${escapeHtml(doc.companyAddress)}</div>` : ''}
-        ${!isMinimalThermal && config.showCompanyPhone !== false && doc.companyPhone ? `<div style="font-size:10px;">Ph: ${escapeHtml(doc.companyPhone)}${doc.companyEmail ? ` • ${escapeHtml(doc.companyEmail)}` : ''}</div>` : ''}
-        ${!isMinimalThermal && config.showCompanyGstin !== false && doc.companyGstin ? `<div style="font-size:10px;">GSTIN: ${escapeHtml(doc.companyGstin)}${doc.companyState ? ` • ${escapeHtml(doc.companyState)}` : ''}</div>` : ''}
+        ${config.showCompanyName !== false ? `<div style="font-size:${isThermal ? thermalTypo.shopName : '18px'};font-weight:700;text-transform:uppercase;">${escapeHtml(doc.companyName)}</div>` : ''}
+        ${config.showCompanyAddress !== false && doc.companyAddress ? `<div style="font-size:${isThermal ? thermalTypo.taxSummary : '10px'};">${escapeHtml(doc.companyAddress)}</div>` : ''}
+        ${config.showCompanyPhone !== false && doc.companyPhone ? `<div style="font-size:${isThermal ? thermalTypo.taxSummary : '10px'};">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
+        ${config.showCompanyEmail !== false && doc.companyEmail ? `<div style="font-size:${isThermal ? thermalTypo.taxSummary : '10px'};">Email: ${escapeHtml(doc.companyEmail)}</div>` : ''}
+        ${config.showCompanyGstin !== false && doc.companyGstin ? `<div style="font-size:${isThermal ? thermalTypo.taxSummary : '10px'};font-weight:600;">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
       </div>
       <hr style="border:0;border-top:${isBoldHeader ? '2px dashed' : '1.5px solid'} #000;margin:4px 0;" />
       <div style="display:flex;justify-content:space-between;font-size:${isCompact ? '9.5px' : '10.5px'};">
@@ -757,6 +808,7 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
 
   // Pull fallback UPI ID from business_upi_ids -> default Bank Account if neither PrintConfig nor Company Settings has one configured
   const apiForBanks = (typeof window !== 'undefined' ? window.api : null) as any;
+  companyMeta = await hydrateCompanyPrintMetaFromProfile(companyMeta, apiForBanks);
   if (!config.upiId?.trim() && !companyMeta.upiId) {
     const fallbackUpi = await resolveFallbackUpiIdFromApis(apiForBanks);
     if (fallbackUpi) {
@@ -823,6 +875,7 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
         showCompanyName: config.showCompanyName !== false,
         showCompanyAddress: config.showCompanyAddress !== false,
         showCompanyPhone: config.showCompanyPhone !== false,
+        showCompanyEmail: config.showCompanyEmail !== false,
         showCompanyGstin: config.showCompanyGstin !== false,
         showCustomerDetails: config.thermalShowCustomerDetails !== false,
         showItemSNo: config.thermalShowItemSNo !== false,
@@ -917,6 +970,7 @@ export async function dispatchExportPdf(params: {
 
   // Pull fallback UPI ID from business_upi_ids -> default Bank Account if neither PrintConfig nor Company Settings has one configured
   const apiForBanks = (typeof window !== 'undefined' ? window.api : null) as any;
+  companyMeta = await hydrateCompanyPrintMetaFromProfile(companyMeta, apiForBanks);
   if (!config.upiId?.trim() && !companyMeta.upiId) {
     const fallbackUpi = await resolveFallbackUpiIdFromApis(apiForBanks);
     if (fallbackUpi) {

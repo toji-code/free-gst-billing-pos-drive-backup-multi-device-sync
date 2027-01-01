@@ -200,6 +200,7 @@ export interface PrintConfig {
   showCompanyPhone: boolean;
   showCompanyEmail: boolean;
   showCompanyGstin: boolean;
+  showInclusiveUnitPrice?: boolean;
   showCustomerDetails?: boolean;
   showPartyAddress: boolean;
   showPartyPhone: boolean;
@@ -363,8 +364,9 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   showCompanyName: true,
   showCompanyAddress: true,
   showCompanyPhone: true,
-  showCompanyEmail: false,
+  showCompanyEmail: true,
   showCompanyGstin: true,
+  showInclusiveUnitPrice: true,
   showCustomerDetails: true,
   showPartyAddress: true,
   showPartyPhone: true,

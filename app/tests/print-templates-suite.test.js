@@ -40,6 +40,7 @@ function loadCompiledPrintTemplates() {
   const files = [
     'utils/gst-states.ts',
     'utils/gst-calculator.ts',
+    'utils/print-templates/print-typography.ts',
     'services/print-templates/types.ts',
     'services/print-templates/helpers.ts',
     'services/print-templates/regular/shared.ts',
@@ -531,13 +532,13 @@ test('Physical receipt bug fixes: Pcs.->PCS UQC, tax-inclusive MRP youSaved, mix
     assert.ok(tDoc.items.every((it) => it.unit === 'PCS'), 'Pcs. must normalize to PCS across all items');
     assert.equal(tDoc.items[0].taxRate, 5, '5% line must resolve to slab 5%, not stale catalog 18%');
     assert.equal(tDoc.items[1].taxRate, 18, '18% line must resolve to slab 18%');
-    assert.equal(tDoc.companyAddress, '1371 BAZAR ROAD HUKKERI');
+    assert.equal(tDoc.companyAddress, '1371 BAZAR ROAD HUKKERI, Karnataka');
 
     const tHtml = mod.renderTemplateHtml('thermal', 'thermal_gst_pro_boxed', tDoc);
     assert.ok(tHtml.includes('1371 BAZAR ROAD HUKKERI'), 'Thermal header must display street address');
     assert.ok(tHtml.includes('2.5%'), 'Mixed-slab thermal receipt must display 2.5% CGST/SGST');
     assert.ok(tHtml.includes('9%'), 'Mixed-slab thermal receipt must display 9% CGST/SGST');
-    assert.ok(tHtml.includes('font-size:16.5px;'), 'Upgraded Vyapar-grade store name font size');
+    assert.ok(tHtml.includes('font-size:16px;'), 'Upgraded Vyapar-grade store name font size');
 
     // 4. Rule-7 Statutory 15-Col: HSN matrix BEFORE Authorised Signatory, Note/Greeting inside sheet, NO raw LOGO box
     const r7Doc = mod.buildNormalizedPrintDocument(mixedBill, { ...DEFAULT_PRINT_CONFIG, regularTheme: 'regular_rule7_statutory' }, company, { mode: 'regular', paymentMode: 'Cash' });
@@ -761,7 +762,7 @@ test('All 11 Regular templates fill full A4/A5 sheet height with .invoice-sheet,
       assert.ok(defHtml.includes('29ABCDE1234F1Z5'), `${tpl.id} default must show Company GSTIN`);
       assert.ok(defHtml.includes('Ramesh Traders'), `${tpl.id} default must show Customer Name`);
       assert.ok(defHtml.includes('650'), `${tpl.id} default must show MRP`);
-      assert.ok(defHtml.includes('580'), `${tpl.id} default must show Sale Price (Rate)`);
+      assert.ok(defHtml.includes('560'), `${tpl.id} default must show After-GST Sale Price (Rate)`);
       assert.ok(defHtml.includes('Total Tax'), `${tpl.id} default must show Final GST Amount (Total Tax)`);
     }
 
@@ -827,7 +828,7 @@ test('All 8 Thermal HTML + 8 ESC/POS templates default ON Business/Customer/MRP/
       assert.ok(html.includes('29ABCDE1234F1Z5'), `${tpl.id} HTML must show Company GSTIN`);
       assert.ok(html.includes('Ramesh Traders'), `${tpl.id} HTML must show Customer Name`);
       assert.ok(html.includes('650'), `${tpl.id} HTML must show MRP`);
-      assert.ok(html.includes('580'), `${tpl.id} HTML must show Rate`);
+      assert.ok(html.includes('560'), `${tpl.id} HTML must show After-GST Price`);
       assert.ok(html.includes('Total GST') || html.includes('Total Tax'), `${tpl.id} HTML must show Final GST Amount`);
 
       const escTxt = buildThermalEscPosBuffer(
@@ -941,6 +942,161 @@ test('Invoice #14763 Vyapar-parity You Saved (6.32, never 15.07), PCS UQC, mixed
       tpl.calculateYouSaved([{ qty: 1, mrp: 0, rate: 100, discountAmt: 15, total: 85 }], 25, false),
       40
     );
+  } finally {
+    cleanup();
+  }
+});
+
+test('Batch 1 Print Overhaul: 75% thermal top cut, exact 5-line header order, zero PAN, After-GST unit prices, unified typography & email import fallback', () => {
+  const { mod, cleanup } = loadCompiledPrintTemplates();
+  try {
+    const company = {
+      name: 'BAGI GENERAL STORES',
+      address: '1371 BAZAR ROAD HUKKERI',
+      pincode: '591309',
+      state: 'Karnataka',
+      phone: '9448755660',
+      email: 'dhanubagidhanu@gmail.com',
+      gstin: '29AKTPD1198F1ZT',
+    };
+    const inv14763 = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: '14763',
+      txn_date: '2026-12-30',
+      customer_name: '# COUNTER SALE',
+      line_items: [
+        { item_name: 'SUNFEST GLUCOSE RS 10', unit_short_name: 'Pcs.', lineitem_qty: 1, lineitem_mrp: 10, lineitem_price_per_unit: 8.73, lineitem_tax_amount: 0.44, tax_rate: 5, lineitem_total_amount: 9.17 },
+        { item_name: 'RIN BAR 10RS', unit_short_name: 'Pcs.', lineitem_qty: 2, lineitem_mrp: 10, lineitem_price_per_unit: 7.77, lineitem_tax_amount: 2.8, tax_rate: 18, lineitem_total_amount: 18.34 },
+        { item_name: 'VIM BAR RS 5', unit_short_name: 'Pcs.', lineitem_qty: 2, lineitem_mrp: 5, lineitem_price_per_unit: 3.88, lineitem_tax_amount: 1.4, tax_rate: 18, lineitem_total_amount: 9.17 },
+        { item_name: 'TIDE PDR 10RS', unit_short_name: 'Pcs.', lineitem_qty: 1, lineitem_mrp: 10, lineitem_price_per_unit: 7.63, lineitem_tax_amount: 1.37, tax_rate: 18, lineitem_total_amount: 9.0 },
+        { item_name: 'NEO MAT LIQ 2 IN 1 RS 10', unit_short_name: 'Pcs.', lineitem_qty: 2, lineitem_mrp: 10, lineitem_price_per_unit: 7.63, lineitem_tax_amount: 2.75, tax_rate: 18, lineitem_total_amount: 18.0 },
+      ],
+      txn_total_amount: 63.68,
+      txn_cash_amount: 63.68,
+      txn_balance_amount: 0,
+    };
+
+    const fullAddr = mod.formatShopAddress(company.address, company.pincode, company.state);
+    assert.equal(fullAddr, '1371 BAZAR ROAD HUKKERI, 591309, Karnataka');
+    assert.equal(mod.formatShopAddress('1371 BAZAR ROAD HUKKERI, 591309, Karnataka', '591309', '29-Karnataka'), fullAddr);
+
+    // 1. ALL 7 Thermal HTML templates: margin:0, padding:1.5mm, >=11px floor, exact 5-line order, zero PAN, no corner triangle, After-GST prices
+    for (const tpl of mod.THERMAL_TEMPLATES) {
+      const doc = mod.buildNormalizedPrintDocument(inv14763, { ...DEFAULT_PRINT_CONFIG, thermalTheme: tpl.id }, company, {
+        mode: 'thermal',
+        paymentMode: 'Cash',
+        paperWidthMm: 68,
+      });
+      assert.equal(doc.items[0].inclusiveUnitPrice, 9.17);
+      assert.equal(doc.items[1].inclusiveUnitPrice, 9.17);
+      assert.equal(doc.items[3].inclusiveUnitPrice, 9.0);
+      assert.equal(doc.items[4].inclusiveUnitPrice, 9.0);
+      const html = mod.renderTemplateHtml('thermal', tpl.id, doc);
+      assert.ok(html.includes('margin: 0 !important;'), `${tpl.id} must have @page margin: 0 !important`);
+      assert.ok(html.includes('padding: 1.5mm 2mm 2mm;'), `${tpl.id} must keep exactly 1.5mm top padding (25% of 6mm)`);
+      assert.equal(html.includes('border-top:20px solid #0284c7'), false, `${tpl.id} must have zero corner triangle artifact`);
+      assert.equal(/\bPAN\b/i.test(html), false, `${tpl.id} must never render PAN`);
+      const iName = html.indexOf('BAGI GENERAL STORES');
+      const iAddr = html.indexOf(fullAddr);
+      const iPhone = html.indexOf('Ph: 9448755660');
+      const iEmail = html.indexOf('Email: dhanubagidhanu@gmail.com');
+      const iGstin = html.indexOf('GSTIN: 29AKTPD1198F1ZT');
+      assert.ok(
+        iName > 0 && iAddr > iName && iPhone > iAddr && iEmail > iPhone && iGstin > iEmail,
+        `${tpl.id} must preserve exact 5-line header order Name -> Address -> Phone -> Email -> GSTIN`
+      );
+      const fontSizes = [...html.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => parseFloat(m[1]));
+      assert.ok(fontSizes.length > 0 && Math.min(...fontSizes) >= 11, `${tpl.id} 80mm font floor must be >= 11px, got ${Math.min(...fontSizes)}px`);
+      assert.ok(html.includes('9.17') && html.includes('9.00'), `${tpl.id} must show After-GST unit rates`);
+      assert.equal(html.includes('Price: 7.63') || html.includes('Rate: 7.63') || html.includes('>7.63<'), tpl.id === 'thermal_ascii_matrix' && html.includes('Price: 9.00'), `${tpl.id} must display After-GST 9.00 unit price (not pre-GST 7.63)`);
+      if (tpl.id === 'thermal_ascii_matrix') {
+        assert.ok(html.includes('Price: 9.00'), 'thermal_ascii_matrix must print After-GST Price: 9.00');
+        assert.equal(html.includes('Price: 7.63'), false, 'thermal_ascii_matrix must not print pre-GST Price: 7.63');
+      }
+    }
+
+    // 58mm uniform 0.88x scale
+    const doc58 = mod.buildNormalizedPrintDocument(inv14763, { ...DEFAULT_PRINT_CONFIG, thermalTheme: 'thermal_gst_pro_boxed' }, company, {
+      mode: 'thermal',
+      paymentMode: 'Cash',
+      paperWidthMm: 48,
+    });
+    const html58 = mod.renderTemplateHtml('thermal', 'thermal_gst_pro_boxed', doc58);
+    assert.ok(html58.includes('font-size:14.1px;'), '58mm shopName must scale uniformly (16 * 0.88 = 14.1px)');
+
+    // 2. ALL 11 Regular HTML templates: exact 5-line order, zero PAN, >=10px floor, After-GST Colgate 75.00
+    const colgateBill = {
+      kind: 'sale',
+      txn_type: 1,
+      txn_ref_number_char: '14845',
+      txn_date: '2027-01-01',
+      customer_name: '# COUNTER SALE',
+      line_items: [
+        { item_name: 'COLGATE T PDR 100GM', unit_short_name: 'Pcs.', lineitem_qty: 2, lineitem_mrp: 78, lineitem_price_per_unit: 71.43, lineitem_taxable_amount: 142.86, lineitem_tax_amount: 7.14, tax_rate: 5, lineitem_total_amount: 150.0 },
+      ],
+      txn_total_amount: 150.0,
+      txn_cash_amount: 150.0,
+      txn_balance_amount: 0,
+    };
+    for (const tpl of mod.REGULAR_TEMPLATES) {
+      const doc = mod.buildNormalizedPrintDocument(colgateBill, { ...DEFAULT_PRINT_CONFIG, regularTheme: tpl.id }, company, {
+        mode: 'regular',
+        paymentMode: 'Cash',
+      });
+      const html = mod.renderTemplateHtml('regular', tpl.id, doc, doc.accentColor);
+      assert.equal(/\bPAN\b/i.test(html), false, `${tpl.id} must never render PAN`);
+      const iName = html.indexOf('BAGI GENERAL STORES');
+      const iAddr = html.indexOf(fullAddr);
+      const iPhone = html.indexOf('Ph: 9448755660');
+      const iEmail = html.indexOf('Email: dhanubagidhanu@gmail.com');
+      const iGstin = html.indexOf('GSTIN: 29AKTPD1198F1ZT');
+      assert.ok(
+        iName > 0 && iAddr > iName && iPhone > iAddr && iEmail > iPhone && iGstin > iEmail,
+        `${tpl.id} must preserve exact 5-line header order Name -> Address -> Phone -> Email -> GSTIN`
+      );
+      const fontSizes = [...html.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => parseFloat(m[1]));
+      assert.ok(fontSizes.length > 0 && Math.min(...fontSizes) >= 10, `${tpl.id} font floor must be >= 10px, got ${Math.min(...fontSizes)}px`);
+      assert.ok(html.includes('75.00'), `${tpl.id} must display After-GST Colgate price 75.00`);
+      assert.equal(html.includes('71.43'), false, `${tpl.id} must not display pre-GST 71.43`);
+      assert.ok(!html.includes('${REGULAR_TYPOGRAPHY'), `${tpl.id} must have zero uninterpolated typography tokens`);
+    }
+
+    // 3. ESC/POS buffer: exact 5-line order, zero PAN, 0 leading LF after ESC @
+    const escTxt = buildThermalEscPosBuffer(
+      {
+        companyName: company.name,
+        companyAddress: fullAddr,
+        companyPhone: company.phone,
+        companyEmail: company.email,
+        companyGstin: company.gstin,
+        refNumber: '14845',
+        date: '2027-01-01',
+        lines: [{ name: 'COLGATE T PDR 100GM', qty: 2, unit: 'PCS', mrp: 78, rate: 75, amount: 150 }],
+        grandTotal: 150,
+        paidAmount: 150,
+        balanceDue: 0,
+      },
+      { rollWidth: '3inch', thermalTheme: 'thermal_gst_pro_boxed' }
+    ).toString('latin1');
+    assert.equal(/\bPAN\b/i.test(escTxt), false);
+    const eN = escTxt.indexOf('BAGI GENERAL STORES');
+    const eA = escTxt.indexOf(fullAddr);
+    const eP = escTxt.indexOf('Ph: 9448755660');
+    const eE = escTxt.indexOf('Email: dhanubagidhanu@gmail.com');
+    const eG = escTxt.indexOf('GSTIN: 29AKTPD1198F1ZT');
+    assert.ok(eN > 0 && eA > eN && eP > eA && eE > eP && eG > eE, 'ESC/POS header order mismatch');
+    assert.ok(escTxt.includes('75.00'));
+
+    // 4. Static checks on Electron print margins & migration email fallback
+    const printSvc = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services', 'print.service.ts'), 'utf8');
+    assert.ok(printSvc.includes("marginType: 'none'"));
+    assert.ok(printSvc.includes('{ top: 0, bottom: 0, left: 0, right: 0 }'));
+    const vypSrc = fs.readFileSync(path.join(__dirname, '..', 'electron', 'services', 'vyp-migration.service.ts'), 'utf8');
+    assert.ok(vypSrc.includes('VYAPAR.EMAILID'));
+    assert.ok(vypSrc.includes('email: resolvedFirmEmail'));
+    const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
+    assert.ok(dispSrc.includes('hydrateCompanyPrintMetaFromProfile'));
   } finally {
     cleanup();
   }

@@ -1,7 +1,23 @@
 import { isInterStateGstSupply, isUtgstSupply, resolveIndianStateCode } from '../../utils/gst-calculator';
 import { normalizeGstState } from '../../utils/gst-states';
+import { REGULAR_TYPOGRAPHY, getRegularTypography } from '../../utils/print-templates/print-typography';
 
 export { isInterStateGstSupply, isUtgstSupply, resolveIndianStateCode, normalizeGstState };
+export * from '../../utils/print-templates/print-typography';
+
+/**
+ * Formats shop address cleanly as "street, pincode, state" without duplicating pincode or state.
+ */
+export function formatShopAddress(address?: string, pincode?: string, state?: string): string {
+  const base = String(address || '').trim().replace(/,+$/, '');
+  const pin = String(pincode || '').trim();
+  const stateName = String(state || '').trim().replace(/^\d{1,2}\s*[-–—]\s*/, '').trim();
+  const parts: string[] = [];
+  if (base) parts.push(base);
+  if (pin && !base.includes(pin)) parts.push(pin);
+  if (stateName && !base.toLowerCase().includes(stateName.toLowerCase())) parts.push(stateName);
+  return parts.join(', ');
+}
 
 const GST_STANDARD_UQCS = new Set([
   'BAG', 'BAL', 'BDL', 'BKL', 'BOU', 'BOX', 'BTL', 'BUN', 'CAN', 'CBM', 'CCM',
@@ -205,6 +221,8 @@ export interface NormalizedTemplateLineItem {
   unit: string;
   mrp: number;
   rate: number;
+  taxableUnitPrice: number;
+  inclusiveUnitPrice: number;
   discountAmt: number;
   discountPct: number;
   taxRate: number;
@@ -226,7 +244,9 @@ export interface PrintToggleFlags {
   showCompanyName: boolean;
   showCompanyAddress: boolean;
   showCompanyPhone: boolean;
+  showCompanyEmail: boolean;
   showCompanyGstin: boolean;
+  showInclusiveUnitPrice: boolean;
   showCustomerDetails: boolean;
   showItemSNo: boolean;
   showHsn: boolean;
@@ -286,6 +306,7 @@ export interface NormalizedPrintDocument {
   companyName: string;
   companyTagline: string;
   companyAddress: string;
+  companyPincode: string;
   companyPhone: string;
   companyEmail: string;
   companyWebsite: string;
@@ -591,9 +612,13 @@ export function renderResponsiveQrBlock(
     : 'padding:2px;';
   return `<div data-testid="upi-qr-block" class="no-break" style="display:inline-flex;flex-direction:column;align-items:center;text-align:center;max-width:100%;${boxStyle}">
     <img src="${escapeHtml(doc.upiQrDataUrl)}" alt="UPI QR" style="width:clamp(56px,${size}px,100%);height:auto;aspect-ratio:1/1;image-rendering:pixelated;display:block;" />
-    <div style="font-size:9px;font-weight:700;margin-top:3px;color:#0f172a;">${label}</div>
-    ${doc.upiId ? `<div style="font-size:8px;color:#475569;max-width:140px;overflow-wrap:anywhere;">${escapeHtml(doc.upiId)}</div>` : ''}
+    <div style="font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;margin-top:3px;color:#0f172a;">${label}</div>
+    ${doc.upiId ? `<div style="font-size:${REGULAR_TYPOGRAPHY.footer};color:#475569;max-width:160px;overflow-wrap:anywhere;">${escapeHtml(doc.upiId)}</div>` : ''}
   </div>`;
+}
+
+export function displayUnitPrice(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem): number {
+  return doc.flags?.showInclusiveUnitPrice === false ? it.taxableUnitPrice : it.inclusiveUnitPrice;
 }
 
 export function basePrintCss(
@@ -604,7 +629,7 @@ export function basePrintCss(
   const safeOrientation = orientation === 'landscape' ? 'landscape' : 'portrait';
   const pageSize = `${safePaper} ${safeOrientation}`;
   const margin = safePaper === 'A5' ? '5mm' : '6mm';
-  const isA5 = safePaper === 'A5';
+  const typo = getRegularTypography(safePaper);
   const sheetMinHeight =
     safePaper === 'A5'
       ? safeOrientation === 'landscape'
@@ -623,12 +648,12 @@ export function basePrintCss(
     body {
       margin: 0;
       padding: 0;
-      font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      font-family: ${typo.fontFamily};
       -webkit-font-smoothing: antialiased;
       color: #0f172a;
       background: #ffffff;
-      font-size: ${isA5 ? '9px' : '11px'};
-      line-height: 1.42;
+      font-size: ${typo.body};
+      line-height: ${typo.bodyLineHeight};
       font-variant-numeric: tabular-nums;
     }
     .invoice-sheet {
@@ -667,11 +692,11 @@ export function basePrintCss(
     table { border-collapse: collapse; width: 100%; }
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
-    th { font-size: ${isA5 ? '8.2px' : '9.5px'}; font-weight: 700; letter-spacing: 0.02em; }
+    th { font-size: ${typo.tableHeader}; font-weight: 700; letter-spacing: 0.02em; }
     tr, .no-break { break-inside: avoid; page-break-inside: avoid; }
     .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .ctr { text-align: center; }
-    .lbl { font-size: ${isA5 ? '7.5px' : '8.5px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
+    .lbl { font-size: ${typo.meta}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
   `;
 }
 
@@ -708,7 +733,7 @@ export function renderHsnMatrixHtml(
     )
     .join('');
 
-  return `<table class="no-break" style="margin-top:6px;font-size:9px;border:1px solid ${b};">
+  return `<table class="no-break" style="margin-top:6px;font-size:${REGULAR_TYPOGRAPHY.taxSummary};border:1px solid ${b};">
     <thead>
       <tr style="background:${escapeHtml(headerBg)};color:${escapeHtml(accent)};">
         <th rowspan="2" style="border:1px solid ${b};padding:3px 5px;text-align:left;">HSN / SAC</th>

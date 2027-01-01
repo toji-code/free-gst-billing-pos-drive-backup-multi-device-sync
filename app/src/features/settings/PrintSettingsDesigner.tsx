@@ -24,6 +24,7 @@ import {
 import {
   buildDeterministicPrintHtml,
   dispatchPrint,
+  hydrateCompanyPrintMetaFromProfile,
   resolveActiveCompanyPrintMeta,
   resolveDefaultUpiQrPayload,
   resolveFallbackUpiIdFromApis,
@@ -185,6 +186,23 @@ export const PrintSettingsDesigner: React.FC = () => {
     () => resolveActiveCompanyPrintMeta(activeCompany as any, appSettings),
     [activeCompany, appSettings]
   );
+  const [liveFirmMeta, setLiveFirmMeta] = useState<Partial<typeof baseCompanyMeta> | null>(null);
+
+  // Hydrate real company address, pincode, phone, email, and GSTIN from SQLite kb_firms for Live Settings Preview
+  useEffect(() => {
+    let active = true;
+    const apiAny = (typeof window !== 'undefined' ? window.api : null) as any;
+    void hydrateCompanyPrintMetaFromProfile(baseCompanyMeta, apiAny)
+      .then((hydrated) => {
+        if (active) setLiveFirmMeta(hydrated);
+      })
+      .catch(() => {
+        if (active) setLiveFirmMeta(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeCompany?.id, baseCompanyMeta]);
 
   // Load default Bank Account details so Regular previews display real Bank Details + UPI ID
   useEffect(() => {
@@ -241,14 +259,15 @@ export const PrintSettingsDesigner: React.FC = () => {
   const companyMeta = useMemo(
     () => ({
       ...baseCompanyMeta,
+      ...(liveFirmMeta || {}),
       bankName: defaultBankDetails.bankName || '',
       bankBranch: defaultBankDetails.bankBranch || '',
       bankAccountNo: defaultBankDetails.bankAccountNo || '',
       bankIfsc: defaultBankDetails.bankIfsc || '',
       bankHolder: defaultBankDetails.bankHolder || '',
-      upiId: baseCompanyMeta.upiId || fallbackBankUpiId || defaultBankDetails.upiId || '',
+      upiId: (liveFirmMeta?.upiId || baseCompanyMeta.upiId || fallbackBankUpiId || defaultBankDetails.upiId || ''),
     }),
-    [baseCompanyMeta, defaultBankDetails, fallbackBankUpiId]
+    [baseCompanyMeta, liveFirmMeta, defaultBankDetails, fallbackBankUpiId]
   );
 
   const previewBillData = useMemo(() => {

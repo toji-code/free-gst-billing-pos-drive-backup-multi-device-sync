@@ -75,6 +75,7 @@ export interface ThermalDocumentData {
   companyName: string;
   companyAddress?: string;
   companyPhone?: string;
+  companyEmail?: string;
   companyGstin?: string;
   title?: string;
   refNumber: string;
@@ -121,6 +122,7 @@ export interface ThermalBuildOptions {
   showCompanyName?: boolean;
   showCompanyAddress?: boolean;
   showCompanyPhone?: boolean;
+  showCompanyEmail?: boolean;
   showCompanyGstin?: boolean;
   showCustomerDetails?: boolean;
   showItemSNo?: boolean;
@@ -245,16 +247,11 @@ export function buildThermalEscPosBuffer(
   const divider = (ch = '-') => text(ch.repeat(cols));
 
   for (let copyIdx = 0; copyIdx < copyCount; copyIdx++) {
-    // Initialize printer
+    // Initialize printer (0 leading newlines for tight top margin)
     push(ESC, 0x40); // ESC @
 
-    // Micro-header for GST Tax Invoice Pro
-    if (isGstProBoxed) {
-      push(ESC, 0x61, 0x00);
-      text(linePair('ORIGINAL FOR RECIPIENT', 'TAX INVOICE', cols));
-    }
-
-    // Store header (template-aware)
+    // Store header — exact 5-line order (Vyapar structure, zero PAN):
+    // 1. Name -> 2. Address -> 3. Phone -> 4. Email -> 5. GSTIN
     const fmt = (val: number) => (opts.showDecimal === false ? String(Math.round(Number(val) || 0)) : (Number(val) || 0).toFixed(2));
     push(ESC, 0x61, 0x01); // center
     push(ESC, 0x45, 0x01); // bold ON
@@ -272,16 +269,23 @@ export function buildThermalEscPosBuffer(
         push(GS, 0x21, 0x00); // normal size
       }
     }
+    push(ESC, 0x45, 0x00); // bold OFF
     if (opts.showCompanyAddress !== false && doc.companyAddress) text(sanitizeEscPosAscii(doc.companyAddress).slice(0, cols));
     if (opts.showCompanyPhone !== false && doc.companyPhone) text(`Ph: ${sanitizeEscPosAscii(doc.companyPhone)}`.slice(0, cols));
+    if (opts.showCompanyEmail !== false && doc.companyEmail) text(`Email: ${sanitizeEscPosAscii(doc.companyEmail)}`.slice(0, cols));
     if (opts.showCompanyGstin !== false && doc.companyGstin) {
       text(`GSTIN: ${sanitizeEscPosAscii(doc.companyGstin)}`.slice(0, cols));
     }
-    push(ESC, 0x45, 0x00); // bold OFF
     if (isAsciiMatrix) {
       divider('=');
       push(ESC, 0x61, 0x01);
       text('=== BILLED TO ===');
+    } else if (isGstProBoxed) {
+      divider('-');
+      push(ESC, 0x61, 0x01);
+      push(ESC, 0x45, 0x01);
+      text(sanitizeEscPosAscii(doc.title || 'TAX INVOICE'));
+      push(ESC, 0x45, 0x00);
     } else if (!isCompact) {
       divider(isMinimal ? '.' : '-');
     }
@@ -299,7 +303,7 @@ export function buildThermalEscPosBuffer(
 
     // Invoice meta
     push(ESC, 0x61, 0x00); // left align
-    if (!isCompact && !isMinimal && !isComp && doc.title) {
+    if (!isCompact && !isMinimal && !isComp && !isGstProBoxed && doc.title) {
       push(ESC, 0x45, 0x01);
       text(sanitizeEscPosAscii(doc.title).toUpperCase());
       push(ESC, 0x45, 0x00);
@@ -503,7 +507,6 @@ export function buildThermalHtml(
   const widthMm = opts.rollWidth === '58mm' ? '58mm' : '80mm';
   const baseWeight =
     opts.darkness === 'extra-dark' ? 800 : opts.darkness === 'normal' ? 600 : 700;
-  const fontSize = opts.rollWidth === '58mm' ? '10.5px' : '11.5px';
   const cleanFooter = String(doc.footerNote || '').trim();
 
   const rowsHtml = doc.lines
@@ -533,12 +536,12 @@ export function buildThermalHtml(
   }
   html, body {
     margin: 0;
-    padding: 2mm 2.5mm;
+    padding: 1.5mm 2mm 2mm;
     width: ${widthMm};
-    font-family: "Courier New", Consolas, monospace;
-    font-size: ${fontSize};
+    font-family: "Segoe UI", Arial, "Helvetica Neue", sans-serif;
+    font-size: ${opts.rollWidth === '58mm' ? '10.6px' : '12px'};
     font-weight: ${baseWeight};
-    line-height: 1.3;
+    line-height: 1.32;
   }
   .center { text-align: center; }
   .bold { font-weight: 800; }
@@ -549,9 +552,10 @@ export function buildThermalHtml(
 </style>
 </head>
 <body>
-  <div class="center bold" style="font-size:1.25em;">${escapeHtml(doc.companyName)}</div>
+  <div class="center bold" style="font-size:${opts.rollWidth === '58mm' ? '14.1px' : '16px'};text-transform:uppercase;">${escapeHtml(doc.companyName)}</div>
   ${doc.companyAddress ? `<div class="center">${escapeHtml(doc.companyAddress)}</div>` : ''}
   ${doc.companyPhone ? `<div class="center">Ph: ${escapeHtml(doc.companyPhone)}</div>` : ''}
+  ${doc.companyEmail ? `<div class="center">Email: ${escapeHtml(doc.companyEmail)}</div>` : ''}
   ${doc.companyGstin ? `<div class="center">GSTIN: ${escapeHtml(doc.companyGstin)}</div>` : ''}
   <hr class="hr-solid" />
   ${doc.title ? `<div class="center bold">${escapeHtml(doc.title)}</div>` : ''}

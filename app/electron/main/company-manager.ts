@@ -486,6 +486,9 @@ export class CompanyManager {
       gstin: profile.firm_gstin_number || undefined,
       state: profile.firm_state,
       phone: profile.firm_phone || undefined,
+      email: profile.firm_email || undefined,
+      address: profile.firm_address || undefined,
+      pincode: profile.firm_pincode || undefined,
       dbFileName,
       dbPath,
       createdAt: new Date().toISOString(),
@@ -700,7 +703,15 @@ export class CompanyManager {
 
   public syncImportedCompanyProfile(
     companyId: string,
-    profile: { name?: string; gstin?: string; state?: string }
+    profile: {
+      name?: string;
+      gstin?: string;
+      state?: string;
+      phone?: string;
+      email?: string;
+      address?: string;
+      pincode?: string;
+    }
   ): void {
     const target = this.registry.companies.find((c) => c.id === companyId);
     if (!target) return;
@@ -720,6 +731,22 @@ export class CompanyManager {
     }
     if (profile.state?.trim() && !target.state?.trim()) {
       target.state = profile.state.trim();
+      changed = true;
+    }
+    if (profile.phone?.trim() && !target.phone?.trim()) {
+      target.phone = profile.phone.trim();
+      changed = true;
+    }
+    if (profile.email?.trim() && !target.email?.trim()) {
+      target.email = profile.email.trim();
+      changed = true;
+    }
+    if (profile.address?.trim() && !target.address?.trim()) {
+      target.address = profile.address.trim();
+      changed = true;
+    }
+    if (profile.pincode?.trim() && !target.pincode?.trim()) {
+      target.pincode = profile.pincode.trim();
       changed = true;
     }
     if (changed) this.saveRegistry();
@@ -931,12 +958,15 @@ export class CompanyManager {
         conn.prepare('UPDATE kb_firms SET firm_name = ? WHERE firm_id = 1').run(resolvedName);
       }
       const firm = conn
-        .prepare('SELECT firm_name, firm_gstin_number, firm_state, firm_phone FROM kb_firms LIMIT 1')
+        .prepare('SELECT firm_name, firm_gstin_number, firm_state, firm_phone, firm_email, firm_address, firm_pincode FROM kb_firms LIMIT 1')
         .get() as any;
       if (firm) {
         if (firm.firm_gstin_number) meta.gstin = firm.firm_gstin_number;
         if (firm.firm_state) meta.state = firm.firm_state;
         if (firm.firm_phone) meta.phone = firm.firm_phone;
+        if (firm.firm_email) meta.email = firm.firm_email;
+        if (firm.firm_address) meta.address = firm.firm_address;
+        if (firm.firm_pincode) meta.pincode = firm.firm_pincode;
       }
     } catch {
       // ignore optional metadata read failures
@@ -986,6 +1016,10 @@ export class CompanyManager {
       rootMeta.name = cleanName;
       rootMeta.gstin = profile.firm_gstin_number || undefined;
       rootMeta.state = profile.firm_state;
+      rootMeta.phone = profile.firm_phone || undefined;
+      rootMeta.email = profile.firm_email || undefined;
+      rootMeta.address = profile.firm_address || undefined;
+      rootMeta.pincode = profile.firm_pincode || undefined;
       if (normalizedLogo !== undefined) {
         rootMeta.logoDataUrl = normalizedLogo;
       }
@@ -993,6 +1027,10 @@ export class CompanyManager {
     if (active.id !== activeRootId) {
       active.gstin = profile.firm_gstin_number || undefined;
       active.state = profile.firm_state;
+      active.phone = profile.firm_phone || undefined;
+      active.email = profile.firm_email || undefined;
+      active.address = profile.firm_address || undefined;
+      active.pincode = profile.firm_pincode || undefined;
       if (normalizedLogo !== undefined) {
         active.logoDataUrl = normalizedLogo;
       }

@@ -485,19 +485,37 @@ export class VypMigrationService {
               ? getAll(sourceDb, 'SELECT * FROM kb_firms LIMIT 1')
               : [];
             const sourceFirm = firmRows[0] || {};
+            // Vyapar backups may store the business email in kb_firms.firm_email and/or kb_settings['VYAPAR.EMAILID']
+            let vyaparEmailFallback = '';
+            if (tableExists(sourceDb, 'kb_settings')) {
+              try {
+                const emailRows = getAll(
+                  sourceDb,
+                  "SELECT setting_value FROM kb_settings WHERE UPPER(setting_key) = 'VYAPAR.EMAILID' LIMIT 1"
+                );
+                vyaparEmailFallback = String(emailRows[0]?.setting_value || '').trim();
+              } catch {
+                // non-fatal
+              }
+            }
+            const resolvedFirmEmail = String(sourceFirm.firm_email || vyaparEmailFallback || '').trim();
+            const resolvedFirmAddress = String(sourceFirm.firm_address || '').trim();
+            const resolvedFirmPincode = String(sourceFirm.firm_pincode || '').trim();
+            const resolvedFirmPhone = String(sourceFirm.firm_phone || '').trim();
+            const resolvedFirmState = String(sourceFirm.firm_state || '29-Karnataka').trim();
             const firmProfile: CompanyProfile = {
               firm_name: targetCompanyName || sourceFirm.firm_name || 'Imported Company',
               firm_gstin_number: sourceFirm.firm_gstin_number || undefined,
-              firm_state: sourceFirm.firm_state || '29-Karnataka',
-              firm_phone: sourceFirm.firm_phone || undefined,
-              firm_email: sourceFirm.firm_email || undefined,
-              firm_address: sourceFirm.firm_address || undefined,
+              firm_state: resolvedFirmState,
+              firm_phone: resolvedFirmPhone || undefined,
+              firm_email: resolvedFirmEmail || undefined,
+              firm_address: resolvedFirmAddress || undefined,
               firm_invoice_prefix: sourceFirm.firm_invoice_prefix || 'INV',
               firm_invoice_number: Number(sourceFirm.firm_invoice_number) || 0,
               firm_tax_invoice_prefix: sourceFirm.firm_tax_invoice_prefix || 'TAX',
               firm_business_type: Number(sourceFirm.firm_business_type) || 1,
               firm_business_category: sourceFirm.firm_business_category || undefined,
-              firm_pincode: sourceFirm.firm_pincode || undefined,
+              firm_pincode: resolvedFirmPincode || undefined,
             };
 
             let targetConn: SQLiteConnection;
@@ -604,9 +622,9 @@ export class VypMigrationService {
                         sourceFirm.firm_state || '',
                         sourceFirm.firm_phone || '',
                         sourceFirm.firm_phone_secondary || '',
-                        sourceFirm.firm_email || '',
-                        sourceFirm.firm_address || '',
-                        sourceFirm.firm_pincode || '',
+                        resolvedFirmEmail,
+                        resolvedFirmAddress,
+                        resolvedFirmPincode,
                         sourceFirm.firm_dispatch_address || '',
                         sourceFirm.firm_dispatch_pincode || '',
                         sourceFirm.firm_invoice_prefix || '',
@@ -650,9 +668,9 @@ export class VypMigrationService {
                         sourceFirm.firm_state || '',
                         sourceFirm.firm_phone || '',
                         sourceFirm.firm_phone_secondary || '',
-                        sourceFirm.firm_email || '',
-                        sourceFirm.firm_address || '',
-                        sourceFirm.firm_pincode || '',
+                        resolvedFirmEmail,
+                        resolvedFirmAddress,
+                        resolvedFirmPincode,
                         sourceFirm.firm_dispatch_address || '',
                         sourceFirm.firm_dispatch_pincode || '',
                         sourceFirm.firm_invoice_prefix || 'INV',
@@ -2519,13 +2537,36 @@ export class VypMigrationService {
               // non-fatal
             }
 
-            // Keep companies.json registry name & GSTIN in sync when placeholder/default or clean import
+            // Keep companies.json registry & print-metadata settings in sync cleanly
+            if (selections.companyProfile && tableExists(targetConn, 'kb_settings')) {
+              try {
+                const upsertMeta = targetConn.prepare(
+                  `INSERT INTO kb_settings (setting_key, setting_value) VALUES (?, ?)
+                   ON CONFLICT(setting_key) DO UPDATE SET setting_value = CASE
+                     WHEN COALESCE(TRIM(kb_settings.setting_value), '') = '' THEN excluded.setting_value
+                     ELSE kb_settings.setting_value
+                   END`
+                );
+                if (resolvedFirmEmail) upsertMeta.run('company_email', resolvedFirmEmail);
+                if (resolvedFirmAddress) upsertMeta.run('company_address', resolvedFirmAddress);
+                if (resolvedFirmPincode) upsertMeta.run('company_pincode', resolvedFirmPincode);
+                if (resolvedFirmPhone) upsertMeta.run('company_phone', resolvedFirmPhone);
+                if (sourceFirm.firm_gstin_number) upsertMeta.run('company_gstin', String(sourceFirm.firm_gstin_number).trim());
+                if (resolvedFirmState) upsertMeta.run('company_state', resolvedFirmState);
+              } catch {
+                // non-fatal
+              }
+            }
             if (companyManager && createdCompanyId && createdCompanyId !== 'explicit-target' && sourceFirm.firm_name) {
               try {
                 companyManager.syncImportedCompanyProfile(createdCompanyId, {
                   name: targetCompanyName || String(sourceFirm.firm_name).trim(),
                   gstin: sourceFirm.firm_gstin_number ? String(sourceFirm.firm_gstin_number).trim() : undefined,
-                  state: sourceFirm.firm_state ? String(sourceFirm.firm_state).trim() : undefined,
+                  state: resolvedFirmState || undefined,
+                  phone: resolvedFirmPhone || undefined,
+                  email: resolvedFirmEmail || undefined,
+                  address: resolvedFirmAddress || undefined,
+                  pincode: resolvedFirmPincode || undefined,
                 });
                 createdCompanyName = targetCompanyName || String(sourceFirm.firm_name).trim();
               } catch {

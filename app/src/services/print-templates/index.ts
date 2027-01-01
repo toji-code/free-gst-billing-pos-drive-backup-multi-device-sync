@@ -5,7 +5,7 @@ import {
   buildHsnTaxMatrix,
   buildSlabSummary,
   calculateYouSaved,
-  derivePanFromGstin,
+  formatShopAddress,
   isInterStateGstSupply,
   isUtgstSupply,
   normalizeGstState,
@@ -112,6 +112,15 @@ export function buildNormalizedPrintDocument(
       : round2(rawTaxAmt > 0.001 && taxable > 0.01 ? derivedRate : explicitTaxRate || derivedRate);
     const rawUnit = String(li.unit_short_name || li.unit_name || li.unit || '').trim();
     const unit = normalizePrintUqc(rawUnit);
+    const inclusiveTotalForUnit =
+      !isComposition && taxAmt > 0.001 && taxable > 0.01 && Math.abs(total - taxable) < 0.02
+        ? round2(taxable + taxAmt + cessAmt)
+        : total;
+    const taxableUnitPrice = qty > 0 ? round2(taxable / qty) : round2(rate);
+    const inclusiveUnitPrice =
+      qty > 0
+        ? round2(inclusiveTotalForUnit / qty)
+        : round2(rate * (1 + taxRate / 100));
     return {
       index: idx + 1,
       name: String(li.item_name || li.name || 'Item').trim(),
@@ -125,13 +134,15 @@ export function buildNormalizedPrintDocument(
       unit,
       mrp,
       rate,
+      taxableUnitPrice,
+      inclusiveUnitPrice,
       discountAmt,
       discountPct,
       taxRate,
       taxable,
       taxAmt,
       cessAmt,
-      total,
+      total: inclusiveTotalForUnit,
     };
   });
 
@@ -190,7 +201,9 @@ export function buildNormalizedPrintDocument(
     showCompanyName: config?.showCompanyName !== false,
     showCompanyAddress: config?.showCompanyAddress !== false,
     showCompanyPhone: config?.showCompanyPhone !== false,
+    showCompanyEmail: config?.showCompanyEmail !== false,
     showCompanyGstin: config?.showCompanyGstin !== false,
+    showInclusiveUnitPrice: config?.showInclusiveUnitPrice !== false,
     showCustomerDetails: opts.mode === 'thermal'
       ? config?.thermalShowCustomerDetails !== false
       : config?.showCustomerDetails !== false,
@@ -264,12 +277,17 @@ export function buildNormalizedPrintDocument(
 
     companyName: String(company?.name || company?.firm_name || txn.firm_name || 'Your Business').trim(),
     companyTagline: String(company?.tagline || '').trim(),
-    companyAddress: String(company?.address || company?.firm_address || txn.firm_address || '').trim(),
+    companyAddress: formatShopAddress(
+      String(company?.address || company?.firm_address || txn.firm_address || '').trim(),
+      String(company?.pincode || company?.firm_pincode || txn.firm_pincode || '').trim(),
+      companyState
+    ),
+    companyPincode: String(company?.pincode || company?.firm_pincode || txn.firm_pincode || '').trim(),
     companyPhone: String(company?.phone || company?.firm_phone || txn.firm_phone || '').trim(),
     companyEmail: String(company?.email || company?.firm_email || txn.firm_email || '').trim(),
     companyWebsite: String(company?.website || '').trim(),
     companyGstin,
-    companyPan: derivePanFromGstin(companyGstin),
+    companyPan: '',
     companyState,
     companyStateCode,
     companyFssai: String(company?.fssai || '').trim(),
@@ -282,7 +300,7 @@ export function buildNormalizedPrintDocument(
     partyPhone: String(txn.customer_phone || txn.supplier_phone || '').trim(),
     partyEmail: String(txn.customer_email || txn.supplier_email || '').trim(),
     partyGstin,
-    partyPan: derivePanFromGstin(partyGstin),
+    partyPan: '',
     partyPin: String(txn.customer_pincode || '').trim(),
     partyState,
     partyStateCode,
