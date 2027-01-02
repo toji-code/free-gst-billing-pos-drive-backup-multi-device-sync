@@ -78,6 +78,7 @@ import {
   BillingTabBar,
   BillingUndoToast,
   TABULAR_NUMS_STYLE,
+  useDiscountAxisSplit,
 } from '../billing/BillingWorkspacePrimitives';
 
 interface PurchaseFormViewProps {
@@ -196,6 +197,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const priceInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const discPctInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const tableCardRef = useRef<HTMLDivElement>(null);
   const priceColHeaderRef = useRef<HTMLTableCellElement>(null);
   const submittingRef = useRef<boolean>(false);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
@@ -215,6 +217,17 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     expiry: false,
     serial: false,
   });
+  const splitLeftPx = useDiscountAxisSplit(tableCardRef, priceColHeaderRef, [
+    columnVisibility.hsn,
+    columnVisibility.warehouse,
+    columnVisibility.batch,
+    columnVisibility.expiry,
+    columnVisibility.serial,
+  ]);
+  const splitGridStyle =
+    splitLeftPx !== null
+      ? { gridTemplateColumns: `${splitLeftPx}px minmax(0, 1fr)` }
+      : undefined;
   const [showPricingTooltip, setShowPricingTooltip] = useState(false);
   const [showFreeQtyTooltip, setShowFreeQtyTooltip] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
@@ -1760,10 +1773,13 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
           </div>
         )}
 
-        {/* Row 1: Supplier Details (7 cols) + Bill Details (5 cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        {/* Row 1: Supplier Details + Bill Details (locked to Price/Unit | DISCOUNT axis!) */}
+        <div
+          className="grid grid-cols-1 lg:grid-cols-[minmax(0,60.5%)_minmax(0,1fr)] gap-3 items-stretch"
+          style={splitGridStyle}
+        >
           {/* Supplier Details Card */}
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3">
+          <div className="min-w-0 h-full bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3">
             <h2 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">
               Supplier Details
             </h2>
@@ -1947,15 +1963,15 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
             </div>
           </div>
 
-          {/* Bill Details Card (5 cols, 3x2 clean grid — zero duplicate Terms!) */}
-          <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3">
+          {/* Bill Details Card (starts at exact Price/Unit | DISCOUNT axis!) */}
+          <div className="min-w-0 h-full bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3">
             <h2 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">
               Bill Details
             </h2>
 
             {/* Row 1: Bill No | Date | Due Date */}
-            <div className="grid grid-cols-3 gap-3 items-start">
-              <div>
+            <div className="grid grid-cols-3 gap-2.5 items-start">
+              <div className="min-w-0">
                 <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
                   Bill No
                 </label>
@@ -1970,12 +1986,12 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       supplierInvoiceNumber: e.target.value,
                     }))
                   }
-                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2 xl:px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
                   style={TABULAR_NUMS_STYLE}
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
                   Date
                 </label>
@@ -1989,12 +2005,12 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     }))
                   }
                   variant="form"
-                  className="h-[34px] rounded-[7px] border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] px-2.5"
+                  className="h-[34px] rounded-[7px] border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] px-2 xl:px-2.5"
                   title="Select Bill Date"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
                   Due Date
                 </label>
@@ -2003,15 +2019,15 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   onChange={(d) => updateActiveDraft((prev) => ({ ...prev, dueDate: d }))}
                   variant="form"
                   align="right"
-                  className="h-[34px] rounded-[7px] border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] px-2.5"
+                  className="h-[34px] rounded-[7px] border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] px-2 xl:px-2.5"
                   title="Select Due Date"
                 />
               </div>
             </div>
 
             {/* Row 2: Payment Terms | Place of Supply | Godown / Store */}
-            <div className="grid grid-cols-3 gap-3 items-start">
-              <div>
+            <div className="grid grid-cols-3 gap-2.5 items-start">
+              <div className="min-w-0">
                 <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
                   Payment Terms
                 </label>
@@ -2025,7 +2041,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       dueDate: computeDueDateFromTerms(prev.txnDate, nextTerms),
                     }));
                   }}
-                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2 xl:px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
                 >
                   <option value="Due On Receipt">Due On Receipt</option>
                   <option value="Net 7">Net 7</option>
@@ -2036,7 +2052,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                 </ModernSelect>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
                   Place of Supply
                 </label>
@@ -2048,7 +2064,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   onChange={(e) =>
                     updateActiveDraft((prev) => ({ ...prev, placeOfSupply: e.target.value }))
                   }
-                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2 xl:px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
                 >
                   {GST_STATES.map((st) => (
                     <option key={st.code} value={st.label}>
@@ -2058,7 +2074,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                 </ModernSelect>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
                   Godown / Store
                 </label>
@@ -2078,7 +2094,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       })),
                     }));
                   }}
-                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2 xl:px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
                 >
                   {stores.length > 0 ? (
                     stores.map((s) => (
@@ -2096,7 +2112,10 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
         </div>
 
         {/* Row 2: 10-Column Item Entry Table Card (identical geometry to Sale!) */}
-        <div className="bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 overflow-visible">
+        <div
+          ref={tableCardRef}
+          className="bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 overflow-visible"
+        >
           <div className="overflow-x-auto">
             <table
               className="w-full min-w-[1060px] border-collapse text-left text-[12.5px] tabular-nums"
@@ -2580,9 +2599,12 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
           </div>
         </div>
 
-        {/* Row 3: Payments & Attachments (7 cols) + Bill Summary (5 cols — equal height, NEVER clipped!) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-          <div className="lg:col-span-7 h-full">
+        {/* Row 3: Payments & Attachments + Bill Summary (locked to Price/Unit | DISCOUNT axis!) */}
+        <div
+          className="grid grid-cols-1 lg:grid-cols-[minmax(0,60.5%)_minmax(0,1fr)] gap-3 items-stretch"
+          style={splitGridStyle}
+        >
+          <div className="min-w-0 h-full">
             <BillingPaymentAttachmentsCard
               paymentTypeId={activeDraft.paymentTypeId}
               paymentTypes={paymentTypes}
@@ -2612,7 +2634,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
             />
           </div>
 
-          <div className="lg:col-span-5 h-full">
+          <div className="min-w-0 h-full">
             <BillingSummaryCard
               title={summaryTitle}
               subtotalTaxable={calculationResult.subtotalTaxable}

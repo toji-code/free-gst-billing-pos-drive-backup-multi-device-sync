@@ -589,3 +589,28 @@ export function computeFixedDropdownCoords(
   };
 }
 
+/**
+ * Computes exact left-card pixel width so Row 1 (Invoice/Bill Details) and Row 3
+ * (Invoice/Bill Summary) start pixel-aligned with the Price/Unit right edge / DISCOUNT start.
+ */
+export function computeSplitLeftCardWidthPx(
+  containerLeft: number,
+  containerWidth: number,
+  priceColRight: number,
+  gapPx = 12
+): number | null {
+  if (
+    !Number.isFinite(containerLeft) ||
+    !Number.isFinite(containerWidth) ||
+    !Number.isFinite(priceColRight) ||
+    containerWidth < 1024
+  ) {
+    return null;
+  }
+  const axisOffset = Math.round(priceColRight - containerLeft);
+  const rawLeftWidth = axisOffset - gapPx;
+  const minLeft = Math.round(containerWidth * 0.52);
+  const maxLeft = Math.round(containerWidth * 0.66);
+  return Math.max(minLeft, Math.min(maxLeft, rawLeftWidth));
+}
+

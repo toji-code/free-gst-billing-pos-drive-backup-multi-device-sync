@@ -37,6 +37,7 @@ import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { formatAmountInMeta } from '../../utils/currency';
 import {
   computeFixedDropdownCoords,
+  computeSplitLeftCardWidthPx,
   evaluateQuickCalculatorExpression,
   FixedDropdownCoords,
   formatFileSizeCompact,
@@ -44,6 +45,49 @@ import {
   resolveActivePaymentPillKey,
   resolvePaymentModePillId,
 } from '../../utils/billing-form-math';
+
+/**
+ * Locks Row 1 (Customer/Supplier + Invoice/Bill Details) and Row 3
+ * (Payments & Attachments + Invoice/Bill Summary) to the exact pixel X
+ * where Price/Unit ends and DISCOUNT begins.
+ */
+export function useDiscountAxisSplit(
+  tableCardRef: React.RefObject<HTMLElement | null>,
+  priceColHeaderRef: React.RefObject<HTMLElement | null>,
+  deps: ReadonlyArray<unknown> = []
+): number | null {
+  const [leftCardPx, setLeftCardPx] = useState<number | null>(null);
+  const depsKey = deps.map((d) => String(d ?? '')).join('|');
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const cardEl = tableCardRef.current;
+      const priceEl = priceColHeaderRef.current;
+      if (!cardEl || !priceEl) return;
+      const cardRect = cardEl.getBoundingClientRect();
+      const priceRect = priceEl.getBoundingClientRect();
+      const next = computeSplitLeftCardWidthPx(cardRect.left, cardRect.width, priceRect.right, 12);
+      setLeftCardPx((prev) => (prev === next ? prev : next));
+    };
+
+    measure();
+    const rafId = typeof window !== 'undefined' ? window.requestAnimationFrame(measure) : 0;
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && tableCardRef.current) {
+      ro = new ResizeObserver(measure);
+      ro.observe(tableCardRef.current);
+    }
+    window.addEventListener('resize', measure, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [tableCardRef, priceColHeaderRef, depsKey]);
+
+  return leftCardPx;
+}
 
 export const BILLING_FONT_STYLE: React.CSSProperties = {
   fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -987,7 +1031,7 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
 
   return (
     <div
-      className="h-full bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-2.5"
+      className="h-full min-w-0 bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-2.5"
       style={TABULAR_NUMS_STYLE}
     >
       <h2 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">{title}</h2>
@@ -1095,11 +1139,11 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
       </div>
 
       {/* Large Clickable Received / Paid Checkbox + Amount Input */}
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <div className="flex items-center justify-between gap-2.5 pt-1 min-w-0">
         <button
           type="button"
           onClick={() => onToggleMarkedAsPaid(!isMarkedAsPaid)}
-          className="inline-flex items-center gap-2.5 min-h-[36px] pr-2 rounded-[7px] hover:bg-[#F8FAFC] dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 min-h-[36px] pr-2 rounded-[7px] hover:bg-[#F8FAFC] dark:hover:bg-slate-800/60 transition-colors cursor-pointer shrink-0"
         >
           <span
             className={`w-[20px] h-[20px] rounded-[5px] flex items-center justify-center border transition-colors shrink-0 ${
@@ -1110,12 +1154,12 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
           >
             {isMarkedAsPaid && <Check className="w-3.5 h-3.5 stroke-[3]" />}
           </span>
-          <span className="text-[14px] font-semibold text-[#0F172A] dark:text-slate-100">
+          <span className="text-[14px] font-semibold text-[#0F172A] dark:text-slate-100 whitespace-nowrap">
             {settlementLabel}
           </span>
         </button>
 
-        <div className="relative w-[176px]">
+        <div className="relative w-[156px] xl:w-[176px] min-w-0 shrink">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[16px] font-bold text-[#64748B] pointer-events-none">
             {displayMeta.symbol}
           </span>
@@ -1175,7 +1219,7 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
 
       {/* Prominent Balance Due Banner */}
       <div
-        className={`rounded-[8px] px-3 py-2 flex items-center justify-between gap-2 text-[14px] font-semibold border tabular-nums ${
+        className={`min-w-0 rounded-[8px] px-3 py-2 flex items-center justify-between gap-2 text-[14px] font-semibold border tabular-nums ${
           isSettled
             ? 'bg-[#ECFDF5] dark:bg-emerald-950/35 border-[#BBF7D0] dark:border-emerald-800 text-[#15803D] dark:text-emerald-300'
             : 'bg-[#FEF2F2] dark:bg-rose-950/35 border-[#FECACA] dark:border-rose-800 text-[#DC2626] dark:text-rose-300'

@@ -290,6 +290,9 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(saleSrc.includes('priceColHeaderRef'), true);
   assert.equal(saleSrc.includes('rightBoundaryRef={priceColHeaderRef}'), true);
   assert.equal(saleSrc.includes('items-stretch'), true);
+  assert.equal(saleSrc.includes('useDiscountAxisSplit'), true);
+  assert.equal(saleSrc.includes('tableCardRef'), true);
+  assert.equal(saleSrc.includes('grid-cols-[minmax(0,60.5%)_minmax(0,1fr)]'), true);
   assert.equal(saleSrc.includes('ml-[40px]'), true);
   assert.equal(saleSrc.includes('opacity-0 pointer-events-none'), true);
   assert.equal(saleSrc.includes("e.key === 'F2'"), true);
@@ -307,6 +310,9 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(purchaseSrc.includes('priceColHeaderRef'), true);
   assert.equal(purchaseSrc.includes('rightBoundaryRef={priceColHeaderRef}'), true);
   assert.equal(purchaseSrc.includes('items-stretch'), true);
+  assert.equal(purchaseSrc.includes('useDiscountAxisSplit'), true);
+  assert.equal(purchaseSrc.includes('tableCardRef'), true);
+  assert.equal(purchaseSrc.includes('grid-cols-[minmax(0,60.5%)_minmax(0,1fr)]'), true);
   assert.equal(purchaseSrc.includes('ml-[40px]'), true);
   assert.equal(purchaseSrc.includes('opacity-0 pointer-events-none'), true);
   assert.equal(purchaseSrc.includes("e.key === 'F2'"), true);
@@ -526,5 +532,20 @@ test('Real SQLite Free Qty stock round-trip (Sale 20 -> 13 -> 15 -> 20, Purchase
       // ignore
     }
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('computeSplitLeftCardWidthPx locks Row 1 & Row 3 to exact Price/Unit | DISCOUNT boundary', () => {
+  const { mod, cleanup } = loadTranspiledMathModule();
+  try {
+    // 1440px viewport with 16px side padding -> containerWidth = 1408, axisOffset = 860, gap = 12 -> 848
+    assert.equal(mod.computeSplitLeftCardWidthPx(16, 1408, 876, 12), 848);
+    // Clamps cleanly within [52%, 66%] of containerWidth even with optional columns toggled
+    assert.equal(mod.computeSplitLeftCardWidthPx(0, 1400, 400, 12), Math.round(1400 * 0.52));
+    assert.equal(mod.computeSplitLeftCardWidthPx(0, 1400, 1200, 12), Math.round(1400 * 0.66));
+    // Returns null below lg breakpoint (< 1024px)
+    assert.equal(mod.computeSplitLeftCardWidthPx(16, 992, 620, 12), null);
+  } finally {
+    cleanup();
   }
 });
