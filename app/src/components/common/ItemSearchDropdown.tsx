@@ -108,12 +108,26 @@ interface ItemSearchDropdownProps {
   onHoverIndex?: (index: number) => void;
   anchorRef?: React.RefObject<HTMLElement | null>;
   rightBoundaryRef?: React.RefObject<HTMLElement | null>;
+  allowFlipUp?: boolean;
 }
 
 const POPUP_ROW_FLEX = 'flex items-center gap-2 2xl:gap-2.5 px-3';
 
 const ROW_HEIGHT_PX = 52;
-const MAX_HEIGHT_PX = 348;
+const MAX_HEIGHT_PX = 316;
+
+function findScrollableAncestor(el: HTMLElement | null): HTMLElement | null {
+  let cur = el?.parentElement || null;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const style = window.getComputedStyle(cur);
+    const oy = style.overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight >= cur.clientHeight) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
 
 export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   items,
@@ -125,6 +139,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   onHoverIndex,
   anchorRef,
   rightBoundaryRef,
+  allowFlipUp = false,
 }) => {
   useActiveCurrencySymbol();
   const markerRef = useRef<HTMLSpanElement>(null);
@@ -143,7 +158,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
     const next = computeFixedDropdownCoords(
       rect,
       { width: window.innerWidth, height: window.innerHeight },
-      { desiredWidth, maxHeight: MAX_HEIGHT_PX, footerClearance: 68 }
+      { desiredWidth, maxHeight: MAX_HEIGHT_PX, footerClearance: 68, allowFlipUp }
     );
     setCoords((prev) =>
       prev &&
@@ -155,7 +170,29 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
         ? prev
         : next
     );
-  }, [anchorRef, rightBoundaryRef]);
+  }, [anchorRef, rightBoundaryRef, allowFlipUp]);
+
+  // Auto-scroll page down once on open when row is too close to the 60px sticky footer
+  // so the dropdown ALWAYS opens cleanly BELOW the active row (never flipping upward over Rows 1-4!)
+  useLayoutEffect(() => {
+    const targetEl = anchorRef?.current || markerRef.current?.parentElement;
+    if (targetEl && !allowFlipUp) {
+      const rect = targetEl.getBoundingClientRect();
+      const deficit = Math.ceil(rect.bottom + 4 + MAX_HEIGHT_PX + 72 - window.innerHeight);
+      if (deficit > 0) {
+        const scrollEl = findScrollableAncestor(targetEl);
+        if (scrollEl) {
+          scrollEl.scrollBy({ top: deficit, behavior: 'auto' });
+        } else {
+          window.scrollBy({ top: deficit, behavior: 'auto' });
+        }
+        const rafId = window.requestAnimationFrame(() => updateCoords());
+        updateCoords();
+        return () => window.cancelAnimationFrame(rafId);
+      }
+    }
+    updateCoords();
+  }, [anchorRef, allowFlipUp, updateCoords]);
 
   useLayoutEffect(() => {
     updateCoords();

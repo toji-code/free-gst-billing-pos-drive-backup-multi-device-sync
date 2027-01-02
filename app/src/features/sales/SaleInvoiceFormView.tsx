@@ -245,9 +245,10 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [previewAttachment, setPreviewAttachment] = useState<BillingAttachmentItem | null>(null);
   const [undoDeleteState, setUndoDeleteState] = useState<{
-    line: CreateLineItemInput;
-    driver: DiscountEditDriver;
+    lines: CreateLineItemInput[];
+    drivers: DiscountEditDriver[];
     index: number;
+    label: string;
   } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
@@ -1426,11 +1427,6 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       lineItems: [...prev.lineItems, createDefaultLine(prev.priceIncludesTax)],
       discountDrivers: [...prev.discountDrivers, 'percent'],
     }));
-    setTimeout(() => {
-      const target = activeDraft.lineItems.length;
-      itemInputRefs.current[target]?.focus();
-      setActiveItemDropdownIdx(target);
-    }, 30);
   };
 
   const handleRemoveLine = (index: number) => {
@@ -1447,24 +1443,54 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       return { ...prev, lineItems: nextLines, discountDrivers: drivers };
     });
 
+    if (activeItemDropdownIdx === index) setActiveItemDropdownIdx(null);
+
     if (wasNonEmpty) {
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-      setUndoDeleteState({ line: targetLine, driver: targetDriver, index });
+      setUndoDeleteState({
+        lines: [targetLine],
+        drivers: [targetDriver],
+        index,
+        label: `Removed "${targetLine.item_name || 'item'}"`,
+      });
       undoTimerRef.current = window.setTimeout(() => setUndoDeleteState(null), 5000);
     }
+  };
+
+  const handleClearAllLines = () => {
+    const filledPairs = activeDraft.lineItems
+      .map((line, i) => ({ line, driver: activeDraft.discountDrivers[i] || 'percent' }))
+      .filter((pair) => !isLineRowEmpty(pair.line));
+    if (filledPairs.length === 0) return;
+
+    updateActiveDraft((prev) => ({
+      ...prev,
+      lineItems: [createDefaultLine(prev.priceIncludesTax)],
+      discountDrivers: ['percent'],
+    }));
+    setActiveItemDropdownIdx(null);
+
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    setUndoDeleteState({
+      lines: filledPairs.map((p) => p.line),
+      drivers: filledPairs.map((p) => p.driver),
+      index: 0,
+      label: `Cleared ${filledPairs.length} item${filledPairs.length === 1 ? '' : 's'}`,
+    });
+    undoTimerRef.current = window.setTimeout(() => setUndoDeleteState(null), 5000);
   };
 
   const handleUndoRemoveLine = () => {
     if (!undoDeleteState) return;
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-    const { line, driver, index } = undoDeleteState;
+    const { lines, drivers: savedDrivers, index } = undoDeleteState;
     setUndoDeleteState(null);
     updateActiveDraft((prev) => {
       const updated = [...prev.lineItems];
       const drivers = [...prev.discountDrivers];
       const insertAt = Math.min(index, Math.max(0, updated.length - 1));
-      updated.splice(insertAt, 0, line);
-      drivers.splice(insertAt, 0, driver);
+      updated.splice(insertAt, 0, ...lines);
+      drivers.splice(insertAt, 0, ...savedDrivers);
       return {
         ...prev,
         lineItems: ensureTrailingBlankRow(updated, () => createDefaultLine(prev.priceIncludesTax)),
@@ -2012,8 +2038,11 @@ Thank you for your business!`;
         }
       />
 
-      {/* 3. Scrollable Workspace (p-4 space-y-3 pb-24) */}
-      <div className="flex-1 w-full p-4 space-y-3 pb-24 min-w-0">
+      {/* 3. Scrollable Workspace (expands bottom scroll room while Item Search is open so dropdown stays BELOW row!) */}
+      <div
+        className="flex-1 w-full p-4 space-y-3 min-w-0"
+        style={{ paddingBottom: activeItemDropdownIdx !== null ? '380px' : '96px' }}
+      >
         {formError && (
           <div className="px-4 py-2.5 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-[13px] font-medium flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
@@ -2051,7 +2080,7 @@ Thank you for your business!`;
                   Customer
                 </label>
                 <div
-                  className={`flex items-center h-[34px] rounded-[7px] border px-2.5 bg-white dark:bg-slate-900 transition-colors ${
+                  className={`flex items-center h-[34px] rounded-[7px] border px-2.5 bg-white dark:bg-slate-900 transition-colors focus-within:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#3B82F6]/15 ${
                     isPartyDropdownOpen
                       ? 'border-[#3B82F6] ring-2 ring-[#3B82F6]/15'
                       : 'border-[#CBD5E1] dark:border-slate-700 hover:border-slate-400'
@@ -2074,7 +2103,8 @@ Thank you for your business!`;
                     onBlur={() => setTimeout(() => setIsPartyDropdownOpen(false), 180)}
                     onKeyDown={handlePartyKeyDown}
                     placeholder="Search customer..."
-                    className="w-full bg-transparent text-[13px] font-semibold text-[#0F172A] dark:text-white outline-none placeholder:font-normal placeholder:text-[#94A3B8]"
+                    className="billing-bare-input w-full bg-transparent text-[13px] font-semibold text-[#0F172A] dark:text-white border-0 outline-none shadow-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus:shadow-none focus-visible:outline-none focus-visible:ring-0 placeholder:font-normal placeholder:text-[#94A3B8]"
+                    style={{ outline: 'none', boxShadow: 'none' }}
                   />
                   {activeDraft.selectedPartyId ? (
                     <button
@@ -2555,7 +2585,8 @@ Thank you for your business!`;
                           onKeyDown={(e) => handleItemKeyDown(idx, e)}
                           onBlur={() => setTimeout(() => setActiveItemDropdownIdx(null), 220)}
                           placeholder="Type item name or scan barcode..."
-                          className="w-full h-[36px] bg-transparent text-[13px] font-medium text-[#0F172A] dark:text-white outline-none border-0 shadow-none ring-0 focus:outline-none focus:ring-0 placeholder:font-normal placeholder:text-[#94A3B8]"
+                          className="billing-bare-input w-full h-[36px] bg-transparent text-[13px] font-medium text-[#0F172A] dark:text-white outline-none border-0 shadow-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus:shadow-none focus-visible:outline-none focus-visible:ring-0 placeholder:font-normal placeholder:text-[#94A3B8]"
+                          style={{ outline: 'none', boxShadow: 'none' }}
                         />
 
                         {activeItemDropdownIdx === idx && (
@@ -2568,6 +2599,7 @@ Thank you for your business!`;
                             onSelectItem={(selected) => handleSelectInlineItem(idx, selected)}
                             onCreateNewItem={(prefillName) => handlePromptCreateNewItem(idx, prefillName)}
                             rightBoundaryRef={priceColHeaderRef}
+                            allowFlipUp={false}
                           />
                         )}
 
@@ -2819,9 +2851,13 @@ Thank you for your business!`;
                         <button
                           type="button"
                           onClick={() => handleRemoveLine(idx)}
-                          disabled={isBlank && activeDraft.lineItems.length <= 1}
                           aria-label={`Delete row ${idx + 1}`}
-                          className="p-1.5 rounded-[6px] text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] dark:hover:bg-rose-950/40 disabled:opacity-25 transition-colors"
+                          title={isBlank && activeDraft.lineItems.length <= 1 ? 'Reset row' : `Delete row ${idx + 1}`}
+                          className={`p-1.5 rounded-[6px] transition-colors hover:bg-[#FEF2F2] dark:hover:bg-rose-950/40 ${
+                            isBlank && activeDraft.lineItems.length <= 1
+                              ? 'text-[#CBD5E1] hover:text-[#64748B]'
+                              : 'text-[#94A3B8] hover:text-[#DC2626]'
+                          }`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -2833,18 +2869,32 @@ Thank you for your business!`;
             </table>
           </div>
 
-          {/* Compact Table Footer (h-44px, + Add Row aligned flush under Item / Product & hidden during search) */}
+          {/* Compact Table Footer (h-44px, + Add Row & Clear All aligned flush under Item / Product & hidden during search) */}
           <div className="h-[44px] px-4 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-4 bg-white dark:bg-slate-900">
-            <button
-              type="button"
-              onClick={handleAddLine}
-              className={`ml-[40px] h-[30px] px-3 rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 text-[12.5px] font-medium text-[#334155] dark:text-slate-200 inline-flex items-center gap-1 transition-opacity duration-75 ${
+            <div
+              className={`ml-[40px] flex items-center gap-2 transition-opacity duration-75 ${
                 activeItemDropdownIdx !== null ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Row</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleAddLine}
+                className="h-[30px] px-3 rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 text-[12.5px] font-medium text-[#334155] dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Row</span>
+              </button>
+
+              {activeDraft.lineItems.some((l) => !isLineRowEmpty(l)) && (
+                <button
+                  type="button"
+                  onClick={handleClearAllLines}
+                  className="h-[30px] px-2.5 rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12px] font-medium text-[#64748B] hover:text-[#DC2626] hover:border-[#FCA5A5] hover:bg-[#FEF2F2]/60 dark:hover:bg-rose-950/30 transition-colors"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
 
             <div
               className="flex items-center gap-4 text-[12.5px] text-[#475569] dark:text-slate-300 tabular-nums whitespace-nowrap"
@@ -2997,10 +3047,10 @@ Thank you for your business!`;
         />
       )}
 
-      {/* Undo Toast on Deleting Non-Empty Row */}
+      {/* Undo Toast on Deleting / Clearing Rows */}
       {undoDeleteState && (
         <BillingUndoToast
-          message={`Removed "${undoDeleteState.line.item_name || 'item'}"`}
+          message={undoDeleteState.label}
           onUndo={handleUndoRemoveLine}
           onDismiss={() => setUndoDeleteState(null)}
         />

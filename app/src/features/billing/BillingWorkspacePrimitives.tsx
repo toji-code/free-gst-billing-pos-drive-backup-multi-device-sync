@@ -434,10 +434,16 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
   const updateCoords = useCallback(() => {
     const el = anchorRef?.current || markerRef.current?.parentElement;
     if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const targetWidth = Math.min(
+      Math.max(540, Math.round(rect.width * 1.9)),
+      640,
+      window.innerWidth - rect.left - 12
+    );
     const next = computeFixedDropdownCoords(
-      el.getBoundingClientRect(),
+      rect,
       { width: window.innerWidth, height: window.innerHeight },
-      { desiredWidth: 390, maxHeight: 310, footerClearance: 68 }
+      { desiredWidth: targetWidth, maxHeight: 436, footerClearance: 68 }
     );
     setCoords((prev) =>
       prev &&
@@ -591,7 +597,7 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
             <div
               ref={scrollRef}
               onScroll={onScroll}
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain relative bg-white dark:bg-slate-900"
+              className="flex-1 min-h-0 max-h-[360px] overflow-y-auto overscroll-contain relative bg-white dark:bg-slate-900"
             >
               {rows.length === 0 ? (
                 <div className="px-4 py-6 text-center text-[12.5px] text-[#64748B] bg-white dark:bg-slate-900 space-y-2">
@@ -644,13 +650,15 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
                                 : 'bg-white dark:bg-slate-900 border-l-transparent hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100'
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="text-[12.5px] font-semibold truncate text-[#0F172A] dark:text-slate-100">
+                          <div className="flex-1 min-w-0 pr-3">
+                            <div className="text-[13px] font-semibold truncate text-[#0F172A] dark:text-slate-100">
                               <HighlightMatch text={party.full_name} query={query} />
                             </div>
-                            <div className="text-[10.5px] text-[#64748B] dark:text-slate-400 truncate">
+                            <div className="text-[11px] text-[#64748B] dark:text-slate-400 truncate mt-0.5">
                               {party.phone_number ? <HighlightMatch text={party.phone_number} query={query} /> : null}
-                              {party.phone_number && party.name_gstin_number ? ' • ' : ''}
+                              {party.phone_number && (party.name_state || party.name_gstin_number) ? ' • ' : ''}
+                              {party.name_state ? <span>{party.name_state}</span> : null}
+                              {party.name_state && party.name_gstin_number ? ' • ' : ''}
                               {party.name_gstin_number ? <HighlightMatch text={party.name_gstin_number} query={query} /> : null}
                             </div>
                           </div>
@@ -760,18 +768,11 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
   const showBankSelector = activePill !== 'cash' && activePill !== null && nonCashBankAccounts.length > 0;
 
   return (
-    <div className="h-full bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3.5">
+    <div className="h-full bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2 shrink-0">
         <h2 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">
           Payments &amp; Attachments
         </h2>
-        <button
-          type="button"
-          onClick={onToggleNotesEditor}
-          className="text-[11.5px] font-medium text-[#64748B] hover:text-[#2563EB] transition-colors"
-        >
-          {showNotesEditor ? 'Hide Notes' : notes.trim() ? 'Edit Notes' : '+ Add Notes'}
-        </button>
       </div>
 
       {/* Hidden unified file input for images / PDFs / documents */}
@@ -784,171 +785,176 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
         className="hidden"
       />
 
-      {/* Row 1: Payment Mode Segmented Pills (+ optional Bank selector) */}
-      <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 shrink-0">
-        <span className="w-[136px] shrink-0 sm:pt-1.5 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
-          Payment Mode
-        </span>
-        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
-          {MODE_PILLS.map(({ key, label, Icon }) => {
-            const isActive = activePill === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => {
-                  const id = resolvePaymentModePillId(key, paymentTypes);
-                  onSelectPaymentType(id);
-                  if (key === 'cash') {
-                    onSelectBankAccount(1);
-                  } else if (nonCashBankAccounts.length > 0 && (!bankAccountId || bankAccountId <= 1)) {
-                    const defAcc = nonCashBankAccounts.find((a) => a.is_default === 1) || nonCashBankAccounts[0];
-                    if (defAcc) onSelectBankAccount(defAcc.account_id);
-                  }
-                }}
-                className={`h-[34px] px-3 rounded-[7px] border text-[12.5px] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'border-[#2563EB] bg-[#EFF6FF] dark:bg-blue-950/45 text-[#2563EB] dark:text-blue-300 font-semibold'
-                    : 'border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#334155] dark:text-slate-300 font-medium hover:bg-[#F8FAFC] dark:hover:bg-slate-800'
-                }`}
+      <div className="flex-1 flex flex-col justify-between gap-3">
+        {/* Section 1: Payment Mode Segmented Pills (+ optional Bank selector) */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 min-h-[38px]">
+          <span className="w-[136px] shrink-0 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
+            Payment Mode
+          </span>
+          <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
+            {MODE_PILLS.map(({ key, label, Icon }) => {
+              const isActive = activePill === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    const id = resolvePaymentModePillId(key, paymentTypes);
+                    onSelectPaymentType(id);
+                    if (key === 'cash') {
+                      onSelectBankAccount(1);
+                    } else if (nonCashBankAccounts.length > 0 && (!bankAccountId || bankAccountId <= 1)) {
+                      const defAcc = nonCashBankAccounts.find((a) => a.is_default === 1) || nonCashBankAccounts[0];
+                      if (defAcc) onSelectBankAccount(defAcc.account_id);
+                    }
+                  }}
+                  className={`h-[34px] px-3 rounded-[7px] border text-[12.5px] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    isActive
+                      ? 'border-[#2563EB] bg-[#EFF6FF] dark:bg-blue-950/45 text-[#2563EB] dark:text-blue-300 font-semibold'
+                      : 'border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#334155] dark:text-slate-300 font-medium hover:bg-[#F8FAFC] dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+
+            {showBankSelector && (
+              <ModernSelect
+                value={bankAccountId && bankAccountId > 1 ? bankAccountId : nonCashBankAccounts[0].account_id}
+                onChange={(e) => onSelectBankAccount(Number(e.target.value) || null)}
+                aria-label="Settlement bank account"
+                className="h-[34px] min-w-[165px] max-w-[240px] rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-[12px] font-medium text-[#0F172A] dark:text-slate-100"
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-
-          {showBankSelector && (
-            <ModernSelect
-              value={bankAccountId && bankAccountId > 1 ? bankAccountId : nonCashBankAccounts[0].account_id}
-              onChange={(e) => onSelectBankAccount(Number(e.target.value) || null)}
-              aria-label="Settlement bank account"
-              className="h-[34px] min-w-[165px] max-w-[240px] rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-[12px] font-medium text-[#0F172A] dark:text-slate-100"
-            >
-              {nonCashBankAccounts.map((acc) => (
-                <option key={acc.account_id} value={acc.account_id}>
-                  {acc.account_display_name || acc.account_name}
-                </option>
-              ))}
-            </ModernSelect>
-          )}
+                {nonCashBankAccounts.map((acc) => (
+                  <option key={acc.account_id} value={acc.account_id}>
+                    {acc.account_display_name || acc.account_name}
+                  </option>
+                ))}
+              </ModernSelect>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Row 2: Attachments / Files */}
-      <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 shrink-0">
-        <span className="w-[136px] shrink-0 sm:pt-1.5 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
-          Attachments / Files
-        </span>
-        <div className="flex-1 min-w-0 space-y-2">
-          <button
-            type="button"
-            onClick={onAddAttachmentClick}
-            className="h-[34px] px-3 rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 text-[12.5px] font-medium text-[#334155] dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5 text-[#64748B]" />
-            <span>Add E-Way Bill, PO, or images</span>
-          </button>
+        {/* Section 2: Attachments / Files (dashed dropzone strip + attached chips) */}
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 border-t border-[#F1F5F9] dark:border-slate-800/80 pt-3">
+          <span className="w-[136px] shrink-0 sm:pt-2 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
+            Attachments / Files
+          </span>
+          <div className="flex-1 min-w-0 space-y-2">
+            <button
+              type="button"
+              onClick={onAddAttachmentClick}
+              className="w-full border border-dashed border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/40 hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 dark:hover:bg-blue-950/20 rounded-[8px] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#334155] dark:text-slate-200">
+                <Plus className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Add E-Way Bill, PO, or images</span>
+              </span>
+              <span className="text-[11px] text-[#94A3B8] dark:text-slate-400">
+                PDF, JPG, PNG • Max 10 MB
+              </span>
+            </button>
 
-          {attachmentError && (
-            <p className="text-[11.5px] text-[#DC2626] font-medium">{attachmentError}</p>
-          )}
+            {attachmentError && (
+              <p className="text-[11.5px] text-[#DC2626] font-medium">{attachmentError}</p>
+            )}
 
-          {attachments.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {attachments.map((att) => {
-                const isImg = att.type.startsWith('image');
-                const isPdf = att.type.includes('pdf') || att.name.toLowerCase().endsWith('.pdf');
-                return (
-                  <div
-                    key={att.id}
-                    className="group inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/70 max-w-[230px]"
-                  >
-                    <span
-                      className={`w-7 h-7 rounded-[6px] flex items-center justify-center shrink-0 text-[9px] font-bold ${
-                        isPdf
-                          ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
-                          : isImg
-                            ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
-                            : 'bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]'
-                      }`}
+            {attachments.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {attachments.map((att) => {
+                  const isImg = att.type.startsWith('image');
+                  const isPdf = att.type.includes('pdf') || att.name.toLowerCase().endsWith('.pdf');
+                  return (
+                    <div
+                      key={att.id}
+                      className="group inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/70 max-w-[230px]"
                     >
-                      {isPdf ? 'PDF' : isImg ? <ImageIcon className="w-3.5 h-3.5" /> : <Paperclip className="w-3.5 h-3.5" />}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onPreviewAttachment(att)}
-                      className="min-w-0 text-left hover:underline"
-                      title={`Preview ${att.name}`}
-                    >
-                      <div className="text-[12px] font-semibold text-[#0F172A] dark:text-slate-100 truncate max-w-[125px]">
-                        {att.name}
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[10.5px] text-[#64748B] tabular-nums">
-                        <span>{formatFileSizeCompact(att.size)}</span>
-                        {att.persisted === false && (
-                          <span className="px-1 py-0.2 rounded bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] text-[9.5px] font-semibold leading-tight">
-                            Unsaved
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                    {att.dataUrl && (
+                      <span
+                        className={`w-7 h-7 rounded-[6px] flex items-center justify-center shrink-0 text-[9px] font-bold ${
+                          isPdf
+                            ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
+                            : isImg
+                              ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
+                              : 'bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]'
+                        }`}
+                      >
+                        {isPdf ? 'PDF' : isImg ? <ImageIcon className="w-3.5 h-3.5" /> : <Paperclip className="w-3.5 h-3.5" />}
+                      </span>
                       <button
                         type="button"
                         onClick={() => onPreviewAttachment(att)}
-                        aria-label={`Preview ${att.name}`}
-                        className="p-0.5 text-[#94A3B8] hover:text-[#2563EB] transition-colors"
+                        className="min-w-0 text-left hover:underline"
+                        title={`Preview ${att.name}`}
                       >
-                        <Eye className="w-3.5 h-3.5" />
+                        <div className="text-[12px] font-semibold text-[#0F172A] dark:text-slate-100 truncate max-w-[125px]">
+                          {att.name}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[10.5px] text-[#64748B] tabular-nums">
+                          <span>{formatFileSizeCompact(att.size)}</span>
+                          {att.persisted === false && (
+                            <span className="px-1 py-0.2 rounded bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] text-[9.5px] font-semibold leading-tight">
+                              Unsaved
+                            </span>
+                          )}
+                        </div>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onRemoveAttachment(att.id)}
-                      aria-label={`Remove ${att.name}`}
-                      className="p-0.5 text-[#94A3B8] hover:text-[#DC2626] transition-colors"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                      {att.dataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => onPreviewAttachment(att)}
+                          aria-label={`Preview ${att.name}`}
+                          className="p-0.5 text-[#94A3B8] hover:text-[#2563EB] transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onRemoveAttachment(att.id)}
+                        aria-label={`Remove ${att.name}`}
+                        className="p-0.5 text-[#94A3B8] hover:text-[#DC2626] transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Row 3: Terms & Conditions (expands smoothly to match Summary card height) */}
-      <div className="flex-1 flex flex-col sm:flex-row sm:items-stretch gap-2 sm:gap-3 min-h-[112px]">
-        <label className="w-[136px] shrink-0 sm:pt-2 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
-          Terms &amp; Conditions
-        </label>
-        <div className="flex-1 min-w-0 flex flex-col gap-2.5">
+        {/* Section 3: Terms & Conditions (natural 3-line height, zero empty void!) */}
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 border-t border-[#F1F5F9] dark:border-slate-800/80 pt-3">
+          <label className="w-[136px] shrink-0 sm:pt-2 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
+            Terms &amp; Conditions
+          </label>
           <textarea
+            rows={3}
             value={terms}
             onChange={(e) => onChangeTerms(e.target.value)}
             placeholder="Enter invoice terms & conditions..."
-            className="w-full flex-1 h-full min-h-[112px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-2 text-[12.5px] leading-relaxed text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-none"
+            className="flex-1 min-w-0 w-full h-[88px] rounded-[8px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-2 text-[12.5px] leading-relaxed text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-none"
           />
+        </div>
 
-          {showNotesEditor && (
-            <div className="shrink-0">
-              <div className="text-[11px] font-medium text-[#64748B] mb-1 flex items-center gap-1">
-                <FileText className="w-3 h-3" />
-                <span>Internal Notes / Remarks</span>
-              </div>
-              <textarea
-                rows={2}
-                value={notes}
-                onChange={(e) => onChangeNotes(e.target.value)}
-                placeholder="Optional remarks or references..."
-                className="w-full rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-1.5 text-[12.5px] leading-snug text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-none"
-              />
-            </div>
-          )}
-
-          {extraFooterSlot}
+        {/* Section 4: Notes / Remarks (always subtly visible at card bottom, bound to txn_notes) */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 border-t border-[#F1F5F9] dark:border-slate-800/80 pt-3">
+          <label className="w-[136px] shrink-0 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
+            Notes / Remarks
+          </label>
+          <div className="flex-1 min-w-0 space-y-2">
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => onChangeNotes(e.target.value)}
+              placeholder="Optional bill remark, vehicle/PO note, or delivery ref..."
+              className="w-full min-h-[40px] px-3 py-2 rounded-[8px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 text-[12.5px] text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900"
+            />
+            {extraFooterSlot}
+          </div>
         </div>
       </div>
     </div>

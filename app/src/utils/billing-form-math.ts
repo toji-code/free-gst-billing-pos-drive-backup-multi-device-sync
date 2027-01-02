@@ -559,17 +559,25 @@ export interface FixedDropdownCoords {
 export function computeFixedDropdownCoords(
   anchorRect: { top: number; bottom: number; left: number },
   viewport: { width: number; height: number },
-  options: { desiredWidth: number; maxHeight: number; footerClearance?: number; margin?: number; gap?: number }
+  options: {
+    desiredWidth: number;
+    maxHeight: number;
+    footerClearance?: number;
+    margin?: number;
+    gap?: number;
+    allowFlipUp?: boolean;
+  }
 ): FixedDropdownCoords {
   const margin = options.margin ?? 8;
   const gap = options.gap ?? 4;
   const footerClearance = options.footerClearance ?? 68;
+  const allowFlipUp = options.allowFlipUp ?? true;
   const width = Math.min(options.desiredWidth, Math.max(220, viewport.width - margin * 2));
   const left = Math.max(margin, Math.min(anchorRect.left, viewport.width - width - margin));
   const spaceBelow = viewport.height - footerClearance - anchorRect.bottom;
   const spaceAbove = anchorRect.top - margin;
   const flipThreshold = Math.min(options.maxHeight, 260);
-  const openUpward = spaceBelow < flipThreshold && spaceAbove > spaceBelow;
+  const openUpward = allowFlipUp && spaceBelow < flipThreshold && spaceAbove > spaceBelow;
 
   if (openUpward) {
     return {
@@ -584,7 +592,7 @@ export function computeFixedDropdownCoords(
     left,
     width,
     top: Math.max(margin, anchorRect.bottom + gap),
-    maxHeight: Math.min(options.maxHeight, Math.max(160, spaceBelow - gap)),
+    maxHeight: Math.min(options.maxHeight, Math.max(allowFlipUp ? 160 : 200, spaceBelow - gap)),
     openUpward: false,
   };
 }

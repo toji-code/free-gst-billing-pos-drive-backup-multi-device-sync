@@ -275,9 +275,21 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(primitivesSrc.includes('settlementInputRef'), true);
   assert.equal(primitivesSrc.includes('overflow-y-hidden'), true);
   assert.equal(primitivesSrc.includes('[&::-webkit-scrollbar]:hidden'), true);
-  assert.equal(primitivesSrc.includes('min-h-[112px]'), true);
+  assert.equal(primitivesSrc.includes('h-[88px]'), true);
+  assert.equal(primitivesSrc.includes('border-dashed'), true);
+  assert.equal(primitivesSrc.includes('Notes / Remarks'), true);
+  assert.equal(primitivesSrc.includes('max-h-[360px]'), true);
+  assert.equal(primitivesSrc.includes('Math.max(540'), true);
   assert.equal(primitivesSrc.includes('h-full bg-white'), true);
   assert.equal(primitivesSrc.includes('flex flex-col'), true);
+
+  assert.equal(partyDropSrc.includes('billing-bare-input'), true);
+  assert.equal(partyDropSrc.includes('focus-visible:outline-none'), true);
+  assert.equal(partyDropSrc.includes('max-h-[360px]'), true);
+  assert.equal(partyDropSrc.includes('Math.max(540'), true);
+  assert.equal(itemDropSrc.includes('allowFlipUp'), true);
+  assert.equal(itemDropSrc.includes('findScrollableAncestor'), true);
+  assert.equal(read('src/index.css').includes('.billing-bare-input'), true);
 
   assert.equal(saleSrc.includes('sale_invoice_attachments_'), true);
   assert.equal(saleSrc.includes('checkDuplicateSalesInvoiceNumber'), true);
@@ -289,6 +301,12 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(saleSrc.includes('overflow-x-auto'), true);
   assert.equal(saleSrc.includes('priceColHeaderRef'), true);
   assert.equal(saleSrc.includes('rightBoundaryRef={priceColHeaderRef}'), true);
+  assert.equal(saleSrc.includes('allowFlipUp={false}'), true);
+  assert.equal(saleSrc.includes('paddingBottom: activeItemDropdownIdx !== null'), true);
+  assert.equal(saleSrc.includes('handleClearAllLines'), true);
+  assert.equal(saleSrc.includes('Clear All'), true);
+  assert.equal(saleSrc.includes('billing-bare-input'), true);
+  assert.equal(saleSrc.includes('disabled={isBlank && activeDraft.lineItems.length <= 1}'), false);
   assert.equal(saleSrc.includes('items-stretch'), true);
   assert.equal(saleSrc.includes('useDiscountAxisSplit'), true);
   assert.equal(saleSrc.includes('tableCardRef'), true);
@@ -298,6 +316,9 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(saleSrc.includes("e.key === 'F2'"), true);
   assert.equal(saleSrc.includes("e.key === 'F4'"), true);
   assert.equal(saleSrc.includes("e.key === 'F8'"), true);
+  // Ensure handleAddLine does NOT auto-open/focus the newly added row dropdown
+  const saleAddMatch = saleSrc.match(/const handleAddLine = \(\) => \{[\s\S]*?\n  \};/);
+  assert.equal(Boolean(saleAddMatch && !saleAddMatch[0].includes('setActiveItemDropdownIdx') && !saleAddMatch[0].includes('.focus()')), true);
 
   assert.equal(purchaseSrc.includes('purchase_bill_attachments_'), true);
   assert.equal(purchaseSrc.includes('checkDuplicatePurchaseBillNumber'), true);
@@ -309,12 +330,20 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(purchaseSrc.includes('overflow-x-auto'), true);
   assert.equal(purchaseSrc.includes('priceColHeaderRef'), true);
   assert.equal(purchaseSrc.includes('rightBoundaryRef={priceColHeaderRef}'), true);
+  assert.equal(purchaseSrc.includes('allowFlipUp={false}'), true);
+  assert.equal(purchaseSrc.includes('paddingBottom: activeItemDropdownIdx !== null'), true);
+  assert.equal(purchaseSrc.includes('handleClearAllLines'), true);
+  assert.equal(purchaseSrc.includes('Clear All'), true);
+  assert.equal(purchaseSrc.includes('billing-bare-input'), true);
+  assert.equal(purchaseSrc.includes('disabled={isBlank && activeDraft.lineItems.length <= 1}'), false);
   assert.equal(purchaseSrc.includes('items-stretch'), true);
   assert.equal(purchaseSrc.includes('useDiscountAxisSplit'), true);
   assert.equal(purchaseSrc.includes('tableCardRef'), true);
   assert.equal(purchaseSrc.includes('grid-cols-[minmax(0,60.5%)_minmax(0,1fr)]'), true);
   assert.equal(purchaseSrc.includes('ml-[40px]'), true);
   assert.equal(purchaseSrc.includes('opacity-0 pointer-events-none'), true);
+  const purchaseAddMatch = purchaseSrc.match(/const handleAddLine = \(\) => \{[\s\S]*?\n  \};/);
+  assert.equal(Boolean(purchaseAddMatch && !purchaseAddMatch[0].includes('setActiveItemDropdownIdx') && !purchaseAddMatch[0].includes('.focus()')), true);
   assert.equal(purchaseSrc.includes("e.key === 'F2'"), true);
   assert.equal(purchaseSrc.includes("e.key === 'F4'"), true);
   assert.equal(purchaseSrc.includes("e.key === 'F8'"), true);
@@ -545,6 +574,16 @@ test('computeSplitLeftCardWidthPx locks Row 1 & Row 3 to exact Price/Unit | DISC
     assert.equal(mod.computeSplitLeftCardWidthPx(0, 1400, 1200, 12), Math.round(1400 * 0.66));
     // Returns null below lg breakpoint (< 1024px)
     assert.equal(mod.computeSplitLeftCardWidthPx(16, 992, 620, 12), null);
+
+    // allowFlipUp: false ALWAYS opens BELOW trigger even near bottom of viewport
+    const forcedDown = mod.computeFixedDropdownCoords(
+      { top: 580, bottom: 620, left: 60 },
+      { width: 1280, height: 720 },
+      { desiredWidth: 700, maxHeight: 316, footerClearance: 68, allowFlipUp: false }
+    );
+    assert.equal(forcedDown.openUpward, false);
+    assert.equal(forcedDown.top, 624);
+    assert.equal(forcedDown.bottom, undefined);
   } finally {
     cleanup();
   }

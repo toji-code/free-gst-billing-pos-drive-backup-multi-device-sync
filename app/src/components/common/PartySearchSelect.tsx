@@ -49,10 +49,15 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   const updateCoords = useCallback(() => {
     if (!wrapperRef.current) return;
     const rect = wrapperRef.current.getBoundingClientRect();
+    const targetWidth = Math.min(
+      Math.max(540, Math.round(rect.width * 1.9)),
+      640,
+      window.innerWidth - rect.left - 12
+    );
     const next = computeFixedDropdownCoords(
       rect,
       { width: window.innerWidth, height: window.innerHeight },
-      { desiredWidth: Math.max(380, rect.width), maxHeight: 320, footerClearance: 68 }
+      { desiredWidth: targetWidth, maxHeight: 436, footerClearance: 68 }
     );
     setCoords((prev) =>
       prev &&
@@ -222,7 +227,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
       )}
 
       <div
-        className={`flex items-center border rounded-[7px] bg-white dark:bg-slate-900 transition-all ${
+        className={`flex items-center border rounded-[7px] bg-white dark:bg-slate-900 transition-all focus-within:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#3B82F6]/15 ${
           isOpen
             ? 'border-[#3B82F6] ring-2 ring-[#3B82F6]/15'
             : 'border-[#CBD5E1] dark:border-slate-700 hover:border-slate-400'
@@ -247,7 +252,8 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
             handleInputKeyDown(e);
           }}
           placeholder={placeholder}
-          className="w-full py-1.5 text-[13px] text-[#0F172A] dark:text-slate-100 placeholder-[#94A3B8] bg-transparent outline-none font-medium"
+          className="billing-bare-input w-full py-1.5 text-[13px] text-[#0F172A] dark:text-slate-100 placeholder-[#94A3B8] bg-transparent border-0 outline-none shadow-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus:shadow-none focus-visible:outline-none focus-visible:ring-0 font-medium"
+          style={{ outline: 'none', boxShadow: 'none' }}
         />
 
         {selectedParty ? (
@@ -318,7 +324,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
             <div
               ref={scrollContainerRef}
               onScroll={onScroll}
-              className="overflow-y-auto overscroll-contain flex-1 min-h-0 relative bg-white dark:bg-slate-900"
+              className="overflow-y-auto overscroll-contain flex-1 min-h-0 max-h-[360px] relative bg-white dark:bg-slate-900"
             >
               {filteredParties.length === 0 ? (
                 <div className="p-5 text-center text-[12.5px] text-[#64748B] dark:text-slate-400 bg-white dark:bg-slate-900">
@@ -374,10 +380,10 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
                                 : 'bg-white dark:bg-slate-900 border-l-transparent text-[#0F172A] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-slate-800'
                           }`}
                         >
-                          <div className="min-w-0 pr-3">
+                          <div className="flex-1 min-w-0 pr-3">
                             <div className="flex items-center gap-1.5">
                               <span
-                                className="font-semibold text-[12.5px] truncate text-[#0F172A] dark:text-slate-100"
+                                className="font-semibold text-[13px] truncate text-[#0F172A] dark:text-slate-100"
                                 title={party.full_name}
                               >
                                 {party.full_name}
@@ -386,9 +392,10 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
                                 <Check className="w-3.5 h-3.5 shrink-0 text-[#2563EB]" />
                               )}
                             </div>
-                            <div className="flex items-center gap-3 text-[10.5px] mt-0.5 truncate text-[#64748B] dark:text-slate-400">
-                              {party.phone_number && <span>Ph: {party.phone_number}</span>}
-                              {party.name_gstin_number && <span>GST: {party.name_gstin_number}</span>}
+                            <div className="flex items-center gap-1.5 text-[11px] mt-0.5 truncate text-[#64748B] dark:text-slate-400">
+                              {[party.phone_number, party.name_state, party.name_gstin_number]
+                                .filter(Boolean)
+                                .join(' • ')}
                             </div>
                           </div>
 

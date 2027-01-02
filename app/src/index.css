@@ -88,6 +88,15 @@ body {
   border-radius: 0.25rem;
 }
 
+/* Bare input inside custom outer focus-within wrapper (zero double focus ring!) */
+.billing-bare-input,
+.billing-bare-input:focus,
+.billing-bare-input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 /* Keep icons, buttons, and drag handles clean while data stays selectable */
 button,
 button *,
