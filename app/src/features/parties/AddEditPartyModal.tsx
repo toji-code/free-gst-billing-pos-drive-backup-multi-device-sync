@@ -181,7 +181,7 @@ export const AddEditPartyModal: React.FC = () => {
             <ModernSelect
               value={formData.name_type}
               onChange={(e) => setFormData({ ...formData, name_type: Number(e.target.value) })}
-              className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+              className="bgs-input-curved w-full px-3 py-1.5 text-sm rounded-[7px] bg-secondary border border-border outline-none"
             >
               <option value={1}>Customer</option>
               <option value={2}>Supplier</option>
@@ -199,7 +199,7 @@ export const AddEditPartyModal: React.FC = () => {
             <ModernSelect
               value={formData.gst_type}
               onChange={(e) => setFormData({ ...formData, gst_type: e.target.value as any })}
-              className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+              className="bgs-input-curved w-full px-3 py-1.5 text-sm rounded-[7px] bg-secondary border border-border outline-none"
             >
               <option value="Unregistered">Unregistered Consumer</option>
               <option value="Regular">Registered Regular</option>
@@ -223,7 +223,7 @@ export const AddEditPartyModal: React.FC = () => {
             <ModernSelect
               value={normalizeGstState(formData.name_state, formData.name_gstin_number) || '29-Karnataka'}
               onChange={(e) => setFormData({ ...formData, name_state: e.target.value })}
-              className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+              className="bgs-input-curved w-full px-3 py-1.5 text-sm rounded-[7px] bg-secondary border border-border outline-none"
             >
               {GST_STATES.map((st) => (
                 <option key={st.code} value={st.label}>
@@ -252,7 +252,7 @@ export const AddEditPartyModal: React.FC = () => {
             <ModernSelect
               value={formData.party_group_id}
               onChange={(e) => setFormData({ ...formData, party_group_id: Number(e.target.value) })}
-              className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+              className="bgs-input-curved w-full px-3 py-1.5 text-sm rounded-[7px] bg-secondary border border-border outline-none"
             >
               {groups.map((g) => (
                 <option key={g.group_id} value={g.group_id}>

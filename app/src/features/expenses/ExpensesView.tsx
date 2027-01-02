@@ -222,7 +222,7 @@ const ExpenseCategoryDropdown: React.FC<ExpenseCategoryDropdownProps> = ({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter categories..."
                   autoFocus
-                  className="w-full h-7 pl-7 pr-6 rounded-lg bg-secondary/40 border border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  className="bgs-input-curved w-full h-7 pl-7 pr-6 rounded-[7px] bg-secondary/40 border border-border text-xs text-foreground placeholder:text-muted-foreground outline-none"
                 />
                 {query && (
                   <button
@@ -1065,7 +1065,7 @@ export const ExpensesView: React.FC = () => {
                   <ModernSelect
                     value={formCategoryId}
                     onChange={(e) => setFormCategoryId(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
+                    className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 outline-none"
                     required
                   >
                     {categories.map((c) => (
@@ -1100,7 +1100,7 @@ export const ExpensesView: React.FC = () => {
                   placeholder="0.00"
                   value={formAmount}
                   onChange={(e) => setFormAmount(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono font-bold text-slate-900 focus:border-primary outline-none"
+                  className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-sm font-mono font-bold text-slate-900 outline-none"
                   required
                 />
               </div>
@@ -1113,7 +1113,7 @@ export const ExpensesView: React.FC = () => {
                   <ModernSelect
                     value={formPaymentMode}
                     onChange={(e) => setFormPaymentMode(e.target.value as 'CASH' | 'BANK')}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
+                    className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 outline-none"
                   >
                     <option value="CASH">Cash in Hand</option>
                     <option value="BANK">Bank Account / Online</option>
@@ -1128,7 +1128,7 @@ export const ExpensesView: React.FC = () => {
                     <ModernSelect
                       value={formBankAccountId}
                       onChange={(e) => setFormBankAccountId(Number(e.target.value))}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
+                      className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 outline-none"
                     >
                       {accounts.map((b) => (
                         <option key={b.account_id} value={b.account_id}>
@@ -1145,7 +1145,7 @@ export const ExpensesView: React.FC = () => {
                     <ModernSelect
                       value={formTaxRate}
                       onChange={(e) => setFormTaxRate(Number(e.target.value))}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
+                      className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 outline-none"
                     >
                       <option value={0}>0% (None)</option>
                       <option value={5}>GST @ 5%</option>
@@ -1167,7 +1167,7 @@ export const ExpensesView: React.FC = () => {
                     placeholder="e.g. Reliance Energy"
                     value={formVendorName}
                     onChange={(e) => setFormVendorName(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
+                    className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 outline-none"
                   />
                 </div>
 
@@ -1180,7 +1180,7 @@ export const ExpensesView: React.FC = () => {
                     placeholder="e.g. BILL-4912"
                     value={formRefNumber}
                     onChange={(e) => setFormRefNumber(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 font-mono focus:border-primary outline-none"
+                    className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 font-mono outline-none"
                   />
                 </div>
               </div>
@@ -1194,7 +1194,7 @@ export const ExpensesView: React.FC = () => {
                   value={formNotes}
                   onChange={(e) => setFormNotes(e.target.value)}
                   placeholder="Notes about this expense..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 resize-none focus:border-primary outline-none"
+                  className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 resize-none outline-none"
                 />
               </div>
 
@@ -1263,7 +1263,7 @@ export const ExpensesView: React.FC = () => {
                   placeholder="e.g. Office Stationery"
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
+                  className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 outline-none"
                 />
               </div>
 
@@ -1276,7 +1276,7 @@ export const ExpensesView: React.FC = () => {
                   placeholder="e.g. Pens, paper, printer toner"
                   value={newCatDesc}
                   onChange={(e) => setNewCatDesc(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 focus:border-primary outline-none"
+                  className="bgs-input-curved w-full bg-slate-50 border border-slate-200 rounded-[7px] px-3 py-2 text-xs text-slate-800 outline-none"
                 />
               </div>
 

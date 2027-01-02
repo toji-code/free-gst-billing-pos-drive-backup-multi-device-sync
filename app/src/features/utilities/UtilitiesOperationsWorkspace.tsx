@@ -1354,7 +1354,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                           onChange={(e) =>
                             patchItem(id, 'pricing', { item_purchase_unit_price: Number(e.target.value) || 0 })
                           }
-                          className="w-24 px-2 py-1 rounded border border-border bg-background text-right font-mono"
+                          className="bgs-input-square w-24 px-2 py-1 border border-border bg-background text-right font-mono outline-none"
                         />
                       </td>
                       <td className="p-2">
@@ -1376,7 +1376,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                           onChange={(e) =>
                             patchItem(id, 'pricing', { item_sale_unit_price: Number(e.target.value) || 0 })
                           }
-                          className="w-24 px-2 py-1 rounded border border-border bg-background text-right font-mono font-bold"
+                          className="bgs-input-square w-24 px-2 py-1 border border-border bg-background text-right font-mono font-bold outline-none"
                         />
                       </td>
                       <td className="p-2">
@@ -1384,7 +1384,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                           type="number"
                           value={Number(getEffVal(it, 'item_mrp', it.item_mrp || 0))}
                           onChange={(e) => patchItem(id, 'pricing', { item_mrp: Number(e.target.value) || 0 })}
-                          className="w-20 px-2 py-1 rounded border border-border bg-background text-right font-mono"
+                          className="bgs-input-square w-20 px-2 py-1 border border-border bg-background text-right font-mono outline-none"
                         />
                       </td>
                       <td className="p-2">
@@ -1394,7 +1394,7 @@ export const BulkUpdateItemsWorkspace: React.FC<{
                           onChange={(e) =>
                             patchItem(id, 'pricing', { item_wholesale_price: Number(e.target.value) || 0 })
                           }
-                          className="w-24 px-2 py-1 rounded border border-border bg-background text-right font-mono"
+                          className="bgs-input-square w-24 px-2 py-1 border border-border bg-background text-right font-mono outline-none"
                         />
                       </td>
                       <td className="p-2">

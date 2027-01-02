@@ -936,7 +936,7 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
             value={terms}
             onChange={(e) => onChangeTerms(e.target.value)}
             placeholder="Enter invoice terms & conditions..."
-            className="flex-1 min-w-0 w-full h-[88px] rounded-[8px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-2 text-[12.5px] leading-relaxed text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-none"
+            className="bgs-input-curved flex-1 min-w-0 w-full h-[88px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-2 text-[12.5px] leading-relaxed text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:bg-white dark:focus:bg-slate-900 resize-none"
           />
         </div>
 
@@ -951,7 +951,7 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
               value={notes}
               onChange={(e) => onChangeNotes(e.target.value)}
               placeholder="Optional bill remark, vehicle/PO note, or delivery ref..."
-              className="w-full min-h-[40px] px-3 py-2 rounded-[8px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 text-[12.5px] text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900"
+              className="bgs-input-curved w-full min-h-[40px] px-3 py-2 rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 text-[12.5px] text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:bg-white dark:focus:bg-slate-900"
             />
             {extraFooterSlot}
           </div>
@@ -1179,7 +1179,7 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
             onFocus={(e) => e.target.select()}
             aria-label={`${settlementLabel} amount`}
             placeholder="0.00"
-            className="w-full h-[40px] rounded-[8px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-800 pl-7 pr-3 text-right text-[18px] font-bold text-[#0F172A] dark:text-white outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 tabular-nums"
+            className="bgs-input-curved w-full h-[40px] rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-800 pl-7 pr-3 text-right text-[18px] font-bold text-[#0F172A] dark:text-white outline-none tabular-nums"
             style={TABULAR_NUMS_STYLE}
           />
         </div>

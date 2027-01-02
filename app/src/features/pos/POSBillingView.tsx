@@ -1353,7 +1353,7 @@ export const POSBillingView: React.FC = () => {
                             step="any"
                             value={ci.quantity}
                             onChange={(e) => updateItemQty(idx, parseFloat(e.target.value) || 0.01)}
-                            className="w-11 h-6 text-center bg-background border border-border rounded text-xs font-mono font-bold outline-none"
+                            className="bgs-input-square w-11 h-6 text-center bg-background border border-border text-xs font-mono font-bold outline-none"
                           />
                           <button
                             type="button"
@@ -1371,7 +1371,7 @@ export const POSBillingView: React.FC = () => {
                           value={ci.priceperunit}
                           onChange={(e) => allowPosPriceEdit && updateItemPrice(idx, parseFloat(e.target.value) || 0)}
                           className={cn(
-                            'w-20 h-7 text-right px-1.5 bg-background border border-border rounded font-mono',
+                            'bgs-input-square w-20 h-7 text-right px-1.5 bg-background border border-border font-mono outline-none',
                             !allowPosPriceEdit && 'opacity-70 cursor-not-allowed bg-secondary/40'
                           )}
                         />
@@ -1383,7 +1383,7 @@ export const POSBillingView: React.FC = () => {
                           max={maxPosDiscountPct}
                           value={ci.discount_percent}
                           onChange={(e) => updateItemDiscount(idx, parseFloat(e.target.value) || 0)}
-                          className="w-14 h-7 text-right px-1.5 bg-background border border-border rounded font-mono"
+                          className="bgs-input-square w-14 h-7 text-right px-1.5 bg-background border border-border font-mono outline-none"
                         />
                       </td>
                       <td className="py-2 px-2 text-right font-mono text-muted-foreground">

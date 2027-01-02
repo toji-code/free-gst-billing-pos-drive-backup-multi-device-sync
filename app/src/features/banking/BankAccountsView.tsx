@@ -516,7 +516,7 @@ export const BankAccountsView: React.FC = () => {
                 placeholder="Search by Account / Bank Name"
                 value={accountSearch}
                 onChange={(e) => setAccountSearch(e.target.value)}
-                className="w-full h-8 pl-8 pr-3 rounded-lg border border-border bg-background text-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+                className="bgs-input-curved w-full h-8 pl-8 pr-3 rounded-[7px] border border-border bg-background text-xs outline-none"
               />
             </div>
           </div>
@@ -1162,7 +1162,7 @@ export const BankAccountsView: React.FC = () => {
                     value={bankForm.account_name}
                     onChange={(e) => setBankForm({ ...bankForm, account_name: e.target.value })}
                     placeholder="e.g. HDFC Current A/c"
-                    className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                    className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border outline-none"
                   />
                 </div>
                 <div>
@@ -1171,7 +1171,7 @@ export const BankAccountsView: React.FC = () => {
                     value={bankForm.bank_name}
                     onChange={(e) => setBankForm({ ...bankForm, bank_name: e.target.value })}
                     placeholder="e.g. HDFC Bank"
-                    className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                    className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border outline-none"
                   />
                 </div>
                 <div>
@@ -1180,7 +1180,7 @@ export const BankAccountsView: React.FC = () => {
                     value={bankForm.account_number}
                     onChange={(e) => setBankForm({ ...bankForm, account_number: e.target.value })}
                     placeholder="50200012345678"
-                    className="w-full px-3 py-2 rounded-lg bg-background border border-border font-mono"
+                    className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border font-mono outline-none"
                   />
                 </div>
                 <div>
@@ -1189,7 +1189,7 @@ export const BankAccountsView: React.FC = () => {
                     value={bankForm.ifsc_code}
                     onChange={(e) => setBankForm({ ...bankForm, ifsc_code: e.target.value.toUpperCase() })}
                     placeholder="HDFC0001234"
-                    className="w-full px-3 py-2 rounded-lg bg-background border border-border font-mono"
+                    className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border font-mono outline-none"
                   />
                 </div>
                 <div>
@@ -1198,7 +1198,7 @@ export const BankAccountsView: React.FC = () => {
                     value={bankForm.upi_id}
                     onChange={(e) => setBankForm({ ...bankForm, upi_id: e.target.value })}
                     placeholder="shop@okhdfcbank"
-                    className="w-full px-3 py-2 rounded-lg bg-background border border-border font-mono"
+                    className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border font-mono outline-none"
                   />
                 </div>
                 {!editingBank && (
@@ -1211,7 +1211,7 @@ export const BankAccountsView: React.FC = () => {
                       onChange={(e) =>
                         setBankForm({ ...bankForm, opening_balance: Number(e.target.value) || 0 })
                       }
-                      className="w-full px-3 py-2 rounded-lg bg-background border border-border font-mono"
+                      className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border font-mono outline-none"
                     />
                   </div>
                 )}
@@ -1270,7 +1270,7 @@ export const BankAccountsView: React.FC = () => {
                   onChange={(e) =>
                     setTransferForm({ ...transferForm, from_account_id: Number(e.target.value) })
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                  className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border outline-none"
                 >
                   {accounts.map((a) => (
                     <option key={a.account_id} value={a.account_id}>
@@ -1286,7 +1286,7 @@ export const BankAccountsView: React.FC = () => {
                   onChange={(e) =>
                     setTransferForm({ ...transferForm, to_account_id: Number(e.target.value) })
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                  className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border outline-none"
                 >
                   {accounts.map((a) => (
                     <option key={a.account_id} value={a.account_id}>
@@ -1324,7 +1324,7 @@ export const BankAccountsView: React.FC = () => {
                   value={transferForm.description}
                   onChange={(e) => setTransferForm({ ...transferForm, description: e.target.value })}
                   placeholder="Cash withdrawal / deposit notes"
-                  className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                  className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border outline-none"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-border">
@@ -1393,7 +1393,7 @@ export const BankAccountsView: React.FC = () => {
                   <ModernSelect
                     value={adjustForm.reason}
                     onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value as any })}
-                    className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                    className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border outline-none"
                   >
                     <option value="INTEREST">Bank Interest</option>
                     <option value="CHARGES">Bank Charges / Fee</option>
@@ -1429,7 +1429,7 @@ export const BankAccountsView: React.FC = () => {
                   value={adjustForm.description}
                   onChange={(e) => setAdjustForm({ ...adjustForm, description: e.target.value })}
                   placeholder="Quarterly interest / bank charges"
-                  className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                  className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border outline-none"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-border">
@@ -1529,7 +1529,7 @@ export const BankAccountsView: React.FC = () => {
                     <ModernSelect
                       value={reassignBankId}
                       onChange={(e) => setReassignBankId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                      className="bgs-input-curved w-full px-3 py-2 rounded-[7px] bg-background border border-border outline-none"
                     >
                       <option value="">Set as Unlinked (Standalone / Manual Settlement)</option>
                       {bankAccounts

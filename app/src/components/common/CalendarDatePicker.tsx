@@ -354,6 +354,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-expanded={isOpen}
+        data-open={isOpen ? 'true' : undefined}
         aria-label={title || label || 'Choose date'}
         title={title || 'Click to open calendar'}
         onClick={(e) => {
@@ -393,9 +394,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
             openCalendar(triggerRef.current);
           }
         }}
-        className={`${triggerStyles} focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 focus-visible:outline-none focus-visible:border-[#3B82F6] focus-visible:ring-2 focus-visible:ring-[#3B82F6]/20 ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${
-          isOpen ? 'ring-2 ring-brand-500/30 border-brand-500' : ''
-        } ${className}`}
+        className={`${triggerStyles} ${variant !== 'underline' ? 'bgs-input-curved' : ''} outline-none ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
       >
         <div className="flex items-center gap-1.5 min-w-0">
           {variant !== 'underline' && (

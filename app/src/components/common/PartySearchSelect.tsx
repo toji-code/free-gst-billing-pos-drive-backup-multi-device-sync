@@ -227,9 +227,10 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
       )}
 
       <div
-        className={`flex items-center border rounded-[7px] bg-white dark:bg-slate-900 transition-all focus-within:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#3B82F6]/15 ${
+        data-open={isOpen ? 'true' : undefined}
+        className={`bgs-input-curved flex items-center border rounded-[7px] bg-white dark:bg-slate-900 transition-colors ${
           isOpen
-            ? 'border-[#3B82F6] ring-2 ring-[#3B82F6]/15'
+            ? 'border-[#3B82F6]'
             : 'border-[#CBD5E1] dark:border-slate-700 hover:border-slate-400'
         }`}
       >

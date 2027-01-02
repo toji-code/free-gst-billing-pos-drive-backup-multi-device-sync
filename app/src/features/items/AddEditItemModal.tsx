@@ -401,7 +401,7 @@ export const AddEditItemModal: React.FC = () => {
                 <ModernSelect
                   value={formData.category_id}
                   onChange={(e) => setFormData({ ...formData, category_id: Number(e.target.value) })}
-                  className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="bgs-input-curved w-full px-3 py-1.5 text-sm rounded-[7px] bg-secondary border border-border outline-none"
                 >
                   {categories.map((c) => (
                     <option key={c.category_id} value={c.category_id}>
@@ -454,7 +454,7 @@ export const AddEditItemModal: React.FC = () => {
                   <ModernSelect
                     value={formData.base_unit_id}
                     onChange={(e) => setFormData({ ...formData, base_unit_id: Number(e.target.value) })}
-                    className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="bgs-input-curved w-full px-3 py-1.5 text-sm rounded-[7px] bg-secondary border border-border outline-none"
                   >
                     {units.map((u) => (
                       <option key={u.unit_id} value={u.unit_id}>
@@ -476,7 +476,7 @@ export const AddEditItemModal: React.FC = () => {
                         secondary_unit_id: e.target.value ? Number(e.target.value) : null,
                       })
                     }
-                    className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="bgs-input-curved w-full px-3 py-1.5 text-sm rounded-[7px] bg-secondary border border-border outline-none"
                   >
                     <option value="">None (Single unit)</option>
                     {units
@@ -570,7 +570,7 @@ export const AddEditItemModal: React.FC = () => {
                 <ModernSelect
                   value={formData.item_tax_id}
                   onChange={(e) => setFormData({ ...formData, item_tax_id: Number(e.target.value) })}
-                  className="w-full px-3 py-1.5 text-sm rounded-md bg-secondary border border-border focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="bgs-input-curved w-full px-3 py-1.5 text-sm rounded-[7px] bg-secondary border border-border outline-none"
                 >
                   {taxCodes.map((t) => (
                     <option key={t.tax_code_id} value={t.tax_code_id}>
@@ -659,7 +659,7 @@ export const AddEditItemModal: React.FC = () => {
                         primary_rack_bin: isExistingItem ? wbRack : formData.primary_rack_bin,
                       });
                     }}
-                    className="w-full h-9 px-2.5 text-xs rounded-md bg-background border border-input text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="bgs-input-curved w-full h-9 px-2.5 text-xs rounded-[7px] bg-background border border-input text-foreground outline-none"
                   >
                     {stores.length === 0 ? (
                       <option value={1}>Main Warehouse / Store</option>
@@ -691,7 +691,7 @@ export const AddEditItemModal: React.FC = () => {
                       placeholder="e.g. Aisle-2 / Rack-04"
                       value={formData.primary_rack_bin || ''}
                       onChange={(e) => setFormData({ ...formData, primary_rack_bin: e.target.value })}
-                      className="w-full h-9 pl-8 pr-2.5 text-xs rounded-md bg-background border border-input text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="bgs-input-curved w-full h-9 pl-8 pr-2.5 text-xs rounded-[7px] bg-background border border-input text-foreground outline-none"
                     />
                   </div>
                 </div>

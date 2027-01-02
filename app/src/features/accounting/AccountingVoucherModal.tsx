@@ -444,7 +444,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                               prev.map((l, i) => (i === idx ? { ...l, account_id: Number(e.target.value) } : l))
                             )
                           }
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-secondary border border-border text-foreground"
+                          className="bgs-input-curved w-full px-2.5 py-1.5 rounded-[7px] bg-secondary border border-border text-foreground outline-none"
                         >
                           {accountOptions.map((a) => (
                             <option key={a.account_id} value={a.account_id}>
@@ -463,7 +463,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                             )
                           }
                           placeholder="Dept / Branch"
-                          className="w-full px-2.5 py-1 rounded-lg bg-secondary border border-border text-foreground text-[11px]"
+                          className="bgs-input-curved w-full px-2.5 py-1 rounded-[7px] bg-secondary border border-border text-foreground text-[11px] outline-none"
                         />
                         <input
                           type="text"
@@ -474,7 +474,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                             )
                           }
                           placeholder="Bill Ref #"
-                          className="w-full px-2.5 py-1 rounded-lg bg-secondary border border-border text-foreground font-mono text-[10.5px]"
+                          className="bgs-input-curved w-full px-2.5 py-1 rounded-[7px] bg-secondary border border-border text-foreground font-mono text-[10.5px] outline-none"
                         />
                       </td>
                       <td className="py-2 px-3">
@@ -487,7 +487,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                             )
                           }
                           placeholder="Line detail"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-secondary border border-border text-foreground"
+                          className="bgs-input-curved w-full px-2.5 py-1.5 rounded-[7px] bg-secondary border border-border text-foreground outline-none"
                         />
                       </td>
                       <td className="py-2 px-3">
@@ -499,7 +499,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                           value={line.side === 'Dr' ? line.debit_amount || '' : ''}
                           onChange={(e) => handleAmountChange(idx, 'Dr', parseFloat(e.target.value) || 0)}
                           placeholder="0.00"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-secondary border border-border font-mono text-right disabled:opacity-40 text-foreground"
+                          className="bgs-input-curved w-full px-2.5 py-1.5 rounded-[7px] bg-secondary border border-border font-mono text-right disabled:opacity-40 text-foreground outline-none"
                         />
                       </td>
                       <td className="py-2 px-3">
@@ -511,7 +511,7 @@ export const AccountingVoucherModal: React.FC<AccountingVoucherModalProps> = ({
                           value={line.side === 'Cr' ? line.credit_amount || '' : ''}
                           onChange={(e) => handleAmountChange(idx, 'Cr', parseFloat(e.target.value) || 0)}
                           placeholder="0.00"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-secondary border border-border font-mono text-right disabled:opacity-40 text-foreground"
+                          className="bgs-input-curved w-full px-2.5 py-1.5 rounded-[7px] bg-secondary border border-border font-mono text-right disabled:opacity-40 text-foreground outline-none"
                         />
                       </td>
                       <td className="py-2 px-2 text-center">

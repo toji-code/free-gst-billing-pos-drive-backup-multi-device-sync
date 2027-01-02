@@ -705,3 +705,83 @@ export function computeSplitLeftCardWidthPx(
   return Math.max(minLeft, Math.min(maxLeft, rawLeftWidth));
 }
 
+export interface MrpDiffInfo {
+  diffPercent: number | null;
+  diffAmount: number;
+  priceExceedsMrp: boolean;
+}
+
+/**
+ * Computes discount / markup relative to MRP safely (zero div-by-zero / NaN / Infinity).
+ * - mrp <= 0 => { diffPercent: null, diffAmount: 0, priceExceedsMrp: false }
+ * - (15, 13.5) => { diffPercent: 10, diffAmount: 1.5, priceExceedsMrp: false }
+ * - (15, 18)   => { diffPercent: -20, diffAmount: -3, priceExceedsMrp: true }
+ */
+export function computeMrpDiffPercent(mrpRaw: number, unitPriceRaw: number): MrpDiffInfo {
+  const mrp = Number.isFinite(mrpRaw) ? Math.max(0, mrpRaw) : 0;
+  if (mrp <= 0) {
+    return { diffPercent: null, diffAmount: 0, priceExceedsMrp: false };
+  }
+  const unitPrice = Number.isFinite(unitPriceRaw) ? Math.max(0, unitPriceRaw) : 0;
+  const diffAmount = round2(mrp - unitPrice);
+  const diffPercent = round2((diffAmount / mrp) * 100);
+  const priceExceedsMrp = unitPrice > mrp + 0.0001;
+  return { diffPercent, diffAmount, priceExceedsMrp };
+}
+
+/**
+ * Computes Unit Price from printed MRP and Discount % on MRP (clamped 0..100%, negative MRP -> 0).
+ */
+export function computePriceFromMrpDiscount(mrpRaw: number, discountPercentRaw: number): number {
+  const mrp = Number.isFinite(mrpRaw) ? Math.max(0, mrpRaw) : 0;
+  const discPct = clampFinite(discountPercentRaw, 0, 100);
+  return round2(mrp * (1 - discPct / 100));
+}
+
+/**
+ * Non-destructive decimal draft parser for inline numeric inputs (MRP, Qty, Free, Price, Disc).
+ * Preserves mid-edit "15.", "15.50", "0.", and "" while rejecting negative or garbage characters.
+ */
+export function parseDecimalDraft(raw: string): {
+  display: string;
+  numeric: number | null;
+  valid: boolean;
+} {
+  const s = String(raw ?? '').replace(/,/g, '');
+  if (s === '') {
+    return { display: '', numeric: 0, valid: true };
+  }
+  if (!/^\d*\.?\d*$/.test(s)) {
+    return { display: s, numeric: null, valid: false };
+  }
+  if (s === '.') {
+    return { display: '0.', numeric: 0, valid: true };
+  }
+  const num = Number(s);
+  if (!Number.isFinite(num) || num < 0) {
+    return { display: s, numeric: null, valid: false };
+  }
+  return { display: s, numeric: num, valid: true };
+}
+
+/**
+ * Scales both MRP and Price/Unit cleanly when switching between base and secondary units
+ * (e.g. PCS MRP ₹15 -> BOX of 12 => ₹180.00, zero floating-point noise).
+ */
+export function scalePriceAndMrpForUnit(
+  mrpRaw: number,
+  unitPriceRaw: number,
+  prevFactorRaw: number,
+  nextFactorRaw: number
+): { mrp: number; pricePerUnit: number } {
+  const mrp = Number.isFinite(mrpRaw) ? Math.max(0, mrpRaw) : 0;
+  const price = Number.isFinite(unitPriceRaw) ? Math.max(0, unitPriceRaw) : 0;
+  const prevFactor = Number.isFinite(prevFactorRaw) && prevFactorRaw > 0 ? prevFactorRaw : 1;
+  const nextFactor = Number.isFinite(nextFactorRaw) && nextFactorRaw > 0 ? nextFactorRaw : 1;
+  const ratio = nextFactor / prevFactor;
+  return {
+    mrp: round2(mrp * ratio),
+    pricePerUnit: round2(price * ratio),
+  };
+}
+

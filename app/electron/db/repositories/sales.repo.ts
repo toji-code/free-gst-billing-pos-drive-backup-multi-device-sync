@@ -891,6 +891,10 @@ export class SalesRepository {
         cess_per_unit: li.cess_per_unit,
         hsn_sac_code: li.hsn_sac_code,
         conversion_rate: li.conversion_rate,
+        mrp: li.mrp || 0,
+        lineitem_free_quantity: li.lineitem_free_quantity || 0,
+        batch_number: li.batch_number || '',
+        expiry_date: li.expiry_date || undefined,
         lineitem_store_id: li.lineitem_store_id || source.store_id || 1,
       })),
     };

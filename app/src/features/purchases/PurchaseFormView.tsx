@@ -41,14 +41,18 @@ import { isInterStateGstSupply, isUtgstSupply, round2 } from '../../utils/gst-ca
 import {
   calculateBillingSummary,
   computeDueDateFromTerms,
+  computeMrpDiffPercent,
+  computePriceFromMrpDiscount,
   computeSettlementState,
   DiscountEditDriver,
   ensureTrailingBlankRow,
   inferSavedAutoRoundOff,
   isLineRowEmpty,
   isValidGstin,
+  parseDecimalDraft,
   removeLineAndShiftDrivers,
   restoreUndoForTab,
+  scalePriceAndMrpForUnit,
   shouldIgnoreEnterBleed,
   syncDiscountFromAmount,
   syncDiscountFromPercent,
@@ -196,10 +200,14 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const settlementInputRef = useRef<HTMLInputElement>(null);
   const itemInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const mrpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const qtyInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const freeQtyInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const priceInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const discPctInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [cellDrafts, setCellDrafts] = useState<Record<string, string>>({});
+  const [mrpDiscPopoverIdx, setMrpDiscPopoverIdx] = useState<number | null>(null);
+  const [mrpDiscDraft, setMrpDiscDraft] = useState<string>('');
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const tableCardRef = useRef<HTMLDivElement>(null);
   const priceColHeaderRef = useRef<HTMLTableCellElement>(null);
@@ -964,6 +972,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         unit_name: item.base_unit_short_name || item.base_unit_name || 'PCS',
         lineitem_store_id: updated[idx].lineitem_store_id || prev.storeId || defaultStoreId,
         mrp: item.item_mrp || updated[idx].mrp || 0,
+        conversion_rate: 1,
       };
       drivers[idx] = 'percent';
 
@@ -974,6 +983,13 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       return { ...prev, lineItems: nextLines, discountDrivers: drivers };
     });
 
+    setCellDrafts((prev) => {
+      const next = { ...prev };
+      for (const k of ['mrp', 'quantity', 'free', 'price', 'discPct', 'discAmt']) {
+        delete next[`${idx}:${k}`];
+      }
+      return next;
+    });
     setActiveItemDropdownIdx(null);
     setTimeout(() => {
       const qtyInput = qtyInputRefs.current[idx];
@@ -1276,6 +1292,38 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
             : syncDiscountFromPercent(cur.quantity || 0, cur.priceperunit || 0, cur.discount_percent || 0);
         cur.discount_percent = synced.discountPercent;
         cur.discount_amount = synced.discountAmount;
+      } else if (field === 'mrp') {
+        cur.mrp = Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
+      } else if (field === 'unit_name' && cur.item_id) {
+        const cat = items.find((it) => (it.item_id || it.id) === cur.item_id);
+        const conv = Number(cat?.conversion_rate || 0);
+        if (cat && conv > 1) {
+          const baseLabel = (cat.base_unit_short_name || cat.base_unit_name || '').toLowerCase();
+          const secLabel = (cat.secondary_unit_short_name || cat.secondary_unit_name || '').toLowerCase();
+          const prevLabel = String(updated[index]?.unit_name || '').toLowerCase();
+          const nextLabel = String(value || '').toLowerCase();
+          const prevFactor = secLabel && prevLabel === secLabel ? conv : prevLabel === baseLabel ? 1 : Number(updated[index]?.conversion_rate || 1);
+          const nextFactor = secLabel && nextLabel === secLabel ? conv : nextLabel === baseLabel ? 1 : prevFactor;
+          if (prevFactor !== nextFactor) {
+            const scaled = scalePriceAndMrpForUnit(
+              cur.mrp || 0,
+              cur.priceperunit || 0,
+              prevFactor,
+              nextFactor
+            );
+            cur.mrp = scaled.mrp;
+            cur.priceperunit = scaled.pricePerUnit;
+            cur.conversion_rate = nextFactor;
+            cur.lineitem_unit_id = nextFactor === conv && cat.secondary_unit_id ? cat.secondary_unit_id : cat.base_unit_id || 1;
+            const driver = drivers[index] || 'percent';
+            const synced =
+              driver === 'amount'
+                ? syncDiscountFromAmount(cur.quantity || 0, cur.priceperunit || 0, cur.discount_amount || 0)
+                : syncDiscountFromPercent(cur.quantity || 0, cur.priceperunit || 0, cur.discount_percent || 0);
+            cur.discount_percent = synced.discountPercent;
+            cur.discount_amount = synced.discountAmount;
+          }
+        }
       } else if (field === 'tax_rate') {
         const matchedTax = taxCodes.find((t) => Math.abs(t.tax_rate - Number(value)) < 0.001);
         if (matchedTax) cur.lineitem_tax_id = matchedTax.tax_code_id;
@@ -1374,6 +1422,8 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     if (preview.nextActiveDropdownIdx !== activeItemDropdownIdx) {
       setActiveItemDropdownIdx(preview.nextActiveDropdownIdx);
     }
+    setCellDrafts({});
+    setMrpDiscPopoverIdx(null);
 
     if (wasNonEmpty) {
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
@@ -1401,6 +1451,8 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       discountDrivers: ['percent'],
     }));
     setActiveItemDropdownIdx(null);
+    setCellDrafts({});
+    setMrpDiscPopoverIdx(null);
 
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
     setUndoDeleteState({
@@ -1417,6 +1469,8 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     if (!undoDeleteState) return;
     const { tabId, lines, drivers: savedDrivers, index } = undoDeleteState;
     clearUndoToast();
+    setCellDrafts({});
+    setMrpDiscPopoverIdx(null);
     if (tabId && tabId !== activeDraftId) return;
     setDrafts((prevDrafts) =>
       prevDrafts.map((d) => {
@@ -1920,9 +1974,10 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   Supplier / Party
                 </label>
                 <div
-                  className={`flex items-center h-[34px] rounded-[7px] border px-2.5 bg-white dark:bg-slate-900 transition-colors focus-within:border-[#3B82F6] focus-within:ring-2 focus-within:ring-[#3B82F6]/15 ${
+                  data-open={isPartyDropdownOpen ? 'true' : undefined}
+                  className={`bgs-input-curved flex items-center h-[34px] rounded-[7px] border px-2.5 bg-white dark:bg-slate-900 transition-colors ${
                     isPartyDropdownOpen
-                      ? 'border-[#3B82F6] ring-2 ring-[#3B82F6]/15'
+                      ? 'border-[#3B82F6]'
                       : 'border-[#CBD5E1] dark:border-slate-700 hover:border-slate-400'
                   }`}
                 >
@@ -1996,10 +2051,11 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     }))
                   }
                   placeholder="Optional"
-                  className={`w-full h-[34px] rounded-[7px] border px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none uppercase placeholder:font-normal placeholder:normal-case placeholder:text-[#94A3B8] ${
+                  aria-invalid={gstinInvalidWarning ? true : undefined}
+                  className={`bgs-input-curved w-full h-[34px] rounded-[7px] border px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none uppercase placeholder:font-normal placeholder:normal-case placeholder:text-[#94A3B8] ${
                     gstinInvalidWarning
-                      ? 'border-[#DC2626] focus:ring-2 focus:ring-rose-200'
-                      : 'border-[#E2E8F0] dark:border-slate-700 focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15'
+                      ? 'border-[#DC2626]'
+                      : 'border-[#E2E8F0] dark:border-slate-700'
                   }`}
                 />
                 {gstinInvalidWarning && (
@@ -2019,7 +2075,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     updateActiveDraft((prev) => ({ ...prev, supplierPhone: e.target.value }))
                   }
                   placeholder="Phone number"
-                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
+                  className="bgs-input-curved w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
                   style={TABULAR_NUMS_STYLE}
                 />
               </div>
@@ -2060,7 +2116,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     updateActiveDraft((prev) => ({ ...prev, supplierAddress: e.target.value }))
                   }
                   placeholder="Street, area, city, PIN..."
-                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-medium text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8]"
+                  className="bgs-input-curved w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-medium text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none placeholder:font-normal placeholder:text-[#94A3B8]"
                 />
               </div>
 
@@ -2133,7 +2189,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       billDateRef.current?.focus();
                     }
                   }}
-                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2 xl:px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
+                  className="bgs-input-curved w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2 xl:px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
                   style={TABULAR_NUMS_STYLE}
                 />
               </div>
@@ -2416,9 +2472,46 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     activeDraft.discountDrivers[idx] === 'amount'
                       ? li.discount_amount || 0
                       : computed?.discountAmount || 0;
+                  const catalogItem = li.item_id
+                    ? items.find((it) => (it.item_id || it.id) === li.item_id)
+                    : undefined;
                   const unitOptions = Array.from(
-                    new Set([...BASE_UNITS, li.unit_name || ''].filter(Boolean))
+                    new Set(
+                      [
+                        catalogItem?.base_unit_short_name || catalogItem?.base_unit_name || '',
+                        catalogItem?.secondary_unit_short_name || catalogItem?.secondary_unit_name || '',
+                        ...BASE_UNITS,
+                        li.unit_name || '',
+                      ].filter(Boolean)
+                    )
                   );
+                  const mrpInfo = computeMrpDiffPercent(li.mrp || 0, li.priceperunit || 0);
+                  const mrpDisplay =
+                    cellDrafts[`${idx}:mrp`] !== undefined
+                      ? cellDrafts[`${idx}:mrp`]
+                      : li.mrp && li.mrp > 0
+                        ? String(li.mrp)
+                        : '';
+                  const qtyDisplay =
+                    cellDrafts[`${idx}:quantity`] !== undefined
+                      ? cellDrafts[`${idx}:quantity`]
+                      : String(li.quantity ?? 0);
+                  const freeDisplay =
+                    cellDrafts[`${idx}:free`] !== undefined
+                      ? cellDrafts[`${idx}:free`]
+                      : String(li.lineitem_free_quantity || 0);
+                  const priceDisplay =
+                    cellDrafts[`${idx}:price`] !== undefined
+                      ? cellDrafts[`${idx}:price`]
+                      : String(li.priceperunit ?? 0);
+                  const discPctDisplay =
+                    cellDrafts[`${idx}:discPct`] !== undefined
+                      ? cellDrafts[`${idx}:discPct`]
+                      : String(li.discount_percent || 0);
+                  const discAmtDisplay =
+                    cellDrafts[`${idx}:discAmt`] !== undefined
+                      ? cellDrafts[`${idx}:discAmt`]
+                      : String(rowDiscAmt || 0);
 
                   return (
                     <tr
@@ -2434,13 +2527,10 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                         {idx + 1}
                       </td>
 
-                      {/* 2. Item / Product — Single clean outer border only */}
+                      {/* 2. Item / Product — Profile 1 squared cell */}
                       <td
-                        className={`px-2.5 border-r border-[#E2E8F0] dark:border-slate-800 relative ${
-                          activeItemDropdownIdx === idx
-                            ? 'ring-2 ring-inset ring-[#3B82F6]'
-                            : ''
-                        }`}
+                        data-focused={activeItemDropdownIdx === idx ? 'true' : undefined}
+                        className="bgs-input-square px-2.5 border-r border-[#E2E8F0] dark:border-slate-800 relative"
                       >
                         <input
                           ref={(el) => {
@@ -2456,7 +2546,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                           onKeyDown={(e) => handleItemKeyDown(idx, e)}
                           onBlur={() => setTimeout(() => setActiveItemDropdownIdx(null), 220)}
                           placeholder="Type item name or scan barcode..."
-                          className="billing-bare-input w-full h-[36px] bg-transparent text-[13px] font-medium text-[#0F172A] dark:text-white outline-none border-0 shadow-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus:shadow-none focus-visible:outline-none focus-visible:ring-0 placeholder:font-normal placeholder:text-[#94A3B8]"
+                          className="billing-bare-input w-full h-[36px] bg-transparent text-[13px] font-medium text-[#0F172A] dark:text-white outline-none border-0 shadow-none placeholder:font-normal placeholder:text-[#94A3B8]"
                           style={{ outline: 'none', boxShadow: 'none' }}
                         />
 
@@ -2473,30 +2563,123 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                             allowFlipUp={false}
                           />
                         )}
+
+                        {!isBlank && (li.mrp || 0) > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pb-1 text-[10px] leading-tight tabular-nums relative">
+                            {mrpInfo.priceExceedsMrp ? (
+                              <span
+                                title={`Purchase price (${activeCurrencySymbol}${(li.priceperunit || 0).toFixed(2)}) exceeds printed MRP (${activeCurrencySymbol}${(li.mrp || 0).toFixed(2)})`}
+                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] font-semibold"
+                              >
+                                Price &gt; MRP
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (mrpDiscPopoverIdx === idx) {
+                                    setMrpDiscPopoverIdx(null);
+                                  } else {
+                                    setMrpDiscPopoverIdx(idx);
+                                    setMrpDiscDraft(
+                                      mrpInfo.diffPercent !== null && mrpInfo.diffPercent > 0
+                                        ? String(+mrpInfo.diffPercent.toFixed(2))
+                                        : ''
+                                    );
+                                  }
+                                }}
+                                title="Click to set Purchase Rate from Discount % on MRP"
+                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-slate-800 text-[#475569] dark:text-slate-300 border border-[#E2E8F0] dark:border-slate-700 hover:border-[#3B82F6] hover:text-[#2563EB] transition-colors font-medium"
+                              >
+                                {mrpInfo.diffPercent !== null && mrpInfo.diffPercent > 0
+                                  ? `${+mrpInfo.diffPercent.toFixed(1)}% off MRP`
+                                  : '% off MRP'}
+                              </button>
+                            )}
+
+                            {mrpDiscPopoverIdx === idx && (
+                              <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 shadow-sm z-20">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  autoFocus
+                                  value={mrpDiscDraft}
+                                  placeholder="%"
+                                  onChange={(e) => {
+                                    const p = parseDecimalDraft(e.target.value);
+                                    if (p.valid) setMrpDiscDraft(p.display);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      const pct = parseFloat(mrpDiscDraft) || 0;
+                                      const nextPrice = computePriceFromMrpDiscount(li.mrp || 0, pct);
+                                      handleUpdateLine(idx, 'priceperunit', nextPrice);
+                                      setCellDrafts((prev) => {
+                                        const next = { ...prev };
+                                        delete next[`${idx}:price`];
+                                        return next;
+                                      });
+                                      setMrpDiscPopoverIdx(null);
+                                    } else if (e.key === 'Escape') {
+                                      setMrpDiscPopoverIdx(null);
+                                    }
+                                  }}
+                                  className="bgs-input-curved w-12 h-5 px-1 text-right text-[10.5px] font-semibold border border-[#CBD5E1] rounded bg-white dark:bg-slate-800 outline-none tabular-nums"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const pct = parseFloat(mrpDiscDraft) || 0;
+                                    const nextPrice = computePriceFromMrpDiscount(li.mrp || 0, pct);
+                                    handleUpdateLine(idx, 'priceperunit', nextPrice);
+                                    setCellDrafts((prev) => {
+                                      const next = { ...prev };
+                                      delete next[`${idx}:price`];
+                                      return next;
+                                    });
+                                    setMrpDiscPopoverIdx(null);
+                                  }}
+                                  className="px-1.5 py-0.5 rounded bg-[#2563EB] text-white text-[10px] font-semibold"
+                                >
+                                  Apply
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMrpDiscPopoverIdx(null)}
+                                  aria-label="Close MRP discount"
+                                  className="text-[#94A3B8] hover:text-[#475569]"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </td>
 
                       {/* Optional HSN */}
                       {columnVisibility.hsn && (
-                        <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
+                        <td className="bgs-input-square px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
                           <input
                             type="text"
                             value={li.hsn_sac_code || ''}
                             onChange={(e) => handleUpdateLine(idx, 'hsn_sac_code', e.target.value)}
                             placeholder="HSN"
-                            className="w-full bg-transparent text-[12px] text-center text-[#334155] dark:text-slate-200 outline-none"
+                            className="billing-bare-input w-full h-[36px] bg-transparent text-[12px] text-center text-[#334155] dark:text-slate-200 outline-none"
                           />
                         </td>
                       )}
 
                       {/* Optional Per-Row Warehouse */}
                       {columnVisibility.warehouse && (
-                        <td className="px-1 border-r border-[#E2E8F0] dark:border-slate-800">
+                        <td className="bgs-input-square px-1 border-r border-[#E2E8F0] dark:border-slate-800">
                           <ModernSelect
                             value={li.lineitem_store_id || activeDraft.storeId || defaultStoreId}
                             onChange={(e) =>
                               handleUpdateLine(idx, 'lineitem_store_id', Number(e.target.value) || defaultStoreId)
                             }
-                            className="w-full bg-transparent text-[11.5px] font-medium text-[#334155] dark:text-slate-200"
+                            className="w-full h-[36px] bg-transparent text-[11.5px] font-medium text-[#334155] dark:text-slate-200"
                           >
                             {stores.length === 0 ? (
                               <option value={1}>Main</option>
@@ -2528,26 +2711,79 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                         </td>
                       )}
 
-                      {/* 3. MRP */}
-                      <td className="px-2 text-right text-[#475569] dark:text-slate-300 border-r border-[#E2E8F0] dark:border-slate-800 tabular-nums">
-                        {isBlank && !(li.mrp || 0)
-                          ? '—'
-                          : `${activeCurrencySymbol}${(li.mrp || 0).toLocaleString(activeDisplayMeta.locale)}`}
+                      {/* 3. MRP (EDITABLE per bill line — never mutates catalog item_mrp!) */}
+                      <td
+                        data-warning={mrpInfo.priceExceedsMrp ? 'true' : undefined}
+                        title={
+                          mrpInfo.priceExceedsMrp
+                            ? `Warning: Purchase Rate exceeds MRP (${activeCurrencySymbol}${(li.mrp || 0).toFixed(2)})`
+                            : 'Printed MRP for this bill line'
+                        }
+                        className="bgs-input-square px-1.5 border-r border-[#E2E8F0] dark:border-slate-800"
+                      >
+                        <input
+                          ref={(el) => {
+                            mrpInputRefs.current[idx] = el;
+                          }}
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`MRP row ${idx + 1}`}
+                          value={mrpDisplay}
+                          placeholder="—"
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => {
+                            const parsed = parseDecimalDraft(e.target.value);
+                            if (!parsed.valid) return;
+                            setCellDrafts((prev) => ({ ...prev, [`${idx}:mrp`]: parsed.display }));
+                            if (parsed.numeric !== null) {
+                              handleUpdateLine(idx, 'mrp', parsed.numeric);
+                            }
+                          }}
+                          onBlur={() =>
+                            setCellDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[`${idx}:mrp`];
+                              return next;
+                            })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              focusNextField(qtyInputRefs.current[idx]);
+                            }
+                          }}
+                          className={`billing-bare-input w-full h-[36px] bg-transparent px-1 text-right text-[12.5px] font-medium outline-none placeholder:text-[#94A3B8] tabular-nums ${
+                            mrpInfo.priceExceedsMrp
+                              ? 'text-[#B45309] dark:text-amber-400 font-semibold'
+                              : 'text-[#475569] dark:text-slate-300'
+                          }`}
+                        />
                       </td>
 
                       {/* 4a. QTY */}
-                      <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
+                      <td className="bgs-input-square px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
                         <input
                           ref={(el) => {
                             qtyInputRefs.current[idx] = el;
                           }}
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={li.quantity}
+                          type="text"
+                          inputMode="decimal"
+                          value={qtyDisplay}
                           onFocus={(e) => e.target.select()}
-                          onChange={(e) =>
-                            handleUpdateLine(idx, 'quantity', Math.max(0, parseFloat(e.target.value) || 0))
+                          onChange={(e) => {
+                            const parsed = parseDecimalDraft(e.target.value);
+                            if (!parsed.valid) return;
+                            setCellDrafts((prev) => ({ ...prev, [`${idx}:quantity`]: parsed.display }));
+                            if (parsed.numeric !== null) {
+                              handleUpdateLine(idx, 'quantity', parsed.numeric);
+                            }
+                          }}
+                          onBlur={() =>
+                            setCellDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[`${idx}:quantity`];
+                              return next;
+                            })
                           }
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
@@ -2555,27 +2791,34 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                               focusNextField(freeQtyInputRefs.current[idx]);
                             }
                           }}
-                          className="w-full bg-transparent px-1 py-1 text-right text-[13px] font-semibold text-[#0F172A] dark:text-white outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
+                          className="billing-bare-input w-full h-[36px] bg-transparent px-1 text-right text-[13px] font-semibold text-[#0F172A] dark:text-white outline-none tabular-nums"
                         />
                       </td>
 
                       {/* 4b. FREE QTY */}
-                      <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
+                      <td className="bgs-input-square px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
                         <input
                           ref={(el) => {
                             freeQtyInputRefs.current[idx] = el;
                           }}
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={li.lineitem_free_quantity || 0}
+                          type="text"
+                          inputMode="decimal"
+                          value={freeDisplay}
                           onFocus={(e) => e.target.select()}
-                          onChange={(e) =>
-                            handleUpdateLine(
-                              idx,
-                              'lineitem_free_quantity',
-                              Math.max(0, parseFloat(e.target.value) || 0)
-                            )
+                          onChange={(e) => {
+                            const parsed = parseDecimalDraft(e.target.value);
+                            if (!parsed.valid) return;
+                            setCellDrafts((prev) => ({ ...prev, [`${idx}:free`]: parsed.display }));
+                            if (parsed.numeric !== null) {
+                              handleUpdateLine(idx, 'lineitem_free_quantity', parsed.numeric);
+                            }
+                          }}
+                          onBlur={() =>
+                            setCellDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[`${idx}:free`];
+                              return next;
+                            })
                           }
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
@@ -2583,16 +2826,16 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                               focusNextField(priceInputRefs.current[idx]);
                             }
                           }}
-                          className="w-full bg-transparent px-1 py-1 text-right text-[13px] font-medium text-[#0F172A] dark:text-emerald-300 outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
+                          className="billing-bare-input w-full h-[36px] bg-transparent px-1 text-right text-[13px] font-medium text-[#0F172A] dark:text-emerald-300 outline-none tabular-nums"
                         />
                       </td>
 
                       {/* 5. Unit */}
-                      <td className="px-1 border-r border-[#E2E8F0] dark:border-slate-800 text-center">
+                      <td className="bgs-input-square px-1 border-r border-[#E2E8F0] dark:border-slate-800 text-center">
                         <ModernSelect
                           value={li.unit_name || 'PCS'}
                           onChange={(e) => handleUpdateLine(idx, 'unit_name', e.target.value)}
-                          className="w-full bg-transparent text-[12px] text-[#334155] dark:text-slate-200 font-medium justify-center"
+                          className="w-full h-[36px] bg-transparent text-[12px] text-[#334155] dark:text-slate-200 font-medium justify-center"
                         >
                           {unitOptions.map((u) => (
                             <option key={u} value={u}>
@@ -2603,18 +2846,32 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       </td>
 
                       {/* 6. Price/Unit */}
-                      <td className="px-2 border-r border-[#E2E8F0] dark:border-slate-800 text-right">
+                      <td
+                        data-warning={mrpInfo.priceExceedsMrp ? 'true' : undefined}
+                        className="bgs-input-square px-2 border-r border-[#E2E8F0] dark:border-slate-800 text-right"
+                      >
                         <input
                           ref={(el) => {
                             priceInputRefs.current[idx] = el;
                           }}
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={li.priceperunit}
+                          type="text"
+                          inputMode="decimal"
+                          value={priceDisplay}
                           onFocus={(e) => e.target.select()}
-                          onChange={(e) =>
-                            handleUpdateLine(idx, 'priceperunit', Math.max(0, parseFloat(e.target.value) || 0))
+                          onChange={(e) => {
+                            const parsed = parseDecimalDraft(e.target.value);
+                            if (!parsed.valid) return;
+                            setCellDrafts((prev) => ({ ...prev, [`${idx}:price`]: parsed.display }));
+                            if (parsed.numeric !== null) {
+                              handleUpdateLine(idx, 'priceperunit', parsed.numeric);
+                            }
+                          }}
+                          onBlur={() =>
+                            setCellDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[`${idx}:price`];
+                              return next;
+                            })
                           }
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
@@ -2622,23 +2879,39 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                               focusNextField(discPctInputRefs.current[idx]);
                             }
                           }}
-                          className="w-full bg-transparent px-1 py-1 text-right text-[13px] font-medium text-[#0F172A] dark:text-white outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
+                          className={`billing-bare-input w-full h-[36px] bg-transparent px-1 text-right text-[13px] font-medium outline-none tabular-nums ${
+                            mrpInfo.priceExceedsMrp
+                              ? 'text-[#B45309] dark:text-amber-400 font-semibold'
+                              : 'text-[#0F172A] dark:text-white'
+                          }`}
                         />
                       </td>
 
                       {/* 7a. DISCOUNT % */}
-                      <td className="px-1 border-r border-[#E2E8F0] dark:border-slate-800">
+                      <td className="bgs-input-square px-1 border-r border-[#E2E8F0] dark:border-slate-800">
                         <input
                           ref={(el) => {
                             discPctInputRefs.current[idx] = el;
                           }}
-                          type="number"
-                          step="any"
-                          min="0"
-                          max="100"
-                          value={li.discount_percent || 0}
+                          type="text"
+                          inputMode="decimal"
+                          value={discPctDisplay}
                           onFocus={(e) => e.target.select()}
-                          onChange={(e) => handleUpdateDiscountPercent(idx, e.target.value)}
+                          onChange={(e) => {
+                            const parsed = parseDecimalDraft(e.target.value);
+                            if (!parsed.valid) return;
+                            setCellDrafts((prev) => ({ ...prev, [`${idx}:discPct`]: parsed.display }));
+                            if (parsed.numeric !== null) {
+                              handleUpdateDiscountPercent(idx, parsed.display || '0');
+                            }
+                          }}
+                          onBlur={() =>
+                            setCellDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[`${idx}:discPct`];
+                              return next;
+                            })
+                          }
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
@@ -2651,29 +2924,42 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                               }
                             }
                           }}
-                          className="w-full bg-transparent px-1 py-1 text-right text-[12.5px] text-[#334155] dark:text-slate-200 outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
+                          className="billing-bare-input w-full h-[36px] bg-transparent px-1 text-right text-[12.5px] text-[#334155] dark:text-slate-200 outline-none tabular-nums"
                         />
                       </td>
 
                       {/* 7b. DISCOUNT AMOUNT */}
-                      <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
+                      <td className="bgs-input-square px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
                         <input
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={rowDiscAmt}
+                          type="text"
+                          inputMode="decimal"
+                          value={discAmtDisplay}
                           onFocus={(e) => e.target.select()}
-                          onChange={(e) => handleUpdateDiscountAmount(idx, e.target.value)}
-                          className="w-full bg-transparent px-1 py-1 text-right text-[12.5px] text-[#334155] dark:text-slate-200 outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
+                          onChange={(e) => {
+                            const parsed = parseDecimalDraft(e.target.value);
+                            if (!parsed.valid) return;
+                            setCellDrafts((prev) => ({ ...prev, [`${idx}:discAmt`]: parsed.display }));
+                            if (parsed.numeric !== null) {
+                              handleUpdateDiscountAmount(idx, parsed.display || '0');
+                            }
+                          }}
+                          onBlur={() =>
+                            setCellDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[`${idx}:discAmt`];
+                              return next;
+                            })
+                          }
+                          className="billing-bare-input w-full h-[36px] bg-transparent px-1 text-right text-[12.5px] text-[#334155] dark:text-slate-200 outline-none tabular-nums"
                         />
                       </td>
 
                       {/* 8a. TAX % slab dropdown */}
-                      <td className="px-1 border-r border-[#E2E8F0] dark:border-slate-800">
+                      <td className="bgs-input-square px-1 border-r border-[#E2E8F0] dark:border-slate-800">
                         <ModernSelect
                           value={li.tax_rate || 0}
                           onChange={(e) => handleUpdateLine(idx, 'tax_rate', parseFloat(e.target.value) || 0)}
-                          className="w-full bg-transparent text-[12px] font-medium text-[#334155] dark:text-slate-200"
+                          className="w-full h-[36px] bg-transparent text-[12px] font-medium text-[#334155] dark:text-slate-200"
                         >
                           {taxSlabOptions.map((rate) => (
                             <option key={rate} value={rate}>

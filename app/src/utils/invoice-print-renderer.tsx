@@ -112,7 +112,12 @@ export async function renderProfessionalInvoicePdfHtml(
       total_amount: total,
       hsn_sac_code: li.hsn_sac_code || li.lineitem_hsn_sac_code || cat?.item_hsn_sac_code || '',
       item_code: li.item_code || cat?.item_code || '',
-      mrp: Number(li.mrp) > 0 ? Number(li.mrp) : Number(cat?.item_mrp || 0),
+      mrp:
+        li.lineitem_mrp !== null && li.lineitem_mrp !== undefined
+          ? Number(li.lineitem_mrp)
+          : li.mrp !== null && li.mrp !== undefined
+            ? Number(li.mrp)
+            : Number(cat?.item_mrp || 0),
       unit_name: li.unit_name || 'PCS',
       tax_rate: Number(li.tax_rate ?? 0),
     };

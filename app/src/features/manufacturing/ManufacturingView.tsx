@@ -905,7 +905,7 @@ export const ManufacturingView: React.FC = () => {
                         updated[idx].quantity_per_batch = Number(e.target.value);
                         setComponents(updated);
                       }}
-                      className="w-24 px-2 py-1.5 text-xs text-right font-semibold bg-background border border-border rounded-lg"
+                      className="bgs-input-curved w-24 px-2 py-1.5 text-xs text-right font-semibold bg-background border border-border rounded-[7px] outline-none"
                     />
 
                     <button
@@ -980,7 +980,7 @@ export const ManufacturingView: React.FC = () => {
                     step="0.1"
                     value={batchMultiplier}
                     onChange={(e) => setBatchMultiplier(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-xs font-bold bg-background border border-border rounded-xl"
+                    className="bgs-input-curved w-full px-3 py-2 text-xs font-bold bg-background border border-border rounded-[7px] outline-none"
                   />
                 </div>
 

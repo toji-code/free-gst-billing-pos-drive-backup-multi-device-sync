@@ -929,7 +929,7 @@ export const PaymentInView: React.FC = () => {
                   value={paymentForm.party_id}
                   onChange={(e) => handlePartyChange(Number(e.target.value))}
                   required
-                  className="w-full bg-secondary/40 border border-border rounded-lg p-2 text-foreground focus:outline-none"
+                  className="bgs-input-curved w-full bg-secondary/40 border border-border rounded-[7px] p-2 text-foreground outline-none"
                 >
                   <option value={0}>-- Select Party --</option>
                   {allParties.map((p) => (
@@ -960,7 +960,7 @@ export const PaymentInView: React.FC = () => {
                         payment_mode: e.target.value as any,
                       })
                     }
-                    className="w-full bg-secondary/40 border border-border rounded-lg p-2 text-foreground focus:outline-none"
+                    className="bgs-input-curved w-full bg-secondary/40 border border-border rounded-[7px] p-2 text-foreground outline-none"
                   >
                     <option value="CASH">Cash in Hand</option>
                     <option value="BANK">Bank Transfer / IMPS / NEFT</option>
@@ -978,7 +978,7 @@ export const PaymentInView: React.FC = () => {
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, bank_account_id: Number(e.target.value) })
                     }
-                    className="w-full bg-secondary/40 border border-border rounded-lg p-2 text-foreground focus:outline-none"
+                    className="bgs-input-curved w-full bg-secondary/40 border border-border rounded-[7px] p-2 text-foreground outline-none"
                   >
                     {accounts.map((a) => (
                       <option key={a.account_id} value={a.account_id}>
@@ -998,7 +998,7 @@ export const PaymentInView: React.FC = () => {
                       placeholder="e.g. 000123"
                       value={paymentForm.cheque_number}
                       onChange={(e) => setPaymentForm({ ...paymentForm, cheque_number: e.target.value })}
-                      className="w-full bg-background border border-border rounded p-1.5 text-xs font-mono"
+                      className="bgs-input-curved w-full bg-background border border-border rounded-[7px] p-1.5 text-xs font-mono"
                     />
                   </div>
                   <div>
@@ -1017,7 +1017,7 @@ export const PaymentInView: React.FC = () => {
                       placeholder="e.g. HDFC Bank"
                       value={paymentForm.cheque_bank_name}
                       onChange={(e) => setPaymentForm({ ...paymentForm, cheque_bank_name: e.target.value })}
-                      className="w-full bg-background border border-border rounded p-1.5 text-xs"
+                      className="bgs-input-curved w-full bg-background border border-border rounded-[7px] p-1.5 text-xs"
                     />
                   </div>
                 </div>
@@ -1036,7 +1036,7 @@ export const PaymentInView: React.FC = () => {
                     }
                     required
                     placeholder="0.00"
-                    className="w-full bg-secondary/40 border border-border rounded-lg p-2.5 text-base font-bold font-mono text-emerald-600 focus:outline-none"
+                    className="bgs-input-curved w-full bg-secondary/40 border border-border rounded-[7px] p-2.5 text-base font-bold font-mono text-emerald-600 outline-none"
                   />
                 </div>
                 <div className="sm:col-span-5">
@@ -1144,7 +1144,7 @@ export const PaymentInView: React.FC = () => {
                                   onChange={(e) =>
                                     handleManualAllocationChange(inv.txn_id, parseFloat(e.target.value) || 0)
                                   }
-                                  className="w-24 bg-secondary/50 border border-border rounded px-2 py-0.5 text-right font-mono text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary"
+                                  className="bgs-input-curved w-24 bg-secondary/50 border border-border rounded-[7px] px-2 py-0.5 text-right font-mono text-xs font-semibold outline-none"
                                 />
                               </div>
                             </div>
@@ -1163,7 +1163,7 @@ export const PaymentInView: React.FC = () => {
                   placeholder="Optional reference / transaction notes"
                   value={paymentForm.notes}
                   onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })}
-                  className="w-full bg-secondary/40 border border-border rounded-lg p-2 text-foreground focus:outline-none"
+                  className="bgs-input-curved w-full bg-secondary/40 border border-border rounded-[7px] p-2 text-foreground outline-none"
                 />
               </div>
 

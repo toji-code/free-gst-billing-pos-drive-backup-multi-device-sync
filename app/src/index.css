@@ -67,6 +67,12 @@
   --app-font-scale: 112.5%;
   --sidebar-font-size: 15.5px;
   --app-font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  /* Official 2-Profile Input Focus Border Standard (extracted verbatim from focused Item / Product cell) */
+  --bgs-input-focus-color: #3B82F6;
+  --bgs-input-focus-width: 2px;
+  --bgs-input-focus-radius-square: 0px;
+  --bgs-input-focus-radius-curved: 7px;
 }
 
 html {
@@ -81,20 +87,101 @@ body {
   overscroll-behavior-x: none;
 }
 
-/* Global accessible keyboard focus-visible ring */
-:focus-visible {
+/* Global accessible keyboard focus-visible ring — strictly NON-input controls (never bleeds purple/indigo onto inputs!) */
+button:not(.bgs-input-curved):not(.bgs-input-square):not(.billing-bare-input):focus-visible,
+a:focus-visible,
+[role="tab"]:focus-visible,
+summary:focus-visible,
+[tabindex]:not(.bgs-input-curved):not(.bgs-input-square):not(input):not(textarea):not(select):focus-visible {
   outline: 2px solid hsl(var(--primary) / 0.85);
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
 
-/* Bare input inside custom outer focus-within wrapper (zero double focus ring!) */
+/* Bare input/select trigger inside custom outer focus-within wrapper (zero double focus ring!) */
 .billing-bare-input,
 .billing-bare-input:focus,
 .billing-bare-input:focus-visible {
   border: 0 !important;
   outline: none !important;
   box-shadow: none !important;
+}
+
+/* =========================================================================
+   OFFICIAL 2-PROFILE INPUT FOCUS BORDER STANDARD (App-Wide)
+   Reference: focused Item / Product cell (solid 2px #3B82F6, zero glow/halo)
+   ========================================================================= */
+
+/* Profile 1 — Fully Squared Edges (inline spreadsheet / table-cell inputs) */
+.bgs-input-square {
+  border-radius: var(--bgs-input-focus-radius-square) !important;
+  position: relative;
+}
+.bgs-input-square:focus,
+.bgs-input-square:focus-within,
+.bgs-input-square[data-focused="true"],
+.bgs-input-square[data-open="true"] {
+  outline: none !important;
+  box-shadow: inset 0 0 0 var(--bgs-input-focus-width) var(--bgs-input-focus-color) !important;
+  z-index: 2;
+}
+input.bgs-input-square.border:focus,
+input.bgs-input-square.border:focus-visible {
+  border-color: var(--bgs-input-focus-color) !important;
+  box-shadow: inset 0 0 0 1px var(--bgs-input-focus-color) !important;
+}
+.bgs-input-square[data-warning="true"]:not(:focus):not(:focus-within) {
+  box-shadow: inset 0 0 0 1px #D97706 !important;
+}
+/* Hide noisy native number spinners inside squared inline grid cells */
+.bgs-input-square input[type="number"]::-webkit-outer-spin-button,
+.bgs-input-square input[type="number"]::-webkit-inner-spin-button,
+input.bgs-input-square[type="number"]::-webkit-outer-spin-button,
+input.bgs-input-square[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.bgs-input-square input[type="number"],
+input.bgs-input-square[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Profile 2 — Curved Edges (standalone inputs, modals, selects, date pickers, search boxes) */
+@layer components {
+  .bgs-input-curved {
+    border-radius: var(--bgs-input-focus-radius-curved);
+  }
+}
+.bgs-input-curved:focus,
+.bgs-input-curved:focus-within,
+.bgs-input-curved[data-focused="true"],
+.bgs-input-curved[data-open="true"] {
+  outline: none !important;
+  border-color: var(--bgs-input-focus-color) !important;
+  box-shadow: inset 0 0 0 1px var(--bgs-input-focus-color) !important;
+}
+
+/* Global fallback enforcing Profile 2 on ALL native data-entry fields (never affects buttons!) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.billing-bare-input):not(.bgs-input-square):focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.billing-bare-input):not(.bgs-input-square):focus-visible,
+textarea:not(.billing-bare-input):not(.bgs-input-square):focus,
+textarea:not(.billing-bare-input):not(.bgs-input-square):focus-visible,
+select:not(.billing-bare-input):not(.bgs-input-square):focus,
+select:not(.billing-bare-input):not(.bgs-input-square):focus-visible {
+  outline: none !important;
+  border-color: var(--bgs-input-focus-color) !important;
+  box-shadow: inset 0 0 0 1px var(--bgs-input-focus-color) !important;
+}
+
+/* Preserve red validation border on focused invalid inputs */
+input[aria-invalid="true"]:not(.billing-bare-input):focus,
+input[aria-invalid="true"]:not(.billing-bare-input):focus-visible,
+.bgs-input-curved[aria-invalid="true"]:focus,
+.bgs-input-curved.border-destructive:focus,
+input.border-destructive:not(.billing-bare-input):focus {
+  border-color: #DC2626 !important;
+  box-shadow: inset 0 0 0 1px #DC2626 !important;
 }
 
 /* Keep icons, buttons, and drag handles clean while data stays selectable */

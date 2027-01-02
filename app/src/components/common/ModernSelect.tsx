@@ -328,10 +328,10 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
   const isDarkTransparent = isTransparentInline && hasUnprefixedToken(/^!?text-slate-100$/);
 
   const baseChrome = isTransparentInline
-    ? `inline-flex items-center justify-between gap-1.5 rounded-md cursor-pointer transition-colors ${className}`
+    ? `billing-bare-input inline-flex items-center justify-between gap-1.5 cursor-pointer transition-colors ${className}`
     : isDarkToolbar
-      ? `inline-flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700/85 text-slate-100 px-2.5 shadow-2xs transition-colors cursor-pointer ${className}`
-      : `inline-flex items-center justify-between gap-2 rounded-lg border border-slate-200/90 dark:border-border bg-white dark:bg-secondary/45 hover:border-slate-300 dark:hover:border-slate-600 text-foreground shadow-2xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${className}`;
+      ? `bgs-input-curved inline-flex items-center justify-between gap-2 rounded-[7px] border border-slate-700 bg-slate-800 hover:bg-slate-700/85 text-slate-100 px-2.5 shadow-2xs transition-colors cursor-pointer outline-none ${className}`
+      : `bgs-input-curved inline-flex items-center justify-between gap-2 rounded-[7px] border border-slate-200/90 dark:border-border bg-white dark:bg-secondary/45 hover:border-slate-300 dark:hover:border-slate-600 text-foreground shadow-2xs transition-colors cursor-pointer outline-none ${className}`;
 
   const showSearch = searchable ?? parsedOptions.length > 7;
 
@@ -342,6 +342,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
         id={id}
         type="button"
         disabled={disabled}
+        data-open={open ? 'true' : undefined}
         title={title || activeOption?.label}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -370,11 +371,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
                 : !/\bpx-/.test(className)
                   ? 'px-2.5'
                   : ''
-        } ${/\bw-\d+/.test(className) ? 'shrink-0' : ''} ${disabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : ''} ${
-          open && !isTransparentInline
-            ? 'ring-2 ring-primary/30 border-primary/60'
-            : ''
-        }`}
+        } ${/\bw-\d+/.test(className) ? 'shrink-0' : ''} ${disabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : ''}`}
       >
         <span className="truncate text-left flex-1 min-w-0">
           {activeOption ? activeOption.label : placeholder}
@@ -430,7 +427,7 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
                   }}
                   placeholder={searchPlaceholder}
                   autoFocus
-                  className="w-full h-7 pl-7 pr-6 rounded-lg bg-slate-100/80 dark:bg-secondary/50 border border-slate-200 dark:border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  className="bgs-input-curved w-full h-7 pl-7 pr-6 rounded-[7px] bg-slate-100/80 dark:bg-secondary/50 border border-slate-200 dark:border-border text-xs text-foreground placeholder:text-muted-foreground outline-none"
                 />
                 {query && (
                   <button

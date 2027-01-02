@@ -839,3 +839,265 @@ test('Verification pass: CalendarDatePicker Enter activates buttons, Add Party u
     assert.equal(clearBlock[0].includes("discountDrivers: ['percent'],"), true, `${label} Clear All must reset discountDrivers`);
   }
 });
+
+test('MRP math helpers: % off MRP, Price > MRP warning, discount-on-MRP, decimal drafts & unit scaling', () => {
+  const { mod, cleanup } = loadTranspiledMathModule();
+  try {
+    // computeMrpDiffPercent
+    const disc10 = mod.computeMrpDiffPercent(15, 13.5);
+    assert.deepEqual(disc10, { diffPercent: 10, diffAmount: 1.5, priceExceedsMrp: false });
+
+    const zeroMrp = mod.computeMrpDiffPercent(0, 10);
+    assert.deepEqual(zeroMrp, { diffPercent: null, diffAmount: 0, priceExceedsMrp: false });
+
+    const exceeds = mod.computeMrpDiffPercent(15, 18);
+    assert.equal(exceeds.priceExceedsMrp, true);
+    assert.equal(exceeds.diffPercent, -20);
+    assert.equal(exceeds.diffAmount, -3);
+
+    // computePriceFromMrpDiscount (clamped 0..100%, negative MRP -> 0)
+    assert.equal(mod.computePriceFromMrpDiscount(20, 10), 18);
+    assert.equal(mod.computePriceFromMrpDiscount(20, 150), 0);
+    assert.equal(mod.computePriceFromMrpDiscount(20, -10), 20);
+    assert.equal(mod.computePriceFromMrpDiscount(-50, 10), 0);
+
+    // parseDecimalDraft preserves mid-edit decimals and rejects invalid/negative input
+    assert.deepEqual(mod.parseDecimalDraft('15.'), { display: '15.', numeric: 15, valid: true });
+    assert.deepEqual(mod.parseDecimalDraft('15.50'), { display: '15.50', numeric: 15.5, valid: true });
+    assert.deepEqual(mod.parseDecimalDraft('.'), { display: '0.', numeric: 0, valid: true });
+    assert.deepEqual(mod.parseDecimalDraft(''), { display: '', numeric: 0, valid: true });
+    assert.equal(mod.parseDecimalDraft('-5').valid, false);
+    assert.equal(mod.parseDecimalDraft('12a').valid, false);
+
+    // scalePriceAndMrpForUnit (PCS MRP ₹15 -> BOX of 12 => ₹180.00, no float noise)
+    assert.deepEqual(mod.scalePriceAndMrpForUnit(15, 13.5, 1, 12), { mrp: 180, pricePerUnit: 162 });
+    assert.deepEqual(mod.scalePriceAndMrpForUnit(180, 162, 12, 1), { mrp: 15, pricePerUnit: 13.5 });
+  } finally {
+    cleanup();
+  }
+});
+
+test('Real SQLite multi-MRP Sale, Estimate->Sale conversion & Purchase MRP override leave catalog item_mrp untouched', async () => {
+  const { openDatabase, closeActiveDatabase } = require('../dist-electron/electron/db/connection');
+  const { MigrationRunner } = require('../dist-electron/electron/db/migrations/runner');
+  const { SalesRepository } = require('../dist-electron/electron/db/repositories/sales.repo');
+  const { PurchaseRepository } = require('../dist-electron/electron/db/repositories/purchase.repo');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-mrp-rt-'));
+  try {
+    const dbPath = path.join(dir, 'mrp.sqlite');
+    const conn = await openDatabase(dbPath);
+    new MigrationRunner(conn).runMigrations();
+
+    conn.prepare(`
+      INSERT OR REPLACE INTO kb_firms (firm_id, firm_name, firm_state)
+      VALUES (1, 'TEST MRP SHOP', '29-Karnataka')
+    `).run();
+
+    const partyId = Number(
+      conn.prepare(`INSERT INTO kb_names (full_name, phone_number, name_type, name_is_active, amount) VALUES ('MRP Customer', '9800000011', 1, 1, 0)`).run().lastInsertRowid
+    );
+    const supplierId = Number(
+      conn.prepare(`INSERT INTO kb_names (full_name, phone_number, name_type, name_is_active, amount) VALUES ('MRP Supplier', '9800000012', 2, 1, 0)`).run().lastInsertRowid
+    );
+    const itemId = Number(
+      conn.prepare(`
+        INSERT INTO kb_items (item_name, item_type, item_code, item_hsn_sac_code, item_sale_unit_price, item_purchase_unit_price, item_stock_quantity, item_mrp, item_is_active)
+        VALUES ('Multi-MRP Biscuit', 1, 'MRP-01', '1905', 9, 6, 20, 10, 1)
+      `).run().lastInsertRowid
+    );
+    conn.prepare(`
+      INSERT OR IGNORE INTO stores (store_id, store_code, store_name, is_default, is_active)
+      VALUES (1, 'MAIN', 'Main Warehouse / Store', 1, 1)
+    `).run();
+    conn.prepare(`
+      INSERT OR REPLACE INTO store_stock (store_id, item_id, quantity)
+      VALUES (1, ?, 20)
+    `).run(itemId);
+
+    const readStock = () => Number(conn.prepare('SELECT item_stock_quantity FROM kb_items WHERE item_id = ?').get(itemId).item_stock_quantity);
+    const readCatalogMrp = () => Number(conn.prepare('SELECT item_mrp FROM kb_items WHERE item_id = ?').get(itemId).item_mrp);
+
+    const salesRepo = new SalesRepository(conn);
+    const purchaseRepo = new PurchaseRepository(conn);
+
+    // 1) Sale Invoice with TWO lines of the same SKU at different MRPs (15 & 10)
+    const sale = salesRepo.createSalesTransaction({
+      txn_type: 1,
+      txn_sub_type: 1,
+      txn_ref_number_char: 'INV-MRP-001',
+      txn_name_id: partyId,
+      customer_name: 'MRP Customer',
+      txn_date: '2027-01-02',
+      txn_place_of_supply: '29-Karnataka',
+      txn_payment_type_id: 1,
+      amount_received: 36,
+      auto_round_off: true,
+      store_id: 1,
+      line_items: [
+        {
+          item_id: itemId,
+          item_name: 'Multi-MRP Biscuit',
+          quantity: 2,
+          priceperunit: 13.5,
+          mrp: 15,
+          tax_rate: 5,
+          lineitem_tax_id: 1,
+          lineitem_tax_type: 2,
+          unit_name: 'PCS',
+        },
+        {
+          item_id: itemId,
+          item_name: 'Multi-MRP Biscuit',
+          quantity: 1,
+          priceperunit: 9,
+          mrp: 10,
+          tax_rate: 5,
+          lineitem_tax_id: 1,
+          lineitem_tax_type: 2,
+          unit_name: 'PCS',
+        },
+      ],
+    });
+    const reloadedSale = salesRepo.getSalesTransactionById(sale.txn_id);
+    assert.equal(reloadedSale.line_items.length, 2);
+    assert.equal(reloadedSale.line_items[0].mrp, 15);
+    assert.equal(reloadedSale.line_items[1].mrp, 10);
+    assert.equal(readCatalogMrp(), 10, 'Sale must NOT mutate catalog item_mrp');
+    const afterSaleStock = readStock();
+    assert.equal(afterSaleStock, 17);
+
+    // 2) Estimate -> Sale conversion preserves lineitem_mrp
+    const estimate = salesRepo.createSalesTransaction({
+      txn_type: 5,
+      txn_sub_type: 1,
+      txn_ref_number_char: 'EST-MRP-001',
+      txn_name_id: partyId,
+      customer_name: 'MRP Customer',
+      txn_date: '2027-01-02',
+      txn_place_of_supply: '29-Karnataka',
+      txn_payment_type_id: 1,
+      auto_round_off: true,
+      store_id: 1,
+      line_items: [
+        {
+          item_id: itemId,
+          item_name: 'Multi-MRP Biscuit',
+          quantity: 1,
+          priceperunit: 18,
+          mrp: 20,
+          tax_rate: 5,
+          lineitem_tax_id: 1,
+          lineitem_tax_type: 2,
+          unit_name: 'PCS',
+        },
+      ],
+    });
+    const convertedSale = salesRepo.convertTransaction(estimate.txn_id, 1);
+    assert.equal(convertedSale.line_items[0].mrp, 20, 'Estimate->Sale conversion must preserve lineitem_mrp');
+    assert.equal(readCatalogMrp(), 10);
+
+    // 3) Purchase Bill with overridden MRP = 25 (catalog stays 10)
+    const purchase = purchaseRepo.createPurchaseTransaction({
+      txn_type: 2,
+      txn_name_id: supplierId,
+      supplier_name: 'MRP Supplier',
+      supplier_invoice_number: 'PB-MRP-001',
+      txn_date: '2027-01-02',
+      txn_place_of_supply: '29-Karnataka',
+      txn_payment_type_id: 1,
+      amount_paid: 20,
+      auto_round_off: true,
+      store_id: 1,
+      line_items: [
+        {
+          item_id: itemId,
+          item_name: 'Multi-MRP Biscuit',
+          quantity: 1,
+          priceperunit: 20,
+          mrp: 25,
+          tax_rate: 5,
+          lineitem_tax_id: 1,
+          lineitem_tax_type: 2,
+          unit_name: 'PCS',
+        },
+      ],
+    });
+    const reloadedPurchase = purchaseRepo.getPurchaseTransactionById(purchase.txn_id);
+    assert.equal(reloadedPurchase.line_items[0].mrp, 25);
+    assert.equal(readCatalogMrp(), 10, 'Purchase must NOT mutate catalog item_mrp');
+
+    console.log(
+      `[SQLiteMultiMRP] Sale MRPs=[${reloadedSale.line_items.map((l) => l.mrp).join(', ')}] stock=20->${afterSaleStock} | Est->Sale MRP=${convertedSale.line_items[0].mrp} | Purchase MRP=${reloadedPurchase.line_items[0].mrp} | catalog item_mrp=${readCatalogMrp()}`
+    );
+  } finally {
+    try {
+      closeActiveDatabase();
+    } catch {
+      // ignore
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('2-Profile input focus border contracts (zero purple bleed, zero button changes, editable MRP)', () => {
+  const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+  const css = read('src/index.css');
+
+  // CSS tokens & scoped :focus-visible
+  assert.equal(css.includes('--bgs-input-focus-color: #3B82F6;'), true);
+  assert.equal(css.includes('--bgs-input-focus-width: 2px;'), true);
+  assert.equal(css.includes('--bgs-input-focus-radius-square: 0px;'), true);
+  assert.equal(css.includes('--bgs-input-focus-radius-curved: 7px;'), true);
+  assert.equal(css.includes('.bgs-input-square'), true);
+  assert.equal(css.includes('.bgs-input-curved'), true);
+  assert.equal(/\n:focus-visible\s*\{/.test(css), false, 'Global bare :focus-visible must be scoped off inputs');
+
+  // Editable MRP & both profiles in Sale and Purchase
+  for (const rel of [
+    'src/features/sales/SaleInvoiceFormView.tsx',
+    'src/features/purchases/PurchaseFormView.tsx',
+  ]) {
+    const src = read(rel);
+    assert.equal(src.includes('bgs-input-square'), true, `${rel} must use .bgs-input-square`);
+    assert.equal(src.includes('bgs-input-curved'), true, `${rel} must use .bgs-input-curved`);
+    assert.equal(src.includes('aria-label={`MRP row ${idx + 1}`}'), true, `${rel} must render editable MRP input`);
+    assert.equal(src.includes('computeMrpDiffPercent('), true, `${rel} must compute % off MRP / Price > MRP`);
+    assert.equal(src.includes('scalePriceAndMrpForUnit('), true, `${rel} must scale MRP/price on unit change`);
+  }
+
+  // Shared primitives & core screens adopt Profile 2 / Profile 1
+  for (const rel of [
+    'src/components/ui/input.tsx',
+    'src/components/common/CalendarDatePicker.tsx',
+    'src/components/common/ModernSelect.tsx',
+    'src/components/common/PartySearchSelect.tsx',
+    'src/features/sales/PaymentInView.tsx',
+    'src/features/purchases/PaymentOutView.tsx',
+    'src/features/parties/AddEditPartyModal.tsx',
+    'src/features/items/AddEditItemModal.tsx',
+    'src/features/banking/BankAccountsView.tsx',
+    'src/features/expenses/ExpensesView.tsx',
+    'src/features/accounting/AccountingVoucherModal.tsx',
+    'src/features/manufacturing/ManufacturingView.tsx',
+  ]) {
+    assert.equal(read(rel).includes('bgs-input-curved'), true, `${rel} must adopt .bgs-input-curved`);
+  }
+
+  for (const rel of [
+    'src/features/pos/POSBillingView.tsx',
+    'src/features/utilities/UtilitiesOperationsWorkspace.tsx',
+  ]) {
+    assert.equal(read(rel).includes('bgs-input-square'), true, `${rel} must adopt .bgs-input-square`);
+  }
+
+  // Print renderer preserves explicit lineitem_mrp including 0
+  const printRendererSrc = read('src/utils/invoice-print-renderer.tsx');
+  assert.equal(printRendererSrc.includes('li.lineitem_mrp !== null && li.lineitem_mrp !== undefined'), true);
+
+  // Action buttons in BillingStickyFooter are NOT styled with bgs-input-*
+  const primSrc = read('src/features/billing/BillingWorkspacePrimitives.tsx');
+  const footerStart = primSrc.indexOf('export const BillingStickyFooter');
+  const footerBlock = primSrc.slice(footerStart);
+  assert.equal(footerBlock.includes('bgs-input-'), false, 'Buttons in BillingStickyFooter must not use bgs-input-*');
+});
