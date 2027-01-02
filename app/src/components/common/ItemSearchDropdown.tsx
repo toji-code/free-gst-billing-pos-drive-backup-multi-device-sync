@@ -107,13 +107,12 @@ interface ItemSearchDropdownProps {
   highlightedIndex?: number;
   onHoverIndex?: (index: number) => void;
   anchorRef?: React.RefObject<HTMLElement | null>;
+  rightBoundaryRef?: React.RefObject<HTMLElement | null>;
 }
 
-const POPUP_GRID_COLS =
-  'grid-cols-[minmax(195px,2.3fr)_minmax(64px,0.75fr)_minmax(76px,0.88fr)_minmax(90px,1.02fr)_minmax(68px,0.82fr)_minmax(112px,1.25fr)]';
+const POPUP_ROW_FLEX = 'flex items-center gap-2.5 px-3';
 
 const ROW_HEIGHT_PX = 52;
-const DESIRED_WIDTH_PX = 680;
 const MAX_HEIGHT_PX = 348;
 
 export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
@@ -125,6 +124,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   highlightedIndex = -1,
   onHoverIndex,
   anchorRef,
+  rightBoundaryRef,
 }) => {
   useActiveCurrencySymbol();
   const markerRef = useRef<HTMLSpanElement>(null);
@@ -134,14 +134,19 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
     const targetEl = anchorRef?.current || markerRef.current?.parentElement;
     if (!targetEl) return;
     const rect = targetEl.getBoundingClientRect();
+    const left = rect.left;
+    const targetWidth = rightBoundaryRef?.current
+      ? Math.round(rightBoundaryRef.current.getBoundingClientRect().right - left)
+      : Math.round(Math.min(Math.max(760, window.innerWidth * 0.56), window.innerWidth - left - 16));
+    const desiredWidth = Math.max(640, Math.min(targetWidth, window.innerWidth - left - 12));
     setCoords(
       computeFixedDropdownCoords(
         rect,
         { width: window.innerWidth, height: window.innerHeight },
-        { desiredWidth: DESIRED_WIDTH_PX, maxHeight: MAX_HEIGHT_PX, footerClearance: 68 }
+        { desiredWidth, maxHeight: MAX_HEIGHT_PX, footerClearance: 68 }
       )
     );
-  }, [anchorRef]);
+  }, [anchorRef, rightBoundaryRef]);
 
   useLayoutEffect(() => {
     updateCoords();
@@ -237,7 +242,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
       ? createPortal(
           <div
             data-testid="item-search-dropdown-portal"
-            className="fixed z-[9999] w-[680px] max-w-[90vw] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.14)] overflow-hidden flex flex-col"
+            className="fixed z-[9999] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.14)] overflow-hidden flex flex-col"
             style={{
               left: `${coords.left}px`,
               width: `${coords.width}px`,
@@ -254,11 +259,11 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
             {/* Pinned Header Bar (h-42px, + Add Item button replacing count clutter) */}
             <div
               className={cn(
-                'shrink-0 h-[42px] grid gap-2 px-3 bg-[#F8FAFC] dark:bg-slate-800 border-b border-[#E2E8F0] dark:border-slate-700 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300 items-center',
-                POPUP_GRID_COLS
+                'shrink-0 h-[42px] bg-[#F8FAFC] dark:bg-slate-800 border-b border-[#E2E8F0] dark:border-slate-700 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300',
+                POPUP_ROW_FLEX
               )}
             >
-              <div className="flex items-center">
+              <div className="flex-1 min-w-[200px] flex items-center">
                 <button
                   type="button"
                   onMouseDown={(e) => {
@@ -271,11 +276,11 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                   <span>Add Item</span>
                 </button>
               </div>
-              <div className="text-right">MRP</div>
-              <div className="text-right">Sale Price</div>
-              <div className="text-right">Purchase Price</div>
-              <div className="text-right">Stock</div>
-              <div className="pl-2 truncate">Warehouse Name</div>
+              <div className="w-[74px] xl:w-[90px] shrink-0 text-right whitespace-nowrap">MRP</div>
+              <div className="w-[82px] xl:w-[96px] shrink-0 text-right whitespace-nowrap">Sale Price</div>
+              <div className="w-[104px] xl:w-[116px] shrink-0 text-right whitespace-nowrap">Purchase Price</div>
+              <div className="w-[76px] xl:w-[86px] shrink-0 text-right whitespace-nowrap">Stock</div>
+              <div className="w-[138px] xl:w-[175px] shrink-0 pl-2 truncate whitespace-nowrap">Warehouse Name</div>
             </div>
 
             {/* Virtualized scroll viewport — strictly opaque surface so lower cards never bleed through */}
@@ -356,15 +361,15 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                             onSelectItem(item);
                           }}
                           className={cn(
-                            'w-full grid gap-2 px-3 text-left items-center transition-colors text-[12px] rounded-none border-l-2 tabular-nums',
-                            POPUP_GRID_COLS,
+                            'w-full text-left transition-colors text-[12px] rounded-none border-l-2 tabular-nums',
+                            POPUP_ROW_FLEX,
                             isHighlighted
                               ? 'bg-[#E5E7EB] dark:bg-slate-700/85 border-l-[#2563EB] text-[#0F172A] dark:text-white'
                               : 'bg-white dark:bg-slate-900 border-l-transparent hover:bg-[#F1F5F9] dark:hover:bg-slate-800/80 text-[#0F172A] dark:text-slate-100'
                           )}
                         >
                           {/* 1. Item Name + SKU / HSN Sub-label */}
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex-1 min-w-[200px] flex items-center gap-2">
                             <Box
                               className={cn(
                                 'w-4 h-4 shrink-0',
@@ -391,14 +396,14 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                           </div>
 
                           {/* 2. MRP */}
-                          <div className="text-right text-[12px] text-[#475569] dark:text-slate-300 tabular-nums">
+                          <div className="w-[74px] xl:w-[90px] shrink-0 text-right text-[12px] text-[#475569] dark:text-slate-300 tabular-nums whitespace-nowrap">
                             {sym}{(item.item_mrp || 0).toFixed(2)}
                           </div>
 
                           {/* 3. Sale Price */}
                           <div
                             className={cn(
-                              'text-right text-[12px] font-semibold tabular-nums',
+                              'w-[82px] xl:w-[96px] shrink-0 text-right text-[12px] font-semibold tabular-nums whitespace-nowrap',
                               mode === 'sale'
                                 ? 'text-[#2563EB] dark:text-blue-400'
                                 : 'text-[#334155] dark:text-slate-200'
@@ -410,7 +415,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                           {/* 4. Purchase Price */}
                           <div
                             className={cn(
-                              'text-right text-[12px] tabular-nums',
+                              'w-[104px] xl:w-[116px] shrink-0 text-right text-[12px] tabular-nums whitespace-nowrap',
                               mode === 'purchase'
                                 ? 'text-[#15803D] dark:text-emerald-400 font-semibold'
                                 : 'text-[#475569] dark:text-slate-300'
@@ -420,7 +425,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                           </div>
 
                           {/* 5. Stock */}
-                          <div className="text-right whitespace-nowrap tabular-nums">
+                          <div className="w-[76px] xl:w-[86px] shrink-0 text-right whitespace-nowrap tabular-nums">
                             {isNegativeStock ? (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded-[5px] bg-[#FEF2F2] text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300 text-[11px] font-semibold">
                                 {stockQty} {item.base_unit_short_name || ''}
@@ -438,7 +443,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
 
                           {/* 6. Warehouse Name */}
                           <div
-                            className="pl-2 text-[11.5px] truncate text-[#64748B] dark:text-slate-400"
+                            className="w-[138px] xl:w-[175px] shrink-0 pl-2 text-[11.5px] truncate text-[#64748B] dark:text-slate-400"
                             title={warehouseTooltip}
                           >
                             {warehouseLabel}

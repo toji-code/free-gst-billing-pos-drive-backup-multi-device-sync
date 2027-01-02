@@ -104,40 +104,42 @@ export const BillingTabBar: React.FC<BillingTabBarProps> = ({
   onCloseWindow,
 }) => {
   return (
-    <div className="h-[42px] bg-[#EEF2F6] dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between px-4 shrink-0 sticky top-0 z-40">
-      <div className="flex items-end gap-1.5 overflow-x-auto h-full pt-1.5 min-w-0">
-        {tabs.map((tab) => {
-          const isActive = tab.id === activeTabId;
-          return (
-            <div
-              key={tab.id}
-              onClick={() => onSelectTab(tab.id)}
-              title={tab.title}
-              className={`group flex items-center gap-2 h-[35px] px-3.5 rounded-t-[8px] text-[13px] font-semibold cursor-pointer transition-colors shrink-0 border-x border-t ${
-                isActive
-                  ? 'bg-white dark:bg-slate-950 border-[#E2E8F0] dark:border-slate-800 text-[#2563EB] dark:text-blue-400 relative -mb-px pb-px'
-                  : 'bg-transparent border-transparent text-[#64748B] dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-[#0F172A] dark:hover:text-slate-200'
-              }`}
-            >
-              <span className="truncate max-w-[200px]">{tab.title}</span>
-              <button
-                type="button"
-                onClick={(e) => onCloseTab(tab.id, e)}
-                aria-label={`Close ${tab.title}`}
-                className="p-0.5 rounded hover:bg-[#E2E8F0] dark:hover:bg-slate-700 text-[#94A3B8] hover:text-[#DC2626] transition-colors"
+    <div className="h-[42px] bg-[#EEF2F6] dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between px-4 shrink-0 sticky top-0 z-40 overflow-hidden">
+      <div className="flex items-center gap-1.5 h-full min-w-0 flex-1 overflow-hidden">
+        <div className="flex items-end gap-1.5 overflow-x-auto overflow-y-hidden h-full pt-1.5 min-w-0 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeTabId;
+            return (
+              <div
+                key={tab.id}
+                onClick={() => onSelectTab(tab.id)}
+                title={tab.title}
+                className={`group flex items-center gap-2 h-[35px] px-3.5 rounded-t-[8px] text-[13px] font-semibold cursor-pointer transition-colors shrink-0 border-x border-t ${
+                  isActive
+                    ? 'bg-white dark:bg-slate-950 border-[#E2E8F0] dark:border-slate-800 text-[#2563EB] dark:text-blue-400 relative -mb-px pb-px'
+                    : 'bg-transparent border-transparent text-[#64748B] dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-[#0F172A] dark:hover:text-slate-200'
+                }`}
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          );
-        })}
+                <span className="truncate max-w-[200px]">{tab.title}</span>
+                <button
+                  type="button"
+                  onClick={(e) => onCloseTab(tab.id, e)}
+                  aria-label={`Close ${tab.title}`}
+                  className="p-0.5 rounded hover:bg-[#E2E8F0] dark:hover:bg-slate-700 text-[#94A3B8] hover:text-[#DC2626] transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
 
         <button
           type="button"
           onClick={onAddTab}
           title="Open new bill tab"
           aria-label="Open new bill tab"
-          className="w-[28px] h-[28px] mb-[4px] ml-1 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white flex items-center justify-center shrink-0 transition-colors"
+          className="w-7 h-7 self-center ml-1 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white flex items-center justify-center shrink-0 transition-colors"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
         </button>
@@ -697,8 +699,8 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
   const showBankSelector = activePill !== 'cash' && activePill !== null && nonCashBankAccounts.length > 0;
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
+    <div className="h-full bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3.5">
+      <div className="flex items-center justify-between gap-2 shrink-0">
         <h2 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">
           Payments &amp; Attachments
         </h2>
@@ -722,11 +724,11 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
       />
 
       {/* Row 1: Payment Mode Segmented Pills (+ optional Bank selector) */}
-      <div className="grid grid-cols-12 gap-3 items-start">
-        <span className="col-span-12 sm:col-span-3 pt-1.5 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 shrink-0">
+        <span className="w-[136px] shrink-0 sm:pt-1.5 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
           Payment Mode
         </span>
-        <div className="col-span-12 sm:col-span-9 flex flex-wrap items-center gap-2">
+        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
           {MODE_PILLS.map(({ key, label, Icon }) => {
             const isActive = activePill === key;
             return (
@@ -773,11 +775,11 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
       </div>
 
       {/* Row 2: Attachments / Files */}
-      <div className="grid grid-cols-12 gap-3 items-start">
-        <span className="col-span-12 sm:col-span-3 pt-1.5 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 shrink-0">
+        <span className="w-[136px] shrink-0 sm:pt-1.5 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
           Attachments / Files
         </span>
-        <div className="col-span-12 sm:col-span-9 space-y-2">
+        <div className="flex-1 min-w-0 space-y-2">
           <button
             type="button"
             onClick={onAddAttachmentClick}
@@ -856,22 +858,21 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
         </div>
       </div>
 
-      {/* Row 3: Terms & Conditions (always visible, compact) */}
-      <div className="grid grid-cols-12 gap-3 items-start">
-        <label className="col-span-12 sm:col-span-3 pt-1.5 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
+      {/* Row 3: Terms & Conditions (expands smoothly to match Summary card height) */}
+      <div className="flex-1 flex flex-col sm:flex-row sm:items-stretch gap-2 sm:gap-3 min-h-[108px]">
+        <label className="w-[136px] shrink-0 sm:pt-2 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
           Terms &amp; Conditions
         </label>
-        <div className="col-span-12 sm:col-span-9 space-y-2">
+        <div className="flex-1 min-w-0 flex flex-col gap-2.5">
           <textarea
-            rows={2}
             value={terms}
             onChange={(e) => onChangeTerms(e.target.value)}
             placeholder="Enter invoice terms & conditions..."
-            className="w-full rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-1.5 text-[12.5px] leading-snug text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-y"
+            className="w-full flex-1 h-full min-h-[108px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-2 text-[12.5px] leading-relaxed text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-none"
           />
 
           {showNotesEditor && (
-            <div>
+            <div className="shrink-0">
               <div className="text-[11px] font-medium text-[#64748B] mb-1 flex items-center gap-1">
                 <FileText className="w-3 h-3" />
                 <span>Internal Notes / Remarks</span>
@@ -881,7 +882,7 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
                 value={notes}
                 onChange={(e) => onChangeNotes(e.target.value)}
                 placeholder="Optional remarks or references..."
-                className="w-full rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-1.5 text-[12.5px] leading-snug text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-y"
+                className="w-full rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-1.5 text-[12.5px] leading-snug text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-none"
               />
             </div>
           )}
@@ -969,7 +970,7 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
 
   return (
     <div
-      className="bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-2.5"
+      className="h-full bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-2.5"
       style={TABULAR_NUMS_STYLE}
     >
       <h2 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">{title}</h2>

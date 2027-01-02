@@ -249,18 +249,19 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(primitivesSrc.includes('Change to Return'), true, 'Missing Change to Return badge');
   assert.equal(primitivesSrc.includes('h-[60px]'), true, 'Sticky bottom bar must be 60px');
 
-  // ItemSearchDropdown opaque soft-grey #E5E7EB spec + portal layering
+  // ItemSearchDropdown opaque soft-grey #E5E7EB spec + dynamic rightBoundaryRef portal width
   assert.equal(itemDropSrc.includes('bg-[#E5E7EB]'), true);
   assert.equal(itemDropSrc.includes('border-l-[#2563EB]'), true);
   assert.equal(itemDropSrc.includes('Add Item'), true);
   assert.equal(itemDropSrc.includes('createPortal('), true);
   assert.equal(itemDropSrc.includes('z-[9999]'), true);
   assert.equal(itemDropSrc.includes('computeFixedDropdownCoords'), true);
+  assert.equal(itemDropSrc.includes('rightBoundaryRef'), true);
+  assert.equal(itemDropSrc.includes('w-[680px]'), false, 'Dropdown must not be capped at 680px');
   assert.equal(itemDropSrc.includes('bg-white'), true);
-  assert.equal(itemDropSrc.includes('w-[680px]'), true);
   assert.equal(itemDropSrc.includes('Item Name ('), false, 'Dropdown header must not show old count clutter');
 
-  // Fixes 1-6 contracts across Sale, Purchase, PartySearchSelect, Primitives & Print templates
+  // Fixes 1-6 + Visual Polish contracts across Sale, Purchase, PartySearchSelect, Primitives & Print templates
   const partyDropSrc = read('src/components/common/PartySearchSelect.tsx');
   const printIndexSrc = read('src/services/print-templates/index.ts');
   const printSharedSrc = read('src/services/print-templates/regular/shared.ts');
@@ -272,6 +273,10 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(primitivesSrc.includes('createPortal('), true);
   assert.equal(primitivesSrc.includes('Unsaved'), true);
   assert.equal(primitivesSrc.includes('settlementInputRef'), true);
+  assert.equal(primitivesSrc.includes('overflow-y-hidden'), true);
+  assert.equal(primitivesSrc.includes('[&::-webkit-scrollbar]:hidden'), true);
+  assert.equal(primitivesSrc.includes('min-h-[108px]'), true);
+  assert.equal(primitivesSrc.includes('h-full bg-white'), true);
 
   assert.equal(saleSrc.includes('sale_invoice_attachments_'), true);
   assert.equal(saleSrc.includes('checkDuplicateSalesInvoiceNumber'), true);
@@ -281,6 +286,11 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(saleSrc.includes('settlementInputRef'), true);
   assert.equal(saleSrc.includes('pendingCloseTabId'), true);
   assert.equal(saleSrc.includes('overflow-x-auto'), true);
+  assert.equal(saleSrc.includes('priceColHeaderRef'), true);
+  assert.equal(saleSrc.includes('rightBoundaryRef={priceColHeaderRef}'), true);
+  assert.equal(saleSrc.includes('items-stretch'), true);
+  assert.equal(saleSrc.includes('pl-[46px]'), true);
+  assert.equal(saleSrc.includes('opacity-0 pointer-events-none'), true);
   assert.equal(saleSrc.includes("e.key === 'F2'"), true);
   assert.equal(saleSrc.includes("e.key === 'F4'"), true);
   assert.equal(saleSrc.includes("e.key === 'F8'"), true);
@@ -293,6 +303,11 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(purchaseSrc.includes('settlementInputRef'), true);
   assert.equal(purchaseSrc.includes('pendingCloseTabId'), true);
   assert.equal(purchaseSrc.includes('overflow-x-auto'), true);
+  assert.equal(purchaseSrc.includes('priceColHeaderRef'), true);
+  assert.equal(purchaseSrc.includes('rightBoundaryRef={priceColHeaderRef}'), true);
+  assert.equal(purchaseSrc.includes('items-stretch'), true);
+  assert.equal(purchaseSrc.includes('pl-[46px]'), true);
+  assert.equal(purchaseSrc.includes('opacity-0 pointer-events-none'), true);
   assert.equal(purchaseSrc.includes("e.key === 'F2'"), true);
   assert.equal(purchaseSrc.includes("e.key === 'F4'"), true);
   assert.equal(purchaseSrc.includes("e.key === 'F8'"), true);

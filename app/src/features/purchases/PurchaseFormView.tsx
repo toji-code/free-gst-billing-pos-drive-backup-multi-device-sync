@@ -196,6 +196,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const priceInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const discPctInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const priceColHeaderRef = useRef<HTMLTableCellElement>(null);
   const submittingRef = useRef<boolean>(false);
   const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
 
@@ -2147,6 +2148,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     Unit
                   </th>
                   <th
+                    ref={priceColHeaderRef}
                     rowSpan={2}
                     className="w-[11%] px-2.5 py-1.5 text-right border-r border-[#E2E8F0] dark:border-slate-700 relative"
                   >
@@ -2272,6 +2274,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                             onHoverIndex={setItemHighlightIdx}
                             onSelectItem={(selected) => handleSelectInlineItem(idx, selected)}
                             onCreateNewItem={(prefillName) => handlePromptCreateNewItem(idx, prefillName)}
+                            rightBoundaryRef={priceColHeaderRef}
                           />
                         )}
                       </td>
@@ -2521,12 +2524,14 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
             </table>
           </div>
 
-          {/* Compact Table Footer (h-44px) */}
-          <div className="h-[44px] px-4 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-4 bg-white dark:bg-slate-900">
+          {/* Compact Table Footer (h-44px, + Add Row aligned flush under Item / Product & hidden during search) */}
+          <div className="h-[44px] pr-4 pl-[46px] border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-4 bg-white dark:bg-slate-900">
             <button
               type="button"
               onClick={handleAddLine}
-              className="h-[30px] px-3 rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 text-[12.5px] font-medium text-[#334155] dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
+              className={`h-[30px] px-3 rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 text-[12.5px] font-medium text-[#334155] dark:text-slate-200 inline-flex items-center gap-1 transition-opacity duration-75 ${
+                activeItemDropdownIdx !== null ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Row</span>
@@ -2577,9 +2582,9 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
           </div>
         </div>
 
-        {/* Row 3: Payments & Attachments (7 cols) + Bill Summary (5 cols — NEVER clipped!) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-          <div className="lg:col-span-7">
+        {/* Row 3: Payments & Attachments (7 cols) + Bill Summary (5 cols — equal height, NEVER clipped!) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+          <div className="lg:col-span-7 h-full">
             <BillingPaymentAttachmentsCard
               paymentTypeId={activeDraft.paymentTypeId}
               paymentTypes={paymentTypes}
@@ -2609,7 +2614,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
             />
           </div>
 
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-5 h-full">
             <BillingSummaryCard
               title={summaryTitle}
               subtotalTaxable={calculationResult.subtotalTaxable}
