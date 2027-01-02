@@ -497,3 +497,95 @@ export function formatFileSizeCompact(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+export const MAX_BILLING_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_EXT_RE = /\.(pdf|png|jpe?g|webp|gif|bmp|doc|docx|xls|xlsx|csv|txt)$/i;
+
+export function validateAttachmentFile(file: {
+  name: string;
+  type?: string;
+  size: number;
+}): { ok: true } | { ok: false; error: string } {
+  const name = String(file?.name || '').trim();
+  const mime = String(file?.type || '').toLowerCase();
+  const size = Number(file?.size || 0);
+  if (size > MAX_BILLING_ATTACHMENT_BYTES) {
+    return { ok: false, error: `"${name || 'File'}" exceeds the 10 MB limit.` };
+  }
+  const isAllowedMime =
+    mime.startsWith('image/') ||
+    mime === 'application/pdf' ||
+    mime === 'text/plain' ||
+    mime === 'text/csv' ||
+    mime.includes('wordprocessingml') ||
+    mime.includes('msword') ||
+    mime.includes('spreadsheetml') ||
+    mime.includes('ms-excel');
+  if (!isAllowedMime && !ALLOWED_ATTACHMENT_EXT_RE.test(name)) {
+    return {
+      ok: false,
+      error: `"${name || 'File'}" is not supported. Allowed: images, PDF, DOC/DOCX, XLS/XLSX, CSV, TXT.`,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Infers saved Round Off state when editing an existing voucher so opening a bill
+ * never forces Round Off ON over a transaction saved without rounding.
+ */
+export function inferSavedAutoRoundOff(roundOffAmount?: number | null, totalAmount?: number | null): boolean {
+  const ro = Number(roundOffAmount || 0);
+  if (Math.abs(ro) > 0.001) return true;
+  const total = Number(totalAmount || 0);
+  if (Math.abs(total - Math.round(total)) > 0.001) return false;
+  return false;
+}
+
+export interface FixedDropdownCoords {
+  left: number;
+  width: number;
+  top?: number;
+  bottom?: number;
+  maxHeight: number;
+  openUpward: boolean;
+}
+
+/**
+ * Computes fixed-position coordinates for portal dropdowns so they NEVER clip inside
+ * overflow-x-auto tables on 1280px laptops and automatically flip upward above the
+ * 60px sticky footer on bottom/trailing rows.
+ */
+export function computeFixedDropdownCoords(
+  anchorRect: { top: number; bottom: number; left: number },
+  viewport: { width: number; height: number },
+  options: { desiredWidth: number; maxHeight: number; footerClearance?: number; margin?: number; gap?: number }
+): FixedDropdownCoords {
+  const margin = options.margin ?? 8;
+  const gap = options.gap ?? 4;
+  const footerClearance = options.footerClearance ?? 68;
+  const width = Math.min(options.desiredWidth, Math.max(220, viewport.width - margin * 2));
+  const left = Math.max(margin, Math.min(anchorRect.left, viewport.width - width - margin));
+  const spaceBelow = viewport.height - footerClearance - anchorRect.bottom;
+  const spaceAbove = anchorRect.top - margin;
+  const flipThreshold = Math.min(options.maxHeight, 260);
+  const openUpward = spaceBelow < flipThreshold && spaceAbove > spaceBelow;
+
+  if (openUpward) {
+    return {
+      left,
+      width,
+      bottom: Math.max(margin, viewport.height - anchorRect.top + gap),
+      maxHeight: Math.min(options.maxHeight, Math.max(160, spaceAbove - gap)),
+      openUpward: true,
+    };
+  }
+  return {
+    left,
+    width,
+    top: Math.max(margin, anchorRect.bottom + gap),
+    maxHeight: Math.min(options.maxHeight, Math.max(160, spaceBelow - gap)),
+    openUpward: false,
+  };
+}
+

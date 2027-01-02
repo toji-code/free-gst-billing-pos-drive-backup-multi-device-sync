@@ -28,7 +28,9 @@ export function num(doc: NormalizedPrintDocument, n: number): string {
 }
 
 export function qtyStr(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem): string {
-  return doc.flags.showUnit && it.unit ? `${it.qty} ${escapeHtml(it.unit)}` : String(it.qty);
+  const base = doc.flags.showUnit && it.unit ? `${it.qty} ${escapeHtml(it.unit)}` : String(it.qty);
+  const free = Number(it.freeQty || 0);
+  return free > 0 ? `${base} (+${free} Free)` : base;
 }
 
 export function itemTaxSplit(doc: NormalizedPrintDocument, it: NormalizedTemplateLineItem): {

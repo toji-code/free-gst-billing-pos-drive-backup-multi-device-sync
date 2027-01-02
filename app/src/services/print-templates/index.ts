@@ -136,6 +136,7 @@ export function buildNormalizedPrintDocument(
       batch: String(li.lineitem_batch_number || li.batch_number || '').trim(),
       imageUrl: safeImageUrl(li.item_image_url || li.image_data_url || li.imageUrl || li.thumbnail),
       qty,
+      freeQty: Math.max(0, Number(li.lineitem_free_quantity ?? li.freeQty ?? 0) || 0),
       unit,
       mrp,
       rate,

@@ -338,6 +338,13 @@ export interface ElectronAPI {
     error?: string;
   }>;
 
+  // Sales APIs (extended)
+  checkDuplicateSalesInvoiceNumber: (
+    refNumber: string,
+    txnType?: number,
+    excludeTxnId?: number
+  ) => Promise<{ isDuplicate: boolean; existingTxnId?: number }>;
+
   // Purchase APIs
   createPurchaseTransaction: (data: CreatePurchaseTransactionInput) => Promise<{ success: boolean; transaction?: PurchaseTransaction; error?: string }>;
   updatePurchaseTransaction: (txnId: number, data: CreatePurchaseTransactionInput) => Promise<{ success: boolean; transaction?: PurchaseTransaction; error?: string }>;

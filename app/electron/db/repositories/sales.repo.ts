@@ -111,6 +111,34 @@ export class SalesRepository {
       .run(txnType);
   }
 
+  public checkDuplicateInvoiceNumber(
+    refNumber: string,
+    txnType = TXN_TYPE_SALE_INVOICE,
+    excludeTxnId?: number
+  ): { isDuplicate: boolean; existingTxnId?: number } {
+    const conn = this.getConn();
+    const cleanNum = String(refNumber || '').trim();
+    if (!cleanNum) return { isDuplicate: false };
+    const row = excludeTxnId
+      ? (conn
+          .prepare(
+            `SELECT txn_id FROM kb_transactions
+             WHERE txn_type = ? AND UPPER(TRIM(txn_ref_number_char)) = UPPER(?)
+               AND txn_status != ? AND COALESCE(is_deleted, 0) = 0 AND txn_id != ?
+             LIMIT 1`
+          )
+          .get(txnType, cleanNum, TXN_STATUS_CANCELLED, excludeTxnId) as { txn_id?: number } | undefined)
+      : (conn
+          .prepare(
+            `SELECT txn_id FROM kb_transactions
+             WHERE txn_type = ? AND UPPER(TRIM(txn_ref_number_char)) = UPPER(?)
+               AND txn_status != ? AND COALESCE(is_deleted, 0) = 0
+             LIMIT 1`
+          )
+          .get(txnType, cleanNum, TXN_STATUS_CANCELLED) as { txn_id?: number } | undefined);
+    return row?.txn_id ? { isDuplicate: true, existingTxnId: Number(row.txn_id) } : { isDuplicate: false };
+  }
+
   public createSalesTransaction(rawInput: CreateSalesTransactionInput): SalesTransaction {
     const input = CreateSalesTransactionSchema.parse(rawInput);
     const conn = this.getConn();

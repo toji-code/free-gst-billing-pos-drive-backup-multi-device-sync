@@ -123,6 +123,18 @@ export function registerSalesIPC(): void {
     }
   });
 
+  ipcMain.handle(
+    'sales:checkDuplicateInvoiceNumber',
+    async (_, refNumber: string, txnType?: number, excludeTxnId?: number) => {
+      try {
+        return repo.checkDuplicateInvoiceNumber(refNumber, txnType, excludeTxnId);
+      } catch (err: any) {
+        console.error('[IPC] sales:checkDuplicateInvoiceNumber error:', err);
+        return { isDuplicate: false };
+      }
+    }
+  );
+
   ipcMain.handle('sales:updateEWayBillDetails', async (_, txnId: number, payload: EWayBillDetailsInput) => {
     try {
       const id = Number(txnId);

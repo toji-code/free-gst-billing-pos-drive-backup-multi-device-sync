@@ -63,11 +63,13 @@ import {
   computeSettlementState,
   DiscountEditDriver,
   ensureTrailingBlankRow,
+  inferSavedAutoRoundOff,
   isLineRowEmpty,
   isValidGstin,
   resolvePaymentModePillId,
   syncDiscountFromAmount,
   syncDiscountFromPercent,
+  validateAttachmentFile,
 } from '../../utils/billing-form-math';
 import { Item } from '../../types/item';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
@@ -144,7 +146,6 @@ interface DraftSaleInvoice {
   attachments: BillingAttachmentItem[];
 }
 
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const STANDARD_GST_RATES = [0, 0.1, 0.25, 1.5, 3, 5, 12, 18, 28];
 const BASE_UNITS = ['NONE', 'PCS', 'BOX', 'KGS', 'LTR', 'MTR', 'PKT', 'SET', 'NOS', 'BAG', 'DZN'];
 
@@ -185,7 +186,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const editingTxn = propEditingTxn ?? storeEditingTxn;
 
   const { parties, loadParties, openCreateModal: openPartyModal, lastCreatedParty } = usePartyStore();
-  const { items, loadItems, openCreateModal: openItemModal, lastCreatedItem } = useItemStore();
+  const { items, loadItems, openCreateModal: openItemModal, lastCreatedItem, isAddEditModalOpen: isItemModalOpen } = useItemStore();
   const { taxCodes, loadTaxCodes } = useTaxStore();
   const { activeCompany } = useCompanyStore();
   const { stores, loadStores } = useInventoryStore();
@@ -195,7 +196,10 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
 
   // Refs for keyboard navigation pipeline & auto-linking newly created items/parties
   const partyInputRef = useRef<HTMLInputElement>(null);
+  const gstinInputRef = useRef<HTMLInputElement>(null);
+  const voucherNumberInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
+  const settlementInputRef = useRef<HTMLInputElement>(null);
   const itemInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const qtyInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const freeQtyInputRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -203,6 +207,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const discPctInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const submittingRef = useRef<boolean>(false);
+  const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null);
 
   const pendingItemRowRef = useRef<number | null>(null);
   const pendingPartySelectRef = useRef<boolean>(false);
@@ -602,7 +607,10 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       billDiscountAmount: String(
         editingTxn.txn_discount_amount ? round2(editingTxn.txn_discount_amount / divisor) : 0
       ),
-      autoRoundOff: true,
+      autoRoundOff: inferSavedAutoRoundOff(
+        editingTxn.txn_round_off_amount,
+        editingTxn.txn_total_amount
+      ),
       amountReceived: String(
         editingTxn.txn_cash_amount ? round2(editingTxn.txn_cash_amount / divisor) : 0
       ),
@@ -617,6 +625,38 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     setPartySearchQuery(editingTxn.customer_name || '');
     setIsPartyDropdownOpen(false);
   }, [editingTxn, activeCompany?.state, activeCompany?.gstin, appSettings.default_place_of_supply, appSettings.auto_detect_state_from_gstin]);
+
+  // Load saved sale invoice attachments when editing
+  useEffect(() => {
+    if (!editingTxn?.txn_id) return;
+    let cancelled = false;
+    void window.api
+      ?.getSetting?.(`sale_invoice_attachments_${editingTxn.txn_id}`)
+      .then((res) => {
+        const raw = typeof res === 'string' ? res : (res as any)?.value;
+        if (cancelled || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setDrafts((prev) =>
+            prev.map((d) =>
+              d.id === `edit-${editingTxn.txn_id}`
+                ? {
+                    ...d,
+                    attachments: parsed.map((att: BillingAttachmentItem) => ({
+                      ...att,
+                      persisted: true,
+                    })),
+                  }
+                : d
+            )
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [editingTxn?.txn_id]);
 
   // Clear undo toast timer on unmount
   useEffect(() => {
@@ -775,9 +815,30 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     }
   }, [lastCreatedParty]);
 
+  const isDraftDirty = (draft: DraftSaleInvoice) =>
+    draft.lineItems.some((li) => !isLineRowEmpty(li)) ||
+    draft.attachments.length > 0 ||
+    draft.notes.trim().length > 0 ||
+    (parseFloat(draft.amountReceived) || 0) > 0;
+
+  const closeDraftTabImmediately = (idToClose: string) => {
+    const idx = drafts.findIndex((d) => d.id === idToClose);
+    const nextDrafts = drafts.filter((d) => d.id !== idToClose);
+    setDrafts(nextDrafts);
+    if (activeDraftId === idToClose && nextDrafts.length > 0) {
+      const nextActive = nextDrafts[Math.max(0, idx - 1)] || nextDrafts[0];
+      setActiveDraftId(nextActive.id);
+      setPartySearchQuery(nextActive.customerName);
+    }
+  };
+
   const requestCloseForm = () => {
-    if (shouldConfirmVoucherClose()) setShowCloseConfirm(true);
-    else onClose();
+    if (shouldConfirmVoucherClose()) {
+      setPendingCloseTabId(null);
+      setShowCloseConfirm(true);
+    } else {
+      onClose();
+    }
   };
 
   const handleCloseDraftTab = (idToClose: string, e: React.MouseEvent) => {
@@ -786,14 +847,13 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       requestCloseForm();
       return;
     }
-    const idx = drafts.findIndex((d) => d.id === idToClose);
-    const nextDrafts = drafts.filter((d) => d.id !== idToClose);
-    setDrafts(nextDrafts);
-    if (activeDraftId === idToClose) {
-      const nextActive = nextDrafts[Math.max(0, idx - 1)] || nextDrafts[0];
-      setActiveDraftId(nextActive.id);
-      setPartySearchQuery(nextActive.customerName);
+    const targetDraft = drafts.find((d) => d.id === idToClose);
+    if (targetDraft && isDraftDirty(targetDraft) && shouldConfirmVoucherClose()) {
+      setPendingCloseTabId(idToClose);
+      setShowCloseConfirm(true);
+      return;
     }
+    closeDraftTabImmediately(idToClose);
   };
 
   const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -801,8 +861,13 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     if (!files || files.length === 0) return;
     setAttachmentError(null);
     Array.from(files).forEach((file) => {
-      if (file.size > MAX_ATTACHMENT_BYTES) {
-        setAttachmentError(`"${file.name}" exceeds the 10 MB limit.`);
+      const validation = validateAttachmentFile({
+        name: file.name,
+        type: file.type,
+        size: file.size,
+      });
+      if (!validation.ok) {
+        setAttachmentError(validation.error);
         return;
       }
       const reader = new FileReader();
@@ -818,6 +883,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
               type: file.type || 'application/octet-stream',
               size: file.size,
               dataUrl,
+              persisted: false,
             },
           ],
         }));
@@ -1091,9 +1157,12 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     }));
   };
 
-  // Keyboard shortcuts (F2 Party, F4 Item, F8 Credit/Cash, Ctrl+S, Ctrl+P, Ctrl+W)
+  // Keyboard shortcuts (F2 Party, F4 Item, F8 Received, Ctrl+S Save, Ctrl+P Save & Print, Ctrl+W Close)
   useEffect(() => {
     const onFormKeyDown = (e: KeyboardEvent) => {
+      if (isItemModalOpen || showCloseConfirm || showCopyPicker || showEwbModal || previewAttachment) {
+        return;
+      }
       if (e.key === 'F2') {
         e.preventDefault();
         partyInputRef.current?.focus();
@@ -1109,7 +1178,8 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       }
       if (e.key === 'F8') {
         e.preventDefault();
-        handleToggleCreditCash(!activeDraft.isCashSale);
+        settlementInputRef.current?.focus();
+        settlementInputRef.current?.select();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -1642,17 +1712,23 @@ Thank you for your business!`;
 
     if (validEntries.length === 0) {
       setFormError('Please enter at least one item with a valid quantity.');
-      itemInputRefs.current[0]?.focus();
+      const focusIdx = Math.max(0, activeDraft.lineItems.length - 1);
+      itemInputRefs.current[focusIdx]?.focus();
+      setActiveItemDropdownIdx(focusIdx);
       return;
     }
 
     if (calculationResult.finalTotal < 0) {
       setFormError('Grand Total cannot be negative.');
+      const focusIdx = Math.max(0, activeDraft.lineItems.length - 1);
+      itemInputRefs.current[focusIdx]?.focus();
       return;
     }
 
     if (gstinInvalidWarning) {
       setFormError('Please enter a valid 15-character GSTIN (e.g. 27ABCDE1234F1Z5) or leave it blank.');
+      gstinInputRef.current?.focus();
+      gstinInputRef.current?.select();
       return;
     }
 
@@ -1674,6 +1750,27 @@ Thank you for your business!`;
     }
 
     const effectiveDocType = editingTxn ? editingTxn.txn_type : docType;
+
+    // Duplicate active Invoice No. pre-commit guard
+    if (activeDraft.voucherNumber.trim()) {
+      try {
+        const dupRes = await window.api?.checkDuplicateSalesInvoiceNumber?.(
+          activeDraft.voucherNumber.trim(),
+          effectiveDocType,
+          editingTxn?.txn_id
+        );
+        if (dupRes?.isDuplicate) {
+          setFormError(
+            `Duplicate Invoice No: "${activeDraft.voucherNumber.trim()}" already exists. Please use a unique number.`
+          );
+          voucherNumberInputRef.current?.focus();
+          voucherNumberInputRef.current?.select();
+          return;
+        }
+      } catch {
+        // Non-fatal fallback; repo enforces uniqueness
+      }
+    }
     if (
       (effectiveDocType === TXN_TYPE_SALE_INVOICE || effectiveDocType === TXN_TYPE_DELIVERY_CHALLAN) &&
       negativeStockBehavior !== 'allow'
@@ -1786,6 +1883,22 @@ Thank you for your business!`;
         : await createTransaction(payload);
 
       if (savedTxn) {
+        try {
+          const atts = (activeDraft.attachments || []).slice(0, 8).map((att) => ({
+            ...att,
+            persisted: true,
+          }));
+          if (atts.length > 0) {
+            await window.api?.setSetting?.(
+              `sale_invoice_attachments_${savedTxn.txn_id}`,
+              JSON.stringify(atts)
+            );
+          } else if (editingTxn?.txn_id) {
+            await window.api?.setSetting?.(`sale_invoice_attachments_${savedTxn.txn_id}`, '');
+          }
+        } catch {
+          // Non-fatal attachment persistence fallback
+        }
         const savedRef = savedTxn.txn_ref_number_char || activeDraft.voucherNumber || 'Voucher';
         const autoPrint = !editingTxn && Boolean(usePrintStore.getState().config.autoPrintOnSave);
         if (andPrint || autoPrint) {
@@ -1963,6 +2076,7 @@ Thank you for your business!`;
 
                 {isPartyDropdownOpen && (
                   <BillingPartyDropdown
+                    anchorRef={partyContainerRef}
                     parties={parties}
                     query={partySearchQuery}
                     highlightedIndex={partyHighlightIdx}
@@ -1985,6 +2099,7 @@ Thank you for your business!`;
                   GSTIN
                 </label>
                 <input
+                  ref={gstinInputRef}
                   type="text"
                   maxLength={15}
                   value={activeDraft.customerGstin}
@@ -2103,6 +2218,7 @@ Thank you for your business!`;
                   Inv No
                 </label>
                 <input
+                  ref={voucherNumberInputRef}
                   type="text"
                   value={activeDraft.voucherNumber}
                   onChange={(e) =>
@@ -2250,7 +2366,7 @@ Thank you for your business!`;
 
         {/* Row 2: 10-Column Item Entry Table Card (overflow-visible MANDATORY so dropdown never clips!) */}
         <div className="bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 overflow-visible">
-          <div className="overflow-visible max-md:overflow-x-auto">
+          <div className="overflow-x-auto">
             <table
               className="w-full min-w-[1060px] border-collapse text-left text-[12.5px] tabular-nums"
               style={TABULAR_NUMS_STYLE}
@@ -2821,6 +2937,7 @@ Thank you for your business!`;
                 }));
               }}
               enteredAmountText={activeDraft.amountReceived}
+              settlementInputRef={settlementInputRef}
               onChangeEnteredAmount={(val) => {
                 const parsed = parseFloat(val) || 0;
                 const total = calculationResult.finalTotal;
@@ -2896,11 +3013,17 @@ Thank you for your business!`;
 
       <CloseVoucherConfirmModal
         isOpen={showCloseConfirm}
-        title={closeModalTitle}
-        onCancel={() => setShowCloseConfirm(false)}
-        onConfirm={() => {
+        title={pendingCloseTabId ? 'Close Tab' : closeModalTitle}
+        onCancel={() => {
+          setPendingCloseTabId(null);
           setShowCloseConfirm(false);
-          onClose();
+        }}
+        onConfirm={() => {
+          const tabId = pendingCloseTabId;
+          setPendingCloseTabId(null);
+          setShowCloseConfirm(false);
+          if (tabId) closeDraftTabImmediately(tabId);
+          else onClose();
         }}
       />
 

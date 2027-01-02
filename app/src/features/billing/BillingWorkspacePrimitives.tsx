@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Banknote,
   Building2,
@@ -35,7 +36,9 @@ import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
 import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { formatAmountInMeta } from '../../utils/currency';
 import {
+  computeFixedDropdownCoords,
   evaluateQuickCalculatorExpression,
+  FixedDropdownCoords,
   formatFileSizeCompact,
   PaymentModePillKey,
   resolveActivePaymentPillKey,
@@ -56,6 +59,7 @@ export interface BillingAttachmentItem {
   type: string;
   size: number;
   dataUrl?: string;
+  persisted?: boolean;
 }
 
 export interface BillingTabDescriptor {
@@ -326,8 +330,8 @@ export const BillingModeBar: React.FC<BillingModeBarProps> = ({
               </div>
               {[
                 ['F2', 'Search Party'],
-                ['F4', 'Jump to Item Row'],
-                ['F8', 'Toggle Credit / Cash'],
+                ['F4', 'Focus Item Row'],
+                ['F8', `Focus ${rightModeLabel === 'Paid' ? 'Paid' : 'Received'}`],
                 ['Ctrl+S', 'Save Bill'],
                 ['Ctrl+P', 'Save & Print'],
                 ['Ctrl+W', 'Close Form'],
@@ -360,6 +364,7 @@ interface BillingPartyDropdownProps {
   onHoverIndex: (idx: number) => void;
   onSelectParty: (party: Party) => void;
   onAddParty: () => void;
+  anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
 const PARTY_DROPDOWN_ROW_PX = 52;
@@ -374,7 +379,37 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
   onHoverIndex,
   onSelectParty,
   onAddParty,
+  anchorRef,
 }) => {
+  const markerRef = useRef<HTMLSpanElement>(null);
+  const [coords, setCoords] = useState<FixedDropdownCoords | null>(null);
+
+  const updateCoords = useCallback(() => {
+    const el = anchorRef?.current || markerRef.current?.parentElement;
+    if (!el) return;
+    setCoords(
+      computeFixedDropdownCoords(
+        el.getBoundingClientRect(),
+        { width: window.innerWidth, height: window.innerHeight },
+        { desiredWidth: 390, maxHeight: 310, footerClearance: 68 }
+      )
+    );
+  }, [anchorRef]);
+
+  useLayoutEffect(() => {
+    updateCoords();
+  }, [updateCoords, query]);
+
+  useEffect(() => {
+    const onReposition = () => updateCoords();
+    window.addEventListener('resize', onReposition, { passive: true });
+    window.addEventListener('scroll', onReposition, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', onReposition);
+      window.removeEventListener('scroll', onReposition, { capture: true } as EventListenerOptions);
+    };
+  }, [updateCoords]);
+
   const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchPartiesPaged === 'function';
   const pagedParties = useSeamlessPagedQuery<Party>({
     query,
@@ -455,124 +490,143 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
     }
   }, [highlightedIndex, scrollToIndex]);
 
-  return (
-    <div
-      className="absolute left-0 top-full mt-1 z-50 w-[390px] max-w-[90vw] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden flex flex-col max-h-[310px]"
-      onMouseDown={(e) => e.preventDefault()}
-      onMouseMove={() => {
-        inputModeRef.current = 'mouse';
-      }}
-    >
-      <div className="shrink-0 h-[42px] px-3 bg-[#F8FAFC] dark:bg-slate-800 border-b border-[#E2E8F0] dark:border-slate-700 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onMouseDown={(e) => {
-            e.preventDefault();
-            onAddParty();
-          }}
-          className="inline-flex items-center gap-1 rounded-[6px] border border-[#2563EB] bg-white dark:bg-slate-900 px-2.5 py-1 text-[12px] font-semibold text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/40 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-          <span>Add Party</span>
-        </button>
-        <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300">
-          Balance
-        </span>
-      </div>
+  const panel =
+    coords && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            data-testid="billing-party-dropdown-portal"
+            className="fixed z-[9999] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.14)] overflow-hidden flex flex-col"
+            style={{
+              left: `${coords.left}px`,
+              width: `${coords.width}px`,
+              top: coords.top !== undefined ? `${coords.top}px` : undefined,
+              bottom: coords.bottom !== undefined ? `${coords.bottom}px` : undefined,
+              maxHeight: `${coords.maxHeight}px`,
+            }}
+            onMouseDown={(e) => e.preventDefault()}
+            onMouseMove={() => {
+              inputModeRef.current = 'mouse';
+            }}
+          >
+            <div className="shrink-0 h-[42px] px-3 bg-[#F8FAFC] dark:bg-slate-800 border-b border-[#E2E8F0] dark:border-slate-700 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onAddParty();
+                }}
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[#2563EB] bg-white dark:bg-slate-900 px-2.5 py-1 text-[12px] font-semibold text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/40 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Add Party</span>
+              </button>
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300">
+                Balance
+              </span>
+            </div>
 
-      <div
-        ref={scrollRef}
-        onScroll={onScroll}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain relative bg-white dark:bg-slate-900"
-      >
-        {rows.length === 0 ? (
-          <div className="px-4 py-6 text-center text-[12.5px] text-[#64748B] bg-white dark:bg-slate-900 space-y-2">
-            <p>No matching party found.</p>
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onAddParty();
-              }}
-              className="inline-flex items-center gap-1.5 rounded-[7px] border border-[#2563EB] bg-[#EFF6FF] px-3 py-1.5 text-[12px] font-semibold text-[#2563EB]"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add New Party
-            </button>
-          </div>
-        ) : (
-          <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
             <div
-              style={{
-                transform: `translateY(${offsetY}px)`,
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-              }}
-              className="divide-y divide-[#F1F5F9] dark:divide-slate-800"
+              ref={scrollRef}
+              onScroll={onScroll}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain relative bg-white dark:bg-slate-900"
             >
-              {visibleItems.map(({ item: party, index: pIdx }) => {
-                const pid = party.name_id || (party as any).id;
-                const bal = Number(party.amount || 0);
-                const isHighlighted = pIdx === highlightedIndex;
-                const isSelected = pid === selectedPartyId;
-                return (
+              {rows.length === 0 ? (
+                <div className="px-4 py-6 text-center text-[12.5px] text-[#64748B] bg-white dark:bg-slate-900 space-y-2">
+                  <p>No matching party found.</p>
                   <button
-                    key={pid}
                     type="button"
-                    style={{ height: `${PARTY_DROPDOWN_ROW_PX}px` }}
-                    onMouseEnter={() => {
-                      if (inputModeRef.current === 'mouse') onHoverIndex(pIdx);
-                    }}
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      onSelectParty(party);
+                      onAddParty();
                     }}
-                    className={`w-full px-3 flex items-center justify-between gap-2 text-left border-l-2 transition-colors ${
-                      isHighlighted
-                        ? 'bg-[#E5E7EB] dark:bg-slate-700/85 border-l-[#2563EB] text-[#0F172A] dark:text-white'
-                        : isSelected
-                          ? 'bg-[#EFF6FF]/60 dark:bg-blue-950/30 border-l-[#2563EB]/60 text-[#0F172A] dark:text-blue-100'
-                          : 'bg-white dark:bg-slate-900 border-l-transparent hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100'
-                    }`}
+                    className="inline-flex items-center gap-1.5 rounded-[7px] border border-[#2563EB] bg-[#EFF6FF] px-3 py-1.5 text-[12px] font-semibold text-[#2563EB]"
                   >
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-semibold truncate text-[#0F172A] dark:text-slate-100">
-                        <HighlightMatch text={party.full_name} query={query} />
-                      </div>
-                      <div className="text-[10.5px] text-[#64748B] dark:text-slate-400 truncate">
-                        {party.phone_number ? <HighlightMatch text={party.phone_number} query={query} /> : null}
-                        {party.phone_number && party.name_gstin_number ? ' • ' : ''}
-                        {party.name_gstin_number ? <HighlightMatch text={party.name_gstin_number} query={query} /> : null}
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right tabular-nums text-[11.5px] font-semibold" style={TABULAR_NUMS_STYLE}>
-                      {bal > 0 ? (
-                        <span className="text-[#15803D] dark:text-emerald-400">
-                          {currencySymbol}{bal.toLocaleString(currencyLocale, { minimumFractionDigits: 2 })} ↓
-                        </span>
-                      ) : bal < 0 ? (
-                        <span className="text-[#DC2626] dark:text-rose-400">
-                          {currencySymbol}{Math.abs(bal).toLocaleString(currencyLocale, { minimumFractionDigits: 2 })} ↑
-                        </span>
-                      ) : (
-                        <span className="text-[#64748B] font-medium">
-                          {currencySymbol}0.00
-                        </span>
-                      )}
-                    </div>
+                    <Plus className="w-3.5 h-3.5" /> Add New Party
                   </button>
-                );
-              })}
+                </div>
+              ) : (
+                <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
+                  <div
+                    style={{
+                      transform: `translateY(${offsetY}px)`,
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                    }}
+                    className="divide-y divide-[#F1F5F9] dark:divide-slate-800"
+                  >
+                    {visibleItems.map(({ item: party, index: pIdx }) => {
+                      const pid = party.name_id || (party as any).id;
+                      const bal = Number(party.amount || 0);
+                      const isHighlighted = pIdx === highlightedIndex;
+                      const isSelected = pid === selectedPartyId;
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          style={{ height: `${PARTY_DROPDOWN_ROW_PX}px` }}
+                          onMouseEnter={() => {
+                            if (inputModeRef.current === 'mouse') onHoverIndex(pIdx);
+                          }}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            onSelectParty(party);
+                          }}
+                          className={`w-full px-3 flex items-center justify-between gap-2 text-left border-l-2 transition-colors ${
+                            isHighlighted
+                              ? 'bg-[#E5E7EB] dark:bg-slate-700/85 border-l-[#2563EB] text-[#0F172A] dark:text-white'
+                              : isSelected
+                                ? 'bg-[#EFF6FF]/60 dark:bg-blue-950/30 border-l-[#2563EB]/60 text-[#0F172A] dark:text-blue-100'
+                                : 'bg-white dark:bg-slate-900 border-l-transparent hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-[#0F172A] dark:text-slate-100'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[12.5px] font-semibold truncate text-[#0F172A] dark:text-slate-100">
+                              <HighlightMatch text={party.full_name} query={query} />
+                            </div>
+                            <div className="text-[10.5px] text-[#64748B] dark:text-slate-400 truncate">
+                              {party.phone_number ? <HighlightMatch text={party.phone_number} query={query} /> : null}
+                              {party.phone_number && party.name_gstin_number ? ' • ' : ''}
+                              {party.name_gstin_number ? <HighlightMatch text={party.name_gstin_number} query={query} /> : null}
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right tabular-nums text-[11.5px] font-semibold" style={TABULAR_NUMS_STYLE}>
+                            {bal > 0 ? (
+                              <span className="text-[#15803D] dark:text-emerald-400">
+                                {currencySymbol}{bal.toLocaleString(currencyLocale, { minimumFractionDigits: 2 })} ↓
+                              </span>
+                            ) : bal < 0 ? (
+                              <span className="text-[#DC2626] dark:text-rose-400">
+                                {currencySymbol}{Math.abs(bal).toLocaleString(currencyLocale, { minimumFractionDigits: 2 })} ↑
+                              </span>
+                            ) : (
+                              <span className="text-[#64748B] font-medium">
+                                {currencySymbol}0.00
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
-      </div>
 
-      <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-        Showing {rows.length.toLocaleString()} of {totalCount.toLocaleString()} parties • ↑↓ Enter
-      </div>
-    </div>
+            <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+              Showing {rows.length.toLocaleString()} of {totalCount.toLocaleString()} parties • ↑↓ Enter
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <>
+      <span ref={markerRef} className="hidden" aria-hidden="true" />
+      {panel}
+    </>
   );
 };
 
@@ -767,8 +821,13 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
                       <div className="text-[12px] font-semibold text-[#0F172A] dark:text-slate-100 truncate max-w-[125px]">
                         {att.name}
                       </div>
-                      <div className="text-[10.5px] text-[#64748B] tabular-nums">
-                        {formatFileSizeCompact(att.size)}
+                      <div className="flex items-center gap-1.5 text-[10.5px] text-[#64748B] tabular-nums">
+                        <span>{formatFileSizeCompact(att.size)}</span>
+                        {att.persisted === false && (
+                          <span className="px-1 py-0.2 rounded bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] text-[9.5px] font-semibold leading-tight">
+                            Unsaved
+                          </span>
+                        )}
                       </div>
                     </button>
                     {att.dataUrl && (
@@ -859,6 +918,7 @@ interface BillingSummaryCardProps {
   onToggleMarkedAsPaid: (checked: boolean) => void;
   enteredAmountText: string;
   onChangeEnteredAmount: (raw: string) => void;
+  settlementInputRef?: React.RefObject<HTMLInputElement | null>;
   changeToReturn: number;
   balanceDue: number;
   settlementStatus: 'PAID' | 'PARTIAL' | 'UNPAID';
@@ -890,6 +950,7 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
   onToggleMarkedAsPaid,
   enteredAmountText,
   onChangeEnteredAmount,
+  settlementInputRef,
   changeToReturn,
   balanceDue,
   settlementStatus,
@@ -1041,6 +1102,7 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
             {displayMeta.symbol}
           </span>
           <input
+            ref={settlementInputRef}
             type="number"
             step="any"
             min="0"

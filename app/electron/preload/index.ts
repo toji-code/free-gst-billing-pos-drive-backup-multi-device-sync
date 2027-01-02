@@ -97,6 +97,8 @@ contextBridge.exposeInMainWorld('api', {
   getSalesStats: (filter?: any) => ipcRenderer.invoke('sales:stats', filter),
   listPaymentTypes: () => ipcRenderer.invoke('sales:paymentTypes'),
   getNextVoucherNumber: (txnType: number) => ipcRenderer.invoke('sales:nextNumber', txnType),
+  checkDuplicateSalesInvoiceNumber: (refNumber: string, txnType?: number, excludeTxnId?: number) =>
+    ipcRenderer.invoke('sales:checkDuplicateInvoiceNumber', refNumber, txnType, excludeTxnId),
   updateEWayBillDetails: (txnId: number, payload: any) => ipcRenderer.invoke('sales:updateEWayBillDetails', txnId, payload),
   validateEWayBill: (txnId: number) => ipcRenderer.invoke('sales:validateEWayBill', txnId),
   exportEWayBillJson: (txnId: number) => ipcRenderer.invoke('sales:exportEWayBillJson', txnId),

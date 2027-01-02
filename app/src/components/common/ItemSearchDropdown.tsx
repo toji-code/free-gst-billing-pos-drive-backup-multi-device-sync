@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Box, Plus } from 'lucide-react';
 import { Item } from '../../types/item';
 import { cn } from '../ui/button';
@@ -7,6 +8,7 @@ import { scoreSearchMatch } from '../../utils/search-tokenizer';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
 import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
+import { computeFixedDropdownCoords, FixedDropdownCoords } from '../../utils/billing-form-math';
 
 /**
  * 0ms Barcode-Scanner Enter bypass: resolves an exact case-insensitive `item_code` / barcode match
@@ -104,12 +106,15 @@ interface ItemSearchDropdownProps {
   onCreateNewItem: (prefillName: string) => void;
   highlightedIndex?: number;
   onHoverIndex?: (index: number) => void;
+  anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
 const POPUP_GRID_COLS =
   'grid-cols-[minmax(195px,2.3fr)_minmax(64px,0.75fr)_minmax(76px,0.88fr)_minmax(90px,1.02fr)_minmax(68px,0.82fr)_minmax(112px,1.25fr)]';
 
 const ROW_HEIGHT_PX = 52;
+const DESIRED_WIDTH_PX = 680;
+const MAX_HEIGHT_PX = 348;
 
 export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   items,
@@ -119,8 +124,39 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   onCreateNewItem,
   highlightedIndex = -1,
   onHoverIndex,
+  anchorRef,
 }) => {
   useActiveCurrencySymbol();
+  const markerRef = useRef<HTMLSpanElement>(null);
+  const [coords, setCoords] = useState<FixedDropdownCoords | null>(null);
+
+  const updateCoords = useCallback(() => {
+    const targetEl = anchorRef?.current || markerRef.current?.parentElement;
+    if (!targetEl) return;
+    const rect = targetEl.getBoundingClientRect();
+    setCoords(
+      computeFixedDropdownCoords(
+        rect,
+        { width: window.innerWidth, height: window.innerHeight },
+        { desiredWidth: DESIRED_WIDTH_PX, maxHeight: MAX_HEIGHT_PX, footerClearance: 68 }
+      )
+    );
+  }, [anchorRef]);
+
+  useLayoutEffect(() => {
+    updateCoords();
+  }, [updateCoords, query]);
+
+  useEffect(() => {
+    const onScrollOrResize = () => updateCoords();
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    window.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, { capture: true } as EventListenerOptions);
+    };
+  }, [updateCoords]);
+
   const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchItemsPaged === 'function';
   const pagedQuery = useSeamlessPagedQuery<Item>({
     query,
@@ -182,12 +218,10 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
       activeIndex: highlightedIndex,
     });
 
-  // Reset scroll to top on new query
   useEffect(() => {
     resetScroll();
   }, [query, resetScroll]);
 
-  // Smooth keyboard scrolling without stationary mouse stealing focus
   useEffect(() => {
     if (highlightedIndex >= 0 && highlightedIndex !== prevHighlightRef.current) {
       inputModeRef.current = 'keyboard';
@@ -198,219 +232,240 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
 
   const trimmedQuery = query.trim();
 
-  return (
-    <div
-      className="absolute left-0 top-full mt-1 z-50 w-[680px] max-w-[90vw] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden flex flex-col max-h-[348px]"
-      style={{ backgroundColor: undefined, fontVariantNumeric: 'tabular-nums lining-nums' }}
-      onMouseDown={(e) => e.preventDefault()}
-      onMouseMove={() => {
-        inputModeRef.current = 'mouse';
-      }}
-    >
-      {/* Pinned Header Bar (h-42px, + Add Item button replacing count clutter) */}
-      <div
-        className={cn(
-          'shrink-0 h-[42px] grid gap-2 px-3 bg-[#F8FAFC] dark:bg-slate-800 border-b border-[#E2E8F0] dark:border-slate-700 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300 items-center',
-          POPUP_GRID_COLS
-        )}
-      >
-        <div className="flex items-center">
-          <button
-            type="button"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              onCreateNewItem(trimmedQuery);
+  const panel =
+    coords && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            data-testid="item-search-dropdown-portal"
+            className="fixed z-[9999] w-[680px] max-w-[90vw] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.14)] overflow-hidden flex flex-col"
+            style={{
+              left: `${coords.left}px`,
+              width: `${coords.width}px`,
+              top: coords.top !== undefined ? `${coords.top}px` : undefined,
+              bottom: coords.bottom !== undefined ? `${coords.bottom}px` : undefined,
+              maxHeight: `${coords.maxHeight}px`,
+              fontVariantNumeric: 'tabular-nums lining-nums',
             }}
-            className="inline-flex items-center gap-1 rounded-[6px] border border-[#2563EB] bg-white dark:bg-slate-900 px-2.5 py-1 text-[12px] font-semibold normal-case tracking-normal text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/40 transition-colors"
+            onMouseDown={(e) => e.preventDefault()}
+            onMouseMove={() => {
+              inputModeRef.current = 'mouse';
+            }}
           >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Add Item</span>
-          </button>
-        </div>
-        <div className="text-right">MRP</div>
-        <div className="text-right">Sale Price</div>
-        <div className="text-right">Purchase Price</div>
-        <div className="text-right">Stock</div>
-        <div className="pl-2 truncate">Warehouse Name</div>
-      </div>
-
-      {/* Virtualized scroll viewport — strictly opaque surface so lower cards never bleed through */}
-      <div
-        ref={scrollContainerRef}
-        onScroll={onScroll}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain relative bg-white dark:bg-slate-900"
-      >
-        {filtered.length === 0 ? (
-          <div className="px-4 py-7 text-center bg-white dark:bg-slate-900 space-y-2.5">
-            <p className="text-[12.5px] text-[#64748B] dark:text-slate-400">
-              {trimmedQuery
-                ? `No matching items found for "${trimmedQuery}".`
-                : 'No items found in this company catalog.'}
-            </p>
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onCreateNewItem(trimmedQuery);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-[7px] border border-[#2563EB] bg-[#EFF6FF] dark:bg-blue-950/40 px-3 py-1.5 text-[12px] font-semibold text-[#2563EB] dark:text-blue-300 hover:bg-blue-100/80 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>{trimmedQuery ? `Add Item "${trimmedQuery}"` : 'Add New Item'}</span>
-            </button>
-          </div>
-        ) : (
-          <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
+            {/* Pinned Header Bar (h-42px, + Add Item button replacing count clutter) */}
             <div
-              style={{
-                transform: `translateY(${offsetY}px)`,
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-              }}
-              className="divide-y divide-[#F1F5F9] dark:divide-slate-800"
+              className={cn(
+                'shrink-0 h-[42px] grid gap-2 px-3 bg-[#F8FAFC] dark:bg-slate-800 border-b border-[#E2E8F0] dark:border-slate-700 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300 items-center',
+                POPUP_GRID_COLS
+              )}
             >
-              {visibleItems.map(({ item, index: idx }) => {
-                const isHighlighted = idx === highlightedIndex;
-                const stockQty = Number(item.item_stock_quantity || 0);
-                const isNegativeStock = stockQty < 0;
-                const isZeroStock = Math.abs(stockQty) <= 0.0001;
-                const breakdown = item.warehouse_breakdown || [];
-                const nonZeroBreakdown = breakdown.filter((b) => Math.abs(b.quantity) > 0.0001);
-                const warehouseLabel =
-                  nonZeroBreakdown.length > 1
-                    ? nonZeroBreakdown.map((b) => `${b.store_name}: ${b.quantity}`).join(' | ')
-                    : nonZeroBreakdown.length === 1
-                    ? nonZeroBreakdown[0].store_name
-                    : item.godown_name || item.item_location || 'Main Warehouse';
-                const warehouseTooltip =
-                  breakdown.length > 0
-                    ? breakdown
-                        .map(
-                          (b) =>
-                            `${b.store_name}: ${b.quantity} ${item.base_unit_short_name || ''}${
-                              b.rack_bin_location ? ` [${b.rack_bin_location}]` : ''
-                            }`
-                        )
-                        .join('\n')
-                    : warehouseLabel;
-                const sym = getActiveCurrencySymbol();
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onCreateNewItem(trimmedQuery);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-[#2563EB] bg-white dark:bg-slate-900 px-2.5 py-1 text-[12px] font-semibold normal-case tracking-normal text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/40 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Add Item</span>
+                </button>
+              </div>
+              <div className="text-right">MRP</div>
+              <div className="text-right">Sale Price</div>
+              <div className="text-right">Purchase Price</div>
+              <div className="text-right">Stock</div>
+              <div className="pl-2 truncate">Warehouse Name</div>
+            </div>
 
-                return (
+            {/* Virtualized scroll viewport — strictly opaque surface so lower cards never bleed through */}
+            <div
+              ref={scrollContainerRef}
+              onScroll={onScroll}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain relative bg-white dark:bg-slate-900"
+            >
+              {filtered.length === 0 ? (
+                <div className="px-4 py-7 text-center bg-white dark:bg-slate-900 space-y-2.5">
+                  <p className="text-[12.5px] text-[#64748B] dark:text-slate-400">
+                    {trimmedQuery
+                      ? `No matching items found for "${trimmedQuery}".`
+                      : 'No items found in this company catalog.'}
+                  </p>
                   <button
-                    key={item.item_id || item.id}
                     type="button"
-                    style={{ height: `${ROW_HEIGHT_PX}px` }}
-                    onMouseEnter={() => {
-                      if (inputModeRef.current === 'mouse') {
-                        onHoverIndex?.(idx);
-                      }
-                    }}
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      onSelectItem(item);
+                      onCreateNewItem(trimmedQuery);
                     }}
-                    className={cn(
-                      'w-full grid gap-2 px-3 text-left items-center transition-colors text-[12px] rounded-none border-l-2 tabular-nums',
-                      POPUP_GRID_COLS,
-                      isHighlighted
-                        ? 'bg-[#E5E7EB] dark:bg-slate-700/85 border-l-[#2563EB] text-[#0F172A] dark:text-white'
-                        : 'bg-white dark:bg-slate-900 border-l-transparent hover:bg-[#F1F5F9] dark:hover:bg-slate-800/80 text-[#0F172A] dark:text-slate-100'
-                    )}
+                    className="inline-flex items-center gap-1.5 rounded-[7px] border border-[#2563EB] bg-[#EFF6FF] dark:bg-blue-950/40 px-3 py-1.5 text-[12px] font-semibold text-[#2563EB] dark:text-blue-300 hover:bg-blue-100/80 transition-colors"
                   >
-                    {/* 1. Item Name + SKU / HSN Sub-label */}
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Box
-                        className={cn(
-                          'w-4 h-4 shrink-0',
-                          isHighlighted ? 'text-[#1D4ED8] dark:text-blue-300' : 'text-[#2563EB]/75 dark:text-blue-400'
-                        )}
-                      />
-                      <div className="min-w-0">
-                        <div
-                          className="font-semibold truncate leading-tight text-[12.5px] text-[#0F172A] dark:text-slate-100"
-                          title={item.item_name}
-                        >
-                          <HighlightMatch text={item.item_name} query={query} />
-                        </div>
-                        {(item.item_code || item.item_hsn_sac_code) && (
-                          <div className="text-[10.5px] truncate mt-0.5 text-[#64748B] dark:text-slate-400">
-                            {item.item_code ? `SKU: ${item.item_code}` : ''}
-                            {item.item_code && item.item_hsn_sac_code ? ' • ' : ''}
-                            {item.item_hsn_sac_code ? `HSN: ${item.item_hsn_sac_code}` : ''}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* 2. MRP */}
-                    <div className="text-right text-[12px] text-[#475569] dark:text-slate-300 tabular-nums">
-                      {sym}{(item.item_mrp || 0).toFixed(2)}
-                    </div>
-
-                    {/* 3. Sale Price */}
-                    <div
-                      className={cn(
-                        'text-right text-[12px] font-semibold tabular-nums',
-                        mode === 'sale'
-                          ? 'text-[#2563EB] dark:text-blue-400'
-                          : 'text-[#334155] dark:text-slate-200'
-                      )}
-                    >
-                      {sym}{(item.item_sale_unit_price || 0).toFixed(2)}
-                    </div>
-
-                    {/* 4. Purchase Price */}
-                    <div
-                      className={cn(
-                        'text-right text-[12px] tabular-nums',
-                        mode === 'purchase'
-                          ? 'text-[#15803D] dark:text-emerald-400 font-semibold'
-                          : 'text-[#475569] dark:text-slate-300'
-                      )}
-                    >
-                      {sym}{(item.item_purchase_unit_price || 0).toFixed(2)}
-                    </div>
-
-                    {/* 5. Stock */}
-                    <div className="text-right whitespace-nowrap tabular-nums">
-                      {isNegativeStock ? (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-[5px] bg-[#FEF2F2] text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300 text-[11px] font-semibold">
-                          {stockQty} {item.base_unit_short_name || ''}
-                        </span>
-                      ) : isZeroStock ? (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-[5px] bg-[#FFFBEB] text-[#D97706] dark:bg-amber-950/50 dark:text-amber-300 text-[11px] font-semibold">
-                          {stockQty} {item.base_unit_short_name || ''}
-                        </span>
-                      ) : (
-                        <span className="text-[12px] font-semibold text-[#15803D] dark:text-emerald-400">
-                          {stockQty} {item.base_unit_short_name || ''}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* 6. Warehouse Name */}
-                    <div
-                      className="pl-2 text-[11.5px] truncate text-[#64748B] dark:text-slate-400"
-                      title={warehouseTooltip}
-                    >
-                      {warehouseLabel}
-                    </div>
+                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>{trimmedQuery ? `Add Item "${trimmedQuery}"` : 'Add New Item'}</span>
                   </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
+                </div>
+              ) : (
+                <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
+                  <div
+                    style={{
+                      transform: `translateY(${offsetY}px)`,
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                    }}
+                    className="divide-y divide-[#F1F5F9] dark:divide-slate-800"
+                  >
+                    {visibleItems.map(({ item, index: idx }) => {
+                      const isHighlighted = idx === highlightedIndex;
+                      const stockQty = Number(item.item_stock_quantity || 0);
+                      const isNegativeStock = stockQty < 0;
+                      const isZeroStock = Math.abs(stockQty) <= 0.0001;
+                      const breakdown = item.warehouse_breakdown || [];
+                      const nonZeroBreakdown = breakdown.filter((b) => Math.abs(b.quantity) > 0.0001);
+                      const warehouseLabel =
+                        nonZeroBreakdown.length > 1
+                          ? nonZeroBreakdown.map((b) => `${b.store_name}: ${b.quantity}`).join(' | ')
+                          : nonZeroBreakdown.length === 1
+                            ? nonZeroBreakdown[0].store_name
+                            : item.godown_name || item.item_location || 'Main Warehouse';
+                      const warehouseTooltip =
+                        breakdown.length > 0
+                          ? breakdown
+                              .map(
+                                (b) =>
+                                  `${b.store_name}: ${b.quantity} ${item.base_unit_short_name || ''}${
+                                    b.rack_bin_location ? ` [${b.rack_bin_location}]` : ''
+                                  }`
+                              )
+                              .join('\n')
+                          : warehouseLabel;
+                      const sym = getActiveCurrencySymbol();
 
-      {/* Pinned Footer Strip (h-34px) */}
-      <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-        <span>
-          Showing {filtered.length.toLocaleString()} of {totalDisplayCount.toLocaleString()} items • Press ↑↓ to navigate, Enter to select
-        </span>
-      </div>
-    </div>
+                      return (
+                        <button
+                          key={item.item_id || item.id}
+                          type="button"
+                          style={{ height: `${ROW_HEIGHT_PX}px` }}
+                          onMouseEnter={() => {
+                            if (inputModeRef.current === 'mouse') {
+                              onHoverIndex?.(idx);
+                            }
+                          }}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            onSelectItem(item);
+                          }}
+                          className={cn(
+                            'w-full grid gap-2 px-3 text-left items-center transition-colors text-[12px] rounded-none border-l-2 tabular-nums',
+                            POPUP_GRID_COLS,
+                            isHighlighted
+                              ? 'bg-[#E5E7EB] dark:bg-slate-700/85 border-l-[#2563EB] text-[#0F172A] dark:text-white'
+                              : 'bg-white dark:bg-slate-900 border-l-transparent hover:bg-[#F1F5F9] dark:hover:bg-slate-800/80 text-[#0F172A] dark:text-slate-100'
+                          )}
+                        >
+                          {/* 1. Item Name + SKU / HSN Sub-label */}
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Box
+                              className={cn(
+                                'w-4 h-4 shrink-0',
+                                isHighlighted
+                                  ? 'text-[#1D4ED8] dark:text-blue-300'
+                                  : 'text-[#2563EB]/75 dark:text-blue-400'
+                              )}
+                            />
+                            <div className="min-w-0">
+                              <div
+                                className="font-semibold truncate leading-tight text-[12.5px] text-[#0F172A] dark:text-slate-100"
+                                title={item.item_name}
+                              >
+                                <HighlightMatch text={item.item_name} query={query} />
+                              </div>
+                              {(item.item_code || item.item_hsn_sac_code) && (
+                                <div className="text-[10.5px] truncate mt-0.5 text-[#64748B] dark:text-slate-400">
+                                  {item.item_code ? `SKU: ${item.item_code}` : ''}
+                                  {item.item_code && item.item_hsn_sac_code ? ' • ' : ''}
+                                  {item.item_hsn_sac_code ? `HSN: ${item.item_hsn_sac_code}` : ''}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 2. MRP */}
+                          <div className="text-right text-[12px] text-[#475569] dark:text-slate-300 tabular-nums">
+                            {sym}{(item.item_mrp || 0).toFixed(2)}
+                          </div>
+
+                          {/* 3. Sale Price */}
+                          <div
+                            className={cn(
+                              'text-right text-[12px] font-semibold tabular-nums',
+                              mode === 'sale'
+                                ? 'text-[#2563EB] dark:text-blue-400'
+                                : 'text-[#334155] dark:text-slate-200'
+                            )}
+                          >
+                            {sym}{(item.item_sale_unit_price || 0).toFixed(2)}
+                          </div>
+
+                          {/* 4. Purchase Price */}
+                          <div
+                            className={cn(
+                              'text-right text-[12px] tabular-nums',
+                              mode === 'purchase'
+                                ? 'text-[#15803D] dark:text-emerald-400 font-semibold'
+                                : 'text-[#475569] dark:text-slate-300'
+                            )}
+                          >
+                            {sym}{(item.item_purchase_unit_price || 0).toFixed(2)}
+                          </div>
+
+                          {/* 5. Stock */}
+                          <div className="text-right whitespace-nowrap tabular-nums">
+                            {isNegativeStock ? (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-[5px] bg-[#FEF2F2] text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300 text-[11px] font-semibold">
+                                {stockQty} {item.base_unit_short_name || ''}
+                              </span>
+                            ) : isZeroStock ? (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-[5px] bg-[#FFFBEB] text-[#D97706] dark:bg-amber-950/50 dark:text-amber-300 text-[11px] font-semibold">
+                                {stockQty} {item.base_unit_short_name || ''}
+                              </span>
+                            ) : (
+                              <span className="text-[12px] font-semibold text-[#15803D] dark:text-emerald-400">
+                                {stockQty} {item.base_unit_short_name || ''}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* 6. Warehouse Name */}
+                          <div
+                            className="pl-2 text-[11.5px] truncate text-[#64748B] dark:text-slate-400"
+                            title={warehouseTooltip}
+                          >
+                            {warehouseLabel}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Pinned Footer Strip (h-34px) */}
+            <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+              <span>
+                Showing {filtered.length.toLocaleString()} of {totalDisplayCount.toLocaleString()} items • Press ↑↓ to navigate, Enter to select
+              </span>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <>
+      <span ref={markerRef} className="hidden" aria-hidden="true" />
+      {panel}
+    </>
   );
 };

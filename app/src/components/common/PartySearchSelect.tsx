@@ -1,10 +1,12 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { User, Plus, X, ChevronDown, Check } from 'lucide-react';
 import { Party } from '../../types/party';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
 import { invalidateSeamlessSearchCache, useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
+import { computeFixedDropdownCoords, FixedDropdownCoords } from '../../utils/billing-form-math';
 
 interface PartySearchSelectProps {
   parties: Party[];
@@ -32,7 +34,9 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   useActiveCurrencySymbol();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [coords, setCoords] = useState<FixedDropdownCoords | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const inputModeRef = useRef<'keyboard' | 'mouse'>('keyboard');
@@ -41,6 +45,22 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
     if (!selectedPartyId) return null;
     return parties.find((p) => (p.name_id || (p as any).id) === selectedPartyId) || null;
   }, [parties, selectedPartyId]);
+
+  const updateCoords = useCallback(() => {
+    if (!wrapperRef.current) return;
+    const rect = wrapperRef.current.getBoundingClientRect();
+    setCoords(
+      computeFixedDropdownCoords(
+        rect,
+        { width: window.innerWidth, height: window.innerHeight },
+        { desiredWidth: Math.max(380, rect.width), maxHeight: 320, footerClearance: 68 }
+      )
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (isOpen) updateCoords();
+  }, [isOpen, updateCoords]);
 
   useEffect(() => {
     if (selectedParty) {
@@ -51,19 +71,28 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   }, [selectedParty, isOpen]);
 
   useEffect(() => {
+    if (!isOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        wrapperRef.current &&
+        !wrapperRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setIsOpen(false);
-        if (selectedParty) {
-          setQuery(selectedParty.full_name);
-        } else {
-          setQuery('');
-        }
+        setQuery(selectedParty ? selectedParty.full_name : '');
       }
     };
+    const onScrollOrResize = () => updateCoords();
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [selectedParty]);
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    window.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, { capture: true } as EventListenerOptions);
+    };
+  }, [isOpen, selectedParty, updateCoords]);
 
   // Zero hard party cap — off-thread Read-Worker paged query + exclude expense heads (name_type = 4)
   const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchPartiesPaged === 'function';
@@ -226,146 +255,159 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
         )}
       </div>
 
-      {/* Opaque Virtualized Dropdown Menu — Soft Grey #E5E7EB Active Highlight */}
-      {isOpen && (
-        <div
-          className="absolute z-50 left-0 min-w-[360px] max-w-[480px] w-full mt-1 bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden max-h-80 flex flex-col"
-          onMouseMove={() => {
-            inputModeRef.current = 'mouse';
-          }}
-        >
-          {/* Pinned Header + Quick Add Party */}
-          <div className="shrink-0 h-[42px] px-3 border-b border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 flex items-center justify-between gap-2">
-            {onAddNewParty ? (
-              <button
-                type="button"
-                onClick={() => {
-                  invalidateSeamlessSearchCache('parties');
-                  setIsOpen(false);
-                  onAddNewParty();
-                }}
-                className="inline-flex items-center gap-1 rounded-[6px] border border-[#2563EB] bg-white dark:bg-slate-900 px-2.5 py-1 text-[12px] font-semibold text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/40 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Add Party</span>
-              </button>
-            ) : (
-              <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300">
-                Party Name
-              </span>
-            )}
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300">
-              Balance
-            </span>
-          </div>
-
+      {/* Portal-mounted Opaque Virtualized Dropdown Menu — Soft Grey #E5E7EB Active Highlight */}
+      {isOpen &&
+        coords &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            ref={scrollContainerRef}
-            onScroll={onScroll}
-            className="overflow-y-auto overscroll-contain flex-1 min-h-0 relative bg-white dark:bg-slate-900"
+            ref={menuRef}
+            data-testid="party-search-dropdown-portal"
+            className="fixed z-[9999] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.14)] overflow-hidden flex flex-col"
+            style={{
+              left: `${coords.left}px`,
+              width: `${coords.width}px`,
+              top: coords.top !== undefined ? `${coords.top}px` : undefined,
+              bottom: coords.bottom !== undefined ? `${coords.bottom}px` : undefined,
+              maxHeight: `${coords.maxHeight}px`,
+            }}
+            onMouseMove={() => {
+              inputModeRef.current = 'mouse';
+            }}
           >
-            {filteredParties.length === 0 ? (
-              <div className="p-5 text-center text-[12.5px] text-[#64748B] dark:text-slate-400 bg-white dark:bg-slate-900">
-                <p>No parties found matching &quot;{query}&quot;</p>
-                {onAddNewParty && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      invalidateSeamlessSearchCache('parties');
-                      setIsOpen(false);
-                      onAddNewParty();
-                    }}
-                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-[7px] border border-[#2563EB] bg-[#EFF6FF] px-3 py-1.5 text-[12px] font-semibold text-[#2563EB] hover:bg-blue-100/80 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add &quot;{query}&quot; as New Party
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
-                <div
-                  style={{
-                    transform: `translateY(${offsetY}px)`,
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
+            {/* Pinned Header + Quick Add Party */}
+            <div className="shrink-0 h-[42px] px-3 border-b border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 flex items-center justify-between gap-2">
+              {onAddNewParty ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    invalidateSeamlessSearchCache('parties');
+                    setIsOpen(false);
+                    onAddNewParty();
                   }}
-                  className="divide-y divide-[#F1F5F9] dark:divide-slate-800"
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-[#2563EB] bg-white dark:bg-slate-900 px-2.5 py-1 text-[12px] font-semibold text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/40 transition-colors"
                 >
-                  {visibleItems.map(({ item: party, index: pIdx }) => {
-                    const partyId = party.name_id || (party as any).id;
-                    const isSelected = selectedPartyId === partyId;
-                    const isKbActive = kbIdx === pIdx;
-                    const bal = party.amount || 0;
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Add Party</span>
+                </button>
+              ) : (
+                <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300">
+                  Party Name
+                </span>
+              )}
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300">
+                Balance
+              </span>
+            </div>
 
-                    return (
-                      <button
-                        key={partyId}
-                        type="button"
-                        style={{ height: `${PARTY_ROW_HEIGHT_PX}px` }}
-                        onMouseEnter={() => {
-                          if (inputModeRef.current === 'mouse') {
-                            setKbIdx(pIdx);
-                          }
-                        }}
-                        onClick={() => handleSelect(party)}
-                        className={`w-full px-3 text-left flex items-center justify-between transition-colors border-l-2 ${
-                          isKbActive
-                            ? 'bg-[#E5E7EB] dark:bg-slate-700/85 border-l-[#2563EB] text-[#0F172A] dark:text-white'
-                            : isSelected
-                            ? 'bg-[#EFF6FF]/60 dark:bg-blue-950/30 border-l-[#2563EB]/60 text-[#0F172A] dark:text-blue-100 hover:bg-[#F1F5F9]'
-                            : 'bg-white dark:bg-slate-900 border-l-transparent text-[#0F172A] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <div className="min-w-0 pr-3">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="font-semibold text-[12.5px] truncate text-[#0F172A] dark:text-slate-100"
-                              title={party.full_name}
-                            >
-                              {party.full_name}
-                            </span>
-                            {isSelected && (
-                              <Check className="w-3.5 h-3.5 shrink-0 text-[#2563EB]" />
+            <div
+              ref={scrollContainerRef}
+              onScroll={onScroll}
+              className="overflow-y-auto overscroll-contain flex-1 min-h-0 relative bg-white dark:bg-slate-900"
+            >
+              {filteredParties.length === 0 ? (
+                <div className="p-5 text-center text-[12.5px] text-[#64748B] dark:text-slate-400 bg-white dark:bg-slate-900">
+                  <p>No parties found matching &quot;{query}&quot;</p>
+                  {onAddNewParty && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        invalidateSeamlessSearchCache('parties');
+                        setIsOpen(false);
+                        onAddNewParty();
+                      }}
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-[7px] border border-[#2563EB] bg-[#EFF6FF] px-3 py-1.5 text-[12px] font-semibold text-[#2563EB] hover:bg-blue-100/80 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add &quot;{query}&quot; as New Party
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
+                  <div
+                    style={{
+                      transform: `translateY(${offsetY}px)`,
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                    }}
+                    className="divide-y divide-[#F1F5F9] dark:divide-slate-800"
+                  >
+                    {visibleItems.map(({ item: party, index: pIdx }) => {
+                      const partyId = party.name_id || (party as any).id;
+                      const isSelected = selectedPartyId === partyId;
+                      const isKbActive = kbIdx === pIdx;
+                      const bal = party.amount || 0;
+
+                      return (
+                        <button
+                          key={partyId}
+                          type="button"
+                          style={{ height: `${PARTY_ROW_HEIGHT_PX}px` }}
+                          onMouseEnter={() => {
+                            if (inputModeRef.current === 'mouse') {
+                              setKbIdx(pIdx);
+                            }
+                          }}
+                          onClick={() => handleSelect(party)}
+                          className={`w-full px-3 text-left flex items-center justify-between transition-colors border-l-2 ${
+                            isKbActive
+                              ? 'bg-[#E5E7EB] dark:bg-slate-700/85 border-l-[#2563EB] text-[#0F172A] dark:text-white'
+                              : isSelected
+                                ? 'bg-[#EFF6FF]/60 dark:bg-blue-950/30 border-l-[#2563EB]/60 text-[#0F172A] dark:text-blue-100 hover:bg-[#F1F5F9]'
+                                : 'bg-white dark:bg-slate-900 border-l-transparent text-[#0F172A] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="min-w-0 pr-3">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="font-semibold text-[12.5px] truncate text-[#0F172A] dark:text-slate-100"
+                                title={party.full_name}
+                              >
+                                {party.full_name}
+                              </span>
+                              {isSelected && (
+                                <Check className="w-3.5 h-3.5 shrink-0 text-[#2563EB]" />
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3 text-[10.5px] mt-0.5 truncate text-[#64748B] dark:text-slate-400">
+                              {party.phone_number && <span>Ph: {party.phone_number}</span>}
+                              {party.name_gstin_number && <span>GST: {party.name_gstin_number}</span>}
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0 tabular-nums">
+                            {bal > 0 ? (
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-[5px] text-[#15803D] bg-[#ECFDF5] dark:bg-emerald-950/40 dark:text-emerald-300 border border-[#BBF7D0] dark:border-emerald-800 tabular-nums">
+                                {getActiveCurrencySymbol()}{bal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↓
+                              </span>
+                            ) : bal < 0 ? (
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-[5px] text-[#DC2626] bg-[#FEF2F2] dark:bg-rose-950/40 dark:text-rose-300 border border-[#FECACA] dark:border-rose-800 tabular-nums">
+                                {getActiveCurrencySymbol()}{Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↑
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-medium tabular-nums text-[#64748B] dark:text-slate-400">
+                                {getActiveCurrencySymbol()}0.00
+                              </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-3 text-[10.5px] mt-0.5 truncate text-[#64748B] dark:text-slate-400">
-                            {party.phone_number && <span>Ph: {party.phone_number}</span>}
-                            {party.name_gstin_number && <span>GST: {party.name_gstin_number}</span>}
-                          </div>
-                        </div>
-
-                        <div className="text-right shrink-0 tabular-nums">
-                          {bal > 0 ? (
-                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-[5px] text-[#15803D] bg-[#ECFDF5] dark:bg-emerald-950/40 dark:text-emerald-300 border border-[#BBF7D0] dark:border-emerald-800 tabular-nums">
-                              {getActiveCurrencySymbol()}{bal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↓
-                            </span>
-                          ) : bal < 0 ? (
-                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-[5px] text-[#DC2626] bg-[#FEF2F2] dark:bg-rose-950/40 dark:text-rose-300 border border-[#FECACA] dark:border-rose-800 tabular-nums">
-                              {getActiveCurrencySymbol()}{Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↑
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-medium tabular-nums text-[#64748B] dark:text-slate-400">
-                              {getActiveCurrencySymbol()}0.00
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
 
-          <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-            <span>
-              Showing {filteredParties.length.toLocaleString()} of {totalPartiesCount.toLocaleString()} parties • ↑↓ Enter
-            </span>
-          </div>
-        </div>
-      )}
+            <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+              <span>
+                Showing {filteredParties.length.toLocaleString()} of {totalPartiesCount.toLocaleString()} parties • ↑↓ Enter
+              </span>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

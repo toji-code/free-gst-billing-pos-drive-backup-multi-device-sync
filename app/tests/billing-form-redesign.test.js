@@ -249,12 +249,266 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(primitivesSrc.includes('Change to Return'), true, 'Missing Change to Return badge');
   assert.equal(primitivesSrc.includes('h-[60px]'), true, 'Sticky bottom bar must be 60px');
 
-  // ItemSearchDropdown opaque soft-grey #E5E7EB spec
+  // ItemSearchDropdown opaque soft-grey #E5E7EB spec + portal layering
   assert.equal(itemDropSrc.includes('bg-[#E5E7EB]'), true);
   assert.equal(itemDropSrc.includes('border-l-[#2563EB]'), true);
   assert.equal(itemDropSrc.includes('Add Item'), true);
-  assert.equal(itemDropSrc.includes('z-50'), true);
+  assert.equal(itemDropSrc.includes('createPortal('), true);
+  assert.equal(itemDropSrc.includes('z-[9999]'), true);
+  assert.equal(itemDropSrc.includes('computeFixedDropdownCoords'), true);
   assert.equal(itemDropSrc.includes('bg-white'), true);
   assert.equal(itemDropSrc.includes('w-[680px]'), true);
   assert.equal(itemDropSrc.includes('Item Name ('), false, 'Dropdown header must not show old count clutter');
+
+  // Fixes 1-6 contracts across Sale, Purchase, PartySearchSelect, Primitives & Print templates
+  const partyDropSrc = read('src/components/common/PartySearchSelect.tsx');
+  const printIndexSrc = read('src/services/print-templates/index.ts');
+  const printSharedSrc = read('src/services/print-templates/regular/shared.ts');
+  const printStatSrc = read('src/services/print-templates/regular/statutory.ts');
+
+  assert.equal(partyDropSrc.includes('createPortal('), true);
+  assert.equal(partyDropSrc.includes('z-[9999]'), true);
+  assert.equal(partyDropSrc.includes('computeFixedDropdownCoords'), true);
+  assert.equal(primitivesSrc.includes('createPortal('), true);
+  assert.equal(primitivesSrc.includes('Unsaved'), true);
+  assert.equal(primitivesSrc.includes('settlementInputRef'), true);
+
+  assert.equal(saleSrc.includes('sale_invoice_attachments_'), true);
+  assert.equal(saleSrc.includes('checkDuplicateSalesInvoiceNumber'), true);
+  assert.equal(saleSrc.includes('inferSavedAutoRoundOff'), true);
+  assert.equal(saleSrc.includes('gstinInputRef'), true);
+  assert.equal(saleSrc.includes('voucherNumberInputRef'), true);
+  assert.equal(saleSrc.includes('settlementInputRef'), true);
+  assert.equal(saleSrc.includes('pendingCloseTabId'), true);
+  assert.equal(saleSrc.includes('overflow-x-auto'), true);
+  assert.equal(saleSrc.includes("e.key === 'F2'"), true);
+  assert.equal(saleSrc.includes("e.key === 'F4'"), true);
+  assert.equal(saleSrc.includes("e.key === 'F8'"), true);
+
+  assert.equal(purchaseSrc.includes('purchase_bill_attachments_'), true);
+  assert.equal(purchaseSrc.includes('checkDuplicatePurchaseBillNumber'), true);
+  assert.equal(purchaseSrc.includes('inferSavedAutoRoundOff'), true);
+  assert.equal(purchaseSrc.includes('gstinInputRef'), true);
+  assert.equal(purchaseSrc.includes('billNumberInputRef'), true);
+  assert.equal(purchaseSrc.includes('settlementInputRef'), true);
+  assert.equal(purchaseSrc.includes('pendingCloseTabId'), true);
+  assert.equal(purchaseSrc.includes('overflow-x-auto'), true);
+  assert.equal(purchaseSrc.includes("e.key === 'F2'"), true);
+  assert.equal(purchaseSrc.includes("e.key === 'F4'"), true);
+  assert.equal(purchaseSrc.includes("e.key === 'F8'"), true);
+
+  assert.equal(printIndexSrc.includes('freeQty:'), true);
+  assert.equal(printSharedSrc.includes('Free'), true);
+  assert.equal(printStatSrc.includes('Free'), true);
+});
+
+test('Portal dropdown upward-flip math, edit-mode roundOff inference & attachment validation', () => {
+  const { mod, cleanup } = loadTranspiledMathModule();
+  try {
+    // 1280x720 laptop: top row opens downward
+    const row1 = mod.computeFixedDropdownCoords(
+      { top: 240, bottom: 280, left: 80 },
+      { width: 1280, height: 720 },
+      { desiredWidth: 680, maxHeight: 348, footerClearance: 68 }
+    );
+    assert.equal(row1.openUpward, false);
+    assert.equal(row1.top, 284);
+    assert.equal(row1.left, 80);
+
+    // Trailing row near 60px sticky footer auto-flips upward
+    const row15 = mod.computeFixedDropdownCoords(
+      { top: 610, bottom: 648, left: 1000 },
+      { width: 1280, height: 720 },
+      { desiredWidth: 680, maxHeight: 348, footerClearance: 68 }
+    );
+    assert.equal(row15.openUpward, true);
+    assert.ok(row15.bottom >= 72);
+    assert.ok(row15.left + row15.width <= 1280 - 8);
+
+    // Saved Round Off inference preserves exact saved state (never forces ON)
+    assert.equal(mod.inferSavedAutoRoundOff(0, 100.4), false);
+    assert.equal(mod.inferSavedAutoRoundOff(0, 100), false);
+    assert.equal(mod.inferSavedAutoRoundOff(0.4, 101), true);
+    assert.equal(mod.inferSavedAutoRoundOff(-0.2, 100), true);
+
+    // Attachment validation (<=10 MB & allowed file types)
+    assert.equal(mod.validateAttachmentFile({ name: 'PO_Scan.pdf', type: 'application/pdf', size: 420000 }).ok, true);
+    assert.equal(mod.validateAttachmentFile({ name: 'Challan.jpg', type: 'image/jpeg', size: 1200000 }).ok, true);
+    assert.equal(mod.validateAttachmentFile({ name: 'huge.pdf', type: 'application/pdf', size: 11 * 1024 * 1024 }).ok, false);
+    assert.equal(mod.validateAttachmentFile({ name: 'bad.exe', type: 'application/octet-stream', size: 1024 }).ok, false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('Real SQLite Free Qty stock round-trip (Sale 20 -> 13 -> 15 -> 20, Purchase 20 -> 33 -> 20) & duplicate Sale inv check', async () => {
+  const { openDatabase, closeActiveDatabase } = require('../dist-electron/electron/db/connection');
+  const { MigrationRunner } = require('../dist-electron/electron/db/migrations/runner');
+  const { SalesRepository } = require('../dist-electron/electron/db/repositories/sales.repo');
+  const { PurchaseRepository } = require('../dist-electron/electron/db/repositories/purchase.repo');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-free-qty-rt-'));
+  try {
+    const dbPath = path.join(dir, 'freeqty.sqlite');
+    const conn = await openDatabase(dbPath);
+    new MigrationRunner(conn).runMigrations();
+
+    conn.prepare(`
+      INSERT OR REPLACE INTO kb_firms (firm_id, firm_name, firm_state)
+      VALUES (1, 'TEST SHOP', '29-Karnataka')
+    `).run();
+
+    const partyId = Number(
+      conn.prepare(`INSERT INTO kb_names (full_name, phone_number, name_type, name_is_active, amount) VALUES ('Real Customer', '9800000001', 1, 1, 0)`).run().lastInsertRowid
+    );
+    const supplierId = Number(
+      conn.prepare(`INSERT INTO kb_names (full_name, phone_number, name_type, name_is_active, amount) VALUES ('Real Supplier', '9800000002', 2, 1, 0)`).run().lastInsertRowid
+    );
+    const itemId = Number(
+      conn.prepare(`
+        INSERT INTO kb_items (item_name, item_type, item_code, item_hsn_sac_code, item_sale_unit_price, item_purchase_unit_price, item_stock_quantity, item_mrp, item_is_active)
+        VALUES ('Widget Incl 18', 1, 'WDG-18', '8471', 100, 60, 20, 120, 1)
+      `).run().lastInsertRowid
+    );
+    conn.prepare(`
+      INSERT OR IGNORE INTO stores (store_id, store_code, store_name, is_default, is_active)
+      VALUES (1, 'MAIN', 'Main Warehouse / Store', 1, 1)
+    `).run();
+    conn.prepare(`
+      INSERT OR REPLACE INTO store_stock (store_id, item_id, quantity)
+      VALUES (1, ?, 20)
+    `).run(itemId);
+
+    const readStock = () => Number(conn.prepare('SELECT item_stock_quantity FROM kb_items WHERE item_id = ?').get(itemId).item_stock_quantity);
+    assert.equal(readStock(), 20);
+
+    const salesRepo = new SalesRepository(conn);
+    const purchaseRepo = new PurchaseRepository(conn);
+
+    // 1) Create Sale: qty = 5, freeQty = 2 @ ₹100 Incl. 18% GST -> stock 20 -> 13, total = ₹500.00
+    const sale = salesRepo.createSalesTransaction({
+      txn_type: 1,
+      txn_sub_type: 1,
+      txn_ref_number_char: 'INV-FQ-001',
+      txn_name_id: partyId,
+      customer_name: 'Real Customer',
+      txn_date: '2027-01-02',
+      txn_place_of_supply: '29-Karnataka',
+      txn_payment_type_id: 1,
+      amount_received: 500,
+      auto_round_off: true,
+      store_id: 1,
+      line_items: [
+        {
+          item_id: itemId,
+          item_name: 'Widget Incl 18',
+          quantity: 5,
+          lineitem_free_quantity: 2,
+          priceperunit: 100,
+          discount_percent: 0,
+          discount_amount: 0,
+          tax_rate: 18,
+          lineitem_tax_id: 1,
+          lineitem_tax_type: 2,
+          unit_name: 'PCS',
+        },
+      ],
+    });
+    const afterSaleCreate = readStock();
+    assert.equal(sale.line_items[0].lineitem_free_quantity, 2);
+    assert.equal(sale.txn_total_amount, 500);
+    assert.equal(Number((sale.line_items[0].lineitem_taxable_amount + sale.line_items[0].lineitem_tax_amount).toFixed(2)), 500);
+    assert.equal(afterSaleCreate, 13);
+
+    // Duplicate active Sale invoice check
+    assert.equal(salesRepo.checkDuplicateInvoiceNumber('INV-FQ-001', 1).isDuplicate, true);
+    assert.equal(salesRepo.checkDuplicateInvoiceNumber('INV-FQ-001', 1, sale.txn_id).isDuplicate, false);
+
+    // 2) Update Sale: qty = 4, freeQty = 1 -> reverses 7, deducts 5 -> stock 15
+    salesRepo.updateSalesTransaction(sale.txn_id, {
+      txn_type: 1,
+      txn_sub_type: 1,
+      txn_ref_number_char: 'INV-FQ-001',
+      txn_name_id: partyId,
+      customer_name: 'Real Customer',
+      txn_date: '2027-01-02',
+      txn_place_of_supply: '29-Karnataka',
+      txn_payment_type_id: 1,
+      amount_received: 400,
+      auto_round_off: true,
+      store_id: 1,
+      line_items: [
+        {
+          item_id: itemId,
+          item_name: 'Widget Incl 18',
+          quantity: 4,
+          lineitem_free_quantity: 1,
+          priceperunit: 100,
+          discount_percent: 0,
+          discount_amount: 0,
+          tax_rate: 18,
+          lineitem_tax_id: 1,
+          lineitem_tax_type: 2,
+          unit_name: 'PCS',
+        },
+      ],
+    });
+    const afterSaleUpdate = readStock();
+    assert.equal(afterSaleUpdate, 15);
+
+    // 3) Cancel Sale -> restores all 5 -> stock back to 20, duplicate check now false
+    assert.equal(salesRepo.cancelSalesTransaction(sale.txn_id), true);
+    const afterSaleCancel = readStock();
+    assert.equal(afterSaleCancel, 20);
+    assert.equal(salesRepo.checkDuplicateInvoiceNumber('INV-FQ-001', 1).isDuplicate, false);
+
+    // 4) Create Purchase: qty = 10, freeQty = 3 -> stock 20 -> 33, total = ₹600.00
+    const purchase = purchaseRepo.createPurchaseTransaction({
+      txn_type: 2,
+      txn_name_id: supplierId,
+      supplier_name: 'Real Supplier',
+      supplier_invoice_number: 'SB-FQ-001',
+      txn_date: '2027-01-02',
+      txn_place_of_supply: '29-Karnataka',
+      txn_payment_type_id: 1,
+      amount_paid: 600,
+      auto_round_off: true,
+      store_id: 1,
+      line_items: [
+        {
+          item_id: itemId,
+          item_name: 'Widget Incl 18',
+          quantity: 10,
+          lineitem_free_quantity: 3,
+          priceperunit: 60,
+          discount_percent: 0,
+          discount_amount: 0,
+          tax_rate: 18,
+          lineitem_tax_id: 1,
+          lineitem_tax_type: 2,
+          unit_name: 'PCS',
+        },
+      ],
+    });
+    const afterPurCreate = readStock();
+    assert.equal(purchase.line_items[0].lineitem_free_quantity, 3);
+    assert.equal(purchase.txn_total_amount, 600);
+    assert.equal(afterPurCreate, 33);
+
+    // 5) Cancel Purchase -> restores all 13 -> stock back to 20
+    assert.equal(purchaseRepo.cancelPurchaseTransaction(purchase.txn_id), true);
+    const afterPurCancel = readStock();
+    assert.equal(afterPurCancel, 20);
+
+    console.log(
+      `[SQLiteFreeQty] Sale: 20 -> ${afterSaleCreate} -> ${afterSaleUpdate} (edit) -> ${afterSaleCancel} (cancel), total=₹${sale.txn_total_amount.toFixed(2)} | Purchase: 20 -> ${afterPurCreate} -> ${afterPurCancel} (cancel)`
+    );
+  } finally {
+    try {
+      closeActiveDatabase();
+    } catch {
+      // ignore
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

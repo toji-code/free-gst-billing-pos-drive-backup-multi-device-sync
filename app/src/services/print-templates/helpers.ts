@@ -223,6 +223,7 @@ export interface NormalizedTemplateLineItem {
   batch: string;
   imageUrl: string;
   qty: number;
+  freeQty?: number;
   unit: string;
   mrp: number;
   rate: number;

@@ -568,7 +568,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
         <td style="${td}overflow-wrap:anywhere;word-break:break-word;"><b>${escapeHtml(it.name)}</b>${itemMrpSubHtml(doc, it) ? `<div>${itemMrpSubHtml(doc, it)}</div>` : ''}</td>
         ${f.showHsn ? `<td class="ctr" style="${td}white-space:nowrap;">${escapeHtml(it.hsn)}</td>` : ''}
         <td class="ctr" style="${td}">${f.showUnit ? escapeHtml(it.unit) : ''}</td>
-        <td class="num" style="${td}">${it.qty}</td>
+        <td class="num" style="${td}">${it.qty}${(it.freeQty || 0) > 0 ? `<div style="font-size:0.85em;color:#475569;font-weight:600;white-space:nowrap;">+${it.freeQty} Free</div>` : ''}</td>
         <td class="num" style="${td}">${num(doc, unitP)}</td>
         <td class="num" style="${td}">${num(doc, gross)}</td>
         ${f.showDiscount ? `<td class="num" style="${td}">${it.discountAmt > 0 ? num(doc, it.discountAmt) : ''}</td>` : ''}
