@@ -711,7 +711,7 @@ export function buildDeterministicPrintHtml(
     const canonicalTpl = normalizeTemplateId(isThermal ? thermalTpl : regularTpl, mode);
     const accent = resolveTemplateAccent(canonicalTpl, config, mode);
     if (!isThermal && selectedCopies && selectedCopies.length > 0) {
-      return renderMultiCopyRegularHtml(canonicalTpl, normDoc, selectedCopies, accent);
+      return renderMultiCopyRegularHtml(canonicalTpl, normDoc, selectedCopies, accent, { forceShowCopyLabel: true });
     }
     return renderTemplateHtml(mode, canonicalTpl, normDoc, accent);
   }

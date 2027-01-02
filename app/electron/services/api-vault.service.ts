@@ -174,6 +174,48 @@ export function maskSecret(value?: string): string {
   return `••••${s.slice(-4)}`;
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const BLOCKED_METADATA_HOSTS = new Set(['169.254.169.254', 'metadata.google.internal', 'metadata.goog']);
+
+/**
+ * Validates and normalizes an external API Base URL:
+ * - Rejects non-HTTP(S) schemes (`file://`, `javascript:`, `ftp://`, etc.) and malformed URLs.
+ * - Blocks cloud metadata SSRF targets (`169.254.169.254`).
+ * - Requires `https://` for remote hosts; permits `http://` only for loopback hosts (`localhost`, `127.0.0.1`, `::1`).
+ * - Strips trailing slashes cleanly and ensures local Ollama URLs end with `/v1`.
+ */
+export function validateAndNormalizeBaseUrl(
+  rawUrl: string,
+  opts?: { allowEmpty?: boolean; ensureOllamaV1?: boolean }
+): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) {
+    if (opts?.allowEmpty) return '';
+    throw new Error('API Base URL cannot be empty.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid API Base URL: "${trimmed}". Expected https://...`);
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`Blocked unsupported URL scheme "${parsed.protocol}". Only https:// (or loopback http://) is allowed.`);
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (BLOCKED_METADATA_HOSTS.has(host) || host.startsWith('169.254.')) {
+    throw new Error(`Blocked disallowed metadata host "${host}" in API Base URL.`);
+  }
+  if (parsed.protocol === 'http:' && !LOOPBACK_HOSTS.has(host)) {
+    throw new Error(`Insecure http:// URL rejected for remote host "${host}". Use https:// (http:// is allowed only for localhost / 127.0.0.1).`);
+  }
+  let normalized = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+  if (opts?.ensureOllamaV1 && !normalized.endsWith('/v1')) {
+    normalized = `${normalized}/v1`;
+  }
+  return normalized;
+}
+
 export function createDefaultInternalConfig(): ApiVaultInternalConfig {
   return {
     ewayBillApi: {
@@ -305,9 +347,18 @@ export class ApiVaultService {
       updatedAt: new Date().toISOString(),
       ciphertext: this.cipher.encryptString(serialized),
     };
-    const tmpPath = `${this.vaultPath}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(envelope, null, 2), { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmpPath, this.vaultPath);
+    const tmpPath = `${this.vaultPath}.tmp.${process.pid}`;
+    try {
+      fs.writeFileSync(tmpPath, JSON.stringify(envelope, null, 2), { encoding: 'utf8', mode: 0o600 });
+      fs.renameSync(tmpPath, this.vaultPath);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore cleanup error
+      }
+      throw err;
+    }
     try {
       fs.chmodSync(this.vaultPath, 0o600);
     } catch {
@@ -410,12 +461,13 @@ export class ApiVaultService {
         ? input.environment
         : prev.environment;
 
-    const nextBaseUrl =
+    const rawNextBaseUrl =
       typeof input.baseUrl === 'string'
         ? input.baseUrl.trim()
         : prev.provider !== provider || prev.environment !== environment
           ? DEFAULT_EWB_BASE_URLS[provider][environment]
           : prev.baseUrl;
+    const nextBaseUrl = validateAndNormalizeBaseUrl(rawNextBaseUrl, { allowEmpty: true });
 
     const next: ApiVaultInternalConfig = {
       ...current.config,
@@ -483,13 +535,22 @@ export class ApiVaultService {
       ? Math.max(1, Math.min(8, Math.round(Number(rawSteps))))
       : 5;
 
+    const rawChatBaseUrl =
+      typeof input.baseUrl === 'string'
+        ? input.baseUrl.trim()
+        : prev.baseUrl || DEFAULT_CHATBOT_BASE_URLS[provider];
+    const normalizedChatBaseUrl = validateAndNormalizeBaseUrl(rawChatBaseUrl, {
+      allowEmpty: true,
+      ensureOllamaV1: provider === 'ollama',
+    });
+
     const next: ApiVaultInternalConfig = {
       ...current.config,
       aiChatbot: {
         enabled: typeof input.enabled === 'boolean' ? input.enabled : prev.enabled,
         provider,
         model: typeof input.model === 'string' && input.model.trim() ? input.model.trim() : prev.model || DEFAULT_CHATBOT_MODELS[provider],
-        baseUrl: typeof input.baseUrl === 'string' ? input.baseUrl.trim() : prev.baseUrl || DEFAULT_CHATBOT_BASE_URLS[provider],
+        baseUrl: normalizedChatBaseUrl,
         apiKey:
           typeof input.apiKey === 'string' &&
           input.apiKey.trim() !== '' &&

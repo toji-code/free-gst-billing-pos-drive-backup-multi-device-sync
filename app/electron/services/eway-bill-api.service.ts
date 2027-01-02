@@ -10,7 +10,11 @@
  *    an active 12-digit `txn_eway_bill_number`.
  * 5. Local `validateForEWayBill()` pre-flight runs BEFORE any outbound HTTP call.
  */
-import { ApiVaultService, EWayBillApiInternalConfig } from './api-vault.service';
+import {
+  ApiVaultService,
+  EWayBillApiInternalConfig,
+  validateAndNormalizeBaseUrl,
+} from './api-vault.service';
 import { buildNicEWayBillEntry, validateForEWayBill } from './eway-bill.service';
 
 interface CachedToken {
@@ -31,7 +35,7 @@ export interface EWayBillApiTestResult {
 
 export interface LiveEWayBillGenerateResult {
   success: boolean;
-  code?: 'DISABLED' | 'VAULT_LOCKED' | 'ALREADY_EXISTS' | 'IN_FLIGHT' | 'VALIDATION_FAILED' | 'API_ERROR' | 'NETWORK_ERROR';
+  code?: 'DISABLED' | 'VAULT_LOCKED' | 'GSTIN_MISMATCH' | 'ALREADY_EXISTS' | 'IN_FLIGHT' | 'VALIDATION_FAILED' | 'API_ERROR' | 'NETWORK_ERROR';
   ewayBillNo?: string;
   ewayBillDate?: string;
   validUpto?: string;
@@ -42,7 +46,7 @@ export interface LiveEWayBillGenerateResult {
 
 export interface LiveEWayBillCancelResult {
   success: boolean;
-  code?: 'DISABLED' | 'VAULT_LOCKED' | 'VALIDATION_FAILED' | 'API_ERROR' | 'NETWORK_ERROR';
+  code?: 'DISABLED' | 'VAULT_LOCKED' | 'GSTIN_MISMATCH' | 'VALIDATION_FAILED' | 'API_ERROR' | 'NETWORK_ERROR';
   message?: string;
   error?: string;
 }
@@ -65,13 +69,34 @@ async function fetchWithTimeout(
   }
 }
 
-function translateHttpError(status: number, bodyText: string): string {
+function translateHttpError(status: number, bodyText: string, isJson: boolean): string {
+  if (!isJson && /<html|<!doctype/i.test(bodyText)) {
+    return `GSP / NIC returned HTTP ${status} (non-JSON response). Please try again later or use Export NIC JSON.`;
+  }
   const snippet = bodyText.slice(0, 180).replace(/\s+/g, ' ').trim();
   if (status === 401) return 'Authentication failed (401). Check your GSP Client ID, Client Secret, Username, or Password.';
   if (status === 403) return 'Access denied (403). Confirm your GSP account is enabled for this GSTIN and environment.';
   if (status === 429) return 'Rate limit exceeded (429). Wait a moment and retry.';
   if (status >= 500) return `GSP / NIC server error (${status}). Please try again later or use Export NIC JSON.`;
   return snippet ? `GSP API error (${status}): ${snippet}` : `GSP API error (${status}).`;
+}
+
+function parseJsonSafe(raw: string): { ok: boolean; data: any } {
+  if (!raw) return { ok: true, data: null };
+  try {
+    return { ok: true, data: JSON.parse(raw) };
+  } catch {
+    return { ok: false, data: null };
+  }
+}
+
+function checkCompanyGstinMatch(configGstin: string, companyGstin: unknown): string | null {
+  const apiG = String(configGstin || '').trim().toUpperCase();
+  const compG = String(companyGstin || '').trim().toUpperCase();
+  if (apiG && compG && apiG !== compG) {
+    return `Active company GSTIN (${compG}) does not match API Settings GSTIN (${apiG}). Update your GSP GSTIN in Settings → API Settings before filing a live E-Way Bill.`;
+  }
+  return null;
 }
 
 function isTokenExpiredPayload(status: number, data: any): boolean {
@@ -164,7 +189,7 @@ export class EWayBillApiService {
       return cached;
     }
 
-    const base = cfg.baseUrl.replace(/\/+$/, '');
+    const base = validateAndNormalizeBaseUrl(cfg.baseUrl);
     const authUrl = `${base}/authenticate`;
     const res = await fetchWithTimeout(
       this.fetchImpl,
@@ -183,15 +208,14 @@ export class EWayBillApiService {
     );
 
     const text = await res.text();
-    let data: any = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = null;
-    }
+    const parsed = parseJsonSafe(text);
+    const data = parsed.data;
 
     if (!res.ok) {
-      throw new Error(translateHttpError(res.status, text));
+      throw new Error(translateHttpError(res.status, text, parsed.ok));
+    }
+    if (!parsed.ok) {
+      throw new Error(`GSP / NIC returned HTTP ${res.status} (non-JSON response).`);
     }
 
     const token = String(
@@ -275,6 +299,11 @@ export class EWayBillApiService {
       };
     }
 
+    const gstinMismatch = checkCompanyGstinMatch(cfgRes.config.gstin, params.company?.firm_gstin_number);
+    if (gstinMismatch) {
+      return { success: false, code: 'GSTIN_MISMATCH', error: gstinMismatch };
+    }
+
     // Run strict local validation BEFORE spending an API call
     const validation = validateForEWayBill(params.invoice, params.company, params.party);
     if (!validation.valid) {
@@ -288,7 +317,7 @@ export class EWayBillApiService {
 
     const entry = buildNicEWayBillEntry(params.invoice, params.company, params.party);
     const cfg = cfgRes.config;
-    const base = cfg.baseUrl.replace(/\/+$/, '');
+    const base = validateAndNormalizeBaseUrl(cfg.baseUrl);
     const generateUrl = `${base}/genewaybill`;
 
     this.inFlightTxnIds.add(txnId);
@@ -306,13 +335,8 @@ export class EWayBillApiService {
           this.timeoutMs
         );
         const text = await res.text();
-        let data: any = null;
-        try {
-          data = text ? JSON.parse(text) : null;
-        } catch {
-          data = null;
-        }
-        return { res, text, data };
+        const parsed = parseJsonSafe(text);
+        return { res, text, data: parsed.data, isJson: parsed.ok };
       };
 
       let attempt = await execute(false);
@@ -326,7 +350,15 @@ export class EWayBillApiService {
           success: false,
           code: 'API_ERROR',
           environment: cfg.environment,
-          error: translateHttpError(attempt.res.status, attempt.text),
+          error: translateHttpError(attempt.res.status, attempt.text, attempt.isJson),
+        };
+      }
+      if (!attempt.isJson) {
+        return {
+          success: false,
+          code: 'API_ERROR',
+          environment: cfg.environment,
+          error: `GSP / NIC returned HTTP ${attempt.res.status} (non-JSON response).`,
         };
       }
 
@@ -373,6 +405,7 @@ export class EWayBillApiService {
   public async cancelLiveEWayBill(params: {
     txnId: number;
     ewayBillNo: string;
+    companyGstin?: string;
     cancelRsnCode: 1 | 2 | 3 | 4;
     cancelRmrk: string;
     clearPersistedEwb: () => void;
@@ -381,13 +414,17 @@ export class EWayBillApiService {
     if (!cfgRes.ok) {
       return { success: false, code: cfgRes.code === 'CONFIG_INVALID' ? 'API_ERROR' : cfgRes.code, error: cfgRes.error };
     }
+    const gstinMismatch = checkCompanyGstinMatch(cfgRes.config.gstin, params.companyGstin);
+    if (gstinMismatch) {
+      return { success: false, code: 'GSTIN_MISMATCH', error: gstinMismatch };
+    }
     const ewbNo = String(params.ewayBillNo || '').replace(/\s+/g, '');
     if (!/^\d{12}$/.test(ewbNo)) {
       return { success: false, code: 'VALIDATION_FAILED', error: 'A valid 12-digit E-Way Bill number is required to cancel.' };
     }
 
     const cfg = cfgRes.config;
-    const base = cfg.baseUrl.replace(/\/+$/, '');
+    const base = validateAndNormalizeBaseUrl(cfg.baseUrl);
     const cancelUrl = `${base}/canewb`;
 
     try {
@@ -408,13 +445,8 @@ export class EWayBillApiService {
           this.timeoutMs
         );
         const text = await res.text();
-        let data: any = null;
-        try {
-          data = text ? JSON.parse(text) : null;
-        } catch {
-          data = null;
-        }
-        return { res, text, data };
+        const parsed = parseJsonSafe(text);
+        return { res, text, data: parsed.data, isJson: parsed.ok };
       };
 
       let attempt = await execute(false);
@@ -423,7 +455,10 @@ export class EWayBillApiService {
       }
 
       if (!attempt.res.ok) {
-        return { success: false, code: 'API_ERROR', error: translateHttpError(attempt.res.status, attempt.text) };
+        return { success: false, code: 'API_ERROR', error: translateHttpError(attempt.res.status, attempt.text, attempt.isJson) };
+      }
+      if (!attempt.isJson) {
+        return { success: false, code: 'API_ERROR', error: `GSP / NIC returned HTTP ${attempt.res.status} (non-JSON response).` };
       }
 
       params.clearPersistedEwb();

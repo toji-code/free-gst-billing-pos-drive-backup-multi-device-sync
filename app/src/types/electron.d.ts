@@ -1535,7 +1535,10 @@ export interface ElectronAPI {
     txnId: number,
     payload: { cancelRsnCode: 1 | 2 | 3 | 4; cancelRmrk: string }
   ) => Promise<{ success: boolean; code?: string; message?: string; error?: string; transaction?: any }>;
-  sendChatbotMessage?: (messages: Array<{ role: 'user' | 'assistant'; content: string }>) => Promise<{
+  sendChatbotMessage?: (
+    messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+    requestId?: string
+  ) => Promise<{
     success: boolean;
     code?: string;
     reply?: string;
@@ -1544,6 +1547,7 @@ export interface ElectronAPI {
     model?: string;
     error?: string;
   }>;
+  abortChatbotMessage?: (requestId: string) => Promise<{ success: boolean; aborted: boolean }>;
   listChatbotTools?: () => Promise<{
     success: boolean;
     tools: Array<{ name: string; title: string; description: string }>;

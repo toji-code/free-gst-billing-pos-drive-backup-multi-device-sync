@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
+import { useCompanyStore } from '../../store/company.store';
 
 interface ChatTurn {
   role: 'user' | 'assistant';
@@ -43,12 +44,28 @@ export const McpChatbotDrawer: React.FC<McpChatbotDrawerProps> = ({
   model = '',
 }) => {
   const { setCurrentRoute, setSettingsTargetTab } = useUIStore();
+  const activeCompanyId = useCompanyStore((s) => s.activeCompany?.id || '');
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [expandedToolsIdx, setExpandedToolsIdx] = useState<number | null>(null);
   const cancelTokenRef = useRef(0);
+  const activeRequestIdRef = useRef<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  // Company-switch isolation: immediately abort active request and wipe previous company's chat
+  useEffect(() => {
+    cancelTokenRef.current++;
+    if (activeRequestIdRef.current) {
+      const reqId = activeRequestIdRef.current;
+      activeRequestIdRef.current = null;
+      void window.api?.abortChatbotMessage?.(reqId);
+    }
+    setTurns([]);
+    setInput('');
+    setBusy(false);
+    setExpandedToolsIdx(null);
+  }, [activeCompanyId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -60,6 +77,8 @@ export const McpChatbotDrawer: React.FC<McpChatbotDrawerProps> = ({
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     const token = ++cancelTokenRef.current;
+    const reqId = `chat-${Date.now()}-${token}`;
+    activeRequestIdRef.current = reqId;
     const nextTurns: ChatTurn[] = [...turns, { role: 'user', content: trimmed }];
     setTurns(nextTurns);
     setInput('');
@@ -67,7 +86,8 @@ export const McpChatbotDrawer: React.FC<McpChatbotDrawerProps> = ({
 
     try {
       const res = await window.api?.sendChatbotMessage?.(
-        nextTurns.map((t) => ({ role: t.role, content: t.content }))
+        nextTurns.map((t) => ({ role: t.role, content: t.content })),
+        reqId
       );
       if (cancelTokenRef.current !== token) return;
       if (res?.success) {
@@ -97,12 +117,18 @@ export const McpChatbotDrawer: React.FC<McpChatbotDrawerProps> = ({
         { role: 'assistant', content: err?.message || 'Request failed.', isError: true },
       ]);
     } finally {
+      if (activeRequestIdRef.current === reqId) activeRequestIdRef.current = null;
       if (cancelTokenRef.current === token) setBusy(false);
     }
   };
 
   const handleStop = () => {
     cancelTokenRef.current++;
+    if (activeRequestIdRef.current) {
+      const reqId = activeRequestIdRef.current;
+      activeRequestIdRef.current = null;
+      void window.api?.abortChatbotMessage?.(reqId);
+    }
     setBusy(false);
   };
 

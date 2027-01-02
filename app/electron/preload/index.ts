@@ -795,8 +795,9 @@ contextBridge.exposeInMainWorld('api', {
   generateLiveEWayBill: (txnId: number) => ipcRenderer.invoke('ewayBillApi:generateLive', txnId),
   cancelLiveEWayBill: (txnId: number, payload: { cancelRsnCode: 1 | 2 | 3 | 4; cancelRmrk: string }) =>
     ipcRenderer.invoke('ewayBillApi:cancelLive', txnId, payload),
-  sendChatbotMessage: (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
-    ipcRenderer.invoke('chatbot:sendMessage', messages),
+  sendChatbotMessage: (messages: Array<{ role: 'user' | 'assistant'; content: string }>, requestId?: string) =>
+    ipcRenderer.invoke('chatbot:sendMessage', messages, requestId),
+  abortChatbotMessage: (requestId: string) => ipcRenderer.invoke('chatbot:abort', requestId),
   listChatbotTools: () => ipcRenderer.invoke('chatbot:listTools'),
 });
 

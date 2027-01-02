@@ -7,6 +7,7 @@ const path = require('node:path');
 const {
   ApiVaultService,
   createLocalAesCipher,
+  validateAndNormalizeBaseUrl,
 } = require('../dist-electron/electron/services/api-vault.service');
 const { EWayBillApiService } = require('../dist-electron/electron/services/eway-bill-api.service');
 const { McpChatbotService } = require('../dist-electron/electron/services/mcp-chatbot.service');
@@ -447,5 +448,158 @@ test('Pure-Node boundary: zero static electron imports in BYOK vault, EWB API, c
       false,
       `${rel} must remain 100% pure-Node with zero electron imports`
     );
+  }
+});
+
+test('Edge-case hardening: base URL SSRF guard, atomic vault write, cross-company GSTIN block, 502 HTML, parallel tools, RO isolation & AbortSignal', async () => {
+  const dir = mkTempDir('bgs-hardening-');
+  let writeConn = null;
+  try {
+    // 1. Base URL SSRF & normalization guard
+    assert.throws(() => validateAndNormalizeBaseUrl('file:///etc/passwd'), /unsupported URL scheme/i);
+    assert.throws(() => validateAndNormalizeBaseUrl('http://169.254.169.254/latest/meta-data'), /metadata host/i);
+    assert.throws(() => validateAndNormalizeBaseUrl('http://evil.example.com/v1'), /Insecure http/i);
+    assert.equal(validateAndNormalizeBaseUrl('http://127.0.0.1:11434/', { ensureOllamaV1: true }), 'http://127.0.0.1:11434/v1');
+    assert.equal(validateAndNormalizeBaseUrl('https://api.openai.com/v1///'), 'https://api.openai.com/v1');
+
+    // 2. Atomic vault write leaves 0 .tmp files
+    const vaultPath = path.join(dir, 'api-vault.enc.json');
+    const vault = new ApiVaultService({ vaultPath, cipher: createLocalAesCipher('harden-seed') });
+    vault.saveEWayBillConfig({
+      enabled: true,
+      provider: 'whitebooks',
+      environment: 'sandbox',
+      baseUrl: 'https://mock.gsp.local/ewaybillapi/v1.03/',
+      gstin: '29AKTPD1198F1ZT',
+      clientId: 'cid',
+      clientSecret: 'csec',
+      apiUsername: 'u1',
+      apiPassword: 'p1',
+    });
+    const leftoverTmp = fs.readdirSync(dir).filter((f) => f.includes('.tmp'));
+    assert.equal(leftoverTmp.length, 0);
+
+    // 3. Cross-company GSTIN mismatch hard-blocks before ANY HTTP call
+    let ewbHttpCalls = 0;
+    const ewbSvc = new EWayBillApiService({
+      vault,
+      fetchImpl: async () => {
+        ewbHttpCalls++;
+        return makeMockResponse(502, '<html><body>502 Bad Gateway</body></html>');
+      },
+    });
+    const mismatchGen = await ewbSvc.generateLiveEWayBill({
+      txnId: 901,
+      invoice: { txn_id: 901, txn_type: 1, txn_status: 3, txn_ref_number_char: 'INV-901', txn_date: '2026-12-30', txn_total_amount: 65000, transport_mode: 'Road', vehicle_number: 'KA23AB1234', transport_distance_km: 50, line_items: [{ item_name: 'Rice', lineitem_hsn_sac_code: '1006', quantity: 10, priceperunit: 6190.48, lineitem_taxable_amount: 61904.76, lineitem_cgst_amount: 1547.62, lineitem_sgst_amount: 1547.62 }] },
+      company: { firm_name: 'OTHER CO', firm_gstin_number: '27ABCDE1234F1Z5', firm_address: 'Pune', firm_pincode: '411001', firm_state: 'Maharashtra' },
+      party: { name_name: 'B', name_gstin_number: '27FGHIJ5678K1Z2', address: 'Mumbai', pincode: '400001', state: 'Maharashtra' },
+      persistEwb: () => {},
+    });
+    assert.equal(mismatchGen.code, 'GSTIN_MISMATCH');
+    assert.equal(ewbHttpCalls, 0);
+
+    const mismatchCancel = await ewbSvc.cancelLiveEWayBill({
+      txnId: 901,
+      ewayBillNo: '141000123456',
+      companyGstin: '27ABCDE1234F1Z5',
+      cancelRsnCode: 2,
+      cancelRmrk: 'test',
+      clearPersistedEwb: () => {},
+    });
+    assert.equal(mismatchCancel.code, 'GSTIN_MISMATCH');
+    assert.equal(ewbHttpCalls, 0);
+
+    // 4. Non-JSON 502 HTML page returns clean error (no SyntaxError)
+    const html502 = await ewbSvc.testConnection();
+    assert.equal(html502.success, false);
+    assert.match(html502.error, /502.*non-JSON/i);
+
+    // 5. Short-lived RO SQLite isolation + parallel 2-tool turn + AbortSignal
+    const seeded = await seedInvoiceDb(dir);
+    writeConn = seeded.conn;
+    const { SQLiteConnection } = require('../dist-electron/electron/db/connection');
+    const openReadOnlyDb = async () => {
+      const ro = await SQLiteConnection.open(seeded.dbPath, { readonly: true });
+      ro.exec('PRAGMA query_only = ON;');
+      return ro;
+    };
+
+    vault.saveChatbotConfig({
+      enabled: true,
+      provider: 'ollama',
+      model: 'llama3.2',
+      baseUrl: 'http://127.0.0.1:11434/',
+      maxToolSteps: 4,
+    });
+    assert.equal(vault.readInternal().config.aiChatbot.baseUrl, 'http://127.0.0.1:11434/v1');
+
+    let step = 0;
+    let botHttpCalls = 0;
+    const bot = new McpChatbotService({
+      vault,
+      fetchImpl: async () => {
+        botHttpCalls++;
+        step++;
+        if (step === 1) {
+          return makeMockResponse(200, {
+            choices: [{
+              message: {
+                role: 'assistant',
+                tool_calls: [
+                  { id: 't1', function: { name: 'get_eway_bill_status', arguments: '{}' } },
+                  { id: 't2', function: { name: 'list_pending_eway_bills', arguments: '{"minAmount":50000}' } },
+                ],
+              },
+            }],
+          });
+        }
+        return makeMockResponse(200, { choices: [{ message: { role: 'assistant', content: 'Parallel OK.' } }] });
+      },
+    });
+    const parallelRes = await bot.sendMessage({
+      openReadOnlyDb,
+      messages: [{ role: 'user', content: 'status and pending?' }],
+    });
+    assert.equal(parallelRes.success, true);
+    assert.equal(parallelRes.toolsUsed.length, 2);
+
+    // Shared write DB must STILL have PRAGMA query_only = 0!
+    const qo = writeConn.prepare('PRAGMA query_only').get();
+    assert.equal(Number(qo?.query_only ?? 0), 0);
+
+    // Pre-aborted AbortSignal makes 0 HTTP calls
+    const aborted = new AbortController();
+    aborted.abort();
+    const beforeCalls = botHttpCalls;
+    const abortRes = await bot.sendMessage({
+      openReadOnlyDb,
+      messages: [{ role: 'user', content: 'cancel me' }],
+      signal: aborted.signal,
+    });
+    assert.equal(abortRes.code, 'ABORTED');
+    assert.equal(botHttpCalls, beforeCalls);
+
+    // Chatbot non-JSON 502 HTML handling
+    const bot502 = new McpChatbotService({
+      vault,
+      fetchImpl: async () => makeMockResponse(502, '<!DOCTYPE html><html>Bad Gateway</html>'),
+    });
+    const res502 = await bot502.sendMessage({
+      openReadOnlyDb,
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+    assert.equal(res502.success, false);
+    assert.match(res502.error, /502.*non-JSON/i);
+
+    // 6. Zero dangerouslySetInnerHTML in McpChatbotDrawer.tsx
+    const drawerSrc = fs.readFileSync(path.join(__dirname, '../src/components/ai/McpChatbotDrawer.tsx'), 'utf8');
+    assert.equal(drawerSrc.includes('dangerouslySetInnerHTML'), false);
+  } finally {
+    try {
+      closeActiveDatabase();
+    } catch {
+      // ignore
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

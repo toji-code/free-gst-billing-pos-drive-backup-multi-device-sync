@@ -1,6 +1,6 @@
 import { app, ipcMain, safeStorage } from 'electron';
 import path from 'path';
-import { getDatabaseConnection } from '../db/connection';
+import { getActiveDatabasePath, getDatabaseConnection, SQLiteConnection } from '../db/connection';
 import { SalesRepository } from '../db/repositories/sales.repo';
 import {
   AiChatbotConfigInput,
@@ -53,6 +53,19 @@ export function registerApiSettingsIPC(): void {
   });
   const ewbApi = new EWayBillApiService({ vault });
   const chatbot = new McpChatbotService({ vault });
+  const activeChatbotControllers = new Map<string, AbortController>();
+
+  const openShortLivedReadOnlyDb = async (): Promise<SQLiteConnection> => {
+    const dbPath = getActiveDatabasePath();
+    if (!dbPath) {
+      throw new Error('Open or import a company first to ask questions about your business data.');
+    }
+    const roConn = await SQLiteConnection.open(dbPath, { readonly: true });
+    roConn.exec('PRAGMA query_only = ON;');
+    roConn.exec('PRAGMA busy_timeout = 5000;');
+    roConn.exec('PRAGMA temp_store = MEMORY;');
+    return roConn;
+  };
 
   const getEWayBillApiStatus = () => {
     const read = vault.readInternal();
@@ -182,12 +195,16 @@ export function registerApiSettingsIPC(): void {
         if (!invoice) {
           return { success: false, code: 'VALIDATION_FAILED', error: `Invoice #${id} not found.` };
         }
+        const company =
+          conn.prepare('SELECT * FROM kb_firms WHERE firm_id = ? LIMIT 1').get(invoice.txn_firm_id || 1) ||
+          conn.prepare('SELECT * FROM kb_firms LIMIT 1').get();
         const code = ([1, 2, 3, 4].includes(Number(payload?.cancelRsnCode))
           ? Number(payload.cancelRsnCode)
           : 2) as 1 | 2 | 3 | 4;
         const res = await ewbApi.cancelLiveEWayBill({
           txnId: id,
           ewayBillNo: String(invoice.txn_eway_bill_number || ''),
+          companyGstin: company?.firm_gstin_number,
           cancelRsnCode: code,
           cancelRmrk: String(payload?.cancelRmrk || 'Cancelled by user'),
           clearPersistedEwb: () => {
@@ -210,7 +227,13 @@ export function registerApiSettingsIPC(): void {
     }
   );
 
-  ipcMain.handle('chatbot:sendMessage', async (_, messages: ChatbotMessage[]) => {
+  ipcMain.handle('chatbot:sendMessage', async (_, messages: ChatbotMessage[], requestId?: string) => {
+    const reqKey = typeof requestId === 'string' && requestId.trim() ? requestId.trim() : '';
+    const controller = reqKey ? new AbortController() : undefined;
+    if (reqKey && controller) {
+      activeChatbotControllers.get(reqKey)?.abort();
+      activeChatbotControllers.set(reqKey, controller);
+    }
     try {
       const safeMsgs: ChatbotMessage[] = Array.isArray(messages)
         ? messages
@@ -220,24 +243,58 @@ export function registerApiSettingsIPC(): void {
       if (safeMsgs.length === 0) {
         return { success: false, code: 'CONFIG_INVALID', error: 'Message list cannot be empty.' };
       }
-      const conn = getDatabaseConnection();
+      if (!getActiveDatabasePath()) {
+        return {
+          success: false,
+          code: 'CONFIG_INVALID',
+          error: 'Open or import a company first to ask questions about your business data.',
+        };
+      }
       return await chatbot.sendMessage({
-        db: conn,
+        openReadOnlyDb: openShortLivedReadOnlyDb,
         messages: safeMsgs,
         getEWayBillApiStatus,
+        signal: controller?.signal,
       });
     } catch (err: any) {
       return { success: false, code: 'NETWORK_ERROR', error: err?.message || String(err) };
+    } finally {
+      if (reqKey && activeChatbotControllers.get(reqKey) === controller) {
+        activeChatbotControllers.delete(reqKey);
+      }
     }
   });
 
+  ipcMain.handle('chatbot:abort', async (_, requestId: string) => {
+    const reqKey = typeof requestId === 'string' ? requestId.trim() : '';
+    const controller = activeChatbotControllers.get(reqKey);
+    if (controller) {
+      controller.abort();
+      activeChatbotControllers.delete(reqKey);
+      return { success: true, aborted: true };
+    }
+    return { success: true, aborted: false };
+  });
+
   ipcMain.handle('chatbot:listTools', async () => {
+    let roConn: SQLiteConnection | null = null;
     try {
-      const conn = getDatabaseConnection();
-      const tools = chatbot.listAvailableTools(conn, getEWayBillApiStatus);
+      if (!getActiveDatabasePath()) {
+        return { success: true, tools: [] };
+      }
+      roConn = await openShortLivedReadOnlyDb();
+      const tools = chatbot.listAvailableTools(roConn, getEWayBillApiStatus);
       return { success: true, tools };
     } catch (err: any) {
       return { success: false, tools: [], error: err?.message || String(err) };
+    } finally {
+      if (roConn) {
+        try {
+          roConn.close();
+        } catch {
+          // ignore
+        }
+      }
     }
   });
 }

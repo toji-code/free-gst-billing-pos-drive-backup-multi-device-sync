@@ -30,6 +30,13 @@ const TRANSPORT_MODE_OPTIONS = [
   { value: 'Ship', label: 'Ship (4)' },
 ];
 
+const CANCEL_REASON_OPTIONS = [
+  { value: '1', label: '1 — Duplicate' },
+  { value: '2', label: '2 — Data Entry Mistake' },
+  { value: '3', label: '3 — Order Cancelled' },
+  { value: '4', label: '4 — Others' },
+];
+
 export const EWayBillModal: React.FC<EWayBillModalProps> = ({
   isOpen,
   transaction,
@@ -55,6 +62,9 @@ export const EWayBillModal: React.FC<EWayBillModalProps> = ({
     enabled: false,
     environment: 'sandbox',
   });
+  const [showCancelForm, setShowCancelForm] = useState(false);
+  const [cancelReason, setCancelReason] = useState('2');
+  const [cancelRemark, setCancelRemark] = useState('');
   const { setCurrentRoute, setSettingsTargetTab } = useUIStore();
 
   const runValidation = useCallback(async (txnId: number) => {
@@ -79,6 +89,9 @@ export const EWayBillModal: React.FC<EWayBillModalProps> = ({
     setEwbDate(String(transaction.txn_eway_bill_date || '').slice(0, 10));
     setToast(null);
     setBusy(false);
+    setShowCancelForm(false);
+    setCancelReason('2');
+    setCancelRemark('');
     void runValidation(transaction.txn_id);
     void window.api?.getApiSettingsConfig?.().then((res) => {
       const e = res?.config?.ewayBillApi;
@@ -447,6 +460,95 @@ export const EWayBillModal: React.FC<EWayBillModalProps> = ({
                 <Settings className="w-3 h-3" />
                 Want 1-click Direct E-Way Bill? Configure your GSP API in Settings → API Settings
               </button>
+            )}
+
+            {ewbApiMeta.enabled && /^\d{12}$/.test(ewbNumber.replace(/\s+/g, '')) && (
+              <div className="pt-3 border-t border-border space-y-2.5">
+                {!showCancelForm ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setShowCancelForm(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-xs font-semibold text-rose-700 dark:text-rose-300 transition-colors"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    Cancel E-Way Bill (API)
+                  </button>
+                ) : (
+                  <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 space-y-2.5 text-xs">
+                    <div className="font-bold text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      Confirm Live E-Way Bill Cancellation (#{ewbNumber.replace(/\s+/g, '')})
+                    </div>
+                    <p className="text-[11px] text-rose-700 dark:text-rose-300">
+                      NIC only permits E-Way Bill cancellation within 24 hours of generation if not verified in transit.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-foreground mb-1">Cancel Reason</label>
+                        <ModernSelect
+                          value={cancelReason}
+                          onChange={(e) => setCancelReason(e.target.value)}
+                          options={CANCEL_REASON_OPTIONS}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-foreground mb-1">Remarks (Required)</label>
+                        <input
+                          type="text"
+                          value={cancelRemark}
+                          onChange={(e) => setCancelRemark(e.target.value)}
+                          placeholder="e.g. Wrong vehicle number entered"
+                          maxLength={50}
+                          className="w-full h-9 px-3 rounded-lg border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-rose-500/40"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setShowCancelForm(false)}
+                        className="px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-medium text-foreground hover:bg-secondary"
+                      >
+                        Keep E-Way Bill
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || !cancelRemark.trim()}
+                        onClick={async () => {
+                          setBusy(true);
+                          setToast(null);
+                          try {
+                            const code = ([1, 2, 3, 4].includes(Number(cancelReason))
+                              ? Number(cancelReason)
+                              : 2) as 1 | 2 | 3 | 4;
+                            const res = await window.api?.cancelLiveEWayBill?.(transaction.txn_id, {
+                              cancelRsnCode: code,
+                              cancelRmrk: cancelRemark.trim(),
+                            });
+                            if (!res?.success) {
+                              setToast({ type: 'err', text: res?.error || 'Could not cancel E-Way Bill.' });
+                              return;
+                            }
+                            setEwbNumber('');
+                            setEwbDate('');
+                            setShowCancelForm(false);
+                            setCancelRemark('');
+                            setToast({ type: 'ok', text: res.message || 'E-Way Bill cancelled.' });
+                            if (res.transaction) onSaved?.(res.transaction);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        Confirm Cancel EWB
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
