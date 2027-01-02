@@ -55,6 +55,8 @@ export interface CalendarDatePickerProps {
   className?: string;
   title?: string;
   align?: 'left' | 'right';
+  focusRef?: React.RefObject<HTMLElement | null>;
+  onEnterAdvance?: () => void;
 }
 
 interface DayCell {
@@ -113,6 +115,8 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
   className = '',
   title,
   align = 'left',
+  focusRef,
+  onEnterAdvance,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [showMonthYearGrid, setShowMonthYearGrid] = useState(false);
@@ -199,6 +203,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         closeCalendar();
+        triggerRef.current?.focus();
       }
     };
 
@@ -308,6 +313,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
     if (isDateDisabled(cell.ymd)) return;
     onChange(cell.ymd);
     closeCalendar();
+    window.requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
   const handleSelectToday = () => {
@@ -317,6 +323,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
     setViewMonth(t.month);
     onChange(todayYmd);
     closeCalendar();
+    window.requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
   const triggerStyles = {
@@ -337,7 +344,12 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
   return (
     <>
       <div
-        ref={triggerRef}
+        ref={(el) => {
+          (triggerRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
+          if (focusRef) {
+            (focusRef as React.MutableRefObject<HTMLElement | null>).current = el;
+          }
+        }}
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-expanded={isOpen}
@@ -353,16 +365,34 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
         }}
         onKeyDown={(e) => {
           if (disabled) return;
-          if (e.key === 'Enter' || e.key === ' ') {
+          if (e.key === 'Enter') {
+            if (e.nativeEvent.isComposing || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (!isOpen && onEnterAdvance) {
+              e.preventDefault();
+              e.stopPropagation();
+              onEnterAdvance();
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            if (isOpen) {
+              closeCalendar();
+            } else {
+              openCalendar(triggerRef.current);
+            }
+          } else if (e.key === ' ') {
             e.preventDefault();
             if (isOpen) {
               closeCalendar();
             } else {
               openCalendar(triggerRef.current);
             }
+          } else if (!isOpen && e.key === 'ArrowDown') {
+            e.preventDefault();
+            openCalendar(triggerRef.current);
           }
         }}
-        className={`${triggerStyles} ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${
+        className={`${triggerStyles} focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/20 focus-visible:outline-none focus-visible:border-[#3B82F6] focus-visible:ring-2 focus-visible:ring-[#3B82F6]/20 ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${
           isOpen ? 'ring-2 ring-brand-500/30 border-brand-500' : ''
         } ${className}`}
       >

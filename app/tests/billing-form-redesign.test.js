@@ -344,6 +344,32 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(purchaseSrc.includes('opacity-0 pointer-events-none'), true);
   const purchaseAddMatch = purchaseSrc.match(/const handleAddLine = \(\) => \{[\s\S]*?\n  \};/);
   assert.equal(Boolean(purchaseAddMatch && !purchaseAddMatch[0].includes('setActiveItemDropdownIdx') && !purchaseAddMatch[0].includes('.focus()')), true);
+
+  // Add Purchase focus flow: Supplier -> Bill No -> Date -> Item (Sale Customer -> Item unchanged!)
+  const calPickerSrc = read('src/components/common/CalendarDatePicker.tsx');
+  assert.equal(calPickerSrc.includes('focusRef?:'), true);
+  assert.equal(calPickerSrc.includes('onEnterAdvance?:'), true);
+
+  const purSelectMatch = purchaseSrc.match(/const handleSelectParty = \(party: Party \| null\) => \{[\s\S]*?\n  \};/);
+  assert.equal(
+    Boolean(
+      purSelectMatch &&
+        purSelectMatch[0].includes('billNumberInputRef.current') &&
+        !purSelectMatch[0].includes('itemInputRefs.current')
+    ),
+    true,
+    'Purchase handleSelectParty must focus Bill No (not Item)'
+  );
+  assert.equal(purchaseSrc.includes('billDateRef.current?.focus()'), true);
+  assert.equal(purchaseSrc.includes('focusRef={billDateRef}'), true);
+  assert.equal(purchaseSrc.includes('onEnterAdvance={() => {'), true);
+
+  const saleSelectMatch = saleSrc.match(/const handleSelectParty = \(party: Party \| null\) => \{[\s\S]*?\n  \};/);
+  assert.equal(
+    Boolean(saleSelectMatch && saleSelectMatch[0].includes('itemInputRefs.current[0]?.focus()')),
+    true,
+    'Sale handleSelectParty must still jump directly to Item'
+  );
   assert.equal(purchaseSrc.includes("e.key === 'F2'"), true);
   assert.equal(purchaseSrc.includes("e.key === 'F4'"), true);
   assert.equal(purchaseSrc.includes("e.key === 'F8'"), true);

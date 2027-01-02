@@ -189,6 +189,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const partyInputRef = useRef<HTMLInputElement>(null);
   const gstinInputRef = useRef<HTMLInputElement>(null);
   const billNumberInputRef = useRef<HTMLInputElement>(null);
+  const billDateRef = useRef<HTMLElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const settlementInputRef = useRef<HTMLInputElement>(null);
   const itemInputRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -849,14 +850,18 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     setPartySearchQuery(party.full_name);
     setIsPartyDropdownOpen(false);
 
-    setTimeout(() => {
-      if (shouldAutoFocusItems) {
-        itemInputRefs.current[0]?.focus();
-        setActiveItemDropdownIdx(0);
-      } else {
-        phoneInputRef.current?.focus();
-      }
-    }, 50);
+    // Defer focus across frame + macrotask so the Enter key used to pick a supplier
+    // cannot bleed into Bill No's onKeyDown and skip straight to Date.
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        const inputEl = billNumberInputRef.current;
+        if (!inputEl) return;
+        inputEl.focus();
+        if (inputEl.value) {
+          inputEl.select();
+        }
+      }, 0);
+    });
   };
 
   const handleSelectInlineItem = (idx: number, item: Item) => {
@@ -1078,6 +1083,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     } else if (e.key === 'Enter') {
       if (isPartyDropdownOpen && filteredPartiesLocal.length > 0) {
         e.preventDefault();
+        e.stopPropagation();
         const picked = filteredPartiesLocal[partyHighlightIdx] || filteredPartiesLocal[0];
         if (picked) handleSelectParty(picked);
       }
@@ -2016,6 +2022,20 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       supplierInvoiceNumber: e.target.value,
                     }))
                   }
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      !e.nativeEvent.isComposing &&
+                      !e.shiftKey &&
+                      !e.ctrlKey &&
+                      !e.metaKey &&
+                      !e.altKey
+                    ) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      billDateRef.current?.focus();
+                    }
+                  }}
                   className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2 xl:px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
                   style={TABULAR_NUMS_STYLE}
                 />
@@ -2026,6 +2046,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                   Date
                 </label>
                 <CalendarDatePicker
+                  focusRef={billDateRef}
                   value={activeDraft.txnDate}
                   onChange={(d) =>
                     updateActiveDraft((prev) => ({
@@ -2034,6 +2055,17 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       dueDate: computeDueDateFromTerms(d, prev.paymentTerms),
                     }))
                   }
+                  onEnterAdvance={() => {
+                    const firstEmptyIdx = activeDraft.lineItems.findIndex((li) => isLineRowEmpty(li));
+                    const targetIdx =
+                      firstEmptyIdx >= 0
+                        ? firstEmptyIdx
+                        : Math.max(0, activeDraft.lineItems.length - 1);
+                    const targetInput = itemInputRefs.current[targetIdx];
+                    targetInput?.scrollIntoView({ block: 'nearest' });
+                    targetInput?.focus();
+                    setActiveItemDropdownIdx(targetIdx);
+                  }}
                   variant="form"
                   className="h-[34px] rounded-[7px] border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] px-2 xl:px-2.5"
                   title="Select Bill Date"
