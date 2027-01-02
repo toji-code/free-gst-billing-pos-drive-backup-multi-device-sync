@@ -785,3 +785,57 @@ test('Hardening contracts: Purchase focus timer cleanup, CalendarDatePicker Ente
     assert.equal(src.includes('clearUndoToast()'), true);
   }
 });
+
+test('Verification pass: CalendarDatePicker Enter activates buttons, Add Party uses pointerdown/Tab cancel, portal flex clamp & Clear All hygiene', () => {
+  const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+  const calPickerSrc = read('src/components/common/CalendarDatePicker.tsx');
+  const primSrc = read('src/features/billing/BillingWorkspacePrimitives.tsx');
+  const partySelectSrc = read('src/components/common/PartySearchSelect.tsx');
+  const itemDropSrc = read('src/components/common/ItemSearchDropdown.tsx');
+  const saleSrc = read('src/features/sales/SaleInvoiceFormView.tsx');
+  const purchaseSrc = read('src/features/purchases/PurchaseFormView.tsx');
+
+  // 1. Every open-popover Enter handler in CalendarDatePicker either invokes its action explicitly
+  // alongside e.preventDefault() OR omits e.preventDefault() while stopping propagation.
+  const openPopover = calPickerSrc.slice(calPickerSrc.indexOf('createPortal('));
+  assert.equal(openPopover.includes('if (!isDisabled) handleSelectDay(cell);'), true);
+  assert.equal(openPopover.includes('if (!isDateDisabled(todayYmd)) handleSelectToday();'), true);
+  assert.equal(
+    openPopover.includes("e.key === 'Enter' && !e.nativeEvent.isComposing) e.stopPropagation();"),
+    true,
+    'Header nav / month-grid buttons must stop Enter propagation without preventDefault()'
+  );
+  // Count preventDefault inside openPopover Enter handlers: must equal explicit actions (day, Today, Clear, Close = 4)
+  const enterPreventCount = (openPopover.match(/if \(e\.key === 'Enter'[\s\S]*?e\.preventDefault\(\)/g) || []).length;
+  assert.equal(enterPreventCount, 4);
+
+  // 2. Purchase deferForModal cancels on user pointerdown/Tab (NOT synthetic focusin) + reveals scrolled-above rows
+  assert.equal(purchaseSrc.includes("document.addEventListener('pointerdown', onUserPointerDown, true);"), true);
+  assert.equal(purchaseSrc.includes("document.addEventListener('keydown', onUserTabKeyDown, true);"), true);
+  assert.equal(purchaseSrc.includes("document.addEventListener('focusin'"), false);
+  assert.equal(purchaseSrc.includes('if (rect.top < 110)'), true);
+
+  // 3. Portal flex containment across all 3 dropdowns so clamped maxHeight never hides footers
+  for (const [label, src] of [
+    ['BillingPartyDropdown', primSrc.slice(primSrc.indexOf('export const BillingPartyDropdown'), primSrc.indexOf('4. Payments & Attachments Card'))],
+    ['PartySearchSelect', partySelectSrc],
+    ['ItemSearchDropdown', itemDropSrc],
+  ]) {
+    assert.equal(src.includes('overflow-hidden flex flex-col'), true, `${label} outer portal must use overflow-hidden flex flex-col`);
+    assert.equal(src.includes('shrink-0 h-[42px]'), true, `${label} header must be shrink-0`);
+    assert.equal(src.includes('shrink-0 h-[34px]'), true, `${label} footer must be shrink-0`);
+    assert.equal(src.includes('flex-1 min-h-0'), true, `${label} scroll list must use flex-1 min-h-0`);
+    assert.equal(src.includes('overflow-y-auto'), true, `${label} scroll list must use overflow-y-auto`);
+  }
+
+  // 4. handleClearAllLines resets activeItemDropdownIdx(null) & discountDrivers in both forms
+  for (const [label, src] of [
+    ['Sale', saleSrc],
+    ['Purchase', purchaseSrc],
+  ]) {
+    const clearBlock = src.match(/const handleClearAllLines = \(\) => \{[\s\S]*?\n  \};/);
+    assert.ok(clearBlock, `${label} missing handleClearAllLines`);
+    assert.equal(clearBlock[0].includes('setActiveItemDropdownIdx(null);'), true, `${label} Clear All must close dropdown`);
+    assert.equal(clearBlock[0].includes("discountDrivers: ['percent'],"), true, `${label} Clear All must reset discountDrivers`);
+  }
+});

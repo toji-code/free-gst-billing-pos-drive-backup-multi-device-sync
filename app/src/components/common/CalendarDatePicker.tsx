@@ -458,6 +458,9 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
               <button
                 type="button"
                 onClick={() => (showMonthYearGrid ? navigateYear(-1) : navigateMonth(-1))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.stopPropagation();
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-600 transition-colors"
                 title={showMonthYearGrid ? 'Previous Year (Scroll Left)' : 'Previous Month (Scroll Left)'}
                 aria-label="Previous"
@@ -468,6 +471,9 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
               <button
                 type="button"
                 onClick={() => setShowMonthYearGrid((v) => !v)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.stopPropagation();
+                }}
                 className="px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold tracking-tight flex items-center gap-1 transition-colors"
                 title="Switch Month / Year"
               >
@@ -477,6 +483,9 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
               <button
                 type="button"
                 onClick={() => (showMonthYearGrid ? navigateYear(1) : navigateMonth(1))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.stopPropagation();
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-600 transition-colors"
                 title={showMonthYearGrid ? 'Next Year (Scroll Right)' : 'Next Month (Scroll Right)'}
                 aria-label="Next"
@@ -507,6 +516,9 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
                         onClick={() => {
                           setViewMonth(idx);
                           setShowMonthYearGrid(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.stopPropagation();
                         }}
                         className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
                           isActiveMonth

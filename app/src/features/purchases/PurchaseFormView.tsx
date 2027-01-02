@@ -905,27 +905,32 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     };
 
     if (opts?.deferForModal) {
-      // Wait one macrotask for + Add Party modal close/unmount cleanup, cancelling immediately
-      // if the user moves focus elsewhere or unmounts before the timer fires.
-      const onOtherFocusIn = (ev: FocusEvent) => {
-        if (ev.target !== billNumberInputRef.current && ev.target !== partyInputRef.current) {
+      // Wait one macrotask for + Add Party modal close/unmount cleanup. Only cancel on genuine
+      // user interaction (pointerdown or Tab keydown) outside Bill No / Supplier so synthetic
+      // focusin events fired during modal unmount never cancel the Bill No focus jump.
+      const onUserPointerDown = (ev: PointerEvent) => {
+        const target = ev.target as Node | null;
+        if (
+          target &&
+          target !== billNumberInputRef.current &&
+          target !== partyInputRef.current
+        ) {
           cancelPendingBillNoFocus();
         }
       };
-      document.addEventListener('focusin', onOtherFocusIn, true);
-      pendingBillNoFocusInCleanupRef.current = () =>
-        document.removeEventListener('focusin', onOtherFocusIn, true);
+      const onUserTabKeyDown = (ev: KeyboardEvent) => {
+        if (ev.key === 'Tab') {
+          cancelPendingBillNoFocus();
+        }
+      };
+      document.addEventListener('pointerdown', onUserPointerDown, true);
+      document.addEventListener('keydown', onUserTabKeyDown, true);
+      pendingBillNoFocusInCleanupRef.current = () => {
+        document.removeEventListener('pointerdown', onUserPointerDown, true);
+        document.removeEventListener('keydown', onUserTabKeyDown, true);
+      };
       pendingBillNoTimerRef.current = window.setTimeout(() => {
         cancelPendingBillNoFocus();
-        const active = document.activeElement;
-        if (
-          active &&
-          active !== document.body &&
-          active !== partyInputRef.current &&
-          active !== billNumberInputRef.current
-        ) {
-          return;
-        }
         focusBillNo();
       }, 0);
     } else {
@@ -2154,7 +2159,26 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                         ? firstEmptyIdx
                         : Math.max(0, activeDraft.lineItems.length - 1);
                     const targetInput = itemInputRefs.current[targetIdx];
-                    targetInput?.focus({ preventScroll: true });
+                    if (targetInput) {
+                      const rect = targetInput.getBoundingClientRect();
+                      if (rect.top < 110) {
+                        const delta = Math.floor(rect.top - 120);
+                        let scroller: HTMLElement | null = targetInput.parentElement;
+                        while (scroller && scroller !== document.body && scroller !== document.documentElement) {
+                          const oy = window.getComputedStyle(scroller).overflowY;
+                          if ((oy === 'auto' || oy === 'scroll') && scroller.scrollHeight > scroller.clientHeight) {
+                            break;
+                          }
+                          scroller = scroller.parentElement;
+                        }
+                        if (scroller && scroller !== document.body && scroller !== document.documentElement) {
+                          scroller.scrollBy({ top: delta, behavior: 'auto' });
+                        } else {
+                          window.scrollBy({ top: delta, behavior: 'auto' });
+                        }
+                      }
+                      targetInput.focus({ preventScroll: true });
+                    }
                     setActiveItemDropdownIdx(targetIdx);
                   }}
                   variant="form"
