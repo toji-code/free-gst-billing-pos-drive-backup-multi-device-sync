@@ -303,6 +303,7 @@ export const ApiSettingsView: React.FC = () => {
             <div>
               <label className="block text-[11px] font-semibold text-foreground mb-1">Provider</label>
               <ModernSelect
+                disabled={!chatEnabled || vaultStatus === 'VAULT_LOCKED'}
                 value={chatProvider}
                 onChange={(e) => {
                   const p = e.target.value as ChatProvider;

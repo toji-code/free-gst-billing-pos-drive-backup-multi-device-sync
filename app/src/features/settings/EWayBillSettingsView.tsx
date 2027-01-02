@@ -419,6 +419,7 @@ export const EWayBillSettingsView: React.FC = () => {
                     <div>
                       <label className="block text-[11px] font-semibold text-foreground mb-1">GSP Provider</label>
                       <ModernSelect
+                        disabled={!apiEnabled || vaultStatus === 'VAULT_LOCKED'}
                         value={provider}
                         onChange={(e) => {
                           const p = e.target.value as EwbProvider;

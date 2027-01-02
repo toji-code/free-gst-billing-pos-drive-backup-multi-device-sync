@@ -1111,6 +1111,12 @@ export class UtilitiesRepository {
     let updatedCount = 0;
     let skippedCount = 0;
     const errors: string[] = [];
+    if (!Array.isArray(rows)) {
+      return { success: false, insertedCount: 0, updatedCount: 0, skippedCount: 0, errors: ['Invalid items payload'] };
+    }
+    if (rows.length > 50_000) {
+      return { success: false, insertedCount: 0, updatedCount: 0, skippedCount: 0, errors: [`Import exceeds 50,000 row safety limit (${rows.length.toLocaleString()} rows).`] };
+    }
     const defaultStoreId = getPrimaryStoreId(conn);
 
     conn.transaction(() => {
@@ -1119,6 +1125,16 @@ export class UtilitiesRepository {
         const name = String(r.item_name || '').trim();
         if (!name) {
           errors.push(`Row ${i + 1}: Missing Item Name`);
+          continue;
+        }
+        const salePriceCheck = r.sale_price !== undefined && r.sale_price !== null && String(r.sale_price).trim() !== '' ? Number(r.sale_price) : 0;
+        const purchasePriceCheck = r.purchase_price !== undefined && r.purchase_price !== null && String(r.purchase_price).trim() !== '' ? Number(r.purchase_price) : 0;
+        if (!Number.isFinite(salePriceCheck) || salePriceCheck < 0) {
+          errors.push(`Row ${i + 1}: Invalid sale price (${String(r.sale_price)})`);
+          continue;
+        }
+        if (!Number.isFinite(purchasePriceCheck) || purchasePriceCheck < 0) {
+          errors.push(`Row ${i + 1}: Invalid purchase price (${String(r.purchase_price)})`);
           continue;
         }
         const code = String(r.item_code || '').trim();
@@ -1310,6 +1326,13 @@ export class UtilitiesRepository {
     let updatedCount = 0;
     let skippedCount = 0;
     const errors: string[] = [];
+    if (!Array.isArray(rows)) {
+      return { success: false, insertedCount: 0, updatedCount: 0, skippedCount: 0, errors: ['Invalid parties payload'] };
+    }
+    if (rows.length > 50_000) {
+      return { success: false, insertedCount: 0, updatedCount: 0, skippedCount: 0, errors: [`Import exceeds 50,000 row safety limit (${rows.length.toLocaleString()} rows).`] };
+    }
+    const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
     conn.transaction(() => {
       for (let i = 0; i < rows.length; i++) {
@@ -1321,6 +1344,10 @@ export class UtilitiesRepository {
         }
         const phone = String(r.phone_number || '').replace(/\D/g, '').slice(-10);
         const gstin = String(r.gstin || '').trim().toUpperCase();
+        if (gstin && !gstinRegex.test(gstin)) {
+          errors.push(`Row ${i + 1}: Invalid 15-character GSTIN format (${gstin})`);
+          continue;
+        }
         const typeStr = String(r.party_type ?? 'Customer').toLowerCase();
         const nameType =
           r.party_type === 2 || typeStr.includes('sup')

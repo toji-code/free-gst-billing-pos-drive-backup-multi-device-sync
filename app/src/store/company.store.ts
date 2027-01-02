@@ -23,6 +23,9 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
       { useBankingStore },
       { usePaymentStore },
       { useReportsStore },
+      { useLedgerStore },
+      { useManufacturingStore },
+      { useMarketingSharedStore },
     ] = await Promise.all([
       import('./party.store'),
       import('./item.store'),
@@ -34,6 +37,9 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
       import('./banking.store'),
       import('./payment.store'),
       import('./reports.store'),
+      import('./ledger.store'),
+      import('./manufacturing.store'),
+      import('./marketing.store'),
     ]);
     usePartyStore.setState({ parties: [], selectedParty: null });
     useItemStore.setState({ items: [], selectedItem: null });
@@ -43,6 +49,33 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
     usePurchaseStore.setState({ paymentTypes: [], transactions: [] });
     useBankingStore.setState({ accounts: [], cashSummary: null });
     usePaymentStore.setState({ payments: [], expenses: [], summaryStatsByType: {} });
+    useLedgerStore.setState({
+      accounts: [],
+      trialBalance: null,
+      dayBook: [],
+      financialStatements: null,
+      bankReconciliation: null,
+      auditLogs: [],
+      currentLedger: null,
+      editingVoucher: null,
+      editingAccount: null,
+      selectedAccountId: null,
+      error: null,
+    });
+    useManufacturingStore.setState({
+      boms: [],
+      selectedBOM: null,
+      orders: [],
+      editingBOM: null,
+      producingBOM: null,
+      error: null,
+    });
+    useMarketingSharedStore.setState({
+      newOrdersBadgeCount: 0,
+      activePosterPngDataUrl: null,
+      activePosterCaption: '',
+      activePosterDesign: null,
+    });
     useReportsStore.setState({
       activeResult: null,
       pnl: null,

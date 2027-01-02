@@ -284,3 +284,70 @@ test('Governance closure: single shell.openExternal choke point, post-import WAL
   const mainSrc = fs.readFileSync(path.join(__dirname, '../electron/main/index.ts'), 'utf8');
   assert.equal(mainSrc.includes('abortAllChatbotRequests()'), true);
 });
+
+test('Part 3 closure: formula sanitization, Tally XXE guard, bulk import caps, quick_check DB_CORRUPTED & ModernSelect disabled', async () => {
+  const {
+    assertDatabaseIntegrityQuickCheck,
+    sanitizeSpreadsheetCell,
+  } = require('../dist-electron/electron/services/governance-safety');
+  const {
+    assertSafeTallyXmlContent,
+  } = require('../dist-electron/electron/services/tally-xml.service');
+
+  // 1. Formula injection & numeric preservation
+  assert.equal(sanitizeSpreadsheetCell("=CMD|' /C calc'!A0"), "'=CMD|' /C calc'!A0");
+  assert.equal(sanitizeSpreadsheetCell(-42.5), -42.5);
+  assert.equal(sanitizeSpreadsheetCell('-42.5'), '-42.5');
+  const exportUtilsSrc = fs.readFileSync(path.join(__dirname, '../src/utils/export-utils.ts'), 'utf8');
+  const gstr1ExportSrc = fs.readFileSync(path.join(__dirname, '../src/utils/gstr1-gstn-export.ts'), 'utf8');
+  assert.equal(exportUtilsSrc.includes('sanitizeSpreadsheetCell('), true);
+  assert.equal(gstr1ExportSrc.includes('sanitizeSpreadsheetCell('), true);
+
+  // 2. Tally XML XXE defense
+  assert.throws(
+    () => assertSafeTallyXmlContent('<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><ENVELOPE></ENVELOPE>'),
+    /DOCTYPE|ENTITY|XXE/i
+  );
+
+  // 3. Startup PRAGMA quick_check(1) structured error
+  const fakeBadConn = { prepare: () => ({ get: () => ({ quick_check: 'row 1 missing from index' }) }) };
+  assert.throws(
+    () => assertDatabaseIntegrityQuickCheck(fakeBadConn),
+    (err) => err && err.code === 'DB_CORRUPTED' && /Backup & Disaster Recovery Center/i.test(err.message)
+  );
+  const fakeGoodConn = { prepare: () => ({ get: () => ({ quick_check: 'ok' }) }) };
+  assert.doesNotThrow(() => assertDatabaseIntegrityQuickCheck(fakeGoodConn));
+
+  // 4. Bulk import caps & validation (UtilitiesRepository)
+  const dir = mkTempDir('bgs-bulk-cap-');
+  try {
+    const { UtilitiesRepository } = require('../dist-electron/electron/db/repositories/utilities.repo');
+    const dbPath = path.join(dir, 'bulk.sqlite');
+    const conn = await openDatabase(dbPath);
+    new MigrationRunner(conn).runMigrations();
+    const utilRepo = new UtilitiesRepository(conn);
+    const tooMany = new Array(50001).fill({ item_name: 'X' });
+    const capRes = utilRepo.importItemsBatch(tooMany);
+    assert.equal(capRes.success, false);
+    assert.match(capRes.errors[0], /50,000/);
+
+    const badPrice = utilRepo.importItemsBatch([{ item_name: 'Bad', sale_price: -5 }]);
+    assert.match(badPrice.errors[0], /Invalid sale price/i);
+
+    const badGstin = utilRepo.importPartiesBatch([{ full_name: 'Bad Co', gstin: 'INVALID123' }]);
+    assert.match(badGstin.errors[0], /GSTIN/i);
+  } finally {
+    try {
+      closeActiveDatabase();
+    } catch {
+      // ignore
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  // 5. ModernSelect explicit disabled inside locked fieldsets
+  const ewbViewSrc = fs.readFileSync(path.join(__dirname, '../src/features/settings/EWayBillSettingsView.tsx'), 'utf8');
+  const apiViewSrc = fs.readFileSync(path.join(__dirname, '../src/features/settings/ApiSettingsView.tsx'), 'utf8');
+  assert.match(ewbViewSrc, /<ModernSelect[\s\S]{0,120}disabled=\{!apiEnabled/);
+  assert.match(apiViewSrc, /<ModernSelect[\s\S]{0,120}disabled=\{!chatEnabled/);
+});

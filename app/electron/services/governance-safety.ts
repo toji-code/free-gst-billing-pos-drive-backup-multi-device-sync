@@ -170,3 +170,21 @@ export function parseMigrationNumber(name: unknown): number {
   const m = String(name || '').trim().match(/^(\d+)/);
   return m ? Number(m[1]) : 0;
 }
+
+/**
+ * Fast startup SQLite integrity check (`PRAGMA quick_check(1)`).
+ * Throws a structured Error with `code = 'DB_CORRUPTED'` when the check does not return `'ok'`.
+ */
+export function assertDatabaseIntegrityQuickCheck(conn: {
+  prepare: (sql: string) => { get: () => any };
+}): void {
+  const row = conn.prepare('PRAGMA quick_check(1)').get() as Record<string, any> | undefined;
+  const result = String(row?.quick_check ?? (row ? Object.values(row)[0] : '') ?? '').trim();
+  if (result.toLowerCase() !== 'ok') {
+    const err: any = new Error(
+      `Database integrity check failed (${redactSensitiveString(result || 'unknown')}) — open Backup & Disaster Recovery Center to restore your latest clean snapshot`
+    );
+    err.code = 'DB_CORRUPTED';
+    throw err;
+  }
+}

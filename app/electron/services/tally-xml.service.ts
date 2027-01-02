@@ -5,6 +5,26 @@ import { getDatabaseConnection, SQLiteConnection } from '../db/connection';
 import { ensureSearchIndexes } from './search.service';
 import { TallyExportOptions, TallyImportResult } from '../../src/types/migration';
 import { isInterStateGstSupply } from '../../src/utils/gst-calculator';
+import { checkDiskSpaceForBytes } from './governance-safety';
+
+export const MAX_TALLY_XML_BYTES = 150 * 1024 * 1024; // 150 MB safety cap
+const TALLY_XXE_RE = /<!(?:DOCTYPE|ENTITY)\b/i;
+
+export function assertSafeTallyXmlContent(xmlContent: string): void {
+  if (Buffer.byteLength(String(xmlContent || ''), 'utf8') > MAX_TALLY_XML_BYTES) {
+    throw new Error('Tally XML file exceeds 150 MB safety limit');
+  }
+  if (TALLY_XXE_RE.test(String(xmlContent || ''))) {
+    throw new Error('Security Error: Tally XML containing <!DOCTYPE or <!ENTITY declarations is rejected (XXE protection).');
+  }
+}
+
+export function assertSafeTallyXmlFileSize(filePath: string): void {
+  const st = fs.statSync(filePath);
+  if (st.size > MAX_TALLY_XML_BYTES) {
+    throw new Error('Tally XML file exceeds 150 MB safety limit');
+  }
+}
 
 function stripStateCodePrefix(rawState: unknown): string {
   return String(rawState || '').trim().replace(/^\d{1,2}\s*[-–:]\s*/, '').trim();
@@ -627,6 +647,7 @@ export class TallyXmlService {
     let importedBankAccounts = 0;
 
     try {
+      assertSafeTallyXmlContent(xmlContent);
       const parser = new XMLParser({
         ignoreAttributes: false,
         attributeNamePrefix: '@_',
@@ -1089,6 +1110,7 @@ export class TallyXmlService {
     filePath: string,
     explicitConn?: SQLiteConnection
   ): Promise<TallyImportResult & { importedVouchers: number; importedBankAccounts: number }> {
+    assertSafeTallyXmlFileSize(filePath);
     const conn = explicitConn || getDatabaseConnection();
     let importedLedgers = 0;
     let importedItems = 0;
@@ -1098,6 +1120,7 @@ export class TallyXmlService {
 
     const stream = fs.createReadStream(filePath, { encoding: 'utf8', highWaterMark: 256 * 1024 });
     let leftover = '';
+    let xxeProbe = '';
     const batch: string[] = [];
     const flushBatch = () => {
       if (batch.length === 0) return;
@@ -1112,6 +1135,14 @@ export class TallyXmlService {
     };
 
     for await (const chunk of stream) {
+      // Cross-chunk XXE / Billion Laughs detection
+      const combinedProbe = xxeProbe + chunk;
+      if (TALLY_XXE_RE.test(combinedProbe)) {
+        stream.destroy();
+        throw new Error('Security Error: Tally XML containing <!DOCTYPE or <!ENTITY declarations is rejected (XXE protection).');
+      }
+      xxeProbe = combinedProbe.slice(-32);
+
       leftover += chunk;
       let startIdx = leftover.indexOf('<TALLYMESSAGE');
       while (startIdx !== -1) {
@@ -1154,6 +1185,10 @@ export class TallyXmlService {
     const conn = explicitConn || getDatabaseConnection();
     const dir = path.dirname(outputPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const diskCheck = checkDiskSpaceForBytes(dir, 20 * 1024 * 1024);
+    if (!diskCheck.ok) {
+      throw new Error(diskCheck.error || 'Insufficient disk space for Tally masters XML export.');
+    }
 
     let companyName = 'My Business Enterprise';
     let firmState = 'Karnataka';
@@ -1314,6 +1349,10 @@ export class TallyXmlService {
     const conn = explicitConn || getDatabaseConnection();
     const dir = path.dirname(outputPath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const diskCheck = checkDiskSpaceForBytes(dir, 20 * 1024 * 1024);
+    if (!diskCheck.ok) {
+      throw new Error(diskCheck.error || 'Insufficient disk space for Tally masters XML export.');
+    }
 
     let companyName = 'My Business Enterprise';
     let firmState = 'Karnataka';

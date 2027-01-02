@@ -1,5 +1,9 @@
+import fs from 'fs';
 import * as XLSX from 'xlsx';
 import { z } from 'zod';
+
+export const MAX_EXCEL_IMPORT_BYTES = 25 * 1024 * 1024; // 25 MB safety cap
+export const MAX_EXCEL_IMPORT_ROWS = 50_000; // 50,000 rows safety cap
 import { getDatabaseConnection } from '../db/connection';
 import { applyWarehouseStockDelta, getPrimaryStoreId } from '../db/repositories/stock-sync';
 import {
@@ -164,6 +168,10 @@ export class ExcelImportService {
    * Parses and validates an uploaded XLSX file, returning row-by-row previews.
    */
   public static validateAndPreview(filePath: string, entityType: 'items' | 'parties'): ExcelPreviewResult {
+    const stat = fs.statSync(filePath);
+    if (stat.size > MAX_EXCEL_IMPORT_BYTES) {
+      throw new Error(`Excel file exceeds 25 MB safety limit (${Math.ceil(stat.size / (1024 * 1024))} MB).`);
+    }
     const wb = XLSX.readFile(filePath);
     const sheetName = wb.SheetNames[0];
     if (!sheetName) {
@@ -172,6 +180,10 @@ export class ExcelImportService {
 
     const ws = wb.Sheets[sheetName];
     const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(ws, { header: 1 }) as any[][];
+
+    if (rawRows.length - 1 > MAX_EXCEL_IMPORT_ROWS) {
+      throw new Error(`Excel file exceeds ${MAX_EXCEL_IMPORT_ROWS.toLocaleString()} row safety limit (${(rawRows.length - 1).toLocaleString()} rows).`);
+    }
 
     if (rawRows.length < 2) {
       return {
@@ -202,24 +214,34 @@ export class ExcelImportService {
         const rawCode = String(row[1] || '').trim();
         const rawHsn = String(row[2] || '').trim();
         const rawSale = parseFloat(String(row[3]).replace(/[^0-9.-]/g, ''));
-        const rawPurchase = parseFloat(String(row[4] ?? 0).replace(/[^0-9.-]/g, '')) || 0;
-        const rawStock = parseFloat(String(row[5] ?? 0).replace(/[^0-9.-]/g, '')) || 0;
-        const rawMinStock = parseFloat(String(row[6] ?? 0).replace(/[^0-9.-]/g, '')) || 0;
+        const rawPurchase = parseFloat(String(row[4] ?? 0).replace(/[^0-9.-]/g, ''));
+        const rawStock = parseFloat(String(row[5] ?? 0).replace(/[^0-9.-]/g, ''));
+        const rawMinStock = parseFloat(String(row[6] ?? 0).replace(/[^0-9.-]/g, ''));
         const rawUnit = String(row[7] || 'PCS').trim().toUpperCase();
-        const rawTax = parseFloat(String(row[8] ?? 0).replace(/[^0-9.-]/g, '')) || 0;
-        const rawMrp = parseFloat(String(row[9] ?? 0).replace(/[^0-9.-]/g, '')) || 0;
+        const rawTax = parseFloat(String(row[8] ?? 0).replace(/[^0-9.-]/g, ''));
+        const rawMrp = parseFloat(String(row[9] ?? 0).replace(/[^0-9.-]/g, ''));
+
+        if (!Number.isFinite(rawSale) || rawSale < 0) {
+          errors.push(`Row ${i + 1}: Invalid sale price (must be a non-negative number)`);
+        }
+        if (String(row[4] ?? '').trim() !== '' && (!Number.isFinite(rawPurchase) || rawPurchase < 0)) {
+          errors.push(`Row ${i + 1}: Invalid purchase price (must be a non-negative number)`);
+        }
+        if (String(row[9] ?? '').trim() !== '' && (!Number.isFinite(rawMrp) || rawMrp < 0)) {
+          errors.push(`Row ${i + 1}: Invalid MRP (must be a non-negative number)`);
+        }
 
         const valResult = ItemRowSchema.safeParse({
           name: rawName,
           code: rawCode || undefined,
           hsn: rawHsn || undefined,
-          salePrice: isNaN(rawSale) ? -1 : rawSale,
-          purchasePrice: rawPurchase,
-          openingStock: rawStock,
-          minStock: rawMinStock,
+          salePrice: Number.isFinite(rawSale) ? rawSale : -1,
+          purchasePrice: Number.isFinite(rawPurchase) ? rawPurchase : 0,
+          openingStock: Number.isFinite(rawStock) ? rawStock : 0,
+          minStock: Number.isFinite(rawMinStock) ? rawMinStock : 0,
           unit: rawUnit,
-          taxRate: rawTax,
-          mrp: rawMrp,
+          taxRate: Number.isFinite(rawTax) ? rawTax : 0,
+          mrp: Number.isFinite(rawMrp) ? rawMrp : 0,
         });
 
         if (!valResult.success) {
@@ -336,6 +358,13 @@ export class ExcelImportService {
             if (!r.isValid) continue;
             const d = r.data;
 
+            // Guard against duplicate SKU / item name on re-import
+            const existingItem = (d.code
+              ? conn.prepare('SELECT item_id FROM kb_items WHERE UPPER(TRIM(item_code)) = UPPER(TRIM(?)) AND item_is_active = 1 LIMIT 1').get(d.code)
+              : null) ||
+              conn.prepare('SELECT item_id FROM kb_items WHERE UPPER(TRIM(item_name)) = UPPER(TRIM(?)) AND item_is_active = 1 LIMIT 1').get(d.name);
+            if (existingItem) continue;
+
             // Lookup unit or fallback to 1 (PCS)
             let unitId = 1;
             if (d.unit) {
@@ -389,6 +418,11 @@ export class ExcelImportService {
           for (const r of validRows) {
             if (!r.isValid) continue;
             const d = r.data;
+            // Guard against duplicate party name on re-import
+            const existingParty = conn
+              .prepare('SELECT name_id FROM kb_names WHERE UPPER(TRIM(full_name)) = UPPER(TRIM(?)) AND name_is_active = 1 LIMIT 1')
+              .get(d.name);
+            if (existingParty) continue;
             insertStmt.run(
               d.name,
               d.phone || null,

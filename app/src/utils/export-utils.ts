@@ -1,5 +1,21 @@
 import * as XLSX from 'xlsx';
 
+/**
+ * Prevents CSV / Excel Formula Injection (DDE attacks) in renderer exports.
+ * Preserves numbers, booleans, and legitimate signed numeric strings like "-150.25".
+ */
+export function sanitizeSpreadsheetCell(value: unknown): unknown {
+  if (typeof value !== 'string' || value.length === 0) return value;
+  const first = value[0];
+  if (first === '=' || first === '+' || first === '-' || first === '@' || first === '\t' || first === '\r') {
+    if ((first === '-' || first === '+') && /^[+-]\d+(?:\.\d+)?$/.test(value.trim())) {
+      return value;
+    }
+    return `'${value}`;
+  }
+  return value;
+}
+
 export interface ExcelSheet {
   name: string;
   data: Record<string, any>[];
@@ -13,11 +29,19 @@ export function exportReportToExcel(filename: string, sheets: ExcelSheet[]): voi
   const wb = XLSX.utils.book_new();
 
   for (const s of sheets) {
+    const safeHeaders = s.headers ? s.headers.map((h) => String(sanitizeSpreadsheetCell(h) ?? '')) : undefined;
+    const safeData = s.data.map((row) => {
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(row || {})) {
+        out[k] = sanitizeSpreadsheetCell(v);
+      }
+      return out;
+    });
     const ws =
-      s.data.length > 0
-        ? XLSX.utils.json_to_sheet(s.data, s.headers ? { header: s.headers } : undefined)
-        : s.headers && s.headers.length > 0
-          ? XLSX.utils.aoa_to_sheet([s.headers])
+      safeData.length > 0
+        ? XLSX.utils.json_to_sheet(safeData, s.headers ? { header: s.headers } : undefined)
+        : safeHeaders && safeHeaders.length > 0
+          ? XLSX.utils.aoa_to_sheet([safeHeaders])
           : XLSX.utils.json_to_sheet([{ Message: 'No records found' }]);
     // Sanitise sheet name (max 31 chars, no invalid chars)
     const safeName = s.name.replace(/[/\\?*[\]]/g, '').substring(0, 31) || 'Sheet1';
@@ -91,7 +115,7 @@ export async function exportReportToPdf(defaultFileName = 'Financial_Report'): P
  */
 export function exportToCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
   const escapeCell = (val: string | number) => {
-    const str = String(val ?? '');
+    const str = String(sanitizeSpreadsheetCell(val ?? '') ?? '');
     if (/[",\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }

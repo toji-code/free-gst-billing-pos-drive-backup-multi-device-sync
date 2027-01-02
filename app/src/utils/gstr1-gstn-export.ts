@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { GSTR1Report, Gstr1HsnItem } from '../types/reports';
+import { sanitizeSpreadsheetCell } from './export-utils';
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -24,12 +25,15 @@ function make4RowSheet(
   rows: (string | number)[][],
   textColIndices: number[] = []
 ): XLSX.WorkSheet {
+  const safeRows = rows.map((row) =>
+    row.map((cell) => sanitizeSpreadsheetCell(cell) as string | number)
+  );
   const aoa: (string | number)[][] = [
     [title],
     summaryLabels,
     summaryValues,
     headers,
-    ...rows,
+    ...safeRows,
   ];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   // Preserve leading zeros on HSN/GSTIN/Invoice # text columns
@@ -74,7 +78,7 @@ export function buildGstr1GstnWorkbook(gstr1: GSTR1Report): XLSX.WorkBook {
   // 1. GSTR1 Report (CA Audit Cover Sheet — placed first, matching Vyapar)
   const auditRows: (string | number)[][] = [
     ['GSTR-1 Outward Supplies Report'],
-    ['Legal Name', gstr1.sellerLegalName || '', 'GSTIN', gstr1.sellerGstin || ''],
+    ['Legal Name', String(sanitizeSpreadsheetCell(gstr1.sellerLegalName || '') ?? ''), 'GSTIN', gstr1.sellerGstin || ''],
     ['Period From', formatGstnDate(gstr1.startDate), 'Period To', formatGstnDate(gstr1.endDate)],
     [],
     ['Summary Metric', 'Value'],
@@ -89,9 +93,9 @@ export function buildGstr1GstnWorkbook(gstr1: GSTR1Report): XLSX.WorkBook {
     [],
     ['Invoice Number', 'Invoice Date', 'Party Name', 'GSTIN', 'Place Of Supply', 'Category', 'Rate %', 'Taxable Value', 'IGST', 'CGST', 'SGST', 'Cess', 'Invoice Value'],
     ...(gstr1.invoices || []).map((inv) => [
-      inv.invoiceNumber,
+      String(sanitizeSpreadsheetCell(inv.invoiceNumber) ?? ''),
       formatGstnDate(inv.invoiceDate),
-      inv.partyName,
+      String(sanitizeSpreadsheetCell(inv.partyName) ?? ''),
       inv.gstin,
       inv.placeOfSupply,
       inv.category,

@@ -1048,15 +1048,24 @@ export function writeTallySplitFilesToFolder(
     fs.mkdirSync(outputDir, { recursive: true });
   }
   const built = buildTallyPrimeExport(conn, options);
+  const { checkDiskSpaceForBytes, writeFileAtomic } = require('./governance-safety');
+  const estimatedBytes = Math.max(
+    20 * 1024 * 1024,
+    Math.ceil((Buffer.byteLength(built.mastersXml, 'utf8') + Buffer.byteLength(built.vouchersXml, 'utf8')) * 2.5)
+  );
+  const diskCheck = checkDiskSpaceForBytes(outputDir, estimatedBytes);
+  if (!diskCheck.ok) {
+    throw new Error(diskCheck.error || 'Insufficient disk space for TallyPrime XML export.');
+  }
   const masterPath = path.join(outputDir, 'master.xml');
   const voucherPath = path.join(outputDir, 'voucher.xml');
-  fs.writeFileSync(masterPath, built.mastersXml, 'utf-8');
-  fs.writeFileSync(voucherPath, built.vouchersXml, 'utf-8');
+  writeFileAtomic(masterPath, built.mastersXml);
+  writeFileAtomic(voucherPath, built.vouchersXml);
 
   let errorLogPath: string | undefined;
   if (built.warnings.length > 0) {
     errorLogPath = path.join(outputDir, 'tally-export-error-log.txt');
-    fs.writeFileSync(errorLogPath, built.errorLogText, 'utf-8');
+    writeFileAtomic(errorLogPath, built.errorLogText);
   }
 
   return {

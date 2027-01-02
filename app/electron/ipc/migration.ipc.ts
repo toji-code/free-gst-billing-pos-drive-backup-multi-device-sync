@@ -123,7 +123,13 @@ export function registerMigrationIPC(companyManager: CompanyManager): void {
 
   ipcMain.handle('migration:saveTallyExportToFile', async (_, filePath: string, xmlContent: string) => {
     try {
-      fs.writeFileSync(filePath, xmlContent, 'utf-8');
+      const { checkDiskSpaceForBytes, writeFileAtomic } = require('../services/governance-safety');
+      const requiredBytes = Math.max(2 * 1024 * 1024, Math.ceil(Buffer.byteLength(xmlContent || '', 'utf8') * 2.5));
+      const diskCheck = checkDiskSpaceForBytes(path.dirname(filePath), requiredBytes);
+      if (!diskCheck.ok) {
+        return { success: false, error: diskCheck.error || 'Insufficient disk space on target drive.' };
+      }
+      writeFileAtomic(filePath, xmlContent);
       return { success: true, filePath };
     } catch (err: any) {
       return { success: false, error: err.message };

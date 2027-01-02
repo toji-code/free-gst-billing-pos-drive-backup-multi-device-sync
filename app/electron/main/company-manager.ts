@@ -1491,6 +1491,24 @@ export class CompanyManager {
 
   private async openCompanyDatabase(meta: CompanyMeta): Promise<void> {
     const conn = await openDatabase(meta.dbPath);
+    try {
+      const { assertDatabaseIntegrityQuickCheck, redactSensitiveString } = require('../services/governance-safety');
+      try {
+        assertDatabaseIntegrityQuickCheck(conn);
+      } catch (integrityErr: any) {
+        console.error('[CompanyManager] Startup quick_check failed:', redactSensitiveString(integrityErr?.message || integrityErr));
+        try {
+          conn.close();
+        } catch {
+          // ignore close error on corrupted DB
+        }
+        throw integrityErr;
+      }
+    } catch (err: any) {
+      if (err?.code === 'DB_CORRUPTED') {
+        throw err;
+      }
+    }
     const runner = new MigrationRunner(conn);
     runner.runMigrations();
     // Remove redundant ensureSearchIndexes call — openDatabase() already fast-paths it.
