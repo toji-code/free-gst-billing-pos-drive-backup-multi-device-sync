@@ -202,6 +202,7 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         closeCalendar();
         triggerRef.current?.focus();
       }
@@ -210,12 +211,12 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
     window.addEventListener('resize', handleReposition);
     window.addEventListener('scroll', handleReposition, true);
     document.addEventListener('pointerdown', handleOutside);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => {
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
       document.removeEventListener('pointerdown', handleOutside);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
   }, [align, closeCalendar, isOpen]);
 
@@ -554,6 +555,13 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
                         type="button"
                         disabled={isDisabled}
                         onClick={() => handleSelectDay(cell)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (!isDisabled) handleSelectDay(cell);
+                          }
+                        }}
                         className={`h-8 w-full rounded-lg text-xs font-mono flex items-center justify-center transition-colors ${
                           isSelected
                             ? 'bg-brand-600 text-white font-bold shadow-sm'
@@ -577,6 +585,13 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
               <button
                 type="button"
                 onClick={handleSelectToday}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isDateDisabled(todayYmd)) handleSelectToday();
+                  }
+                }}
                 disabled={isDateDisabled(todayYmd)}
                 className="px-2 py-1 rounded-md font-semibold text-brand-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors disabled:opacity-40"
               >
@@ -591,6 +606,15 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
                       onChange('');
                       closeCalendar();
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onChange('');
+                        closeCalendar();
+                        window.requestAnimationFrame(() => triggerRef.current?.focus());
+                      }
+                    }}
                     className="px-2 py-1 rounded-md font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                   >
                     Clear
@@ -599,6 +623,14 @@ export const CalendarDatePicker: React.FC<CalendarDatePickerProps> = ({
                 <button
                   type="button"
                   onClick={closeCalendar}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      closeCalendar();
+                      window.requestAnimationFrame(() => triggerRef.current?.focus());
+                    }
+                  }}
                   className="px-2 py-1 rounded-md font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   Close

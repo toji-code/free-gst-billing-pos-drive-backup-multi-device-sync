@@ -584,7 +584,7 @@ export function computeFixedDropdownCoords(
       left,
       width,
       bottom: Math.max(margin, viewport.height - anchorRect.top + gap),
-      maxHeight: Math.min(options.maxHeight, Math.max(160, spaceAbove - gap)),
+      maxHeight: Math.min(options.maxHeight, Math.max(120, spaceAbove - gap)),
       openUpward: true,
     };
   }
@@ -592,8 +592,91 @@ export function computeFixedDropdownCoords(
     left,
     width,
     top: Math.max(margin, anchorRect.bottom + gap),
-    maxHeight: Math.min(options.maxHeight, Math.max(allowFlipUp ? 160 : 200, spaceBelow - gap)),
+    maxHeight: Math.min(options.maxHeight, Math.max(allowFlipUp ? 120 : 200, spaceBelow - gap)),
     openUpward: false,
+  };
+}
+
+/**
+ * Guards against an Enter keypress used to select a dropdown option bleeding into
+ * the newly focused text input immediately afterward (e.g. Supplier -> Bill No).
+ */
+export function shouldIgnoreEnterBleed(
+  lastSelectTs: number,
+  nowTs: number,
+  windowMs = 80
+): boolean {
+  return lastSelectTs > 0 && nowTs >= lastSelectTs && nowTs - lastSelectTs <= windowMs;
+}
+
+/**
+ * Removes a line item AND splices discountDrivers in lockstep, keeps exactly one
+ * trailing blank ready row, and keeps activeDropdownIdx aligned with shifted rows.
+ */
+export function removeLineAndShiftDrivers<T extends { item_name?: string; item_id?: number | null }>(
+  lines: T[],
+  drivers: DiscountEditDriver[],
+  removeIdx: number,
+  activeDropdownIdx: number | null,
+  createBlank: () => T
+): {
+  lineItems: T[];
+  discountDrivers: DiscountEditDriver[];
+  nextActiveDropdownIdx: number | null;
+} {
+  const updated = lines.filter((_, i) => i !== removeIdx);
+  const nextDrivers = drivers.filter((_, i) => i !== removeIdx);
+  const nextLines = ensureTrailingBlankRow(updated, createBlank);
+  while (nextDrivers.length < nextLines.length) nextDrivers.push('percent');
+  if (nextDrivers.length > nextLines.length) nextDrivers.length = nextLines.length;
+
+  let nextActiveDropdownIdx: number | null = activeDropdownIdx;
+  if (activeDropdownIdx !== null) {
+    if (activeDropdownIdx === removeIdx) {
+      nextActiveDropdownIdx = null;
+    } else if (removeIdx < activeDropdownIdx) {
+      nextActiveDropdownIdx = Math.max(0, Math.min(activeDropdownIdx - 1, nextLines.length - 1));
+    } else if (activeDropdownIdx >= nextLines.length) {
+      nextActiveDropdownIdx = Math.max(0, nextLines.length - 1);
+    }
+  }
+
+  return {
+    lineItems: nextLines,
+    discountDrivers: nextDrivers,
+    nextActiveDropdownIdx,
+  };
+}
+
+/**
+ * Restores an Undo row-delete / Clear All snapshot ONLY if the active tab matches
+ * the tab where the deletion occurred (preventing cross-tab draft corruption).
+ */
+export function restoreUndoForTab<T extends { item_name?: string; item_id?: number | null }>(
+  undoTabId: string | undefined,
+  activeTabId: string,
+  lines: T[],
+  drivers: DiscountEditDriver[],
+  payload: { lines: T[]; drivers: DiscountEditDriver[]; index: number },
+  createBlank: () => T
+): {
+  lineItems: T[];
+  discountDrivers: DiscountEditDriver[];
+} | null {
+  if (undoTabId && undoTabId !== activeTabId) {
+    return null;
+  }
+  const updated = [...lines];
+  const nextDrivers = [...drivers];
+  const insertAt = Math.min(Math.max(0, payload.index), Math.max(0, updated.length - 1));
+  updated.splice(insertAt, 0, ...payload.lines);
+  nextDrivers.splice(insertAt, 0, ...payload.drivers);
+  const nextLines = ensureTrailingBlankRow(updated, createBlank);
+  while (nextDrivers.length < nextLines.length) nextDrivers.push('percent');
+  if (nextDrivers.length > nextLines.length) nextDrivers.length = nextLines.length;
+  return {
+    lineItems: nextLines,
+    discountDrivers: nextDrivers,
   };
 }
 

@@ -350,7 +350,7 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(calPickerSrc.includes('focusRef?:'), true);
   assert.equal(calPickerSrc.includes('onEnterAdvance?:'), true);
 
-  const purSelectMatch = purchaseSrc.match(/const handleSelectParty = \(party: Party \| null\) => \{[\s\S]*?\n  \};/);
+  const purSelectMatch = purchaseSrc.match(/const handleSelectParty = \([\s\S]*?\n  \};/);
   assert.equal(
     Boolean(
       purSelectMatch &&
@@ -612,5 +612,176 @@ test('computeSplitLeftCardWidthPx locks Row 1 & Row 3 to exact Price/Unit | DISC
     assert.equal(forcedDown.bottom, undefined);
   } finally {
     cleanup();
+  }
+});
+
+test('shouldIgnoreEnterBleed prevents stray Enter skip while allowing fast typing', () => {
+  const { mod, cleanup } = loadTranspiledMathModule();
+  try {
+    assert.equal(mod.shouldIgnoreEnterBleed(0, 100, 80), false);
+    assert.equal(mod.shouldIgnoreEnterBleed(1000, 1015, 80), true);
+    assert.equal(mod.shouldIgnoreEnterBleed(1000, 1080, 80), true);
+    assert.equal(mod.shouldIgnoreEnterBleed(1000, 1081, 80), false);
+    assert.equal(mod.shouldIgnoreEnterBleed(1000, 999, 80), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('removeLineAndShiftDrivers keeps discountDrivers & activeItemDropdownIdx aligned on every delete', () => {
+  const { mod, cleanup } = loadTranspiledMathModule();
+  try {
+    const blank = () => ({ item_name: '', item_id: null, qty: 1 });
+    const rows = [
+      { item_name: 'A', item_id: 1, qty: 2 },
+      { item_name: 'B', item_id: 2, qty: 3 },
+      { item_name: 'C', item_id: 3, qty: 4 },
+      blank(),
+    ];
+    const drivers = ['amount', 'percent', 'amount', 'percent'];
+
+    // Delete row 0 while row 2 is open -> dropdown shifts 2 -> 1, drivers stay aligned with B & C
+    const delAbove = mod.removeLineAndShiftDrivers(rows, drivers, 0, 2, blank);
+    assert.deepEqual(
+      delAbove.lineItems.map((r) => r.item_name),
+      ['B', 'C', '']
+    );
+    assert.deepEqual(delAbove.discountDrivers, ['percent', 'amount', 'percent']);
+    assert.equal(delAbove.nextActiveDropdownIdx, 1);
+
+    // Delete the open row itself -> closes dropdown cleanly
+    const delOpen = mod.removeLineAndShiftDrivers(rows, drivers, 1, 1, blank);
+    assert.equal(delOpen.nextActiveDropdownIdx, null);
+    assert.deepEqual(delOpen.discountDrivers, ['amount', 'amount', 'percent']);
+
+    // Delete row below open row -> open row index stays untouched
+    const delBelow = mod.removeLineAndShiftDrivers(rows, drivers, 2, 0, blank);
+    assert.equal(delBelow.nextActiveDropdownIdx, 0);
+    assert.deepEqual(
+      delBelow.lineItems.map((r) => r.item_name),
+      ['A', 'B', '']
+    );
+
+    // Delete the last remaining filled row -> leaves 1 clean blank trailing row
+    const delLast = mod.removeLineAndShiftDrivers(
+      [{ item_name: 'Solo', item_id: 9, qty: 1 }, blank()],
+      ['amount', 'percent'],
+      0,
+      0,
+      blank
+    );
+    assert.equal(delLast.lineItems.length, 1);
+    assert.equal(delLast.lineItems[0].item_name, '');
+    assert.deepEqual(delLast.discountDrivers, ['percent']);
+    assert.equal(delLast.nextActiveDropdownIdx, null);
+  } finally {
+    cleanup();
+  }
+});
+
+test('restoreUndoForTab isolates Undo strictly to originating tab & clamps short-viewport dropdowns', () => {
+  const { mod, cleanup } = loadTranspiledMathModule();
+  try {
+    const blank = () => ({ item_name: '', item_id: null });
+    const currentLines = [{ item_name: 'TabB Item', item_id: 22 }, blank()];
+    const currentDrivers = ['percent', 'percent'];
+
+    // Cross-tab restore MUST be rejected (returns null)
+    const crossTab = mod.restoreUndoForTab(
+      'tab-1',
+      'tab-2',
+      currentLines,
+      currentDrivers,
+      { lines: [{ item_name: 'TabA Item', item_id: 11 }], drivers: ['amount'], index: 0 },
+      blank
+    );
+    assert.equal(crossTab, null);
+
+    // Same-tab restore inserts before trailing blank row and preserves exact discountDrivers
+    const sameTab = mod.restoreUndoForTab(
+      'tab-1',
+      'tab-1',
+      [{ item_name: 'Existing', item_id: 5 }, blank()],
+      ['percent', 'percent'],
+      { lines: [{ item_name: 'Restored', item_id: 7 }], drivers: ['amount'], index: 1 },
+      blank
+    );
+    assert.ok(sameTab);
+    assert.deepEqual(
+      sameTab.lineItems.map((r) => r.item_name),
+      ['Existing', 'Restored', '']
+    );
+    assert.deepEqual(sameTab.discountDrivers, ['percent', 'amount', 'percent']);
+
+    // Short 620px laptop window clamp checks for BillingPartyDropdown (maxHeight: 436) & ItemSearchDropdown (316)
+    const partyShort = mod.computeFixedDropdownCoords(
+      { top: 155, bottom: 189, left: 40 },
+      { width: 1280, height: 620 },
+      { desiredWidth: 540, maxHeight: 436, footerClearance: 68 }
+    );
+    assert.equal(partyShort.openUpward, false);
+    assert.ok(partyShort.top + partyShort.maxHeight <= 620 - 68);
+
+    const partyTight = mod.computeFixedDropdownCoords(
+      { top: 20, bottom: 480, left: 40 },
+      { width: 1280, height: 620 },
+      { desiredWidth: 540, maxHeight: 436, footerClearance: 68 }
+    );
+    assert.equal(partyTight.maxHeight, 120);
+
+    const itemShort = mod.computeFixedDropdownCoords(
+      { top: 450, bottom: 490, left: 60 },
+      { width: 1280, height: 620 },
+      { desiredWidth: 700, maxHeight: 316, footerClearance: 68, allowFlipUp: false }
+    );
+    assert.equal(itemShort.openUpward, false);
+    assert.equal(itemShort.top, 494);
+  } finally {
+    cleanup();
+  }
+});
+
+test('Hardening contracts: Purchase focus timer cleanup, CalendarDatePicker Enter/Escape, double-rAF scroll, 420px padding & bare inputs', () => {
+  const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+  const saleSrc = read('src/features/sales/SaleInvoiceFormView.tsx');
+  const purchaseSrc = read('src/features/purchases/PurchaseFormView.tsx');
+  const calPickerSrc = read('src/components/common/CalendarDatePicker.tsx');
+  const itemDropSrc = read('src/components/common/ItemSearchDropdown.tsx');
+  const primSrc = read('src/features/billing/BillingWorkspacePrimitives.tsx');
+
+  // Check 1: Purchase cancels pending focus timer on repeat/unmount, uses Enter-bleed guard & modal-safe defer
+  assert.equal(purchaseSrc.includes('cancelPendingBillNoFocus'), true);
+  assert.equal(purchaseSrc.includes('pendingBillNoTimerRef'), true);
+  assert.equal(purchaseSrc.includes('shouldIgnoreEnterBleed(lastSupplierEnterTsRef.current'), true);
+  assert.equal(purchaseSrc.includes('triggeredByEnter: true'), true);
+  assert.equal(purchaseSrc.includes('deferForModal: true'), true);
+  assert.equal(purchaseSrc.includes('focus({ preventScroll: true })'), true);
+
+  // Check 2: CalendarDatePicker captures Escape with stopPropagation & blocks day/footer Enter bubble
+  assert.equal(calPickerSrc.includes("{ capture: true }"), true);
+  assert.equal(calPickerSrc.includes('e.stopPropagation();'), true);
+  assert.equal(calPickerSrc.includes('if (!isDisabled) handleSelectDay(cell);'), true);
+
+  // Check 3: BillingPartyDropdown contains no nested <input>; host views carry .billing-bare-input; attachments wrap cleanly
+  const partyDropdownBlock = primSrc.match(
+    /export const BillingPartyDropdown[\s\S]*?\/\*\s*=+/
+  );
+  assert.ok(partyDropdownBlock && !partyDropdownBlock[0].includes('<input'));
+  assert.equal(saleSrc.includes('billing-bare-input'), true);
+  assert.equal(purchaseSrc.includes('billing-bare-input'), true);
+  assert.equal(primSrc.includes('flex flex-wrap gap-2'), true);
+
+  // Check 4: 420px open paddingBottom budget + double rAF auto-scroll commit
+  assert.equal(saleSrc.includes("activeItemDropdownIdx !== null ? '420px' : '96px'"), true);
+  assert.equal(purchaseSrc.includes("activeItemDropdownIdx !== null ? '420px' : '96px'"), true);
+  assert.equal(itemDropSrc.includes('const raf1 = window.requestAnimationFrame(() => {'), true);
+  assert.equal(itemDropSrc.includes('raf2 = window.requestAnimationFrame(() => {'), true);
+
+  // Check 5: Tab-scoped Undo + removeLineAndShiftDrivers + restoreUndoForTab on both forms
+  for (const src of [saleSrc, purchaseSrc]) {
+    assert.equal(src.includes('tabId: originTabId'), true);
+    assert.equal(src.includes('removeLineAndShiftDrivers('), true);
+    assert.equal(src.includes('restoreUndoForTab('), true);
+    assert.equal(src.includes('clearUndoToast()'), true);
   }
 });

@@ -66,6 +66,8 @@ import {
   inferSavedAutoRoundOff,
   isLineRowEmpty,
   isValidGstin,
+  removeLineAndShiftDrivers,
+  restoreUndoForTab,
   resolvePaymentModePillId,
   syncDiscountFromAmount,
   syncDiscountFromPercent,
@@ -245,12 +247,21 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [previewAttachment, setPreviewAttachment] = useState<BillingAttachmentItem | null>(null);
   const [undoDeleteState, setUndoDeleteState] = useState<{
+    tabId: string;
     lines: CreateLineItemInput[];
     drivers: DiscountEditDriver[];
     index: number;
     label: string;
   } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+
+  const clearUndoToast = useCallback(() => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoDeleteState(null);
+  }, []);
 
   useEffect(() => {
     const syncEwb = async () => {
@@ -803,6 +814,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       setDrafts((prev) => [...prev, newDraft]);
       setActiveDraftId(newId);
       setPartySearchQuery(defParty?.full_name || '');
+      clearUndoToast();
     });
   };
 
@@ -843,6 +855,9 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       const nextActive = nextDrafts[Math.max(0, idx - 1)] || nextDrafts[0];
       setActiveDraftId(nextActive.id);
       setPartySearchQuery(nextActive.customerName);
+    }
+    if (undoDeleteState?.tabId === idToClose) {
+      clearUndoToast();
     }
   };
 
@@ -1434,20 +1449,34 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     if (!targetLine) return;
     const targetDriver = activeDraft.discountDrivers[index] || 'percent';
     const wasNonEmpty = !isLineRowEmpty(targetLine);
+    const originTabId = activeDraftId;
+    const preview = removeLineAndShiftDrivers(
+      activeDraft.lineItems,
+      activeDraft.discountDrivers,
+      index,
+      activeItemDropdownIdx,
+      () => createDefaultLine(activeDraft.priceIncludesTax)
+    );
 
     updateActiveDraft((prev) => {
-      const updated = prev.lineItems.filter((_, i) => i !== index);
-      const drivers = prev.discountDrivers.filter((_, i) => i !== index);
-      const nextLines = ensureTrailingBlankRow(updated, () => createDefaultLine(prev.priceIncludesTax));
-      while (drivers.length < nextLines.length) drivers.push('percent');
-      return { ...prev, lineItems: nextLines, discountDrivers: drivers };
+      const shifted = removeLineAndShiftDrivers(
+        prev.lineItems,
+        prev.discountDrivers,
+        index,
+        null,
+        () => createDefaultLine(prev.priceIncludesTax)
+      );
+      return { ...prev, lineItems: shifted.lineItems, discountDrivers: shifted.discountDrivers };
     });
 
-    if (activeItemDropdownIdx === index) setActiveItemDropdownIdx(null);
+    if (preview.nextActiveDropdownIdx !== activeItemDropdownIdx) {
+      setActiveItemDropdownIdx(preview.nextActiveDropdownIdx);
+    }
 
     if (wasNonEmpty) {
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
       setUndoDeleteState({
+        tabId: originTabId,
         lines: [targetLine],
         drivers: [targetDriver],
         index,
@@ -1462,6 +1491,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
       .map((line, i) => ({ line, driver: activeDraft.discountDrivers[i] || 'percent' }))
       .filter((pair) => !isLineRowEmpty(pair.line));
     if (filledPairs.length === 0) return;
+    const originTabId = activeDraftId;
 
     updateActiveDraft((prev) => ({
       ...prev,
@@ -1472,6 +1502,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
 
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
     setUndoDeleteState({
+      tabId: originTabId,
       lines: filledPairs.map((p) => p.line),
       drivers: filledPairs.map((p) => p.driver),
       index: 0,
@@ -1482,21 +1513,24 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
 
   const handleUndoRemoveLine = () => {
     if (!undoDeleteState) return;
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-    const { lines, drivers: savedDrivers, index } = undoDeleteState;
-    setUndoDeleteState(null);
-    updateActiveDraft((prev) => {
-      const updated = [...prev.lineItems];
-      const drivers = [...prev.discountDrivers];
-      const insertAt = Math.min(index, Math.max(0, updated.length - 1));
-      updated.splice(insertAt, 0, ...lines);
-      drivers.splice(insertAt, 0, ...savedDrivers);
-      return {
-        ...prev,
-        lineItems: ensureTrailingBlankRow(updated, () => createDefaultLine(prev.priceIncludesTax)),
-        discountDrivers: drivers,
-      };
-    });
+    const { tabId, lines, drivers: savedDrivers, index } = undoDeleteState;
+    clearUndoToast();
+    if (tabId && tabId !== activeDraftId) return;
+    setDrafts((prevDrafts) =>
+      prevDrafts.map((d) => {
+        if (d.id !== tabId) return d;
+        const restored = restoreUndoForTab(
+          tabId,
+          d.id,
+          d.lineItems,
+          d.discountDrivers,
+          { lines, drivers: savedDrivers, index },
+          () => createDefaultLine(d.priceIncludesTax)
+        );
+        if (!restored) return d;
+        return { ...d, lineItems: restored.lineItems, discountDrivers: restored.discountDrivers };
+      })
+    );
   };
 
   // Share builders and handlers
@@ -2010,6 +2044,9 @@ Thank you for your business!`;
           setActiveDraftId(id);
           const picked = drafts.find((d) => d.id === id);
           if (picked) setPartySearchQuery(picked.customerName);
+          if (undoDeleteState && undoDeleteState.tabId !== id) {
+            clearUndoToast();
+          }
         }}
         onCloseTab={handleCloseDraftTab}
         onAddTab={handleAddDraftTab}
@@ -2041,7 +2078,7 @@ Thank you for your business!`;
       {/* 3. Scrollable Workspace (expands bottom scroll room while Item Search is open so dropdown stays BELOW row!) */}
       <div
         className="flex-1 w-full p-4 space-y-3 min-w-0"
-        style={{ paddingBottom: activeItemDropdownIdx !== null ? '380px' : '96px' }}
+        style={{ paddingBottom: activeItemDropdownIdx !== null ? '420px' : '96px' }}
       >
         {formError && (
           <div className="px-4 py-2.5 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-[13px] font-medium flex items-center justify-between gap-2.5">

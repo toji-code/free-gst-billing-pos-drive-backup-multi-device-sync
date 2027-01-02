@@ -47,6 +47,9 @@ import {
   inferSavedAutoRoundOff,
   isLineRowEmpty,
   isValidGstin,
+  removeLineAndShiftDrivers,
+  restoreUndoForTab,
+  shouldIgnoreEnterBleed,
   syncDiscountFromAmount,
   syncDiscountFromPercent,
   validateAttachmentFile,
@@ -235,12 +238,42 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const [previewAttachment, setPreviewAttachment] = useState<BillingAttachmentItem | null>(null);
   const [batchModalRowIdx, setBatchModalRowIdx] = useState<number | null>(null);
   const [undoDeleteState, setUndoDeleteState] = useState<{
+    tabId: string;
     lines: CreateLineItemInput[];
     drivers: DiscountEditDriver[];
     index: number;
     label: string;
   } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+  const pendingBillNoTimerRef = useRef<number | null>(null);
+  const pendingBillNoFocusInCleanupRef = useRef<(() => void) | null>(null);
+  const lastSupplierEnterTsRef = useRef<number>(0);
+
+  const cancelPendingBillNoFocus = useCallback(() => {
+    if (pendingBillNoTimerRef.current !== null) {
+      window.clearTimeout(pendingBillNoTimerRef.current);
+      pendingBillNoTimerRef.current = null;
+    }
+    if (pendingBillNoFocusInCleanupRef.current) {
+      pendingBillNoFocusInCleanupRef.current();
+      pendingBillNoFocusInCleanupRef.current = null;
+    }
+  }, []);
+
+  const clearUndoToast = useCallback(() => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoDeleteState(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelPendingBillNoFocus();
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    };
+  }, [cancelPendingBillNoFocus]);
 
   const initialPlaceOfSupply = resolveBillPlaceOfSupply({
     defaultPlaceOfSupply: appSettings.default_place_of_supply,
@@ -701,6 +734,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     setDrafts((prev) => [...prev, newDraft]);
     setActiveDraftId(newId);
     setPartySearchQuery('');
+    clearUndoToast();
   };
 
   const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -765,7 +799,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       handledCreatedPartyRef.current = lastCreatedParty;
       if (pendingPartySelectRef.current) {
         pendingPartySelectRef.current = false;
-        handleSelectParty(lastCreatedParty);
+        handleSelectParty(lastCreatedParty, { deferForModal: true });
       }
     }
   }, [lastCreatedParty]);
@@ -784,6 +818,9 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       const nextActive = nextDrafts[Math.max(0, idx - 1)] || nextDrafts[0];
       setActiveDraftId(nextActive.id);
       setPartySearchQuery(nextActive.supplierName);
+    }
+    if (undoDeleteState?.tabId === idToClose) {
+      clearUndoToast();
     }
   };
 
@@ -811,7 +848,11 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     closeDraftTabImmediately(idToClose);
   };
 
-  const handleSelectParty = (party: Party | null) => {
+  const handleSelectParty = (
+    party: Party | null,
+    opts?: { triggeredByEnter?: boolean; deferForModal?: boolean }
+  ) => {
+    cancelPendingBillNoFocus();
     if (!party) {
       updateActiveDraft((prev) => ({
         ...prev,
@@ -850,18 +891,48 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     setPartySearchQuery(party.full_name);
     setIsPartyDropdownOpen(false);
 
-    // Defer focus across frame + macrotask so the Enter key used to pick a supplier
-    // cannot bleed into Bill No's onKeyDown and skip straight to Date.
-    window.requestAnimationFrame(() => {
-      window.setTimeout(() => {
-        const inputEl = billNumberInputRef.current;
-        if (!inputEl) return;
-        inputEl.focus();
-        if (inputEl.value) {
-          inputEl.select();
+    if (opts?.triggeredByEnter) {
+      lastSupplierEnterTsRef.current = performance.now();
+    }
+
+    const focusBillNo = () => {
+      const inputEl = billNumberInputRef.current;
+      if (!inputEl) return;
+      inputEl.focus();
+      if (inputEl.value) {
+        inputEl.select();
+      }
+    };
+
+    if (opts?.deferForModal) {
+      // Wait one macrotask for + Add Party modal close/unmount cleanup, cancelling immediately
+      // if the user moves focus elsewhere or unmounts before the timer fires.
+      const onOtherFocusIn = (ev: FocusEvent) => {
+        if (ev.target !== billNumberInputRef.current && ev.target !== partyInputRef.current) {
+          cancelPendingBillNoFocus();
         }
+      };
+      document.addEventListener('focusin', onOtherFocusIn, true);
+      pendingBillNoFocusInCleanupRef.current = () =>
+        document.removeEventListener('focusin', onOtherFocusIn, true);
+      pendingBillNoTimerRef.current = window.setTimeout(() => {
+        cancelPendingBillNoFocus();
+        const active = document.activeElement;
+        if (
+          active &&
+          active !== document.body &&
+          active !== partyInputRef.current &&
+          active !== billNumberInputRef.current
+        ) {
+          return;
+        }
+        focusBillNo();
       }, 0);
-    });
+    } else {
+      // Focus synchronously on click / Enter selection so fast typists drop zero characters;
+      // stray Enter bleed is blocked by shouldIgnoreEnterBleed() in Bill No's onKeyDown.
+      focusBillNo();
+    }
   };
 
   const handleSelectInlineItem = (idx: number, item: Item) => {
@@ -1085,7 +1156,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         e.preventDefault();
         e.stopPropagation();
         const picked = filteredPartiesLocal[partyHighlightIdx] || filteredPartiesLocal[0];
-        if (picked) handleSelectParty(picked);
+        if (picked) handleSelectParty(picked, { triggeredByEnter: true });
       }
     } else if (e.key === 'Escape') {
       setIsPartyDropdownOpen(false);
@@ -1275,22 +1346,34 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     if (!targetLine) return;
     const targetDriver = activeDraft.discountDrivers[index] || 'percent';
     const wasNonEmpty = !isLineRowEmpty(targetLine);
+    const originTabId = activeDraftId;
+    const preview = removeLineAndShiftDrivers(
+      activeDraft.lineItems,
+      activeDraft.discountDrivers,
+      index,
+      activeItemDropdownIdx,
+      () => createDefaultLine(activeDraft.storeId || defaultStoreId, activeDraft.priceIncludesTax)
+    );
 
     updateActiveDraft((prev) => {
-      const updated = prev.lineItems.filter((_, i) => i !== index);
-      const drivers = prev.discountDrivers.filter((_, i) => i !== index);
-      const nextLines = ensureTrailingBlankRow(updated, () =>
-        createDefaultLine(prev.storeId || defaultStoreId, prev.priceIncludesTax)
+      const shifted = removeLineAndShiftDrivers(
+        prev.lineItems,
+        prev.discountDrivers,
+        index,
+        null,
+        () => createDefaultLine(prev.storeId || defaultStoreId, prev.priceIncludesTax)
       );
-      while (drivers.length < nextLines.length) drivers.push('percent');
-      return { ...prev, lineItems: nextLines, discountDrivers: drivers };
+      return { ...prev, lineItems: shifted.lineItems, discountDrivers: shifted.discountDrivers };
     });
 
-    if (activeItemDropdownIdx === index) setActiveItemDropdownIdx(null);
+    if (preview.nextActiveDropdownIdx !== activeItemDropdownIdx) {
+      setActiveItemDropdownIdx(preview.nextActiveDropdownIdx);
+    }
 
     if (wasNonEmpty) {
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
       setUndoDeleteState({
+        tabId: originTabId,
         lines: [targetLine],
         drivers: [targetDriver],
         index,
@@ -1305,6 +1388,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       .map((line, i) => ({ line, driver: activeDraft.discountDrivers[i] || 'percent' }))
       .filter((pair) => !isLineRowEmpty(pair.line));
     if (filledPairs.length === 0) return;
+    const originTabId = activeDraftId;
 
     updateActiveDraft((prev) => ({
       ...prev,
@@ -1315,6 +1399,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
 
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
     setUndoDeleteState({
+      tabId: originTabId,
       lines: filledPairs.map((p) => p.line),
       drivers: filledPairs.map((p) => p.driver),
       index: 0,
@@ -1325,23 +1410,24 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
 
   const handleUndoRemoveLine = () => {
     if (!undoDeleteState) return;
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-    const { lines, drivers: savedDrivers, index } = undoDeleteState;
-    setUndoDeleteState(null);
-    updateActiveDraft((prev) => {
-      const updated = [...prev.lineItems];
-      const drivers = [...prev.discountDrivers];
-      const insertAt = Math.min(index, Math.max(0, updated.length - 1));
-      updated.splice(insertAt, 0, ...lines);
-      drivers.splice(insertAt, 0, ...savedDrivers);
-      return {
-        ...prev,
-        lineItems: ensureTrailingBlankRow(updated, () =>
-          createDefaultLine(prev.storeId || defaultStoreId, prev.priceIncludesTax)
-        ),
-        discountDrivers: drivers,
-      };
-    });
+    const { tabId, lines, drivers: savedDrivers, index } = undoDeleteState;
+    clearUndoToast();
+    if (tabId && tabId !== activeDraftId) return;
+    setDrafts((prevDrafts) =>
+      prevDrafts.map((d) => {
+        if (d.id !== tabId) return d;
+        const restored = restoreUndoForTab(
+          tabId,
+          d.id,
+          d.lineItems,
+          d.discountDrivers,
+          { lines, drivers: savedDrivers, index },
+          () => createDefaultLine(d.storeId || defaultStoreId, d.priceIncludesTax)
+        );
+        if (!restored) return d;
+        return { ...d, lineItems: restored.lineItems, discountDrivers: restored.discountDrivers };
+      })
+    );
   };
 
   // Share builders and handlers
@@ -1762,6 +1848,9 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
           setActiveDraftId(id);
           const picked = drafts.find((d) => d.id === id);
           if (picked) setPartySearchQuery(picked.supplierName);
+          if (undoDeleteState && undoDeleteState.tabId !== id) {
+            clearUndoToast();
+          }
         }}
         onCloseTab={handleCloseDraftTab}
         onAddTab={handleAddDraftTab}
@@ -1794,7 +1883,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
       {/* 3. Scrollable Workspace (expands bottom scroll room while Item Search is open so dropdown stays BELOW row!) */}
       <div
         className="flex-1 w-full p-4 space-y-3 min-w-0"
-        style={{ paddingBottom: activeItemDropdownIdx !== null ? '380px' : '96px' }}
+        style={{ paddingBottom: activeItemDropdownIdx !== null ? '420px' : '96px' }}
       >
         {formError && (
           <div className="px-4 py-2.5 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-[13px] font-medium flex items-center justify-between gap-2.5">
@@ -2033,6 +2122,9 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     ) {
                       e.preventDefault();
                       e.stopPropagation();
+                      if (shouldIgnoreEnterBleed(lastSupplierEnterTsRef.current, performance.now(), 80)) {
+                        return;
+                      }
                       billDateRef.current?.focus();
                     }
                   }}
@@ -2062,8 +2154,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                         ? firstEmptyIdx
                         : Math.max(0, activeDraft.lineItems.length - 1);
                     const targetInput = itemInputRefs.current[targetIdx];
-                    targetInput?.scrollIntoView({ block: 'nearest' });
-                    targetInput?.focus();
+                    targetInput?.focus({ preventScroll: true });
                     setActiveItemDropdownIdx(targetIdx);
                   }}
                   variant="form"

@@ -173,23 +173,37 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   }, [anchorRef, rightBoundaryRef, allowFlipUp]);
 
   // Auto-scroll page down once on open when row is too close to the 60px sticky footer
-  // so the dropdown ALWAYS opens cleanly BELOW the active row (never flipping upward over Rows 1-4!)
+  // so the dropdown ALWAYS opens cleanly BELOW the active row (never flipping upward over Rows 1-4!).
+  // Use double requestAnimationFrame so the parent's expanded paddingBottom has committed to scrollHeight first.
   useLayoutEffect(() => {
     const targetEl = anchorRef?.current || markerRef.current?.parentElement;
     if (targetEl && !allowFlipUp) {
-      const rect = targetEl.getBoundingClientRect();
-      const deficit = Math.ceil(rect.bottom + 4 + MAX_HEIGHT_PX + 72 - window.innerHeight);
-      if (deficit > 0) {
-        const scrollEl = findScrollableAncestor(targetEl);
-        if (scrollEl) {
-          scrollEl.scrollBy({ top: deficit, behavior: 'auto' });
-        } else {
-          window.scrollBy({ top: deficit, behavior: 'auto' });
-        }
-        const rafId = window.requestAnimationFrame(() => updateCoords());
-        updateCoords();
-        return () => window.cancelAnimationFrame(rafId);
-      }
+      updateCoords();
+      let cancelled = false;
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          if (cancelled) return;
+          const el = anchorRef?.current || markerRef.current?.parentElement;
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          const deficit = Math.ceil(rect.bottom + 4 + MAX_HEIGHT_PX + 72 - window.innerHeight);
+          if (deficit > 0) {
+            const scrollEl = findScrollableAncestor(el);
+            if (scrollEl) {
+              scrollEl.scrollBy({ top: deficit, behavior: 'auto' });
+            } else {
+              window.scrollBy({ top: deficit, behavior: 'auto' });
+            }
+          }
+          updateCoords();
+        });
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(raf1);
+        window.cancelAnimationFrame(raf2);
+      };
     }
     updateCoords();
   }, [anchorRef, allowFlipUp, updateCoords]);
