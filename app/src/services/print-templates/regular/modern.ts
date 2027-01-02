@@ -8,6 +8,7 @@ import {
   bankLinesHtml,
   companyIdentityHtml,
   complianceNoticesHtml,
+  copyBannerLabelHtml,
   copyCheckboxesHtml,
   customerSigHtml,
   displayUnitPrice,
@@ -66,7 +67,7 @@ export function renderModernGarments(doc: NormalizedPrintDocument, accent: strin
           <div>${companyIdentityHtml(doc, '#0f172a')}</div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;letter-spacing:0.04em;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
+          <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;letter-spacing:0.04em;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>${copyBannerLabelHtml(doc, `display:block;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:#475569;`)}
           <div style="display:inline-block;margin-top:3px;background:${escapeHtml(accent)};color:#fff;font-size:${REGULAR_TYPOGRAPHY.meta};padding:1px 6px;border-radius:3px;font-weight:700;">${escapeHtml(doc.semantics.isInwardPartyOrder ? 'INTERNAL RECORD' : doc.semantics.allowThankYouFooter ? 'RETAIL INVOICE' : doc.semantics.direction.replace(/_/g, ' '))}</div>
         </div>
       </div>
@@ -183,7 +184,7 @@ export function renderSkyExecutive(doc: NormalizedPrintDocument, accent: string)
       <div style="display:grid;grid-template-columns:1fr auto 1fr;padding:3px 8px;border-bottom:1px solid #94a3b8;font-size:${REGULAR_TYPOGRAPHY.meta};">
         <span></span>
         <span style="font-weight:800;font-size:${REGULAR_TYPOGRAPHY.docTitle};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</span>
-        <span style="text-align:right;">${doc.semantics.showCopyCheckboxes ? escapeHtml(doc.copyLabel) : ''}</span>
+        <span style="text-align:right;">${copyBannerLabelHtml(doc)}</span>
       </div>
       <div style="display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid #94a3b8;">
         ${logoHtml(doc, 52)}
@@ -322,7 +323,7 @@ export function renderSimpleRetail(doc: NormalizedPrintDocument, accent: string)
       <div style="display:grid;grid-template-columns:1fr auto 1fr;padding:3px 8px;border-bottom:1px solid ${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.meta};">
         <span>Page No. 1 of 1</span>
         <span style="font-weight:900;font-size:${REGULAR_TYPOGRAPHY.docTitle};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</span>
-        <span style="text-align:right;">${doc.semantics.showCopyCheckboxes ? escapeHtml(doc.copyLabel) : ''}</span>
+        <span style="text-align:right;">${copyBannerLabelHtml(doc)}</span>
       </div>
       <div style="text-align:center;padding:8px 10px;border-bottom:1px solid ${escapeHtml(accent)};">
         ${logoHtml(doc, 40) ? `<div style="display:flex;justify-content:center;margin-bottom:3px;">${logoHtml(doc, 40)}</div>` : ''}
@@ -427,7 +428,7 @@ export function renderCrimsonRetail(doc: NormalizedPrintDocument, accent: string
       <div style="display:grid;grid-template-columns:1.2fr 1fr;border-bottom:2px solid ${escapeHtml(accent)};padding:8px 12px;gap:10px;align-items:center;">
         <div style="display:flex;gap:10px;align-items:center;">${logoHtml(doc, 46)}<div>${companyIdentityHtml(doc, accent, '19px')}</div></div>
         <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};">
-          <div style="font-size:${REGULAR_TYPOGRAPHY.grandTotal};font-weight:900;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
+          <div style="font-size:${REGULAR_TYPOGRAPHY.grandTotal};font-weight:900;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>${copyBannerLabelHtml(doc, `display:block;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;color:#475569;`)}
           <div><b>Invoice No:</b> ${escapeHtml(doc.invoiceNo)}</div>
           <div><b>Date:</b> ${escapeHtml(doc.date)}</div>
           ${originalInvoiceRefHtml(doc)}
@@ -521,7 +522,7 @@ export function renderWavePremium(doc: NormalizedPrintDocument, accent: string):
     <div style="background:#0f172a;color:#fff;padding:12px 14px 4px;display:flex;justify-content:space-between;align-items:center;">
       <div style="display:flex;align-items:center;gap:10px;">${logoHtml(doc, 42)}<div>${companyIdentityHtml(doc, '#ffffff', '18px', true)}</div></div>
       <div style="text-align:right;">
-        <div style="font-size:${REGULAR_TYPOGRAPHY.grandTotal};font-weight:900;">${escapeHtml(doc.docTitle)}</div>
+        <div style="font-size:${REGULAR_TYPOGRAPHY.grandTotal};font-weight:900;">${escapeHtml(doc.docTitle)}</div>${copyBannerLabelHtml(doc, `display:block;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;opacity:0.9;`)}
         <div style="font-size:${REGULAR_TYPOGRAPHY.meta};opacity:0.85;">#${escapeHtml(doc.invoiceNo)} • ${escapeHtml(doc.date)}</div>
       </div>
     </div>
@@ -606,7 +607,7 @@ export function renderMonoLaser(doc: NormalizedPrintDocument, accent: string): s
     <div style="border:1px solid ${escapeHtml(accent)};padding:8px 10px;background:#fff;display:flex;flex-direction:column;flex:1 0 auto;">
       <div style="display:flex;justify-content:space-between;border-bottom:1.5px solid ${escapeHtml(accent)};padding-bottom:6px;margin-bottom:6px;">
         <div>${companyIdentityHtml(doc, accent, '15px')}</div>
-        <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};"><b style="font-size:${REGULAR_TYPOGRAPHY.docTitle};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</b><div>#${escapeHtml(doc.invoiceNo)} | ${escapeHtml(doc.date)}</div>${originalInvoiceRefHtml(doc)}</div>
+        <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};"><b style="font-size:${REGULAR_TYPOGRAPHY.docTitle};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</b><div>${copyBannerLabelHtml(doc, `font-weight:700;`)}</div><div>#${escapeHtml(doc.invoiceNo)} | ${escapeHtml(doc.date)}</div>${originalInvoiceRefHtml(doc)}</div>
       </div>
       ${complianceNoticesHtml(doc)}
       <div style="display:flex;justify-content:space-between;font-size:${REGULAR_TYPOGRAPHY.meta};margin-bottom:6px;">
@@ -680,7 +681,7 @@ export function renderCompactA5(doc: NormalizedPrintDocument, accent: string): s
     <div style="border:1.5px solid ${escapeHtml(accent)};padding:6px 8px;display:flex;flex-direction:column;flex:1 0 auto;">
       <div style="display:flex;justify-content:space-between;border-bottom:1px solid ${escapeHtml(accent)};padding-bottom:3px;margin-bottom:4px;">
         <div>${companyIdentityHtml(doc, accent, '12.5px')}</div>
-        <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};"><b style="font-size:${REGULAR_TYPOGRAPHY.body};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</b><div>#${escapeHtml(doc.invoiceNo)} | ${escapeHtml(doc.date)}</div></div>
+        <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};"><b style="font-size:${REGULAR_TYPOGRAPHY.body};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</b><div>${copyBannerLabelHtml(doc, `font-weight:700;`)}</div><div>#${escapeHtml(doc.invoiceNo)} | ${escapeHtml(doc.date)}</div></div>
       </div>
       ${complianceNoticesHtml(doc)}
       <div style="font-size:${REGULAR_TYPOGRAPHY.meta};margin-bottom:3px;display:flex;justify-content:space-between;"><span>${f.showCustomerDetails ? `<b>${escapeHtml(partyRoleBlocks(doc).primaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).primaryName)}${partyRoleBlocks(doc).primaryPhone ? ` • ${escapeHtml(partyRoleBlocks(doc).primaryPhone)}` : ''}${partyRoleBlocks(doc).primaryGstin ? ` • GSTIN: ${escapeHtml(partyRoleBlocks(doc).primaryGstin)}` : ''}${doc.semantics.isInwardPartyOrder ? ` | <b>${escapeHtml(partyRoleBlocks(doc).secondaryTitle)}:</b> ${escapeHtml(partyRoleBlocks(doc).secondaryName)}` : ''}` : ''}</span><span>${f.showPaymentMode && doc.paymentMode ? `<b>Mode:</b> ${escapeHtml(doc.paymentMode)}` : ''}</span></div>

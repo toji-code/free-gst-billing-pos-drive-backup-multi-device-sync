@@ -248,12 +248,19 @@ export function customerSigHtml(doc: NormalizedPrintDocument): string {
   return `<div style="margin-top:10px;border-top:1px solid #94a3b8;padding-top:2px;font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;min-width:130px;display:inline-block;">${escapeHtml(lbl)}</div>`;
 }
 
+export function copyBannerLabelHtml(doc: NormalizedPrintDocument, style = ''): string {
+  if (!doc.semantics?.showCopyCheckboxes) return '';
+  if (!doc.flags.showCopyCheckboxes && !doc.forceShowCopyLabel) return '';
+  if (!doc.copyLabel) return '';
+  return `<span data-testid="copy-banner-label"${style ? ` style="${style}"` : ''}>${escapeHtml(doc.copyLabel)}</span>`;
+}
+
 export function copyCheckboxesHtml(
   doc: NormalizedPrintDocument,
   border = '#334155',
   copyTypeOverride?: CopyTypeKey
 ): string {
-  if (!doc.flags.showCopyCheckboxes || !doc.semantics?.showCopyCheckboxes) return '';
+  if ((!doc.flags.showCopyCheckboxes && !doc.forceShowCopyLabel) || !doc.semantics?.showCopyCheckboxes) return '';
   const activeCopy: CopyTypeKey = copyTypeOverride || doc.copyType || 'ORIGINAL';
   const activeIdx = INVOICE_COPY_META[activeCopy]?.index ?? 0;
   const labels = ['Original', 'Duplicate', 'Triplicate', 'Extra OC'];

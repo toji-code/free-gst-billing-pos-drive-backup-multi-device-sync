@@ -44,53 +44,63 @@ export interface NicEWayBillItem {
   taxableAmount: number;
 }
 
+export interface NicEWayBillEntry {
+  userGstin: string;
+  supplyType: 'O';
+  subSupplyType: number;
+  docType: 'INV' | 'CHL';
+  docNo: string;
+  docDate: string;
+  fromGstin: string;
+  fromTrdName: string;
+  fromAddr1: string;
+  fromAddr2: string;
+  fromPlace: string;
+  fromPincode: number;
+  fromStateCode: number;
+  actualFromStateCode: number;
+  toGstin: string;
+  toTrdName: string;
+  toAddr1: string;
+  toAddr2: string;
+  toPlace: string;
+  toPincode: number;
+  toStateCode: number;
+  actualToStateCode: number;
+  totalValue: number;
+  cgstValue: number;
+  sgstValue: number;
+  igstValue: number;
+  cessValue: number;
+  otherValue: number;
+  totInvValue: number;
+  transMode: number;
+  transDistance: number;
+  transporterName: string;
+  transporterId: string;
+  transDocNo: string;
+  transDocDate: string;
+  vehicleNo: string;
+  vehicleType: 'R';
+  itemList: NicEWayBillItem[];
+}
+
 export interface NicEWayBillJson {
   version: '1.0.062018';
-  billLists: Array<{
-    userGstin: string;
-    supplyType: 'O';
-    subSupplyType: number;
-    docType: 'INV';
-    docNo: string;
-    docDate: string;
-    fromGstin: string;
-    fromTrdName: string;
-    fromAddr1: string;
-    fromAddr2: string;
-    fromPlace: string;
-    fromPincode: number;
-    fromStateCode: number;
-    actualFromStateCode: number;
-    toGstin: string;
-    toTrdName: string;
-    toAddr1: string;
-    toAddr2: string;
-    toPlace: string;
-    toPincode: number;
-    toStateCode: number;
-    actualToStateCode: number;
-    totalValue: number;
-    cgstValue: number;
-    sgstValue: number;
-    igstValue: number;
-    cessValue: number;
-    totInvValue: number;
-    transMode: number;
-    transDistance: number;
-    transporterName: string;
-    transporterId: string;
-    transDocNo: string;
-    transDocDate: string;
-    vehicleNo: string;
-    vehicleType: 'R';
-    itemList: NicEWayBillItem[];
-  }>;
+  billLists: NicEWayBillEntry[];
+}
+
+export interface BulkNicEWayBillResult {
+  json: NicEWayBillJson;
+  exportedCount: number;
+  skipped: Array<{ txnId: number; refNo: string; errors: string[] }>;
 }
 
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const PINCODE_RE = /\b([1-9][0-9]{5})\b/;
 const VEHICLE_RE = /^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$/;
 const HSN_RE = /^\d{4}(\d{2}(\d{2})?)?$/;
+const DOC_NO_RE = /^[A-Za-z0-9/-]{1,16}$/;
 
 const NIC_VALID_UQCS = new Set([
   'BAG', 'BAL', 'BDL', 'BKL', 'BOU', 'BOX', 'BTL', 'BUN', 'CAN', 'CBM', 'CCM',
@@ -140,6 +150,21 @@ function round2(n: unknown): number {
   return Math.round((num + Number.EPSILON) * 100) / 100;
 }
 
+function cleanText(raw: unknown, maxLen: number): string {
+  return String(raw || '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1F\x7F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function splitAddress(raw: unknown): [string, string] {
+  const full = cleanText(raw, 240);
+  if (full.length <= 120) return [full, ''];
+  return [full.slice(0, 120), full.slice(120, 240)];
+}
+
 export function normalizeNicUqc(raw?: string | null): string {
   const clean = String(raw || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
   if (!clean) return 'PCS';
@@ -167,6 +192,33 @@ export function formatNicDocDate(rawDate?: string | null): string {
   return `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
 }
 
+/**
+ * CGST Rule 138(10): Regular E-Way Bill validity is 1 day for up to 200 km,
+ * plus 1 additional day for every 200 km (or part thereof).
+ */
+export function computeEWayBillValidity(ewbDate?: string | null, distanceKm?: number | null): {
+  days: number;
+  validUntilIso: string;
+  validUntilDisplay: string;
+} {
+  const dist = Math.max(1, Number(distanceKm || 0) || 1);
+  const days = Math.max(1, Math.ceil(dist / 200));
+  const raw = String(ewbDate || '').trim().slice(0, 10);
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const base = isoMatch
+    ? new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]))
+    : new Date();
+  base.setDate(base.getDate() + days);
+  const yyyy = base.getFullYear();
+  const mm = String(base.getMonth() + 1).padStart(2, '0');
+  const dd = String(base.getDate()).padStart(2, '0');
+  return {
+    days,
+    validUntilIso: `${yyyy}-${mm}-${dd}`,
+    validUntilDisplay: `${dd}/${mm}/${yyyy}`,
+  };
+}
+
 export function extractPincode(explicit?: string | number | null, addressFallback?: string | null): number | null {
   const direct = String(explicit ?? '').trim();
   if (/^[1-9][0-9]{5}$/.test(direct)) return Number(direct);
@@ -192,7 +244,7 @@ export function normalizeVehicleNumber(raw?: string | null): string {
 }
 
 function resolvePlace(address?: string | null, state?: string | null): string {
-  const parts = String(address || '')
+  const parts = cleanText(address, 240)
     .split(',')
     .map((p) => p.trim())
     .filter((p) => p && !/^\d{6}$/.test(p));
@@ -200,9 +252,32 @@ function resolvePlace(address?: string | null, state?: string | null): string {
   return String(state || 'INDIA').replace(/^\d{1,2}\s*[-–—]\s*/, '').trim().slice(0, 50) || 'INDIA';
 }
 
+function isDeliveryChallan(invoice: any): boolean {
+  const t = Number(invoice?.txn_type || 0);
+  return t === 17 || t === 30;
+}
+
 export function validateForEWayBill(invoice: any, company: any, party?: any): EWayBillValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
+
+  if (Number(invoice?.txn_status) === 4) {
+    errors.push('Cannot generate E-Way Bill for a cancelled invoice.');
+  }
+
+  const totInvValue = round2(
+    Number(invoice?.txn_total_amount) > 0
+      ? invoice.txn_total_amount
+      : (Number(invoice?.txn_cash_amount) || 0) + (Number(invoice?.txn_balance_amount) || 0)
+  );
+  if (totInvValue <= 0) {
+    errors.push('Invoice total must be greater than ₹0.');
+  }
+
+  const docNo = String(invoice?.txn_ref_number_char || invoice?.txn_id || '').trim();
+  if (!docNo || !DOC_NO_RE.test(docNo)) {
+    errors.push(`Document No. "${docNo}" must be 1–16 characters containing only A-Z, 0-9, "/" or "-".`);
+  }
 
   const fromGstin = String(company?.firm_gstin_number || company?.gstin || invoice?.firm_gstin_number || '').trim().toUpperCase();
   if (!GSTIN_RE.test(fromGstin)) {
@@ -221,10 +296,12 @@ export function validateForEWayBill(invoice: any, company: any, party?: any): EW
     errors.push(`Buyer GSTIN "${toGstin}" is invalid — must be a valid 15-char GSTIN or blank for URP.`);
   }
 
-  const toAddress = String(invoice?.ship_to_address || party?.address || invoice?.customer_address || '').trim();
+  const toAddress = String(
+    invoice?.ship_to_address || party?.name_shipping_address || party?.address || invoice?.customer_address || ''
+  ).trim();
   const toPincode = extractPincode(
-    invoice?.ship_to_pin ?? party?.name_shipping_pincode ?? party?.pincode ?? invoice?.customer_pincode,
-    toAddress
+    invoice?.ship_to_pin ?? party?.name_shipping_pincode ?? invoice?.customer_shipping_pincode ?? party?.pincode ?? invoice?.customer_pincode,
+    `${toAddress} ${party?.address || ''}`
   );
   if (!toPincode) {
     errors.push('Buyer 6-digit pincode is required by NIC E-Way Bill portal — please add it in Party details.');
@@ -234,12 +311,19 @@ export function validateForEWayBill(invoice: any, company: any, party?: any): EW
   if (lines.length === 0) {
     errors.push('Invoice has no line items.');
   }
+  let allServices = lines.length > 0;
   lines.forEach((li, idx) => {
     const hsn = String(li?.lineitem_hsn_sac_code || li?.item_hsn_sac_code || li?.master_hsn_sac_code || li?.hsn || '').replace(/\s+/g, '');
     if (!HSN_RE.test(hsn)) {
       errors.push(`Line ${idx + 1} ("${li?.item_name || 'Item'}") is missing a valid 4, 6, or 8-digit numeric HSN code.`);
+      allServices = false;
+    } else if (!hsn.startsWith('99')) {
+      allServices = false;
     }
   });
+  if (allServices && lines.length > 0) {
+    errors.push('E-Way Bill is not applicable for Services-only invoices (HSN 99xxxx) under CGST Rule 138.');
+  }
 
   const modeCode = resolveTransportModeCode(invoice?.transport_mode);
   if (modeCode === 0) {
@@ -247,8 +331,11 @@ export function validateForEWayBill(invoice: any, company: any, party?: any): EW
   }
 
   const dist = Number(invoice?.transport_distance_km ?? 0);
-  if (!Number.isFinite(dist) || dist < 0) {
-    errors.push('Transport distance (km) must be a non-negative integer.');
+  if (!Number.isFinite(dist) || dist < 0 || dist > 4000) {
+    errors.push('Transport distance (km) must be between 0 and 4000.');
+  }
+  if (fromPincode && toPincode && fromPincode === toPincode && dist === 0) {
+    warnings.push('Same-pincode local dispatch detected — NIC JSON will auto-set transDistance to 1 km.');
   }
 
   const vehicleNo = normalizeVehicleNumber(invoice?.vehicle_number || invoice?.vehicle_no);
@@ -256,12 +343,12 @@ export function validateForEWayBill(invoice: any, company: any, party?: any): EW
     errors.push(`Vehicle number "${invoice?.vehicle_number}" does not match Indian format (e.g. KA23AB1234).`);
   }
 
-  const totInvValue = round2(
-    Number(invoice?.txn_total_amount) > 0
-      ? invoice.txn_total_amount
-      : (Number(invoice?.txn_cash_amount) || 0) + (Number(invoice?.txn_balance_amount) || 0)
-  );
-  if (totInvValue <= 50000) {
+  const transporterId = String(invoice?.transporter_id || '').trim().toUpperCase();
+  if (transporterId && !GSTIN_RE.test(transporterId)) {
+    errors.push(`Transporter ID "${transporterId}" must be a valid 15-char GSTIN / TRANSIN.`);
+  }
+
+  if (totInvValue > 0 && totInvValue <= 50000) {
     warnings.push('Invoice total is ₹50,000 or less — E-Way Bill is optional under GST rules unless generated voluntarily.');
   }
 
@@ -270,7 +357,7 @@ export function validateForEWayBill(invoice: any, company: any, party?: any): EW
     errors,
     warnings,
     preview: {
-      docNo: String(invoice?.txn_ref_number_char || invoice?.txn_id || '').trim(),
+      docNo,
       docDate: formatNicDocDate(invoice?.txn_date),
       fromGstin,
       fromPincode,
@@ -283,7 +370,7 @@ export function validateForEWayBill(invoice: any, company: any, party?: any): EW
   };
 }
 
-export function buildNicEWayBillJson(invoice: any, company: any, party?: any): NicEWayBillJson {
+export function buildNicEWayBillEntry(invoice: any, company: any, party?: any): NicEWayBillEntry {
   const fromGstin = String(company?.firm_gstin_number || company?.gstin || invoice?.firm_gstin_number || '').trim().toUpperCase();
   const fromAddress = String(company?.firm_address || company?.address || invoice?.firm_address || '').trim();
   const fromState = String(company?.firm_state || company?.state || invoice?.firm_state || 'Karnataka').trim();
@@ -292,12 +379,14 @@ export function buildNicEWayBillJson(invoice: any, company: any, party?: any): N
 
   const rawToGstin = String(party?.name_gstin_number || party?.gstin || invoice?.customer_gstin || '').trim().toUpperCase();
   const toGstin = rawToGstin && GSTIN_RE.test(rawToGstin) ? rawToGstin : 'URP';
-  const toAddress = String(invoice?.ship_to_address || party?.address || invoice?.customer_address || '').trim();
+  const toAddress = String(
+    invoice?.ship_to_address || party?.name_shipping_address || party?.address || invoice?.customer_address || ''
+  ).trim();
   const toState = String(invoice?.txn_place_of_supply || party?.name_state || invoice?.customer_state || fromState).trim();
   const toStateCode = resolveStateCodeNum(toState, toGstin);
   const toPincode = extractPincode(
-    invoice?.ship_to_pin ?? party?.name_shipping_pincode ?? party?.pincode ?? invoice?.customer_pincode,
-    toAddress
+    invoice?.ship_to_pin ?? party?.name_shipping_pincode ?? invoice?.customer_shipping_pincode ?? party?.pincode ?? invoice?.customer_pincode,
+    `${toAddress} ${party?.address || ''}`
   ) || 0;
 
   const isInterState = fromStateCode !== toStateCode || (Number(invoice?.txn_igst_amount) || 0) > 0.01;
@@ -320,7 +409,7 @@ export function buildNicEWayBillJson(invoice: any, company: any, party?: any): N
     const taxRate = round2(
       li?.tax_rate ?? li?.lineitem_tax_percent ?? (taxable > 0.01 && rawTax > 0 ? (rawTax / taxable) * 100 : 0)
     );
-    const hsnClean = String(li?.lineitem_hsn_sac_code || li?.item_hsn_sac_code || li?.master_hsn_sac_code || li?.hsn || '').replace(/\D/g, '');
+    const hsnDigits = String(li?.lineitem_hsn_sac_code || li?.item_hsn_sac_code || li?.master_hsn_sac_code || li?.hsn || '').replace(/\D/g, '');
     const qtyUnit = normalizeNicUqc(li?.unit_short_name || li?.unit_name || li?.unit || 'PCS');
 
     totalValue += taxable;
@@ -333,10 +422,11 @@ export function buildNicEWayBillJson(invoice: any, company: any, party?: any): N
       totalSgst += half;
     }
 
+    const name = cleanText(li?.item_name || 'Item', 100);
     return {
-      productName: String(li?.item_name || 'Item').trim().slice(0, 100),
-      productDesc: String(li?.item_name || 'Item').trim().slice(0, 100),
-      hsnCode: Number(hsnClean) || 0,
+      productName: name,
+      productDesc: name,
+      hsnCode: parseInt(hsnDigits || '0', 10) || 0,
       quantity: round2(qty),
       qtyUnit,
       cgstRate: isInterState ? 0 : round2(taxRate / 2),
@@ -361,56 +451,87 @@ export function buildNicEWayBillJson(invoice: any, company: any, party?: any): N
     totalIgst = 0;
   }
 
-  const totInvValue = round2(
-    Number(invoice?.txn_total_amount) > 0
-      ? invoice.txn_total_amount
-      : totalValue + totalCgst + totalSgst + totalIgst + totalCess
-  );
+  const componentSum = round2(totalValue + totalCgst + totalSgst + totalIgst + totalCess);
+  const totInvValue = round2(Number(invoice?.txn_total_amount) > 0 ? invoice.txn_total_amount : componentSum);
+  const otherValue = round2(totInvValue - componentSum);
 
-  const transDocDate = invoice?.txn_eway_bill_date ? formatNicDocDate(invoice.txn_eway_bill_date) : '';
+  const [fromAddr1, fromAddr2] = splitAddress(fromAddress);
+  const [toAddr1, toAddr2] = splitAddress(toAddress);
+  const rawDist = Math.max(0, Math.round(Number(invoice?.transport_distance_km || 0)));
+  const transDistance = fromPincode && toPincode && fromPincode === toPincode && rawDist === 0 ? 1 : Math.min(4000, rawDist);
+  const isChallan = isDeliveryChallan(invoice);
 
   return {
+    userGstin: fromGstin,
+    supplyType: 'O',
+    subSupplyType: isChallan ? 8 : 1,
+    docType: isChallan ? 'CHL' : 'INV',
+    docNo: String(invoice?.txn_ref_number_char || invoice?.txn_id || '').trim().slice(0, 16),
+    docDate: formatNicDocDate(invoice?.txn_date),
+    fromGstin,
+    fromTrdName: cleanText(company?.firm_name || company?.name || '', 100),
+    fromAddr1,
+    fromAddr2,
+    fromPlace: resolvePlace(fromAddress, fromState),
+    fromPincode,
+    fromStateCode,
+    actualFromStateCode: fromStateCode,
+    toGstin,
+    toTrdName: cleanText(party?.full_name || invoice?.customer_name || 'Unregistered Buyer', 100),
+    toAddr1,
+    toAddr2,
+    toPlace: resolvePlace(toAddress, toState),
+    toPincode,
+    toStateCode,
+    actualToStateCode: toStateCode,
+    totalValue,
+    cgstValue: totalCgst,
+    sgstValue: totalSgst,
+    igstValue: totalIgst,
+    cessValue: totalCess,
+    otherValue,
+    totInvValue,
+    transMode: resolveTransportModeCode(invoice?.transport_mode) || 1,
+    transDistance,
+    transporterName: cleanText(invoice?.transporter_name || '', 100),
+    transporterId: String(invoice?.transporter_id || '').trim().toUpperCase().slice(0, 15),
+    transDocNo: '',
+    transDocDate: invoice?.txn_eway_bill_date ? formatNicDocDate(invoice.txn_eway_bill_date) : '',
+    vehicleNo: normalizeVehicleNumber(invoice?.vehicle_number || invoice?.vehicle_no),
+    vehicleType: 'R',
+    itemList,
+  };
+}
+
+export function buildNicEWayBillJson(invoice: any, company: any, party?: any): NicEWayBillJson {
+  return {
     version: '1.0.062018',
-    billLists: [
-      {
-        userGstin: fromGstin,
-        supplyType: 'O',
-        subSupplyType: 1,
-        docType: 'INV',
-        docNo: String(invoice?.txn_ref_number_char || invoice?.txn_id || '').trim().slice(0, 16),
-        docDate: formatNicDocDate(invoice?.txn_date),
-        fromGstin,
-        fromTrdName: String(company?.firm_name || company?.name || '').trim().slice(0, 100),
-        fromAddr1: fromAddress.slice(0, 120),
-        fromAddr2: '',
-        fromPlace: resolvePlace(fromAddress, fromState),
-        fromPincode,
-        fromStateCode,
-        actualFromStateCode: fromStateCode,
-        toGstin,
-        toTrdName: String(party?.full_name || invoice?.customer_name || 'Unregistered Buyer').trim().slice(0, 100),
-        toAddr1: toAddress.slice(0, 120),
-        toAddr2: '',
-        toPlace: resolvePlace(toAddress, toState),
-        toPincode,
-        toStateCode,
-        actualToStateCode: toStateCode,
-        totalValue,
-        cgstValue: totalCgst,
-        sgstValue: totalSgst,
-        igstValue: totalIgst,
-        cessValue: totalCess,
-        totInvValue,
-        transMode: resolveTransportModeCode(invoice?.transport_mode) || 1,
-        transDistance: Math.max(0, Math.round(Number(invoice?.transport_distance_km || 0))),
-        transporterName: String(invoice?.transporter_name || '').trim().slice(0, 100),
-        transporterId: String(invoice?.transporter_id || '').trim().toUpperCase().slice(0, 15),
-        transDocNo: '',
-        transDocDate,
-        vehicleNo: normalizeVehicleNumber(invoice?.vehicle_number || invoice?.vehicle_no),
-        vehicleType: 'R',
-        itemList,
-      },
-    ],
+    billLists: [buildNicEWayBillEntry(invoice, company, party)],
+  };
+}
+
+export function buildBulkNicEWayBillJson(
+  entries: Array<{ invoice: any; company: any; party?: any }>
+): BulkNicEWayBillResult {
+  const billLists: NicEWayBillEntry[] = [];
+  const skipped: Array<{ txnId: number; refNo: string; errors: string[] }> = [];
+
+  for (const entry of entries) {
+    const res = validateForEWayBill(entry.invoice, entry.company, entry.party);
+    if (!res.valid) {
+      skipped.push({
+        txnId: Number(entry.invoice?.txn_id || 0),
+        refNo: String(entry.invoice?.txn_ref_number_char || entry.invoice?.txn_id || ''),
+        errors: res.errors,
+      });
+      continue;
+    }
+    billLists.push(buildNicEWayBillEntry(entry.invoice, entry.company, entry.party));
+  }
+
+  return {
+    json: { version: '1.0.062018', billLists },
+    exportedCount: billLists.length,
+    skipped,
   };
 }

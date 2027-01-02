@@ -929,6 +929,8 @@ export class SalesRepository {
              n.email AS customer_email,
              n.name_gstin_number AS customer_gstin,
              n.address AS customer_address,
+             n.name_shipping_address AS customer_shipping_address,
+             n.name_shipping_pincode AS customer_shipping_pincode,
              n.pincode AS customer_pincode,
              n.name_state AS customer_state,
              p.payment_type_name,

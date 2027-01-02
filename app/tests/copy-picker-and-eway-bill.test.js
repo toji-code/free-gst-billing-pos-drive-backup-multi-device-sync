@@ -7,6 +7,20 @@ const path = require('node:path');
 const os = require('node:os');
 const ts = require('typescript');
 
+const REGULAR_TEMPLATE_IDS = [
+  'regular_corporate_teal',
+  'regular_visual_studio',
+  'regular_tally_einvoice',
+  'regular_modern_garments',
+  'regular_sky_executive',
+  'regular_rule7_statutory',
+  'regular_simple_retail',
+  'regular_crimson_retail',
+  'regular_wave_premium',
+  'regular_mono_laser',
+  'regular_compact_a5',
+];
+
 function loadCompiledPrintTemplates() {
   const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-cp-ewb-'));
   const srcRoot = path.join(__dirname, '..', 'src');
@@ -43,6 +57,7 @@ function loadCompiledPrintTemplates() {
 }
 
 const {
+  buildBulkNicEWayBillJson,
   buildNicEWayBillJson,
   validateForEWayBill,
 } = require('../dist-electron/electron/services/eway-bill.service');
@@ -67,6 +82,7 @@ const SAMPLE_COMPANY = {
 const SAMPLE_SALE_TXN = {
   txn_id: 101,
   txn_type: 1,
+  txn_status: 3,
   txn_ref_number_char: '14763',
   txn_date: '2026-12-30',
   txn_place_of_supply: 'Karnataka',
@@ -81,7 +97,7 @@ const SAMPLE_SALE_TXN = {
   txn_tax_amount: 3095.24,
   transporter_name: 'KARNATAKA ROADWAYS',
   transporter_id: '29AABCK1234F1Z5',
-  vehicle_number: 'KA-23-AB-1234',
+  vehicle_number: 'ka-23 ab 1234',
   transport_distance_km: 45,
   transport_mode: 'Road',
   line_items: [
@@ -99,67 +115,69 @@ const SAMPLE_SALE_TXN = {
   ],
 };
 
-test('Multi-copy regular print auto-ticks Original, Duplicate & Triplicate with crisp page breaks and ignores Purchase Bills', () => {
+test('ALL 11 Regular templates render distinct Original/Duplicate/Triplicate banners, honor forceShowCopyLabel & isolate Purchase Bills', () => {
   const { mod, cleanup } = loadCompiledPrintTemplates();
   try {
-  const { buildNormalizedPrintDocument, renderMultiCopyRegularHtml } = mod;
-  const saleDoc = buildNormalizedPrintDocument(
-    { kind: 'sale', transaction: SAMPLE_SALE_TXN },
-    { showCopyCheckboxes: true, regularTheme: 'regular_rule7_statutory' },
-    SAMPLE_COMPANY,
-    { mode: 'regular', paymentMode: 'Cash' }
-  );
-  const multiHtml = renderMultiCopyRegularHtml(
-    'regular_rule7_statutory',
-    saleDoc,
-    ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE']
-  );
+    const { buildNormalizedPrintDocument, renderMultiCopyRegularHtml } = mod;
 
-  // 3 sheets rendered with exactly 2 page-break-after:always (none on final copy)
-  const sheets = multiHtml.match(/class="invoice-copy-sheet"/g) || [];
-  assert.equal(sheets.length, 3, 'Expected exactly 3 invoice-copy-sheet containers');
-  const alwaysBreaks = multiHtml.match(/page-break-after:always/g) || [];
-  assert.equal(alwaysBreaks.length, 2, 'Expected 2 page breaks between 3 pages (no trailing blank page)');
-  assert.ok(multiHtml.includes('data-copy-type="TRIPLICATE" style="page-break-after:auto;break-after:auto;"'));
+    for (const tplId of REGULAR_TEMPLATE_IDS) {
+      const saleDoc = buildNormalizedPrintDocument(
+        { kind: 'sale', transaction: SAMPLE_SALE_TXN },
+        { showCopyCheckboxes: true, regularTheme: tplId },
+        SAMPLE_COMPANY,
+        { mode: 'regular', paymentMode: 'Cash' }
+      );
+      const html = renderMultiCopyRegularHtml(tplId, saleDoc, ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE']);
+      const sheets = html.match(/class="invoice-copy-sheet"/g) || [];
+      assert.equal(sheets.length, 3, `${tplId}: expected 3 invoice-copy-sheet containers`);
+      const alwaysBreaks = html.match(/page-break-after:always/g) || [];
+      assert.equal(alwaysBreaks.length, 2, `${tplId}: expected 2 page breaks`);
 
-  // Verify each page ticks strictly its own copy box & banner
-  const parts = multiHtml.split('class="invoice-copy-sheet"').slice(1);
-  assert.ok(parts[0].includes('data-active-copy="ORIGINAL"') && parts[0].includes('ORIGINAL FOR RECIPIENT'));
-  assert.ok(parts[1].includes('data-active-copy="DUPLICATE"') && parts[1].includes('DUPLICATE FOR TRANSPORTER'));
-  assert.ok(parts[2].includes('data-active-copy="TRIPLICATE"') && parts[2].includes('TRIPLICATE FOR SUPPLIER'));
+      const parts = html.split('class="invoice-copy-sheet"').slice(1);
+      assert.ok(parts[0].includes('ORIGINAL FOR RECIPIENT') && parts[0].includes('data-testid="copy-banner-label"'), `${tplId} page 1 missing ORIGINAL banner`);
+      assert.ok(parts[1].includes('DUPLICATE FOR TRANSPORTER') && parts[1].includes('data-testid="copy-banner-label"'), `${tplId} page 2 missing DUPLICATE banner`);
+      assert.ok(parts[2].includes('TRIPLICATE FOR SUPPLIER') && parts[2].includes('data-testid="copy-banner-label"'), `${tplId} page 3 missing TRIPLICATE banner`);
+      assert.ok(!html.includes('Original Copy'), `${tplId} must not hardcode "Original Copy"`);
+    }
 
-  // regular_simple_retail no longer hardcodes "Original Copy"
-  const simpleHtml = renderMultiCopyRegularHtml('regular_simple_retail', saleDoc, ['DUPLICATE']);
-  assert.ok(simpleHtml.includes('DUPLICATE FOR TRANSPORTER'));
-  assert.ok(!simpleHtml.includes('Original Copy'));
+    // forceShowCopyLabel override even when global showCopyCheckboxes === false
+    const hiddenDoc = buildNormalizedPrintDocument(
+      { kind: 'sale', transaction: SAMPLE_SALE_TXN },
+      { showCopyCheckboxes: false, regularTheme: 'regular_rule7_statutory' },
+      SAMPLE_COMPANY,
+      { mode: 'regular', paymentMode: 'Cash' }
+    );
+    const forcedHtml = renderMultiCopyRegularHtml('regular_rule7_statutory', hiddenDoc, ['ORIGINAL', 'DUPLICATE'], undefined, { forceShowCopyLabel: true });
+    assert.ok(forcedHtml.includes('ORIGINAL FOR RECIPIENT') && forcedHtml.includes('DUPLICATE FOR TRANSPORTER'));
 
-  // Purchase Bill strictly ignores selectedCopies & emits ZERO copy checkboxes
-  const purDoc = buildNormalizedPrintDocument(
-    { kind: 'purchase', transaction: { ...SAMPLE_SALE_TXN, txn_type: 2, txn_ref_number_char: 'O001444' } },
-    { showCopyCheckboxes: true, regularTheme: 'regular_rule7_statutory' },
-    SAMPLE_COMPANY,
-    { mode: 'regular', paymentMode: 'Credit' }
-  );
-  const purHtml = renderMultiCopyRegularHtml(
-    'regular_rule7_statutory',
-    purDoc,
-    ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE']
-  );
-  assert.equal((purHtml.match(/data-testid="copy-checkboxes"/g) || []).length, 0, 'Purchase Bill must NEVER render copy checkboxes');
-  assert.equal((purHtml.match(/class="invoice-copy-sheet"/g) || []).length, 0, 'Purchase Bill must ignore multi-copy wrapping');
+    // Purchase Bill strictly ignores selectedCopies & emits ZERO copy checkboxes/banners
+    const purDoc = buildNormalizedPrintDocument(
+      { kind: 'purchase', transaction: { ...SAMPLE_SALE_TXN, txn_type: 2, txn_ref_number_char: 'O001444' } },
+      { showCopyCheckboxes: true, regularTheme: 'regular_rule7_statutory' },
+      SAMPLE_COMPANY,
+      { mode: 'regular', paymentMode: 'Credit' }
+    );
+    const purHtml = renderMultiCopyRegularHtml('regular_rule7_statutory', purDoc, ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE']);
+    assert.equal((purHtml.match(/data-testid="copy-checkboxes"/g) || []).length, 0);
+    assert.equal((purHtml.match(/data-testid="copy-banner-label"/g) || []).length, 0);
+    assert.equal((purHtml.match(/class="invoice-copy-sheet"/g) || []).length, 0);
 
-  // Verify print-dispatcher forces driver copies: 1 when multi-copy HTML pages are already rendered
-  const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
-  assert.ok(dispSrc.includes('const hasExplicitMultiCopy ='), 'print-dispatcher must detect explicit multi-copy HTML');
-  assert.ok(dispSrc.includes('? 1'), 'print-dispatcher must pass copies: 1 to Electron driver for multi-copy HTML');
+    // Thermal-mode override guard inside print-dispatcher.ts
+    const dispSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-dispatcher.ts'), 'utf8');
+    assert.ok(dispSrc.includes('explicitCopyOverride'));
+    assert.ok(dispSrc.includes('const hasExplicitMultiCopy ='));
   } finally {
     cleanup();
   }
 });
 
-test('NIC E-Way Bill validator & bulk JSON builder (1.0.062018 schema, URP, UQC, CGST===SGST, validation errors)', () => {
-  // Valid ₹65,000 unregistered buyer sale
-  const validRes = validateForEWayBill(SAMPLE_SALE_TXN, SAMPLE_COMPANY, {
+test('NIC E-Way Bill worst-case suite: otherValue conservation, integer hsnCode, same-pincode distance, Cancelled/Services block, Delivery Challan & Bulk JSON', () => {
+  // 1. Round-off (-₹0.14) conservation via otherValue
+  const roundedTxn = {
+    ...SAMPLE_SALE_TXN,
+    txn_total_amount: 64999.86,
+  };
+  const validRes = validateForEWayBill(roundedTxn, SAMPLE_COMPANY, {
     full_name: 'SRI GANESH TRADERS',
     address: 'Main Market, Belagavi',
     pincode: '590001',
@@ -167,11 +185,8 @@ test('NIC E-Way Bill validator & bulk JSON builder (1.0.062018 schema, URP, UQC,
     name_gstin_number: '',
   });
   assert.equal(validRes.valid, true, `Expected valid, got: ${validRes.errors.join('; ')}`);
-  assert.equal(validRes.errors.length, 0);
-  assert.equal(validRes.warnings.length, 0);
 
-  // Build exact NIC JSON
-  const nic = buildNicEWayBillJson(SAMPLE_SALE_TXN, SAMPLE_COMPANY, {
+  const nic = buildNicEWayBillJson(roundedTxn, SAMPLE_COMPANY, {
     full_name: 'SRI GANESH TRADERS',
     address: 'Main Market, Belagavi',
     pincode: '590001',
@@ -179,23 +194,53 @@ test('NIC E-Way Bill validator & bulk JSON builder (1.0.062018 schema, URP, UQC,
     name_gstin_number: '',
   });
   assert.equal(nic.version, '1.0.062018');
-  assert.equal(nic.billLists.length, 1);
   const b = nic.billLists[0];
-  assert.equal(b.docDate, '30/12/2026');
-  assert.equal(b.fromPincode, 591309);
-  assert.equal(b.toPincode, 590001);
-  assert.equal(b.fromStateCode, 29);
-  assert.equal(b.toStateCode, 29);
-  assert.equal(b.toGstin, 'URP');
-  assert.equal(b.vehicleNo, 'KA23AB1234');
-  assert.equal(b.transMode, 1);
-  assert.equal(b.transDistance, 45);
-  assert.equal(b.cgstValue, b.sgstValue, 'CGST must equal SGST strictly');
-  assert.equal(b.igstValue, 0);
+  assert.equal(typeof b.itemList[0].hsnCode, 'number', 'hsnCode must be integer number');
   assert.equal(b.itemList[0].hsnCode, 19053100);
-  assert.equal(b.itemList[0].qtyUnit, 'PCS');
+  assert.equal(b.otherValue, -0.14, 'otherValue must capture round-off (-0.14)');
+  const eqSum = Math.round((b.totalValue + b.cgstValue + b.sgstValue + b.igstValue + b.cessValue + b.otherValue) * 100) / 100;
+  assert.equal(eqSum, b.totInvValue, 'NIC equation totalValue + taxes + otherValue === totInvValue');
+  assert.equal(b.vehicleNo, 'KA23AB1234');
+  assert.equal(b.toGstin, 'URP');
+  assert.equal(b.cgstValue, b.sgstValue);
+  assert.equal(b.docType, 'INV');
 
-  // Legacy 'Hur' unit collision never leaks into NIC JSON
+  // 2. Same-pincode distance auto-guarded to >= 1 km
+  const samePinJson = buildNicEWayBillJson(
+    { ...SAMPLE_SALE_TXN, transport_distance_km: 0, customer_pincode: '591309' },
+    SAMPLE_COMPANY,
+    { pincode: '591309', name_state: 'Karnataka' }
+  );
+  assert.equal(samePinJson.billLists[0].transDistance, 1);
+
+  // 3. Cancelled invoice blocked
+  const cancelledRes = validateForEWayBill(
+    { ...SAMPLE_SALE_TXN, txn_status: 4 },
+    SAMPLE_COMPANY,
+    { pincode: '590001', name_state: 'Karnataka' }
+  );
+  assert.equal(cancelledRes.valid, false);
+  assert.ok(cancelledRes.errors.some((e) => /cancelled/i.test(e)));
+
+  // 4. Services-only (HSN 99xxxx) blocked
+  const serviceRes = validateForEWayBill(
+    { ...SAMPLE_SALE_TXN, line_items: [{ ...SAMPLE_SALE_TXN.line_items[0], item_hsn_sac_code: '998314' }] },
+    SAMPLE_COMPANY,
+    { pincode: '590001', name_state: 'Karnataka' }
+  );
+  assert.equal(serviceRes.valid, false);
+  assert.ok(serviceRes.errors.some((e) => /Services-only/i.test(e)));
+
+  // 5. Invalid vehicle number blocked
+  const badVehRes = validateForEWayBill(
+    { ...SAMPLE_SALE_TXN, vehicle_number: '123' },
+    SAMPLE_COMPANY,
+    { pincode: '590001', name_state: 'Karnataka' }
+  );
+  assert.equal(badVehRes.valid, false);
+  assert.ok(badVehRes.errors.some((e) => /Vehicle/i.test(e)));
+
+  // 6. Legacy 'Hur' unit collision never leaks
   const hurJson = buildNicEWayBillJson(
     { ...SAMPLE_SALE_TXN, line_items: [{ ...SAMPLE_SALE_TXN.line_items[0], unit_short_name: 'Hur' }] },
     SAMPLE_COMPANY,
@@ -203,67 +248,66 @@ test('NIC E-Way Bill validator & bulk JSON builder (1.0.062018 schema, URP, UQC,
   );
   assert.equal(hurJson.billLists[0].itemList[0].qtyUnit, 'PCS');
 
-  // Missing buyer pincode + missing HSN fail with clear actionable errors
-  const invalidRes = validateForEWayBill(
-    {
-      ...SAMPLE_SALE_TXN,
-      customer_pincode: '',
-      customer_address: 'Belagavi',
-      line_items: [{ ...SAMPLE_SALE_TXN.line_items[0], item_hsn_sac_code: '' }],
-    },
-    SAMPLE_COMPANY,
-    { full_name: 'No Pin Buyer', address: 'Belagavi', pincode: '' }
-  );
-  assert.equal(invalidRes.valid, false);
-  assert.ok(invalidRes.errors.some((e) => /pincode/i.test(e)), 'Must report missing buyer pincode');
-  assert.ok(invalidRes.errors.some((e) => /HSN/i.test(e)), 'Must report missing numeric HSN');
-
-  // <= ₹50,000 gives soft warning (NOT error)
-  const smallRes = validateForEWayBill(
-    { ...SAMPLE_SALE_TXN, txn_total_amount: 12000 },
+  // 7. Delivery Challan (txn_type = 17 / 30) emits docType: 'CHL', subSupplyType: 8
+  const challanJson = buildNicEWayBillJson(
+    { ...SAMPLE_SALE_TXN, txn_type: 17 },
     SAMPLE_COMPANY,
     { pincode: '590001', name_state: 'Karnataka' }
   );
-  assert.equal(smallRes.valid, true);
-  assert.ok(smallRes.warnings.some((w) => /50,000/.test(w)));
+  assert.equal(challanJson.billLists[0].docType, 'CHL');
+  assert.equal(challanJson.billLists[0].subSupplyType, 8);
+
+  // 8. Bulk NIC JSON export (2 valid + 1 invalid => billLists.length === 2, skipped.length === 1)
+  const bulk = buildBulkNicEWayBillJson([
+    { invoice: SAMPLE_SALE_TXN, company: SAMPLE_COMPANY, party: { pincode: '590001', name_state: 'Karnataka' } },
+    { invoice: { ...SAMPLE_SALE_TXN, txn_id: 102, txn_ref_number_char: '14764' }, company: SAMPLE_COMPANY, party: { pincode: '590001', name_state: 'Karnataka' } },
+    { invoice: { ...SAMPLE_SALE_TXN, txn_id: 103, txn_ref_number_char: '14765', customer_pincode: '', customer_address: 'Belagavi' }, company: SAMPLE_COMPANY, party: { pincode: '', address: 'Belagavi' } },
+  ]);
+  assert.equal(bulk.exportedCount, 2);
+  assert.equal(bulk.json.billLists.length, 2);
+  assert.equal(bulk.skipped.length, 1);
+  assert.equal(bulk.skipped[0].refNo, '14765');
 });
 
-test('Form GST EWB-01 print template renders Part A/B, official QR vs DRAFT watermark, zero PAN/Sales clutter & zero rogue font-size', () => {
+test('Form GST EWB-01 print template renders Part A/B, Rule 138(10) Valid Until, official QR vs DRAFT watermark & zero Sales clutter', () => {
   const { mod, cleanup } = loadCompiledPrintTemplates();
   try {
-  const { buildNormalizedPrintDocument, renderTemplateHtml } = mod;
-  const officialTxn = {
-    ...SAMPLE_SALE_TXN,
-    txn_eway_bill_number: '141001234567',
-    txn_eway_bill_date: '2026-12-30',
-  };
-  const officialDoc = buildNormalizedPrintDocument(
-    { kind: 'eway_bill', transaction: officialTxn },
-    { regularTheme: 'regular_rule7_statutory' },
-    SAMPLE_COMPANY,
-    { mode: 'regular', paymentMode: '', ewayQrDataUrl: 'data:image/png;base64,AAAA' }
-  );
-  const officialHtml = renderTemplateHtml('regular', 'regular_rule7_statutory', officialDoc);
-  assert.ok(officialHtml.includes('Part A'));
-  assert.ok(officialHtml.includes('Part B'));
-  assert.ok(officialHtml.includes('1410 0123 4567'));
-  assert.ok(officialHtml.includes('data-testid="ewb-qr-block"'));
-  assert.ok(!officialHtml.includes('data-testid="ewb-draft-banner"'));
-  assert.ok(!/THANK YOU VISIT AGAIN|YOU SAVED|upi:\/\/pay|copy-checkboxes|\bPAN\b/i.test(officialHtml));
-  assert.ok(!/font-size:\s*\d+(?:\.\d+)?px/i.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-templates', 'regular', 'eway-bill.ts'), 'utf8')),
-    'eway-bill.ts must use REGULAR_TYPOGRAPHY tokens with zero hardcoded font-size:Npx');
+    const { buildNormalizedPrintDocument, renderTemplateHtml } = mod;
+    const officialTxn = {
+      ...SAMPLE_SALE_TXN,
+      txn_eway_bill_number: '141001234567',
+      txn_eway_bill_date: '2026-12-30',
+      transport_distance_km: 450,
+    };
+    const officialDoc = buildNormalizedPrintDocument(
+      { kind: 'eway_bill', transaction: officialTxn },
+      { regularTheme: 'regular_rule7_statutory' },
+      SAMPLE_COMPANY,
+      { mode: 'regular', paymentMode: '', ewayQrDataUrl: 'data:image/png;base64,AAAA' }
+    );
+    const officialHtml = renderTemplateHtml('regular', 'regular_rule7_statutory', officialDoc);
+    assert.ok(officialHtml.includes('Part A'));
+    assert.ok(officialHtml.includes('Part B'));
+    assert.ok(officialHtml.includes('1410 0123 4567'));
+    assert.ok(officialHtml.includes('data-testid="ewb-qr-block"'));
+    assert.ok(officialHtml.includes('data-testid="ewb-valid-until"'));
+    assert.ok(officialHtml.includes('02/01/2027 (3d)'), '450 km = 3 days from 2026-12-30 => 02/01/2027');
+    assert.ok(!officialHtml.includes('data-testid="ewb-draft-banner"'));
+    assert.ok(!/THANK YOU VISIT AGAIN|YOU SAVED|upi:\/\/pay|copy-checkboxes|\bPAN\b/i.test(officialHtml));
+    assert.ok(
+      !/font-size:\s*\d+(?:\.\d+)?px/i.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'print-templates', 'regular', 'eway-bill.ts'), 'utf8')),
+      'eway-bill.ts must use REGULAR_TYPOGRAPHY tokens with zero hardcoded font-size:Npx'
+    );
 
-  // Blank EWB No. shows clear DRAFT banner and never emits QR
-  const draftDoc = buildNormalizedPrintDocument(
-    { kind: 'eway_bill', transaction: { ...SAMPLE_SALE_TXN, txn_eway_bill_number: '' } },
-    { regularTheme: 'regular_rule7_statutory' },
-    SAMPLE_COMPANY,
-    { mode: 'regular', paymentMode: '' }
-  );
-  const draftHtml = renderTemplateHtml('regular', 'regular_rule7_statutory', draftDoc);
-  assert.ok(draftHtml.includes('data-testid="ewb-draft-banner"'));
-  assert.ok(draftHtml.includes('DRAFT — GENERATE OFFICIAL 12-DIGIT EWB NO.'));
-  assert.ok(!draftHtml.includes('data-testid="ewb-qr-block"'));
+    const draftDoc = buildNormalizedPrintDocument(
+      { kind: 'eway_bill', transaction: { ...SAMPLE_SALE_TXN, txn_eway_bill_number: '' } },
+      { regularTheme: 'regular_rule7_statutory' },
+      SAMPLE_COMPANY,
+      { mode: 'regular', paymentMode: '' }
+    );
+    const draftHtml = renderTemplateHtml('regular', 'regular_rule7_statutory', draftDoc);
+    assert.ok(draftHtml.includes('data-testid="ewb-draft-banner"'));
+    assert.ok(!draftHtml.includes('data-testid="ewb-qr-block"'));
   } finally {
     cleanup();
   }

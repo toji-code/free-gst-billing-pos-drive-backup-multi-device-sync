@@ -39,7 +39,7 @@ export const InvoiceCopyPickerModal: React.FC<InvoiceCopyPickerModalProps> = ({
   const toggleCopy = (key: InvoiceCopyType) => {
     setSelected((prev) => {
       if (prev.includes(key)) {
-        return prev.length > 1 ? prev.filter((k) => k !== key) : prev;
+        return prev.filter((k) => k !== key);
       }
       const order: InvoiceCopyType[] = ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE', 'EXTRA'];
       return order.filter((k) => k === key || prev.includes(k));
@@ -51,7 +51,27 @@ export const InvoiceCopyPickerModal: React.FC<InvoiceCopyPickerModalProps> = ({
     setStatusMsg(null);
   };
 
+  const buildCopyFilename = (ref: string, copies: InvoiceCopyType[]): string => {
+    const labelMap: Record<InvoiceCopyType, string> = {
+      ORIGINAL: 'Orig',
+      DUPLICATE: 'Dup',
+      TRIPLICATE: 'Tri',
+      EXTRA: 'Extra',
+    };
+    if (copies.length === 1) {
+      const fullMap: Record<InvoiceCopyType, string> = {
+        ORIGINAL: 'Original',
+        DUPLICATE: 'Duplicate',
+        TRIPLICATE: 'Triplicate',
+        EXTRA: 'Extra',
+      };
+      return `INV_${ref}_${fullMap[copies[0]]}.pdf`;
+    }
+    return `INV_${ref}_${copies.map((c) => labelMap[c]).join('_')}.pdf`;
+  };
+
   const handlePrint = async () => {
+    if (selected.length === 0) return;
     setBusy(true);
     setStatusMsg(null);
     try {
@@ -77,6 +97,7 @@ export const InvoiceCopyPickerModal: React.FC<InvoiceCopyPickerModalProps> = ({
   };
 
   const handleExportPdf = async () => {
+    if (selected.length === 0) return;
     setBusy(true);
     setStatusMsg(null);
     try {
@@ -85,7 +106,7 @@ export const InvoiceCopyPickerModal: React.FC<InvoiceCopyPickerModalProps> = ({
       const res = await dispatchExportPdf({
         kind: 'sale',
         data: { kind: 'sale', transaction: fullTxn, forceMode: 'regular', selectedCopies: selected },
-        filename: `Invoice_${safeRef}_${selected.length}Copies.pdf`,
+        filename: buildCopyFilename(safeRef, selected),
         selectedCopies: selected,
       });
       if (res.success) {
@@ -217,7 +238,7 @@ export const InvoiceCopyPickerModal: React.FC<InvoiceCopyPickerModalProps> = ({
         <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-border bg-secondary/20">
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || selected.length === 0}
             onClick={handleExportPdf}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground disabled:opacity-50 transition-colors"
           >
@@ -226,7 +247,7 @@ export const InvoiceCopyPickerModal: React.FC<InvoiceCopyPickerModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || selected.length === 0}
             onClick={handlePrint}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-xs font-semibold text-primary-foreground disabled:opacity-50 transition-colors"
           >

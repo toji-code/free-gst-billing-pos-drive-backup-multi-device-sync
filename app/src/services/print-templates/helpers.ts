@@ -305,6 +305,7 @@ export interface NormalizedPrintDocument {
   docTitle: string;
   copyType?: CopyTypeKey;
   copyLabel: string;
+  forceShowCopyLabel?: boolean;
   invoiceNo: string;
   date: string;
   time: string;

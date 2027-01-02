@@ -6,6 +6,7 @@ import { SalesRepository } from '../db/repositories/sales.repo';
 import { CreateSalesTransactionInput, SalesFilter } from '../../src/types/transaction';
 import {
   EWayBillDetailsInput,
+  buildBulkNicEWayBillJson,
   buildNicEWayBillJson,
   normalizeVehicleNumber,
   validateForEWayBill,
@@ -234,6 +235,55 @@ export function registerSalesIPC(): void {
       return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('sales:exportBulkEWayBillJson', async (_, txnIds: number[]) => {
+    try {
+      const ids = Array.isArray(txnIds) ? txnIds.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+      if (ids.length === 0) {
+        return { success: false, exportedCount: 0, skipped: [], error: 'Select at least one invoice to export.' };
+      }
+      const conn = getDatabaseConnection();
+      const entries: Array<{ invoice: any; company: any; party?: any }> = [];
+      for (const id of ids) {
+        const invoice = repo.getSalesTransactionById(id);
+        if (!invoice) continue;
+        const company = conn.prepare('SELECT * FROM kb_firms WHERE firm_id = ? LIMIT 1').get(invoice.txn_firm_id || 1)
+          || conn.prepare('SELECT * FROM kb_firms LIMIT 1').get();
+        const party = invoice.txn_name_id
+          ? conn.prepare('SELECT * FROM kb_names WHERE name_id = ? LIMIT 1').get(invoice.txn_name_id)
+          : null;
+        entries.push({ invoice, company, party });
+      }
+      const bulk = buildBulkNicEWayBillJson(entries);
+      if (bulk.exportedCount === 0) {
+        return {
+          success: false,
+          exportedCount: 0,
+          skipped: bulk.skipped,
+          error: 'No selected invoices passed NIC E-Way Bill validation.',
+        };
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const saveRes = await dialog.showSaveDialog({
+        title: `Export Bulk NIC E-Way Bill JSON (${bulk.exportedCount} Bills)`,
+        defaultPath: `EWayBill_Bulk_${bulk.exportedCount}Bills_${today}.json`,
+        filters: [{ name: 'NIC E-Way Bill JSON', extensions: ['json'] }],
+      });
+      if (saveRes.canceled || !saveRes.filePath) {
+        return { success: false, canceled: true, exportedCount: 0, skipped: bulk.skipped };
+      }
+      fs.writeFileSync(saveRes.filePath, JSON.stringify(bulk.json, null, 2), 'utf-8');
+      return {
+        success: true,
+        filePath: saveRes.filePath,
+        exportedCount: bulk.exportedCount,
+        skipped: bulk.skipped,
+      };
+    } catch (err: any) {
+      console.error('[IPC] sales:exportBulkEWayBillJson error:', err);
+      return { success: false, exportedCount: 0, skipped: [], error: err.message || String(err) };
     }
   });
 }

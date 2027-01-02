@@ -509,19 +509,22 @@ export function renderMultiCopyRegularHtml(
   templateId: string | undefined,
   baseDoc: NormalizedPrintDocument,
   copies?: CopyTypeKey[],
-  accentOverride?: string
+  accentOverride?: string,
+  opts?: { forceShowCopyLabel?: boolean }
 ): string {
   const canonical = normalizeTemplateId(templateId, 'regular') as CanonicalRegularTemplateId;
   if (!baseDoc.semantics?.showCopyCheckboxes || !copies || copies.length === 0) {
     return renderRegularTemplate(canonical, baseDoc, accentOverride);
   }
   const uniqueCopies = Array.from(new Set(copies));
+  const forceShow = Boolean(opts?.forceShowCopyLabel ?? true);
   if (uniqueCopies.length === 1) {
     const c = uniqueCopies[0];
     const singleDoc: NormalizedPrintDocument = {
       ...baseDoc,
       copyType: c,
       copyLabel: INVOICE_COPY_META[c]?.bannerLabel || 'ORIGINAL FOR RECIPIENT',
+      forceShowCopyLabel: forceShow,
     };
     return renderRegularTemplate(canonical, singleDoc, accentOverride);
   }
@@ -535,6 +538,7 @@ export function renderMultiCopyRegularHtml(
       ...baseDoc,
       copyType: copyKey,
       copyLabel: INVOICE_COPY_META[copyKey]?.bannerLabel || 'ORIGINAL FOR RECIPIENT',
+      forceShowCopyLabel: forceShow,
     };
     const fullHtml = renderRegularTemplate(canonical, copyDoc, accentOverride);
     if (!headHtml) {

@@ -59,6 +59,7 @@ import {
   NicPayloadInspector,
   ProfitAndLossView,
 } from './ReportsCustomViews';
+import { EWayBillsHubView } from './EWayBillsHubView';
 import { ModernSelect } from '../../components/common/ModernSelect';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { getInitialRouteSnapshot, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
@@ -751,7 +752,7 @@ export const ReportsView: React.FC = () => {
     }
   };
 
-  const isCustomStructuredView = ['pnl', 'balance_sheet', 'cash_flow', 'gstr1', 'gstr2', 'gstr3b'].includes(report);
+  const isCustomStructuredView = ['pnl', 'balance_sheet', 'cash_flow', 'gstr1', 'gstr2', 'gstr3b', 'eway_bill'].includes(report);
   const totalReportsCount = REPORT_CATALOG.reduce((s, g) => s + g.items.length, 0);
 
   return (
@@ -1177,6 +1178,9 @@ export const ReportsView: React.FC = () => {
           )}
           {report === 'gstr2' && gstr2 && <Gstr2View gstr2={gstr2} query={tableSearch} />}
           {report === 'gstr3b' && gstr3b && <Gstr3BView gstr3b={gstr3b} />}
+          {report === 'eway_bill' && (
+            <EWayBillsHubView startDate={startDate} endDate={endDate} query={tableSearch} />
+          )}
 
           {/* 2. Unified Sortable SQLite Report Renderer (50+ Reports) */}
           {!isCustomStructuredView && activeResult && (

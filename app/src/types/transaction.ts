@@ -138,6 +138,8 @@ export interface SalesTransaction {
   customer_email?: string;
   customer_gstin?: string;
   customer_address?: string;
+  customer_shipping_address?: string;
+  customer_shipping_pincode?: string;
   customer_pincode?: string;
   customer_state?: string;
   txn_firm_id: number;

@@ -329,6 +329,14 @@ export interface ElectronAPI {
     warnings: string[];
   }>;
   openEWayBillPortal: () => Promise<{ success: boolean; error?: string }>;
+  exportBulkEWayBillJson: (txnIds: number[]) => Promise<{
+    success: boolean;
+    canceled?: boolean;
+    filePath?: string;
+    exportedCount: number;
+    skipped: Array<{ txnId: number; refNo: string; errors: string[] }>;
+    error?: string;
+  }>;
 
   // Purchase APIs
   createPurchaseTransaction: (data: CreatePurchaseTransactionInput) => Promise<{ success: boolean; transaction?: PurchaseTransaction; error?: string }>;

@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld('api', {
   validateEWayBill: (txnId: number) => ipcRenderer.invoke('sales:validateEWayBill', txnId),
   exportEWayBillJson: (txnId: number) => ipcRenderer.invoke('sales:exportEWayBillJson', txnId),
   openEWayBillPortal: () => ipcRenderer.invoke('sales:openEWayBillPortal'),
+  exportBulkEWayBillJson: (txnIds: number[]) => ipcRenderer.invoke('sales:exportBulkEWayBillJson', txnIds),
 
   // Purchase APIs
   createPurchaseTransaction: (data: any) => ipcRenderer.invoke('purchase:create', data),

@@ -864,7 +864,16 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
   }
 
   const baseRoute = resolvePrintRouteForModule(config, req.module);
-  const mode: 'thermal' | 'normal' = req.forceMode || baseRoute.mode;
+  const explicitCopyOverride =
+    req.kind === 'sale' &&
+    Array.isArray(req.selectedCopies) &&
+    req.selectedCopies.length > 0 &&
+    (req.selectedCopies.length > 1 || req.selectedCopies[0] !== 'ORIGINAL');
+  const mode: 'thermal' | 'normal' = explicitCopyOverride
+    ? 'normal'
+    : req.kind === 'eway_bill'
+      ? 'normal'
+      : req.forceMode || baseRoute.mode;
   const isThermal = mode === 'thermal';
   const deviceName = isThermal
     ? String(config.thermalPrinterName || '').trim()

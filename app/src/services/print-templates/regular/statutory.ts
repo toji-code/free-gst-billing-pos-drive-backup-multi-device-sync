@@ -8,6 +8,7 @@ import {
   bankLinesHtml,
   companyIdentityHtml,
   complianceNoticesHtml,
+  copyBannerLabelHtml,
   copyCheckboxesHtml,
   customerSigHtml,
   displayUnitPrice,
@@ -93,7 +94,7 @@ export function renderCorporateTeal(doc: NormalizedPrintDocument, accent: string
         <div></div>
         <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
         <div style="display:flex;justify-content:flex-end;align-items:center;gap:6px;">
-          ${doc.semantics.showCopyCheckboxes ? `<span style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;">${escapeHtml(doc.copyLabel)}</span>` : ''}
+          ${copyBannerLabelHtml(doc, `font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;`)}
           ${copyCheckboxesHtml(doc, '#334155')}
         </div>
       </div>
@@ -253,7 +254,7 @@ export function renderVisualStudio(doc: NormalizedPrintDocument, accent: string)
       <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;border-bottom:1px solid #334155;padding:4px 8px;background:#faf5ff;">
         <div></div>
         <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
-        <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;">${doc.semantics.showCopyCheckboxes ? escapeHtml(doc.copyLabel) : ''}</div>
+        <div style="text-align:right;font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:700;">${copyBannerLabelHtml(doc)}</div>
       </div>
 
       <div style="display:grid;grid-template-columns:1.1fr 1fr;border-bottom:1px solid #334155;font-size:${REGULAR_TYPOGRAPHY.meta};">
@@ -402,7 +403,7 @@ export function renderTallyEinvoice(doc: NormalizedPrintDocument, accent: string
     <div style="font-family:${REGULAR_TYPOGRAPHY.fontFamily};color:#000;display:flex;flex-direction:column;flex:1 0 auto;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px;">
         <div style="flex:1;padding-right:10px;">
-          <div style="text-align:center;font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;margin-bottom:4px;">${escapeHtml(doc.docTitle)}</div>
+          <div style="text-align:center;font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;margin-bottom:4px;">${escapeHtml(doc.docTitle)}${doc.semantics.showCopyCheckboxes && (doc.flags.showCopyCheckboxes || doc.forceShowCopyLabel) ? ` <span style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:600;color:#475569;">(${copyBannerLabelHtml(doc)})</span>` : ''}</div>
           ${f.showIrnBlock ? `<div data-testid="irn-block" style="font-size:${REGULAR_TYPOGRAPHY.meta};line-height:1.35;">
             <div><b>IRN :</b> ${escapeHtml(doc.irn || '—')}</div>
             <div><b>Ack No. :</b> ${escapeHtml(doc.ackNo || '—')} &nbsp; <b>Ack Date :</b> ${escapeHtml(doc.ackDate || '—')}</div>
@@ -615,7 +616,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
 
       <div style="background:${softTint};border-bottom:1px solid ${borderCol};text-align:center;padding:5px 8px;">
         <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
-        <div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:600;border-top:1px solid ${borderCol};margin-top:2px;padding-top:2px;">${escapeHtml(subRuleText)}${doc.flags.showCopyCheckboxes && doc.semantics.showCopyCheckboxes && doc.copyLabel ? ` &mdash; <span data-testid="copy-banner-label">${escapeHtml(doc.copyLabel)}</span>` : ''}</div>
+        <div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:600;border-top:1px solid ${borderCol};margin-top:2px;padding-top:2px;">${escapeHtml(subRuleText)}${(doc.flags.showCopyCheckboxes || doc.forceShowCopyLabel) && doc.semantics.showCopyCheckboxes && doc.copyLabel ? ` &mdash; ${copyBannerLabelHtml(doc)}` : ''}</div>
       </div>
       ${complianceNoticesHtml(doc)}
 

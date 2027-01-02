@@ -24,6 +24,7 @@ interface RowActionMenuProps {
   menuClassName?: string;
   iconClassName?: string;
   triggerLabel?: string;
+  trigger?: React.ReactNode;
   children?: React.ReactNode | ((close: () => void) => React.ReactNode);
 }
 
@@ -77,6 +78,7 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
   menuClassName,
   iconClassName = 'w-4 h-4',
   triggerLabel,
+  trigger,
   children,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -174,8 +176,12 @@ export const RowActionMenu: React.FC<RowActionMenuProps> = ({
         }
         title={title}
       >
-        <MoreVertical className={iconClassName} />
-        {triggerLabel && <span className="text-xs font-medium">{triggerLabel}</span>}
+        {trigger ?? (
+          <>
+            <MoreVertical className={iconClassName} />
+            {triggerLabel && <span className="text-xs font-medium">{triggerLabel}</span>}
+          </>
+        )}
       </button>
 
       {isOpen &&

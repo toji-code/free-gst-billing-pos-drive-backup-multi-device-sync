@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { HighlightMatch } from '../../components/search/HighlightMatch';
+import { InvoiceCopyPickerModal } from '../../components/print/InvoiceCopyPickerModal';
+import { EWayBillModal } from '../../components/print/EWayBillModal';
 import { usePrintStore } from '../../store/print.store';
 import { dispatchPrint } from '../../services/print-dispatcher';
 import {
@@ -11,6 +13,7 @@ import {
   CreditCard,
   Printer,
   Save,
+  Truck,
   Share2,
   FileText,
   Image as ImageIcon,
@@ -196,6 +199,8 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const handledCreatedPartyRef = useRef<Party | null>(lastCreatedParty);
 
   const [showShareMenu, setShowShareMenu] = useState(false);
+  const [showCopyPicker, setShowCopyPicker] = useState(false);
+  const [showEwbModal, setShowEwbModal] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [salesmen, setSalesmen] = useState<Array<{ salesman_id: number; name: string }>>([]);
   const appSettings = useAppSettingsStore((s) => s.settings);
@@ -2747,6 +2752,28 @@ Thank you for your business!`;
             <span>Print</span>
           </button>
 
+          {editingTxn && Number(editingTxn.txn_type) === 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowCopyPicker(true)}
+                className="h-9 px-3 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors"
+                title="Print Original / Duplicate / Triplicate GST Copies"
+              >
+                <Printer className="w-3.5 h-3.5 text-primary" />
+                <span className="hidden md:inline">Copies</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowEwbModal(true)}
+                className="h-9 px-3 border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 rounded-lg text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5 transition-colors"
+                title="Prepare / Export / Print Government E-Way Bill (Form EWB-01)"
+              >
+                <Truck className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">E-Way Bill</span>
+              </button>
+            </>
+          )}
           <div className="flex items-center h-9 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold overflow-hidden">
             <button
               type="button"
@@ -2797,6 +2824,21 @@ Thank you for your business!`;
           onClose();
         }}
       />
+
+      {editingTxn && Number(editingTxn.txn_type) === 1 && (
+        <>
+          <InvoiceCopyPickerModal
+            isOpen={showCopyPicker}
+            transaction={editingTxn}
+            onClose={() => setShowCopyPicker(false)}
+          />
+          <EWayBillModal
+            isOpen={showEwbModal}
+            transaction={editingTxn}
+            onClose={() => setShowEwbModal(false)}
+          />
+        </>
+      )}
     </div>
   );
 };
