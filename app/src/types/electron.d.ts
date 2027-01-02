@@ -1577,9 +1577,6 @@ export interface ElectronAPI {
   onWhatsAppSendProgress?: (
     callback: (evt: { percent: number; stage: string; status: 'sending' | 'sent' | 'error'; error?: string }) => void
   ) => () => void;
-  onNavGestureBegin?: (callback: () => void) => () => void;
-  onNavGestureEnd?: (callback: () => void) => () => void;
-  onNavSwipe?: (callback: (direction: 'left' | 'right') => void) => () => void;
 
   // BYOK API Settings (Direct E-Way Bill GSP API & MCP AI Chatbot)
   getApiSettingsConfig?: () => Promise<{ success: boolean; config?: any; error?: string }>;

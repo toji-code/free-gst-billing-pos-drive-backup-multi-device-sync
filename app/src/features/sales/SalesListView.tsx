@@ -238,7 +238,7 @@ export const SalesListView: React.FC = () => {
     }
   }, [isEditorOpen]);
 
-  // History-safe Back guard: pressing global Back / Alt+Left / swipe closes inline editor first
+  // History-safe Back guard: pressing global Back / Alt+Left closes inline editor first
   useEffect(() => {
     if (!isEditorOpen) return;
     useUIStore.getState().setBackInterceptor(() => {

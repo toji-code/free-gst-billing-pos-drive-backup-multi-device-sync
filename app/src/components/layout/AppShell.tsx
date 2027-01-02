@@ -41,8 +41,6 @@ import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { applySettingsToDocument, useAppSettingsStore } from '../../store/settings.store';
 import { parseCustomShortcuts, matchesShortcutCombo } from '../../utils/keyboard-shortcuts';
 import { matchesShortcut, useShortcutsStore } from '../../store/shortcuts.store';
-import { useNavigationGestures } from '../../hooks/useNavigationGestures';
-import { NavigationGestureIndicator } from './NavigationGestureIndicator';
 import { WhatsAppSendProgress } from '../common/WhatsAppSendProgress';
 import { useKeyboardNavigation } from '../../hooks/useKeyboardNavigation';
 
@@ -64,7 +62,6 @@ const dispatchShortcutAction = (action: string) => {
 };
 
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
-  const { registerIndicator } = useNavigationGestures();
   useKeyboardNavigation();
   const { companies, activeCompany, fetchCompanies, switchCompany, setCreateModalOpen, setFiscalYearModalOpen } = useCompanyStore();
   const {
@@ -798,9 +795,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       <UniversalWhatsAppShareModal />
       <UniversalEmailInvoiceModal />
       <GlobalQrLightboxModal />
-
-      {/* Subtle Brave-style Back/Forward Edge Chevron Indicator */}
-      <NavigationGestureIndicator registerIndicator={registerIndicator} />
       <WhatsAppSendProgress />
     </div>
   );
