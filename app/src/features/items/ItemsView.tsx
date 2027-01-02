@@ -306,14 +306,18 @@ export const ItemsView: React.FC = () => {
     cacheScope: 'items',
     cacheKeyPrefix: `items-view:${filter.category_id || 0}`,
     getRowKey: (it) => it.item_id || it.id || it.item_name,
-    fetcher: async ({ query: q, offset, limit }) => {
+    fetcher: async ({ query: q, offset, limit, callerId }) => {
       const res = await window.api.searchItemsPaged({
         query: q,
         offset,
         limit,
         categoryId: filter.category_id && filter.category_id > 0 ? filter.category_id : undefined,
+        callerId,
       });
-      if (!res?.success || res.superseded) {
+      if (res?.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset, superseded: true };
+      }
+      if (!res?.success) {
         return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
       }
       const mapped = (res.items || []).map((r) => {
@@ -420,22 +424,22 @@ export const ItemsView: React.FC = () => {
   );
 
   const handleItemSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (visibleItems.length === 0) return;
-    const currentIdx = visibleItems.findIndex((it) => (it.item_id || it.id) === selectedItemId);
+    if (displayItems.length === 0) return;
+    const currentIdx = displayItems.findIndex((it) => (it.item_id || it.id) === selectedItemId);
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % visibleItems.length;
-      selectItem(visibleItems[nextIdx]);
+      const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % displayItems.length;
+      selectItem(displayItems[nextIdx]);
       itemRowRefs.current[nextIdx]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      const prevIdx = currentIdx <= 0 ? visibleItems.length - 1 : currentIdx - 1;
-      selectItem(visibleItems[prevIdx]);
+      const prevIdx = currentIdx <= 0 ? displayItems.length - 1 : currentIdx - 1;
+      selectItem(displayItems[prevIdx]);
       itemRowRefs.current[prevIdx]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const target = currentIdx >= 0 ? visibleItems[currentIdx] : visibleItems[0];
+      const target = currentIdx >= 0 ? displayItems[currentIdx] : displayItems[0];
       if (target) selectItem(target);
     }
   };
@@ -762,7 +766,7 @@ export const ItemsView: React.FC = () => {
             ref={itemsListScrollRef}
             data-scroll-key="items-master-list"
             onScroll={onItemsVirtualScroll}
-            className="flex-1 overflow-y-auto relative"
+            className="flex-1 min-h-0 max-h-[70vh] lg:max-h-none overflow-y-auto relative"
           >
             {(isLoading || pagedItemsQuery.isInitialLoading) && displayItems.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Loading items...</div>
@@ -917,7 +921,22 @@ export const ItemsView: React.FC = () => {
                 </div>
               </div>
             )}
+            {pagedItemsQuery.isLoadingMore && (
+              <div className="py-2 text-center text-[11px] text-primary font-medium border-t border-border/50 bg-secondary/20">
+                Loading more items...
+              </div>
+            )}
           </div>
+          {displayItems.length > 0 && (
+            <div className="shrink-0 px-3 py-1.5 border-t border-border/70 bg-secondary/30 flex items-center justify-between text-[10.5px] text-muted-foreground tabular-nums">
+              <span>Showing {displayItems.length.toLocaleString()} of {displayItemsTotal.toLocaleString()}</span>
+              {hasPagedItemsApi && isUnfilteredCatalog && pagedItemsQuery.hasMore ? (
+                <span className="text-primary">Scroll for more</span>
+              ) : (
+                <span>All loaded</span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Details, Warehouses, Batches & Transaction Ledger */}

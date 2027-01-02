@@ -1,4 +1,5 @@
 import React from 'react';
+import { Loader2 } from 'lucide-react';
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
 
 export interface VirtualTableBodyProps<T> {
@@ -33,7 +34,7 @@ export function VirtualTableBody<T>({
   resetKey,
   renderRow,
 }: VirtualTableBodyProps<T>) {
-  const { visibleItems, totalHeight, offsetY, endIndex } = useVirtualInfiniteList({
+  const { visibleItems, totalHeight, offsetY } = useVirtualInfiniteList({
     items,
     rowHeight,
     containerRef,
@@ -45,8 +46,6 @@ export function VirtualTableBody<T>({
   });
 
   const bottomSpacerHeight = Math.max(0, totalHeight - offsetY - visibleItems.length * Math.max(24, rowHeight));
-  // Suppress unused lint note for endIndex
-  void endIndex;
 
   return (
     <tbody className={className}>
@@ -59,6 +58,16 @@ export function VirtualTableBody<T>({
       {bottomSpacerHeight > 0 && (
         <tr aria-hidden="true" style={{ height: `${bottomSpacerHeight}px` }}>
           <td colSpan={colCount} className="p-0 border-0" />
+        </tr>
+      )}
+      {isLoadingMore && (
+        <tr aria-live="polite">
+          <td colSpan={colCount} className="py-2.5 px-4 text-center text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+              Loading more...
+            </span>
+          </td>
         </tr>
       )}
     </tbody>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -25,6 +25,7 @@ import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol }
 import { formatShortTxnDate, getTxnBadgeMeta } from '../../utils/txn-badge';
 import { exportReportToExcel } from '../../utils/export-utils';
 import { hasActiveTextSelection } from '../../utils/dom';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 
 type TypeTab = 'ALL' | 'SALES' | 'PURCHASE' | 'PAYMENT' | 'EXPENSE';
 type StatusFilter = 'ALL' | 'PAID' | 'PARTIAL' | 'UNPAID' | 'OVERDUE';
@@ -88,6 +89,7 @@ export const AllTransactionsView: React.FC = () => {
   const [typeTab, setTypeTab] = useState<TypeTab>('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const allTxnScrollRef = useRef<HTMLDivElement>(null);
   const [sortKey, setSortKey] = useState<SortKey>('date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
@@ -413,9 +415,9 @@ export const AllTransactionsView: React.FC = () => {
 
       {/* Full-Width Transactions Table */}
       <div className="bg-card border border-border rounded-xl shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div ref={allTxnScrollRef} className="overflow-x-auto max-h-[68vh] overflow-y-auto">
           <table className="w-full text-left border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-card">
               <tr className="border-b border-border bg-secondary/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <th className="py-3 px-4">
                   <button type="button" onClick={() => handleSort('partyName')} className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer">
@@ -452,14 +454,16 @@ export const AllTransactionsView: React.FC = () => {
                 <th className="py-3 px-3 w-8" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
-              {loading ? (
+            {loading ? (
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     Loading transactions...
                   </td>
                 </tr>
-              ) : filteredRows.length === 0 ? (
+              </tbody>
+            ) : filteredRows.length === 0 ? (
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground space-y-2">
                     <div>No transactions found for the selected filters.</div>
@@ -474,8 +478,16 @@ export const AllTransactionsView: React.FC = () => {
                     )}
                   </td>
                 </tr>
-              ) : (
-                filteredRows.slice(0, 500).map((row) => {
+              </tbody>
+            ) : (
+              <VirtualTableBody
+                items={filteredRows}
+                rowHeight={56}
+                colCount={8}
+                containerRef={allTxnScrollRef}
+                resetKey={`${typeTab}:${statusFilter}:${searchQuery}:${startDate}:${endDate}:${isAllTime}`}
+                className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs"
+                renderRow={(row) => {
                   const meta = getTxnBadgeMeta(row.txnType);
                   const Icon = meta.icon;
                   return (
@@ -541,14 +553,14 @@ export const AllTransactionsView: React.FC = () => {
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
+                }}
+              />
+            )}
           </table>
         </div>
-        {filteredRows.length > 500 && (
-          <div className="px-4 py-2.5 border-t border-border bg-secondary/30 text-[11px] text-muted-foreground">
-            Showing first 500 of {filteredRows.length.toLocaleString(locale)} transactions. Narrow the date range or search to filter further.
+        {filteredRows.length > 0 && (
+          <div className="px-4 py-1.5 border-t border-border bg-secondary/20 text-[10.5px] text-muted-foreground text-center tabular-nums">
+            All {filteredRows.length.toLocaleString(locale)} transactions virtualized — scroll smoothly
           </div>
         )}
       </div>

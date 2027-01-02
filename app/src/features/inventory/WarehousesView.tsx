@@ -870,7 +870,7 @@ export const WarehousesView: React.FC = () => {
             </div>
           </div>
 
-          <div data-scroll-key="warehouses-rail-list" className="flex-1 overflow-y-auto p-2.5 space-y-2">
+          <div data-scroll-key="warehouses-rail-list" className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
             {/* Consolidated All Warehouses Card */}
             <button
               type="button"

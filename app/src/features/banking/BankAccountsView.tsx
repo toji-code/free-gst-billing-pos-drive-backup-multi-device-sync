@@ -526,7 +526,7 @@ export const BankAccountsView: React.FC = () => {
             <span>Balance</span>
           </div>
 
-          <div data-scroll-key="banks-rail-list" className="flex-1 overflow-y-auto divide-y divide-border/50">
+          <div data-scroll-key="banks-rail-list" className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
             {filteredRailBanks.length === 0 ? (
               <div className="p-8 text-center space-y-2 text-xs text-muted-foreground">
                 <Landmark className="w-8 h-8 mx-auto opacity-30" />

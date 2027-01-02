@@ -990,6 +990,7 @@ export interface ElectronAPI {
     limit?: number;
     inStockOnly?: boolean;
     categoryId?: number;
+    callerId?: string;
   }) => Promise<{
     success: boolean;
     items: Array<{
@@ -1016,6 +1017,7 @@ export interface ElectronAPI {
     query?: string;
     offset?: number;
     limit?: number;
+    callerId?: string;
   }) => Promise<{
     success: boolean;
     items: Array<{
@@ -1040,6 +1042,7 @@ export interface ElectronAPI {
     txnTypes?: number[];
     offset?: number;
     limit?: number;
+    callerId?: string;
   }) => Promise<{
     success: boolean;
     items: Array<{

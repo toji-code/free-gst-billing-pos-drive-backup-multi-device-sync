@@ -171,9 +171,12 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
     cacheScope: 'items',
     cacheKeyPrefix: 'item-dropdown',
     getRowKey: (it) => it.item_id || (it as any).id || it.item_name,
-    fetcher: async ({ query: q, offset, limit }) => {
-      const res = await window.api.searchItemsPaged({ query: q, offset, limit });
-      if (!res?.success || res.superseded) {
+    fetcher: async ({ query: q, offset, limit, callerId }) => {
+      const res = await window.api.searchItemsPaged({ query: q, offset, limit, callerId });
+      if (res?.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset, superseded: true };
+      }
+      if (!res?.success) {
         return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
       }
       const mapped = (res.items || []).map((r) => {
@@ -461,6 +464,9 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
               <span>
                 Showing {filtered.length.toLocaleString()} of {totalDisplayCount.toLocaleString()} items • Press ↑↓ to navigate, Enter to select
               </span>
+              {pagedQuery.isLoadingMore && (
+                <span className="text-[#2563EB] font-medium shrink-0">Loading more...</span>
+              )}
             </div>
           </div>,
           document.body

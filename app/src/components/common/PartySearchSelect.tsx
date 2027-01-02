@@ -104,9 +104,12 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
     cacheScope: 'parties',
     cacheKeyPrefix: 'party-select',
     getRowKey: (p) => p.name_id || (p as any).id || p.full_name,
-    fetcher: async ({ query: q, offset, limit }) => {
-      const res = await window.api.searchPartiesPaged({ query: q, offset, limit });
-      if (!res?.success || res.superseded) {
+    fetcher: async ({ query: q, offset, limit, callerId }) => {
+      const res = await window.api.searchPartiesPaged({ query: q, offset, limit, callerId });
+      if (res?.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset, superseded: true };
+      }
+      if (!res?.success) {
         return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
       }
       const mapped = (res.items || []).map((r) => {
@@ -404,6 +407,9 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
               <span>
                 Showing {filteredParties.length.toLocaleString()} of {totalPartiesCount.toLocaleString()} parties • ↑↓ Enter
               </span>
+              {pagedParties.isLoadingMore && (
+                <span className="text-[#2563EB] font-medium shrink-0">Loading more...</span>
+              )}
             </div>
           </div>,
           document.body

@@ -189,9 +189,12 @@ export const PartiesView: React.FC = () => {
     cacheScope: 'parties',
     cacheKeyPrefix: 'parties-view',
     getRowKey: (p) => p.name_id || (p as any).id || p.full_name,
-    fetcher: async ({ query: q, offset, limit }) => {
-      const res = await window.api.searchPartiesPaged({ query: q, offset, limit });
-      if (!res?.success || res.superseded) {
+    fetcher: async ({ query: q, offset, limit, callerId }) => {
+      const res = await window.api.searchPartiesPaged({ query: q, offset, limit, callerId });
+      if (res?.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset, superseded: true };
+      }
+      if (!res?.success) {
         return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
       }
       const mapped = (res.items || []).map((r) => {
@@ -292,23 +295,23 @@ export const PartiesView: React.FC = () => {
   const partyRowRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const handlePartySearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (filteredAndSortedParties.length === 0) return;
-    const currentIdx = filteredAndSortedParties.findIndex((p) => p.name_id === selectedParty?.name_id);
+    if (displayParties.length === 0) return;
+    const currentIdx = displayParties.findIndex((p) => p.name_id === selectedParty?.name_id);
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % filteredAndSortedParties.length;
-      selectParty(filteredAndSortedParties[nextIdx]);
+      const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % displayParties.length;
+      selectParty(displayParties[nextIdx]);
       partyRowRefs.current[nextIdx]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       const prevIdx =
-        currentIdx <= 0 ? filteredAndSortedParties.length - 1 : currentIdx - 1;
-      selectParty(filteredAndSortedParties[prevIdx]);
+        currentIdx <= 0 ? displayParties.length - 1 : currentIdx - 1;
+      selectParty(displayParties[prevIdx]);
       partyRowRefs.current[prevIdx]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const target = currentIdx >= 0 ? filteredAndSortedParties[currentIdx] : filteredAndSortedParties[0];
+      const target = currentIdx >= 0 ? displayParties[currentIdx] : displayParties[0];
       if (target) selectParty(target);
     }
   };
@@ -560,7 +563,7 @@ export const PartiesView: React.FC = () => {
             ref={partiesListScrollRef}
             data-scroll-key="parties-master-list"
             onScroll={onPartiesVirtualScroll}
-            className="flex-1 overflow-y-auto relative"
+            className="flex-1 min-h-0 max-h-[70vh] lg:max-h-none overflow-y-auto relative"
           >
             {(isLoading || pagedPartiesQuery.isInitialLoading) && displayParties.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Loading parties...</div>
@@ -737,7 +740,28 @@ export const PartiesView: React.FC = () => {
                 </div>
               </div>
             )}
+            {pagedPartiesQuery.isLoadingMore && (
+              <div className="py-2 text-center text-[11px] text-primary font-medium border-t border-border/50 bg-secondary/20">
+                Loading more parties...
+              </div>
+            )}
           </div>
+          {displayParties.length > 0 && (
+            <div className="shrink-0 px-3 py-1.5 border-t border-border/70 bg-secondary/30 flex items-center justify-between text-[10.5px] text-muted-foreground tabular-nums">
+              <span>
+                Showing {displayParties.length.toLocaleString()} of{' '}
+                {(hasPagedPartiesApi && isUnfilteredParties && pagedPartiesQuery.totalCount > 0
+                  ? pagedPartiesQuery.totalCount
+                  : displayParties.length
+                ).toLocaleString()}
+              </span>
+              {hasPagedPartiesApi && isUnfilteredParties && pagedPartiesQuery.hasMore ? (
+                <span className="text-primary">Scroll for more</span>
+              ) : (
+                <span>All loaded</span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Details Pane */}
@@ -1106,18 +1130,11 @@ export const PartiesView: React.FC = () => {
                           }}
                         />
                       </table>
-                      {partyTransactions.length > visibleTxnCount ? (
-                        <div className="flex items-center justify-between px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-[11px] text-muted-foreground">
-                          <span className="tabular-nums">
-                            Showing {Math.min(visibleTxnCount, partyTransactions.length).toLocaleString()} of{' '}
-                            {partyTransactions.length.toLocaleString()} entries — auto-loads as you scroll
-                          </span>
+                      {partyTransactions.length > 0 && (
+                        <div className="px-4 py-1.5 text-center text-[10.5px] text-muted-foreground/80 border-t border-slate-100 dark:border-slate-800 tabular-nums">
+                          All {partyTransactions.length.toLocaleString()} entries virtualized — scroll smoothly
                         </div>
-                      ) : partyTransactions.length > 0 ? (
-                        <div className="px-4 py-1.5 text-center text-[10px] text-muted-foreground/70 border-t border-slate-100 dark:border-slate-800">
-                          All {partyTransactions.length.toLocaleString()} entries loaded
-                        </div>
-                      ) : null}
+                      )}
                     </div>
                   )}
                 </div>

@@ -271,4 +271,242 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
   for (const k of ['PageDown', 'PageUp', 'Home', 'End']) {
     assert.equal(kbNavSrc.includes(k), true, `Missing keyboard key ${k}`);
   }
+
+  // P0 Scroll & Infinite-Load Wiring Integrity Across ALL Views & Pickers
+  const billingPrimSrc = read('src/features/billing/BillingWorkspacePrimitives.tsx');
+  const cashViewSrc = read('src/features/banking/CashInHandView.tsx');
+  const allTxnSrc = read('src/features/dashboard/AllTransactionsView.tsx');
+  const bankViewSrc = read('src/features/banking/BankAccountsView.tsx');
+  const whViewSrc = read('src/features/inventory/WarehousesView.tsx');
+
+  assert.equal(pagedHookSrc.includes('fetcherRef.current = fetcher'), true);
+  assert.equal(pagedHookSrc.includes('hasMoreRef.current'), true);
+  assert.equal(pagedHookSrc.includes('nextOffsetRef.current'), true);
+  assert.equal(pagedHookSrc.includes('callerIdRef.current'), true);
+  assert.equal(virtHookSrc.includes('boundEl'), true);
+  assert.equal(virtHookSrc.includes('latestRef'), true);
+  assert.equal(virtHookSrc.includes('shouldTriggerPrefetch'), true);
+  assert.equal(virtHookSrc.includes('handleScroll'), true);
+
+  assert.equal(billingPrimSrc.includes('useSeamlessPagedQuery'), true);
+  assert.equal(billingPrimSrc.includes('onLoadMore: pagedParties.loadNextPage'), true);
+  assert.equal(billingPrimSrc.includes('onScroll={onScroll}'), true);
+  assert.equal(itemsViewSrc.includes('flex-1 min-h-0'), true);
+  assert.equal(itemsViewSrc.includes('onScroll={onItemsVirtualScroll}'), true);
+  assert.equal(partiesViewSrc.includes('flex-1 min-h-0'), true);
+  assert.equal(partiesViewSrc.includes('onScroll={onPartiesVirtualScroll}'), true);
+  assert.equal(cashViewSrc.includes('hasMore={Boolean(isCashStatementLoaded && accountStatement.hasMore)}'), true);
+  assert.equal(cashViewSrc.includes('append: true'), true);
+  assert.equal(allTxnSrc.includes('filteredRows.slice(0, 500)'), false);
+  assert.equal(allTxnSrc.includes('<VirtualTableBody'), true);
+  assert.equal(bankViewSrc.includes('flex-1 min-h-0 overflow-y-auto'), true);
+  assert.equal(whViewSrc.includes('flex-1 min-h-0 overflow-y-auto'), true);
+  assert.equal(searchIpcSrc.includes('params?.callerId'), true);
+});
+
+test('Behavioral Test A: real multi-page SQLite loop (offset 0 -> 80 -> 160 -> 240 -> end) for items & parties', () => {
+  const Database = require('better-sqlite3');
+  const os = require('os');
+  const { SearchService } = require('../dist-electron/electron/services/search.service');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-multipage-'));
+  const dbPath = path.join(dir, 'multipage.db');
+  const db = new Database(dbPath);
+  try {
+    db.exec(`
+      CREATE TABLE kb_items (
+        item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_name TEXT NOT NULL,
+        item_code TEXT,
+        item_hsn_sac_code TEXT,
+        item_mrp REAL DEFAULT 0,
+        item_sale_unit_price REAL DEFAULT 0,
+        item_purchase_unit_price REAL DEFAULT 0,
+        item_stock_quantity REAL DEFAULT 0,
+        item_is_active INTEGER DEFAULT 1
+      );
+      CREATE TABLE kb_names (
+        name_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        full_name TEXT NOT NULL,
+        phone_number TEXT,
+        email TEXT,
+        name_gstin_number TEXT,
+        amount REAL DEFAULT 0,
+        name_type INTEGER DEFAULT 1,
+        name_is_active INTEGER DEFAULT 1
+      );
+    `);
+
+    const TOTAL = 265;
+    const insItem = db.prepare('INSERT INTO kb_items (item_name, item_code) VALUES (?, ?)');
+    const insParty = db.prepare('INSERT INTO kb_names (full_name, phone_number, name_type) VALUES (?, ?, 1)');
+    const seed = db.transaction(() => {
+      for (let i = 1; i <= TOTAL; i++) {
+        const pad = String(i).padStart(4, '0');
+        insItem.run(`Item ${pad}`, `SKU-${pad}`);
+        insParty.run(`Party ${pad}`, `98000${pad}`);
+      }
+    });
+    seed();
+
+    // Items: 0 -> 80 -> 160 -> 240 -> 265
+    let offset = 0;
+    let hasMore = true;
+    const itemPages = [];
+    const seenItems = new Set();
+    while (hasMore) {
+      const page = SearchService.searchItemsPaged(db, { query: '', limit: 80, offset });
+      itemPages.push({ offset, len: page.items.length, nextOffset: page.nextOffset, hasMore: page.hasMore, totalCount: page.totalCount });
+      for (const row of page.items) {
+        assert.equal(seenItems.has(row.id), false, `Duplicate item id ${row.id} at offset ${offset}`);
+        seenItems.add(row.id);
+      }
+      hasMore = page.hasMore;
+      offset = page.nextOffset;
+      assert.equal(itemPages.length <= 10, true, 'Pagination loop runaway');
+    }
+    assert.deepEqual(itemPages.map((p) => [p.offset, p.len, p.nextOffset, p.hasMore]), [
+      [0, 80, 80, true],
+      [80, 80, 160, true],
+      [160, 80, 240, true],
+      [240, 25, 265, false],
+    ]);
+    assert.equal(seenItems.size, TOTAL);
+
+    // Parties: 0 -> 80 -> 160 -> 240 -> 265
+    offset = 0;
+    hasMore = true;
+    const partyPages = [];
+    const seenParties = new Set();
+    while (hasMore) {
+      const page = SearchService.searchPartiesPaged(db, { query: '', limit: 80, offset });
+      partyPages.push({ offset, len: page.items.length, nextOffset: page.nextOffset, hasMore: page.hasMore, totalCount: page.totalCount });
+      for (const row of page.items) {
+        assert.equal(seenParties.has(row.id), false, `Duplicate party id ${row.id} at offset ${offset}`);
+        seenParties.add(row.id);
+      }
+      hasMore = page.hasMore;
+      offset = page.nextOffset;
+      assert.equal(partyPages.length <= 10, true, 'Party pagination loop runaway');
+    }
+    assert.deepEqual(partyPages.map((p) => [p.offset, p.len, p.nextOffset, p.hasMore]), [
+      [0, 80, 80, true],
+      [80, 80, 160, true],
+      [160, 80, 240, true],
+      [240, 25, 265, false],
+    ]);
+    assert.equal(seenParties.size, TOTAL);
+    console.log(`[MultiPageLoop] Items & Parties verified: 0->80->160->240->265 (0 duplicates)`);
+  } finally {
+    try { db.close(); } catch { /* ignore */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Behavioral Test B: pure shouldTriggerPrefetch() & mergePagedBatch() state machine', () => {
+  const vm = require('vm');
+  const ts = require('typescript');
+  const loadPureExports = (rel) => {
+    const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    const res = ts.transpileModule(src, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.React,
+        esModuleInterop: true,
+      },
+    });
+    const mod = { exports: {} };
+    vm.runInNewContext(
+      res.outputText,
+      {
+        module: mod,
+        exports: mod.exports,
+        require: (id) => (id === 'react' ? {} : require(id)),
+        console,
+        window: undefined,
+        CustomEvent: undefined,
+      },
+      { filename: rel }
+    );
+    return mod.exports;
+  };
+
+  {
+    const { shouldTriggerPrefetch } = loadPureExports('src/hooks/useVirtualInfiniteList.ts');
+    const { mergePagedBatch } = loadPureExports('src/hooks/useSeamlessPagedQuery.ts');
+
+    // Near item 60 of 80 -> triggers Page 2
+    assert.equal(
+      shouldTriggerPrefetch({
+        itemCount: 80, endIndex: 62, scrollTop: 2200, clientHeight: 300, scrollHeight: 4160,
+        hasMore: true, isLoadingMore: false, inFlight: false, prefetchThresholdRows: 25, prefetchThresholdPx: 600,
+      }),
+      true
+    );
+    // At exact bottom of 80 items -> triggers Page 2
+    assert.equal(
+      shouldTriggerPrefetch({
+        itemCount: 80, endIndex: 80, scrollTop: 3860, clientHeight: 300, scrollHeight: 4160,
+        hasMore: true, isLoadingMore: false, inFlight: false, prefetchThresholdRows: 25, prefetchThresholdPx: 600,
+      }),
+      true
+    );
+    // Underfilled viewport -> auto-fills Page 2 immediately
+    assert.equal(
+      shouldTriggerPrefetch({
+        itemCount: 5, endIndex: 5, scrollTop: 0, clientHeight: 300, scrollHeight: 200,
+        hasMore: true, isLoadingMore: false, inFlight: false, prefetchThresholdRows: 25, prefetchThresholdPx: 600,
+      }),
+      true
+    );
+    // Keyboard arrow near bottom -> triggers Page 2
+    assert.equal(
+      shouldTriggerPrefetch({
+        itemCount: 80, endIndex: 50, scrollTop: 0, clientHeight: 300, scrollHeight: 4160,
+        hasMore: true, isLoadingMore: false, inFlight: false, prefetchThresholdRows: 25, prefetchThresholdPx: 600, activeIndex: 70,
+      }),
+      true
+    );
+    // Top of tall list -> does NOT spam
+    assert.equal(
+      shouldTriggerPrefetch({
+        itemCount: 80, endIndex: 15, scrollTop: 0, clientHeight: 300, scrollHeight: 4160,
+        hasMore: true, isLoadingMore: false, inFlight: false, prefetchThresholdRows: 25, prefetchThresholdPx: 600,
+      }),
+      false
+    );
+    // In-flight / loading / !hasMore -> MUST return false
+    assert.equal(
+      shouldTriggerPrefetch({
+        itemCount: 80, endIndex: 80, scrollTop: 3860, clientHeight: 300, scrollHeight: 4160,
+        hasMore: true, isLoadingMore: true, inFlight: false, prefetchThresholdRows: 25, prefetchThresholdPx: 600,
+      }),
+      false
+    );
+    assert.equal(
+      shouldTriggerPrefetch({
+        itemCount: 80, endIndex: 80, scrollTop: 3860, clientHeight: 300, scrollHeight: 4160,
+        hasMore: false, isLoadingMore: false, inFlight: false, prefetchThresholdRows: 25, prefetchThresholdPx: 600,
+      }),
+      false
+    );
+
+    // mergePagedBatch: Page 1 (80) + Page 2 (80 unique, with 2 overlapping keys) -> 158 unique? Test exact 80 + 80 unique -> 160!
+    const page1 = Array.from({ length: 80 }, (_, i) => ({ id: i + 1 }));
+    const page2 = Array.from({ length: 80 }, (_, i) => ({ id: i + 81 }));
+    const merged = mergePagedBatch(page1, { items: page2, totalCount: 265, hasMore: true, nextOffset: 160 }, 80, (x) => x.id);
+    assert.equal(merged.items.length, 160);
+    assert.equal(merged.nextOffset, 160);
+    assert.equal(merged.hasMore, true);
+    assert.equal(merged.totalCount, 265);
+
+    // Duplicate protection + zero-row termination (prevents infinite loop!)
+    const dupMerged = mergePagedBatch(page1, { items: [{ id: 1 }, { id: 2 }], totalCount: 80, hasMore: false, nextOffset: 82 }, 80, (x) => x.id);
+    assert.equal(dupMerged.items.length, 80);
+    assert.equal(dupMerged.hasMore, false);
+
+    const emptyStop = mergePagedBatch(page1, { items: [], totalCount: 200, hasMore: true, nextOffset: 80 }, 80, (x) => x.id);
+    assert.equal(emptyStop.items.length, 80);
+    assert.equal(emptyStop.hasMore, false);
+  }
 });

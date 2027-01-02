@@ -421,9 +421,12 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
     cacheScope: 'parties',
     cacheKeyPrefix: 'billing-party-dropdown',
     getRowKey: (p) => p.name_id || (p as any).id || p.full_name,
-    fetcher: async ({ query: q, offset, limit }) => {
-      const res = await window.api.searchPartiesPaged({ query: q, offset, limit });
-      if (!res?.success || res.superseded) {
+    fetcher: async ({ query: q, offset, limit, callerId }) => {
+      const res = await window.api.searchPartiesPaged({ query: q, offset, limit, callerId });
+      if (res?.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset, superseded: true };
+      }
+      if (!res?.success) {
         return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
       }
       const mapped = (res.items || []).map((r) => {
@@ -616,8 +619,11 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
               )}
             </div>
 
-            <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-              Showing {rows.length.toLocaleString()} of {totalCount.toLocaleString()} parties • ↑↓ Enter
+            <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+              <span>Showing {rows.length.toLocaleString()} of {totalCount.toLocaleString()} parties • ↑↓ Enter</span>
+              {pagedParties.isLoadingMore && (
+                <span className="text-[#2563EB] font-medium shrink-0">Loading more...</span>
+              )}
             </div>
           </div>,
           document.body

@@ -11,7 +11,8 @@ async function runPagedReadWorker<T>(
   const dbPath = getActiveDatabasePath();
   if (readWorkerClient.isAvailable(dbPath)) {
     try {
-      return await readWorkerClient.run<T>(dbPath!, op, params, { channel: op });
+      const channel = params?.callerId ? `${op}:${String(params.callerId)}` : op;
+      return await readWorkerClient.run<T>(dbPath!, op, params, { channel });
     } catch (err: any) {
       if (err?.superseded) {
         return { items: [], totalCount: 0, hasMore: false, nextOffset: 0, superseded: true } as unknown as T;
@@ -66,7 +67,7 @@ export function registerSearchIPC(): void {
     'search:itemsPaged',
     async (
       _,
-      params: { query?: string; offset?: number; limit?: number; inStockOnly?: boolean; categoryId?: number }
+      params: { query?: string; offset?: number; limit?: number; inStockOnly?: boolean; categoryId?: number; callerId?: string }
     ) => {
       if (!hasActiveDatabaseConnection()) {
         return { success: true, items: [], totalCount: 0, hasMore: false, nextOffset: 0 };
@@ -91,7 +92,7 @@ export function registerSearchIPC(): void {
 
   ipcMain.handle(
     'search:partiesPaged',
-    async (_, params: { query?: string; offset?: number; limit?: number }) => {
+    async (_, params: { query?: string; offset?: number; limit?: number; callerId?: string }) => {
       if (!hasActiveDatabaseConnection()) {
         return { success: true, items: [], totalCount: 0, hasMore: false, nextOffset: 0 };
       }
@@ -115,7 +116,7 @@ export function registerSearchIPC(): void {
 
   ipcMain.handle(
     'search:transactionsPaged',
-    async (_, params: { query?: string; txnTypes?: number[]; offset?: number; limit?: number }) => {
+    async (_, params: { query?: string; txnTypes?: number[]; offset?: number; limit?: number; callerId?: string }) => {
       if (!hasActiveDatabaseConnection()) {
         return { success: true, items: [], totalCount: 0, hasMore: false, nextOffset: 0 };
       }

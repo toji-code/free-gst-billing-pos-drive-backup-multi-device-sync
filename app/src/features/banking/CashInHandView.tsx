@@ -117,6 +117,7 @@ export const CashInHandView: React.FC = () => {
 
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [visibleCashCount, setVisibleCashCount] = useState(100);
+  const [loadingMore, setLoadingMore] = useState(false);
   const cashTableScrollRef = useRef<HTMLDivElement>(null);
   const showStatementLoader = useDeferredLoading(statementLoading, 120);
 
@@ -740,8 +741,18 @@ export const CashInHandView: React.FC = () => {
           className="overflow-x-auto max-h-[68vh] overflow-y-auto"
           onScroll={(e) => {
             const el = e.currentTarget;
-            if (sortedItems.length > visibleCashCount && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+            if (el.scrollHeight - el.scrollTop - el.clientHeight >= 600) return;
+            if (sortedItems.length > visibleCashCount) {
               setVisibleCashCount((c) => Math.min(sortedItems.length, c + 100));
+            } else if (isCashStatementLoaded && accountStatement.hasMore && !loadingMore) {
+              setLoadingMore(true);
+              void loadAccountStatement(1, {
+                startDate,
+                endDate,
+                limit: 200,
+                offset: accountStatement.entries.length,
+                append: true,
+              }).finally(() => setLoadingMore(false));
             }
           }}
         >
@@ -806,6 +817,20 @@ export const CashInHandView: React.FC = () => {
                 rowHeight={48}
                 colCount={8}
                 containerRef={cashTableScrollRef}
+                resetKey={`${dateFilter}:${startDate}:${endDate}:${flowFilter}:${searchQuery}`}
+                hasMore={Boolean(isCashStatementLoaded && accountStatement.hasMore)}
+                isLoadingMore={loadingMore}
+                onLoadMore={() => {
+                  if (!isCashStatementLoaded || loadingMore || !accountStatement.hasMore) return;
+                  setLoadingMore(true);
+                  void loadAccountStatement(1, {
+                    startDate,
+                    endDate,
+                    limit: 200,
+                    offset: accountStatement.entries.length,
+                    append: true,
+                  }).finally(() => setLoadingMore(false));
+                }}
                 renderRow={(entry) => {
                   const isIn = entry.deposit_amount > 0;
                   return (
@@ -879,14 +904,15 @@ export const CashInHandView: React.FC = () => {
             )}
           </table>
         </div>
-        {sortedItems.length > visibleCashCount ? (
-          <div className="px-4 py-2 border-t border-border bg-secondary/10 flex items-center justify-between text-[11px] text-muted-foreground">
-            <span className="tabular-nums">
-              Showing {Math.min(visibleCashCount, sortedItems.length).toLocaleString()} of {sortedItems.length.toLocaleString()} entries — auto-loads as you scroll
+        {isCashStatementLoaded && accountStatement.hasMore ? (
+          <div className="px-4 py-2 border-t border-border bg-secondary/10 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+            <span>
+              Loaded {accountStatement.entries.length.toLocaleString()} entries — auto-loads more as you scroll
             </span>
+            {loadingMore && <span className="text-primary font-medium">Loading more...</span>}
           </div>
         ) : sortedItems.length > 0 ? (
-          <div className="px-4 py-1.5 text-center text-[10px] text-muted-foreground/70 border-t border-border/40">
+          <div className="px-4 py-1.5 text-center text-[10.5px] text-muted-foreground/80 border-t border-border/40 tabular-nums">
             All {sortedItems.length.toLocaleString()} entries loaded
           </div>
         ) : null}

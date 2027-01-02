@@ -164,14 +164,18 @@ export const SalesListView: React.FC = () => {
     cacheScope: 'transactions',
     cacheKeyPrefix: `sales:${activeDocType}`,
     getRowKey: (row) => row.id,
-    fetcher: async ({ query: q, offset, limit }) => {
+    fetcher: async ({ query: q, offset, limit, callerId }) => {
       const res = await window.api.searchTransactionsPaged({
         query: q,
         txnTypes: [activeDocType],
         offset,
         limit,
+        callerId,
       });
-      if (!res?.success || res.superseded) {
+      if (res?.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset, superseded: true };
+      }
+      if (!res?.success) {
         return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
       }
       return {
