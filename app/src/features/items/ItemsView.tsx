@@ -31,6 +31,7 @@ import { SmartSearchInput } from '../../components/search/SmartSearchInput';
 import { useItemStore } from '../../store/item.store';
 import { getInitialRouteSnapshot, useEscapeKeyDismiss, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
+import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useTaxStore } from '../../store/tax.store';
 import { useUIStore } from '../../store/ui.store';
@@ -294,6 +295,79 @@ export const ItemsView: React.FC = () => {
       return Boolean(wb && Math.abs(wb.quantity) > 0.0001);
     });
   }, [items, storeFilter]);
+
+  const hasPagedItemsApi = typeof window !== 'undefined' && typeof window.api?.searchItemsPaged === 'function';
+  const isUnfilteredCatalog = !storeFilter && (!filter.type || filter.type === 0) && !filter.low_stock;
+  const pagedItemsQuery = useSeamlessPagedQuery<Item>({
+    query: searchInput,
+    pageSize: 80,
+    debounceMs: 90,
+    enabled: hasPagedItemsApi && isUnfilteredCatalog,
+    cacheScope: 'items',
+    cacheKeyPrefix: `items-view:${filter.category_id || 0}`,
+    getRowKey: (it) => it.item_id || it.id || it.item_name,
+    fetcher: async ({ query: q, offset, limit }) => {
+      const res = await window.api.searchItemsPaged({
+        query: q,
+        offset,
+        limit,
+        categoryId: filter.category_id && filter.category_id > 0 ? filter.category_id : undefined,
+      });
+      if (!res?.success || res.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
+      }
+      const mapped = (res.items || []).map((r) => {
+        const localHit = items.find((it) => (it.item_id || it.id) === r.id);
+        if (localHit) return localHit;
+        return {
+          item_id: r.id,
+          id: r.id,
+          item_name: r.name,
+          item_code: r.code,
+          item_hsn_sac_code: r.hsn,
+          item_mrp: r.mrp,
+          item_sale_unit_price: r.salePrice,
+          item_purchase_unit_price: r.purchasePrice,
+          item_stock_quantity: r.stockQty,
+          base_unit_short_name: r.unit,
+          tax_rate: r.taxRate,
+          item_is_active: 1,
+          item_type: 1,
+        } as unknown as Item;
+      });
+      return {
+        items: mapped,
+        totalCount: res.totalCount,
+        hasMore: res.hasMore,
+        nextOffset: res.nextOffset,
+      };
+    },
+  });
+
+  const displayItems =
+    hasPagedItemsApi && isUnfilteredCatalog && pagedItemsQuery.items.length > 0
+      ? pagedItemsQuery.items
+      : visibleItems;
+  const displayItemsTotal =
+    hasPagedItemsApi && isUnfilteredCatalog && pagedItemsQuery.totalCount > 0
+      ? pagedItemsQuery.totalCount
+      : visibleItems.length;
+
+  const {
+    visibleItems: virtualItemSlice,
+    totalHeight: itemsTotalHeight,
+    offsetY: itemsOffsetY,
+    onScroll: onItemsVirtualScroll,
+  } = useVirtualInfiniteList<Item>({
+    items: displayItems,
+    rowHeight: 68,
+    containerRef: itemsListScrollRef,
+    overscan: 10,
+    resetKey: `${searchInput}:${filter.category_id || 0}:${filter.type || 0}:${storeFilter}:${filter.low_stock ? 1 : 0}`,
+    hasMore: hasPagedItemsApi && isUnfilteredCatalog && pagedItemsQuery.hasMore,
+    isLoadingMore: pagedItemsQuery.isLoadingMore,
+    onLoadMore: pagedItemsQuery.loadNextPage,
+  });
 
   useEffect(() => {
     const fetchDetailData = () => {
@@ -680,23 +754,19 @@ export const ItemsView: React.FC = () => {
           </div>
 
           <div className="px-3 py-1.5 bg-secondary/40 border-b border-border/70 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            <span>Item / Pricing ({visibleItems.length})</span>
+            <span>Item / Pricing ({displayItemsTotal.toLocaleString()})</span>
             <span>{storeFilter > 0 ? 'Warehouse Qty' : 'Total Stock'}</span>
           </div>
 
           <div
+            ref={itemsListScrollRef}
             data-scroll-key="items-master-list"
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              if (visibleItems.length > visibleCount && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
-                setVisibleCount((prev) => Math.min(visibleItems.length, prev + 120));
-              }
-            }}
-            className="flex-1 overflow-y-auto divide-y divide-border/50"
+            onScroll={onItemsVirtualScroll}
+            className="flex-1 overflow-y-auto relative"
           >
-            {isLoading && visibleItems.length === 0 ? (
+            {(isLoading || pagedItemsQuery.isInitialLoading) && displayItems.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Loading items...</div>
-            ) : visibleItems.length === 0 ? (
+            ) : displayItems.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <Package className="w-8 h-8 text-muted-foreground/40 mx-auto" />
                 <p className="text-xs text-muted-foreground">No items match the selected filter</p>
@@ -705,29 +775,40 @@ export const ItemsView: React.FC = () => {
                 </Button>
               </div>
             ) : (
-              <>
-              {visibleItems.slice(0, visibleCount).map((item, iIdx) => {
-                const itemId = item.item_id || item.id || 0;
-                const isSelected = selectedItemId === itemId;
-                const displayQty =
-                  storeFilter > 0
-                    ? item.warehouse_breakdown?.find((b) => b.store_id === storeFilter)?.quantity ?? 0
-                    : item.item_stock_quantity;
-                const isLow =
-                  item.item_type === 1 &&
-                  displayQty <= (item.item_min_stock_quantity || 0) &&
-                  (item.item_min_stock_quantity || 0) > 0;
+              <div style={{ height: `${itemsTotalHeight}px`, position: 'relative' }}>
+                <div
+                  style={{
+                    transform: `translateY(${itemsOffsetY}px)`,
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                  }}
+                  className="divide-y divide-border/50"
+                >
+                {virtualItemSlice.map(({ item, index: iIdx }) => {
+                  const itemId = item.item_id || item.id || 0;
+                  const isSelected = selectedItemId === itemId;
+                  const displayQty =
+                    storeFilter > 0
+                      ? item.warehouse_breakdown?.find((b) => b.store_id === storeFilter)?.quantity ?? 0
+                      : item.item_stock_quantity;
+                  const isLow =
+                    item.item_type === 1 &&
+                    displayQty <= (item.item_min_stock_quantity || 0) &&
+                    (item.item_min_stock_quantity || 0) > 0;
 
-                return (
-                  <div
-                    key={itemId}
-                    ref={(el) => {
-                      itemRowRefs.current[iIdx] = el;
-                    }}
-                    onClick={() => selectItem(item)}
-                    className={`py-3 px-3.5 cursor-pointer transition-colors flex items-center justify-between gap-2 ${isSelected ? 'bg-blue-50/50 dark:bg-blue-950/30 border-l-2 border-l-blue-600' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 border-l-transparent'
-                      }`}
-                  >
+                  return (
+                    <div
+                      key={itemId}
+                      style={{ height: '68px' }}
+                      ref={(el) => {
+                        itemRowRefs.current[iIdx] = el;
+                      }}
+                      onClick={() => selectItem(item)}
+                      className={`px-3.5 cursor-pointer transition-colors flex items-center justify-between gap-2 overflow-hidden ${isSelected ? 'bg-blue-50/50 dark:bg-blue-950/30 border-l-2 border-l-blue-600' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 border-l-transparent'
+                        }`}
+                    >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 mb-0.5">
                         <span className="font-semibold text-sm text-foreground truncate">
@@ -833,16 +914,8 @@ export const ItemsView: React.FC = () => {
                   </div>
                 );
               })}
-              {visibleItems.length > visibleCount ? (
-                <div className="py-2 text-center text-[11px] text-muted-foreground border-t border-border/40">
-                  Loading more items… ({visibleCount.toLocaleString()} / {visibleItems.length.toLocaleString()})
                 </div>
-              ) : visibleItems.length > 0 ? (
-                <div className="py-2 text-center text-[10px] text-muted-foreground/70 border-t border-border/30">
-                  All {visibleItems.length.toLocaleString()} items loaded
-                </div>
-              ) : null}
-              </>
+              </div>
             )}
           </div>
         </div>

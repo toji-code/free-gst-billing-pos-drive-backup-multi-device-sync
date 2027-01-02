@@ -52,6 +52,7 @@ import {
 import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import {
   getActiveCurrencySymbol,
@@ -78,6 +79,7 @@ export const POSSalesListView: React.FC = () => {
   const appSettings = useAppSettingsStore((s) => s.settings);
   const defaultSalesPeriod = appSettings.default_period_sales;
   const [transactions, setTransactions] = useState<SalesTransaction[]>([]);
+  const posListScrollRef = useRef<HTMLDivElement>(null);
   const [stats, setStats] = useState<SalesSummaryStats | null>(null);
   const [searchQuery, setSearchQuery] = useState(
     () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
@@ -649,7 +651,7 @@ export const POSSalesListView: React.FC = () => {
 
       {/* Main POS Transactions Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <div ref={posListScrollRef} className="overflow-x-auto max-h-[68vh] overflow-y-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">
               <tr>
@@ -663,15 +665,17 @@ export const POSSalesListView: React.FC = () => {
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
-              {isLoading ? (
+            {isLoading ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
                     <span>Loading POS transactions...</span>
                   </td>
                 </tr>
-              ) : sortedAndFilteredTxns.length === 0 ? (
+              </tbody>
+            ) : sortedAndFilteredTxns.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     <FileText className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -688,8 +692,15 @@ export const POSSalesListView: React.FC = () => {
                     </button>
                   </td>
                 </tr>
-              ) : (
-                sortedAndFilteredTxns.map((txn, rowIdx) => {
+              </tbody>
+            ) : (
+              <VirtualTableBody
+                items={sortedAndFilteredTxns}
+                rowHeight={56}
+                colCount={8}
+                containerRef={posListScrollRef}
+                resetKey={`${dateFilter}:${customStartDate}:${customEndDate}`}
+                renderRow={(txn, rowIdx) => {
                   const isPaid = txn.txn_status === TXN_STATUS_PAID;
                   const isPartial = txn.txn_status === TXN_STATUS_PARTIAL;
                   const isUnpaid = txn.txn_status === TXN_STATUS_UNPAID;
@@ -844,9 +855,9 @@ export const POSSalesListView: React.FC = () => {
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
+                }}
+              />
+            )}
           </table>
         </div>
       </div>

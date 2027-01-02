@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { invalidateSeamlessSearchCache } from '../hooks/useSeamlessPagedQuery';
 import { Party, PartyFilter, PartyGroup, PartyInput, PartySummaryStats } from '../types/party';
 
 interface PartyState {
@@ -124,6 +125,7 @@ export const usePartyStore = create<PartyState>((set, get) => ({
       }
 
       if (res.success && res.party) {
+        invalidateSeamlessSearchCache('parties');
         const isNewCreate = !(editing && editing.name_id);
         set({ selectedParty: res.party });
         await get().loadParties();
@@ -152,6 +154,7 @@ export const usePartyStore = create<PartyState>((set, get) => ({
     try {
       const res = await window.api.archiveParty(id);
       if (res.success) {
+        invalidateSeamlessSearchCache('parties');
         await get().loadParties();
         await get().loadStats();
         set({ isLoading: false });

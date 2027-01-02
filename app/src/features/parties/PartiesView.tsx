@@ -28,6 +28,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import { SmartSearchInput } from '../../components/search/SmartSearchInput';
 import { useCompanyStore } from '../../store/company.store';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
@@ -37,6 +38,7 @@ import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrin
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { getInitialRouteSnapshot, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
+import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { toTitleCase } from '../../utils/text-format';
 import { TableSkeleton, TopProgressBar, useDeferredLoading } from '../../components/ui/DataLoader';
@@ -80,6 +82,7 @@ export const PartiesView: React.FC = () => {
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const partyTxnReqSeqRef = useRef(0);
   const partiesListScrollRef = useRef<HTMLDivElement>(null);
+  const partyStatementScrollRef = useRef<HTMLDivElement>(null);
   const showDeferredTxnLoader = useDeferredLoading(isLoadingTxns, 120);
 
   useEffect(() => {
@@ -175,6 +178,65 @@ export const PartiesView: React.FC = () => {
     }
     return list;
   }, [parties, balanceFilter]);
+
+  const hasPagedPartiesApi = typeof window !== 'undefined' && typeof window.api?.searchPartiesPaged === 'function';
+  const isUnfilteredParties = balanceFilter === 'all' && (!filter.type || filter.type === 0);
+  const pagedPartiesQuery = useSeamlessPagedQuery<Party>({
+    query: searchInput,
+    pageSize: 80,
+    debounceMs: 90,
+    enabled: hasPagedPartiesApi && isUnfilteredParties,
+    cacheScope: 'parties',
+    cacheKeyPrefix: 'parties-view',
+    getRowKey: (p) => p.name_id || (p as any).id || p.full_name,
+    fetcher: async ({ query: q, offset, limit }) => {
+      const res = await window.api.searchPartiesPaged({ query: q, offset, limit });
+      if (!res?.success || res.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
+      }
+      const mapped = (res.items || []).map((r) => {
+        const localHit = parties.find((p) => p.name_id === r.id);
+        if (localHit) return localHit;
+        return {
+          name_id: r.id,
+          id: r.id,
+          full_name: r.name,
+          phone_number: r.phone,
+          email: r.email,
+          name_gstin_number: r.gstin,
+          amount: r.balance,
+          name_type: r.type,
+        } as unknown as Party;
+      });
+      return {
+        items: mapped,
+        totalCount: res.totalCount,
+        hasMore: res.hasMore,
+        nextOffset: res.nextOffset,
+      };
+    },
+  });
+
+  const displayParties =
+    hasPagedPartiesApi && isUnfilteredParties && pagedPartiesQuery.items.length > 0
+      ? pagedPartiesQuery.items
+      : filteredAndSortedParties;
+
+  const {
+    visibleItems: virtualPartySlice,
+    totalHeight: partiesTotalHeight,
+    offsetY: partiesOffsetY,
+    onScroll: onPartiesVirtualScroll,
+  } = useVirtualInfiniteList<Party>({
+    items: displayParties,
+    rowHeight: 68,
+    containerRef: partiesListScrollRef,
+    overscan: 10,
+    resetKey: `${searchInput}:${filter.type || 0}:${balanceFilter}`,
+    hasMore: hasPagedPartiesApi && isUnfilteredParties && pagedPartiesQuery.hasMore,
+    isLoadingMore: pagedPartiesQuery.isLoadingMore,
+    onLoadMore: pagedPartiesQuery.loadNextPage,
+  });
 
   useEffect(() => {
     loadParties();
@@ -493,20 +555,16 @@ export const PartiesView: React.FC = () => {
             </div>
           )}
 
-          {/* Parties Scroll List (seamless infinite scroll) */}
+          {/* Parties Scroll List (virtualized infinite scroll) */}
           <div
+            ref={partiesListScrollRef}
             data-scroll-key="parties-master-list"
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              if (filteredAndSortedParties.length > visibleCount && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
-                setVisibleCount((prev) => Math.min(filteredAndSortedParties.length, prev + 120));
-              }
-            }}
-            className="flex-1 overflow-y-auto divide-y divide-border/50"
+            onScroll={onPartiesVirtualScroll}
+            className="flex-1 overflow-y-auto relative"
           >
-            {isLoading && filteredAndSortedParties.length === 0 ? (
+            {(isLoading || pagedPartiesQuery.isInitialLoading) && displayParties.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Loading parties...</div>
-            ) : filteredAndSortedParties.length === 0 ? (
+            ) : displayParties.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <Users className="w-8 h-8 text-muted-foreground/40 mx-auto" />
                 <p className="text-xs text-muted-foreground">No parties found</p>
@@ -521,24 +579,35 @@ export const PartiesView: React.FC = () => {
                 )}
               </div>
             ) : (
-              <>
-              {filteredAndSortedParties.slice(0, visibleCount).map((party, pIdx) => {
-                const isSelected = selectedParty?.name_id === party.name_id;
-                const isReceivable = party.amount > 0;
-                const isPayable = party.amount < 0;
+              <div style={{ height: `${partiesTotalHeight}px`, position: 'relative' }}>
+                <div
+                  style={{
+                    transform: `translateY(${partiesOffsetY}px)`,
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                  }}
+                  className="divide-y divide-border/50"
+                >
+                {virtualPartySlice.map(({ item: party, index: pIdx }) => {
+                  const isSelected = selectedParty?.name_id === party.name_id;
+                  const isReceivable = party.amount > 0;
+                  const isPayable = party.amount < 0;
 
-                return (
-                  <div
-                    key={party.name_id}
-                    ref={(el) => {
-                      partyRowRefs.current[pIdx] = el;
-                    }}
-                    onClick={() => selectParty(party)}
-                    className={`py-3 px-3.5 cursor-pointer transition-colors flex items-center justify-between gap-2 ${isSelected
-                      ? 'bg-blue-50/50 dark:bg-blue-950/30 border-l-2 border-l-blue-600'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 border-l-transparent'
-                      }`}
-                  >
+                  return (
+                    <div
+                      key={party.name_id}
+                      style={{ height: '68px' }}
+                      ref={(el) => {
+                        partyRowRefs.current[pIdx] = el;
+                      }}
+                      onClick={() => selectParty(party)}
+                      className={`px-3.5 cursor-pointer transition-colors flex items-center justify-between gap-2 overflow-hidden ${isSelected
+                        ? 'bg-blue-50/50 dark:bg-blue-950/30 border-l-2 border-l-blue-600'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-2 border-l-transparent'
+                        }`}
+                    >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 mb-0.5">
                         <span className="font-semibold text-sm text-foreground truncate">
@@ -665,16 +734,8 @@ export const PartiesView: React.FC = () => {
                   </div>
                 );
               })}
-              {filteredAndSortedParties.length > visibleCount ? (
-                <div className="py-2 text-center text-[11px] text-muted-foreground border-t border-border/40">
-                  Loading more parties… ({visibleCount.toLocaleString()} / {filteredAndSortedParties.length.toLocaleString()})
                 </div>
-              ) : filteredAndSortedParties.length > 0 ? (
-                <div className="py-2 text-center text-[10px] text-muted-foreground/70 border-t border-border/30">
-                  All {filteredAndSortedParties.length.toLocaleString()} parties loaded
-                </div>
-              ) : null}
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -980,7 +1041,7 @@ export const PartiesView: React.FC = () => {
                       </p>
                     </div>
                   ) : (
-                    <div className="overflow-x-auto">
+                    <div ref={partyStatementScrollRef} className="overflow-x-auto max-h-[60vh] overflow-y-auto">
                       <table className="w-full text-left text-xs border-collapse">
                         <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-muted-foreground uppercase text-[10.5px] font-semibold tracking-wider border-b border-slate-200 dark:border-slate-800">
                           <tr>
@@ -993,8 +1054,14 @@ export const PartiesView: React.FC = () => {
                             <th className="py-2.5 px-3 text-right font-mono whitespace-nowrap">Balance ({getActiveCurrencySymbol()})</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                          {partyTransactions.slice(0, visibleTxnCount).map((tx, idx) => {
+                        <VirtualTableBody
+                          items={partyTransactions}
+                          rowHeight={42}
+                          colCount={7}
+                          containerRef={partyStatementScrollRef}
+                          resetKey={selectedParty?.name_id || 0}
+                          className="divide-y divide-slate-100 dark:divide-slate-800/70"
+                          renderRow={(tx, idx) => {
                             const isClickable = !!tx.txn_id;
                             const cleanDesc = tx.description
                               ? toTitleCase(tx.description.replace(/^(Customer|Supplier|Party)\s*:\s*/i, ''))
@@ -1036,8 +1103,8 @@ export const PartiesView: React.FC = () => {
                                 </td>
                               </tr>
                             );
-                          })}
-                        </tbody>
+                          }}
+                        />
                       </table>
                       {partyTransactions.length > visibleTxnCount ? (
                         <div className="flex items-center justify-between px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-[11px] text-muted-foreground">

@@ -206,23 +206,60 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
   assert.equal(purchaseFormSrc.includes('findExactBarcodeMatch('), true);
   assert.equal(purchaseFormSrc.includes('resolveBarcodeEnter('), true);
 
-  // Per-file VirtualTableBody wiring assertions across core heavy tables
+  // Per-file VirtualTableBody wiring assertions across ALL 10 heavy tables/statements
   for (const vf of [
     'src/features/sales/SalesListView.tsx',
     'src/features/purchases/PurchasesListView.tsx',
     'src/features/banking/CashInHandView.tsx',
     'src/features/banking/BankAccountsView.tsx',
+    'src/features/sales/PaymentInView.tsx',
+    'src/features/purchases/PaymentOutView.tsx',
+    'src/features/expenses/ExpensesView.tsx',
+    'src/features/parties/PartiesView.tsx',
+    'src/features/pos/POSSalesListView.tsx',
+    'src/features/activity-logs/ActivityLogsView.tsx',
   ]) {
     assert.equal(read(vf).includes('<VirtualTableBody'), true, `${vf} missing <VirtualTableBody`);
   }
 
-  // Edge-case guards: scrollTop resetKey clamp + global LRU cache invalidation
+  // Per-file useSeamlessPagedQuery + useVirtualInfiniteList + IPC live callers (ZERO dead search IPC!)
+  const itemsViewSrc = read('src/features/items/ItemsView.tsx');
+  const partiesViewSrc = read('src/features/parties/PartiesView.tsx');
+  assert.equal(itemsViewSrc.includes('useSeamlessPagedQuery'), true);
+  assert.equal(itemsViewSrc.includes('searchItemsPaged'), true);
+  assert.equal(itemsViewSrc.includes('useVirtualInfiniteList'), true);
+  assert.equal(partiesViewSrc.includes('useSeamlessPagedQuery'), true);
+  assert.equal(partiesViewSrc.includes('searchPartiesPaged'), true);
+  assert.equal(partiesViewSrc.includes('useVirtualInfiniteList'), true);
+  assert.equal(read('src/features/sales/SalesListView.tsx').includes('searchTransactionsPaged'), true);
+  assert.equal(read('src/features/purchases/PurchasesListView.tsx').includes('searchTransactionsPaged'), true);
+
+  // Per-file mutation LRU cache invalidation across ALL stores & quick-add picker
+  for (const sf of [
+    'src/store/party.store.ts',
+    'src/components/common/PartySearchSelect.tsx',
+    'src/store/item.store.ts',
+    'src/store/sales.store.ts',
+    'src/store/purchase.store.ts',
+    'src/store/payment.store.ts',
+    'src/store/company.store.ts',
+  ]) {
+    assert.equal(read(sf).includes('invalidateSeamlessSearchCache('), true, `${sf} missing invalidateSeamlessSearchCache`);
+  }
+
+  // Ctrl+K Global Search monotonic cancellation & debounce check
+  const globalSearchSrc = read('src/components/layout/GlobalSearchModal.tsx');
+  assert.equal(globalSearchSrc.includes('reqIdRef'), true);
+  assert.equal(globalSearchSrc.includes('searchGlobal'), true);
+
+  // Edge-case guards: scrollTop resetKey clamp + scoped LRU cache invalidation
   const virtHookSrc = read('src/hooks/useVirtualInfiniteList.ts');
   const pagedHookSrc = read('src/hooks/useSeamlessPagedQuery.ts');
   assert.equal(virtHookSrc.includes('resetKey'), true);
   assert.equal(virtHookSrc.includes('maxScroll'), true);
   assert.equal(pagedHookSrc.includes('invalidateSeamlessSearchCache'), true);
   assert.equal(pagedHookSrc.includes('bgs:search-cache-invalidate'), true);
+  assert.equal(pagedHookSrc.includes('scopedCacheRegistry'), true);
   assert.equal(read('src/components/common/RowActionMenu.tsx').includes('createPortal'), true);
   assert.equal(read('src/components/common/FloatingRowMenu.tsx').includes('RowActionMenu'), true);
 

@@ -3,7 +3,7 @@ import { User, Plus, X, ChevronDown, Check } from 'lucide-react';
 import { Party } from '../../types/party';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
-import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
+import { invalidateSeamlessSearchCache, useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface PartySearchSelectProps {
@@ -72,6 +72,8 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
     pageSize: 80,
     debounceMs: 90,
     enabled: isOpen && hasPagedApi,
+    cacheScope: 'parties',
+    cacheKeyPrefix: 'party-select',
     getRowKey: (p) => p.name_id || (p as any).id || p.full_name,
     fetcher: async ({ query: q, offset, limit }) => {
       const res = await window.api.searchPartiesPaged({ query: q, offset, limit });
@@ -358,6 +360,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  invalidateSeamlessSearchCache('parties');
                   setIsOpen(false);
                   onAddNewParty();
                 }}

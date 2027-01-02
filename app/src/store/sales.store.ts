@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { invalidateSeamlessSearchCache } from '../hooks/useSeamlessPagedQuery';
 import { useUIStore } from './ui.store';
 import {
   CreateSalesTransactionInput,
@@ -194,6 +195,7 @@ export const useSalesStore = create<SalesState>((set, get) => ({
     try {
       const res = await window.api.createSalesTransaction(data);
       if (res.success && res.transaction) {
+        invalidateSeamlessSearchCache('transactions');
         await get().loadTransactions();
         await get().loadStats();
         if (typeof window !== 'undefined') {
@@ -223,6 +225,7 @@ export const useSalesStore = create<SalesState>((set, get) => ({
     try {
       const res = await window.api.updateSalesTransaction(txnId, data);
       if (res.success && res.transaction) {
+        invalidateSeamlessSearchCache('transactions');
         await get().loadTransactions();
         await get().loadStats();
         if (typeof window !== 'undefined') {
@@ -276,6 +279,7 @@ export const useSalesStore = create<SalesState>((set, get) => ({
     try {
       const res = await window.api.cancelSalesTransaction(id);
       if (res.success) {
+        invalidateSeamlessSearchCache('transactions');
         await get().loadTransactions();
         await get().loadStats();
         if (typeof window !== 'undefined') {

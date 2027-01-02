@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { invalidateSeamlessSearchCache } from '../hooks/useSeamlessPagedQuery';
 import {
   InventorySummaryStats,
   Item,
@@ -228,6 +229,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
       }
 
       if (res.success && res.item) {
+        invalidateSeamlessSearchCache('items');
         const isNewCreate = !(editing && (editing.item_id || editing.id));
         const normalizedItem = { ...res.item, id: res.item.item_id ?? res.item.id };
         set({ selectedItem: normalizedItem });
@@ -257,6 +259,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
     try {
       const res = await window.api.archiveItem(id);
       if (res.success) {
+        invalidateSeamlessSearchCache('items');
         await get().loadItems();
         await get().loadStats();
         set({ isLoading: false });
@@ -277,6 +280,7 @@ export const useItemStore = create<ItemState>((set, get) => ({
     try {
       const res = await window.api.adjustStock(data);
       if (res.success && res.item) {
+        invalidateSeamlessSearchCache('items');
         await get().loadItems();
         await get().loadStats();
         set({ isAdjustStockModalOpen: false, adjustingItem: null, selectedItem: res.item, isLoading: false });

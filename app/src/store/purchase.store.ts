@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { invalidateSeamlessSearchCache } from '../hooks/useSeamlessPagedQuery';
 import { useUIStore } from './ui.store';
 import {
   CreatePurchaseTransactionInput,
@@ -182,6 +183,7 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
       if (!result.success || !result.transaction) {
         throw new Error(result.error || 'Failed to create purchase transaction');
       }
+      invalidateSeamlessSearchCache('transactions');
       await get().loadTransactions();
       await get().loadStats();
       if (typeof window !== 'undefined') {
@@ -209,6 +211,7 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
       if (!result.success || !result.transaction) {
         throw new Error(result.error || 'Failed to update purchase transaction');
       }
+      invalidateSeamlessSearchCache('transactions');
       await get().loadTransactions();
       await get().loadStats();
       if (typeof window !== 'undefined') {
@@ -255,6 +258,7 @@ export const usePurchaseStore = create<PurchaseState>((set, get) => ({
       if (!res.success) {
         throw new Error(res.error || 'Cancellation failed');
       }
+      invalidateSeamlessSearchCache('transactions');
       await get().loadTransactions();
       await get().loadStats();
       set({ isLoading: false, selectedTransaction: null });

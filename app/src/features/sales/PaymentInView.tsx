@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import {
   ArrowDownLeft,
@@ -101,6 +102,7 @@ export const PaymentInView: React.FC = () => {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(150);
+  const paymentInScrollRef = useRef<HTMLDivElement>(null);
   const showTableLoader = useDeferredLoading(loading, 120);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -653,6 +655,7 @@ export const PaymentInView: React.FC = () => {
       {/* Receipts Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
         <div
+          ref={paymentInScrollRef}
           className="overflow-x-auto max-h-[68vh] overflow-y-auto"
           onScroll={(e) => {
             const el = e.currentTarget;
@@ -674,27 +677,38 @@ export const PaymentInView: React.FC = () => {
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
-              {showTableLoader && receipts.length === 0 ? (
+            {showTableLoader && receipts.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={7} className="p-0">
                     <TableSkeleton rows={8} cols={6} label="Loading receipts..." />
                   </td>
                 </tr>
-              ) : loading && receipts.length === 0 ? (
+              </tbody>
+            ) : loading && receipts.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
                     Loading receipts...
                   </td>
                 </tr>
-              ) : receipts.length === 0 ? (
+              </tbody>
+            ) : receipts.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
                     No Payment-In receipts recorded. Click <strong>+ Record Payment-In</strong> to record customer collections.
                   </td>
                 </tr>
-              ) : (
-                receipts.slice(0, visibleCount).map((r, rowIdx) => (
+              </tbody>
+            ) : (
+              <VirtualTableBody
+                items={receipts}
+                rowHeight={56}
+                colCount={7}
+                containerRef={paymentInScrollRef}
+                resetKey={`${dateFilter}:${customStartDate}:${customEndDate}`}
+                renderRow={(r, rowIdx) => (
                   <tr
                     key={r.txn_id}
                     data-row-id={r.txn_id}
@@ -865,9 +879,9 @@ export const PaymentInView: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
+                )}
+              />
+            )}
           </table>
         </div>
         {(receipts.length > visibleCount || totalReceiptsCount > receipts.length) && (

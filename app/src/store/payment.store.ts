@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { invalidateSeamlessSearchCache } from '../hooks/useSeamlessPagedQuery';
 import {
   PaymentTransaction,
   CreatePaymentInput,
@@ -200,6 +201,7 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
     try {
       const res = await window.api.recordPayment(data);
       if (res.success) {
+        invalidateSeamlessSearchCache('transactions');
         await get().loadPayments();
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
@@ -220,6 +222,7 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
     try {
       const res = await window.api.updatePayment(txnId, data);
       if (res.success) {
+        invalidateSeamlessSearchCache('transactions');
         await get().loadPayments();
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
@@ -240,6 +243,7 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
     try {
       const res = await window.api.deletePayment(txnId);
       if (res.success) {
+        invalidateSeamlessSearchCache('transactions');
         await get().loadPayments();
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
@@ -260,6 +264,7 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
     try {
       const res = await window.api.recordExpense(data);
       if (res.success) {
+        invalidateSeamlessSearchCache('transactions');
         await get().loadExpenses();
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));
@@ -280,6 +285,7 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
     try {
       const res = await window.api.updateExpense(txnId, data);
       if (res.success) {
+        invalidateSeamlessSearchCache('transactions');
         await get().loadExpenses();
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('bgs:data-changed'));

@@ -73,6 +73,7 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { VirtualTableBody } from '../../components/common/VirtualTableBody';
+import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import {
   getActiveCurrencySymbol,
@@ -154,6 +155,34 @@ export const SalesListView: React.FC = () => {
   const wasEditorOpenRef = useRef(isEditorOpen);
   const [searchInput, setSearchInput] = useState(filter.search || '');
   const searchDebounceRef = useRef<number | null>(null);
+  const hasPagedTxnApi = typeof window !== 'undefined' && typeof window.api?.searchTransactionsPaged === 'function';
+  const pagedSalesSearch = useSeamlessPagedQuery<{ id: number }>({
+    query: searchInput,
+    pageSize: 100,
+    debounceMs: 90,
+    enabled: hasPagedTxnApi && searchInput.trim().length > 0,
+    cacheScope: 'transactions',
+    cacheKeyPrefix: `sales:${activeDocType}`,
+    getRowKey: (row) => row.id,
+    fetcher: async ({ query: q, offset, limit }) => {
+      const res = await window.api.searchTransactionsPaged({
+        query: q,
+        txnTypes: [activeDocType],
+        offset,
+        limit,
+      });
+      if (!res?.success || res.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
+      }
+      return {
+        items: (res.items || []).map((r) => ({ id: r.id })),
+        totalCount: res.totalCount,
+        hasMore: res.hasMore,
+        nextOffset: res.nextOffset,
+      };
+    },
+  });
+  void pagedSalesSearch;
 
   useEffect(() => {
     setSearchInput(filter.search || '');

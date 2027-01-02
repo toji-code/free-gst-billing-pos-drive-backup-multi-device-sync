@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import {
   ArrowUpRight,
@@ -101,6 +102,7 @@ export const PaymentOutView: React.FC = () => {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(150);
+  const paymentOutScrollRef = useRef<HTMLDivElement>(null);
   const showTableLoader = useDeferredLoading(loading, 120);
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -645,6 +647,7 @@ export const PaymentOutView: React.FC = () => {
       {/* Vouchers Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
         <div
+          ref={paymentOutScrollRef}
           className="overflow-x-auto max-h-[68vh] overflow-y-auto"
           onScroll={(e) => {
             const el = e.currentTarget;
@@ -666,27 +669,38 @@ export const PaymentOutView: React.FC = () => {
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
-              {showTableLoader && vouchers.length === 0 ? (
+            {showTableLoader && vouchers.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={7} className="p-0">
                     <TableSkeleton rows={8} cols={6} label="Loading payment vouchers..." />
                   </td>
                 </tr>
-              ) : loading && vouchers.length === 0 ? (
+              </tbody>
+            ) : loading && vouchers.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
                     Loading payment vouchers...
                   </td>
                 </tr>
-              ) : vouchers.length === 0 ? (
+              </tbody>
+            ) : vouchers.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
                     No Payment-Out vouchers recorded. Click <strong>+ Record Payment-Out</strong> to disburse supplier payments.
                   </td>
                 </tr>
-              ) : (
-                vouchers.slice(0, visibleCount).map((r, rowIdx) => (
+              </tbody>
+            ) : (
+              <VirtualTableBody
+                items={vouchers}
+                rowHeight={56}
+                colCount={7}
+                containerRef={paymentOutScrollRef}
+                resetKey={`${dateFilter}:${customStartDate}:${customEndDate}`}
+                renderRow={(r, rowIdx) => (
                   <tr
                     key={r.txn_id}
                     data-row-id={r.txn_id}
@@ -849,9 +863,9 @@ export const PaymentOutView: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
+                )}
+              />
+            )}
           </table>
         </div>
         {(vouchers.length > visibleCount || totalVouchersCount > vouchers.length) && (

@@ -127,6 +127,8 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
     pageSize: 80,
     debounceMs: 90,
     enabled: hasPagedApi,
+    cacheScope: 'items',
+    cacheKeyPrefix: 'item-dropdown',
     getRowKey: (it) => it.item_id || (it as any).id || it.item_name,
     fetcher: async ({ query: q, offset, limit }) => {
       const res = await window.api.searchItemsPaged({ query: q, offset, limit });

@@ -58,6 +58,7 @@ import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
 import { VirtualTableBody } from '../../components/common/VirtualTableBody';
+import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import {
   getActiveCurrencySymbol,
@@ -122,6 +123,34 @@ export const PurchasesListView: React.FC = () => {
   const [visibleCount, setVisibleCount] = useState(150);
   const purchaseTableScrollRef = useRef<HTMLDivElement>(null);
   const showTableLoader = useDeferredLoading(isLoading, 120);
+  const hasPagedTxnApi = typeof window !== 'undefined' && typeof window.api?.searchTransactionsPaged === 'function';
+  const pagedPurchaseSearch = useSeamlessPagedQuery<{ id: number }>({
+    query: filter.search || '',
+    pageSize: 100,
+    debounceMs: 90,
+    enabled: hasPagedTxnApi && Boolean((filter.search || '').trim()),
+    cacheScope: 'transactions',
+    cacheKeyPrefix: `purchases:${activeDocType}`,
+    getRowKey: (row) => row.id,
+    fetcher: async ({ query: q, offset, limit }) => {
+      const res = await window.api.searchTransactionsPaged({
+        query: q,
+        txnTypes: [activeDocType],
+        offset,
+        limit,
+      });
+      if (!res?.success || res.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
+      }
+      return {
+        items: (res.items || []).map((r) => ({ id: r.id })),
+        totalCount: res.totalCount,
+        hasMore: res.hasMore,
+        nextOffset: res.nextOffset,
+      };
+    },
+  });
+  void pagedPurchaseSearch;
   const lastListScrollRef = useRef(0);
   const wasEditorOpenRef = useRef(isEditorOpen);
 

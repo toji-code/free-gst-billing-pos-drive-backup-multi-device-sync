@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import { dispatchPrint } from '../../services/print-dispatcher';
 import {
   Activity,
@@ -71,6 +72,7 @@ export const ActivityLogsView: React.FC = () => {
     uniqueUsers: [] as Array<{ user_id: number | null; user_name: string; user_role: string }>,
   });
   const [loading, setLoading] = useState(false);
+  const activityScrollRef = useRef<HTMLDivElement>(null);
 
   // Filters
   const initialSnap = useMemo(() => getInitialRouteSnapshot('activity-logs'), []);
@@ -486,9 +488,9 @@ export const ActivityLogsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Forensic Timeline Table (Full Page Flow) */}
+      {/* Forensic Timeline Table (Virtualized) */}
       <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <div ref={activityScrollRef} className="overflow-x-auto max-h-[68vh] overflow-y-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-secondary/60 text-[11px] uppercase text-muted-foreground border-b border-border">
               <tr>
@@ -499,15 +501,23 @@ export const ActivityLogsView: React.FC = () => {
                 <th className="p-3">Detailed Description</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {logs.length === 0 ? (
+            {logs.length === 0 ? (
+              <tbody className="divide-y divide-border">
                 <tr>
                   <td colSpan={5} className="p-10 text-center text-muted-foreground">
                     {loading ? 'Loading forensic logs...' : 'No activity logs match the active filters.'}
                   </td>
                 </tr>
-              ) : (
-                logs.map((log) => {
+              </tbody>
+            ) : (
+              <VirtualTableBody
+                items={logs}
+                rowHeight={44}
+                colCount={5}
+                containerRef={activityScrollRef}
+                resetKey={`${search}:${staffOrRoleFilter}:${actionFilter}:${datePreset}:${startDate}:${endDate}`}
+                className="divide-y divide-border"
+                renderRow={(log) => {
                   const actionMeta = ACTION_BADGE_MAP[log.action_type] || ACTION_BADGE_MAP.FEATURE_CLICK;
                   const roleMeta = ROLE_METADATA_MAP[normalizeRole(log.user_role)];
                   return (
@@ -546,9 +556,9 @@ export const ActivityLogsView: React.FC = () => {
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
+                }}
+              />
+            )}
           </table>
         </div>
       </div>

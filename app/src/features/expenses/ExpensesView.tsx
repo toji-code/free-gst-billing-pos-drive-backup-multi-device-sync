@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import { createPortal } from 'react-dom';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import {
   Plus,
   TrendingDown,
@@ -304,6 +305,7 @@ export const ExpensesView: React.FC = () => {
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [visibleCount, setVisibleCount] = useState(150);
+  const expensesScrollRef = useRef<HTMLDivElement>(null);
   const showTableLoader = useDeferredLoading(isLoading, 120);
   const [searchQuery, setSearchQuery] = useState<string>(
     () => (typeof initialSnapFilters?.searchQuery === 'string' ? initialSnapFilters.searchQuery : '')
@@ -830,6 +832,7 @@ export const ExpensesView: React.FC = () => {
       {/* Expenses Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
         <div
+          ref={expensesScrollRef}
           className="overflow-x-auto max-h-[68vh] overflow-y-auto"
           onScroll={(e) => {
             const el = e.currentTarget;
@@ -852,20 +855,24 @@ export const ExpensesView: React.FC = () => {
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
-              {showTableLoader && sortedExpenses.length === 0 ? (
+            {showTableLoader && sortedExpenses.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="p-0">
                     <TableSkeleton rows={8} cols={7} label="Loading expenses register..." />
                   </td>
                 </tr>
-              ) : isLoading && sortedExpenses.length === 0 ? (
+              </tbody>
+            ) : isLoading && sortedExpenses.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     Loading expenses register...
                   </td>
                 </tr>
-              ) : sortedExpenses.length === 0 ? (
+              </tbody>
+            ) : sortedExpenses.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     <Receipt className="w-10 h-10 mx-auto mb-2 opacity-30" />
@@ -873,8 +880,15 @@ export const ExpensesView: React.FC = () => {
                     <p className="text-xs mt-0.5">Click "+ Record Expense" to log your first business expense</p>
                   </td>
                 </tr>
-              ) : (
-                sortedExpenses.slice(0, visibleCount).map((exp, rowIdx) => (
+              </tbody>
+            ) : (
+              <VirtualTableBody
+                items={sortedExpenses}
+                rowHeight={56}
+                colCount={8}
+                containerRef={expensesScrollRef}
+                resetKey={`${dateFilter}:${customStartDate}:${customEndDate}`}
+                renderRow={(exp, rowIdx) => (
                   <tr
                     key={exp.txn_id}
                     data-row-id={exp.txn_id}
@@ -992,9 +1006,9 @@ export const ExpensesView: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
+                )}
+              />
+            )}
           </table>
         </div>
         {(sortedExpenses.length > visibleCount || metrics.count > sortedExpenses.length) && (
