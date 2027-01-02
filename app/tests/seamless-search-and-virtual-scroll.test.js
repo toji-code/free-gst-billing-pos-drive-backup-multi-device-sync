@@ -194,8 +194,16 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
   // Zero-dead-end pos.store reset on company switch
   assert.equal(read('src/store/company.store.ts').includes('usePOSStore'), true);
 
-  // Barcode Enter bypass & keyboard navigation keys
-  assert.equal(itemDrop.includes('findExactBarcodeMatch'), true);
+  // Barcode Enter bypass & keyboard navigation keys (actively CALLED, not just exported!)
+  assert.equal(itemDrop.includes('findExactBarcodeMatch('), true);
+  assert.equal(itemDrop.includes('resolveBarcodeEnter'), true);
+  assert.equal(itemDrop.includes('useSeamlessPagedQuery'), true);
+  assert.equal(partyDrop.includes('useSeamlessPagedQuery'), true);
+  const saleFormSrc = read('src/features/sales/SaleInvoiceFormView.tsx');
+  assert.equal(saleFormSrc.includes('findExactBarcodeMatch('), true);
+  assert.equal(saleFormSrc.includes('resolveBarcodeEnter('), true);
+  const cashViewSrc = read('src/features/banking/CashInHandView.tsx');
+  assert.equal(cashViewSrc.includes('<VirtualTableBody'), true);
   const kbNavSrc = read('src/hooks/useKeyboardListNav.ts');
   for (const k of ['PageDown', 'PageUp', 'Home', 'End']) {
     assert.equal(kbNavSrc.includes(k), true, `Missing keyboard key ${k}`);

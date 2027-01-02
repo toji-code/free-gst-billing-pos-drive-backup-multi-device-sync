@@ -36,6 +36,7 @@ import { PrintPreviewTarget } from '../../types/print';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 import { getInitialRouteSnapshot, useOverlayFocusRestore, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
 import { CurrencyIcon } from '../../components/common/CurrencyIcon';
 import { toTitleCase } from '../../utils/text-format';
 import { TableSkeleton, TopProgressBar, useDeferredLoading } from '../../components/ui/DataLoader';
@@ -78,6 +79,7 @@ export const PartiesView: React.FC = () => {
   const [searchInput, setSearchInput] = useState(() => String(initialSnapFilters?.search || ''));
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const partyTxnReqSeqRef = useRef(0);
+  const partiesListScrollRef = useRef<HTMLDivElement>(null);
   const showDeferredTxnLoader = useDeferredLoading(isLoadingTxns, 120);
 
   useEffect(() => {

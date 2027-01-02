@@ -53,7 +53,8 @@ export function useVirtualInfiniteList<T>({
     }
   }, [isLoadingMore]);
 
-  // Measure container dynamically
+  // Measure container dynamically & attach passive rAF-throttled scroll listener directly
+  // so VirtualTableBody and any ref-based consumer virtualize automatically without boilerplate.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -61,15 +62,31 @@ export function useVirtualInfiniteList<T>({
       if (el.clientHeight > 0) {
         setContainerHeight(el.clientHeight);
       }
+      setScrollTop(el.scrollTop);
+    };
+    const handleNativeScroll = () => {
+      if (rafRef.current !== null) return;
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        if (containerRef.current) {
+          setScrollTop(containerRef.current.scrollTop);
+        }
+      });
     };
     measure();
+    el.addEventListener('scroll', handleNativeScroll, { passive: true });
+    let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
+      ro = new ResizeObserver(measure);
       ro.observe(el);
-      return () => ro.disconnect();
+    } else {
+      window.addEventListener('resize', measure);
     }
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    return () => {
+      el.removeEventListener('scroll', handleNativeScroll);
+      if (ro) ro.disconnect();
+      else window.removeEventListener('resize', measure);
+    };
   }, [containerRef]);
 
   const onScroll = useCallback(() => {

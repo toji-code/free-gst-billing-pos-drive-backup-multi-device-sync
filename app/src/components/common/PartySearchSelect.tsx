@@ -3,6 +3,7 @@ import { User, Plus, X, ChevronDown, Check } from 'lucide-react';
 import { Party } from '../../types/party';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
+import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface PartySearchSelectProps {
@@ -64,8 +65,43 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [selectedParty]);
 
-  // Zero hard 30-party cap — exclude expense heads (name_type = 4) & virtualize all matches
-  const filteredParties = useMemo(() => {
+  // Zero hard 30-party cap — off-thread Read-Worker paged query + exclude expense heads (name_type = 4)
+  const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchPartiesPaged === 'function';
+  const pagedParties = useSeamlessPagedQuery<Party>({
+    query,
+    pageSize: 80,
+    debounceMs: 90,
+    enabled: isOpen && hasPagedApi,
+    getRowKey: (p) => p.name_id || (p as any).id || p.full_name,
+    fetcher: async ({ query: q, offset, limit }) => {
+      const res = await window.api.searchPartiesPaged({ query: q, offset, limit });
+      if (!res?.success || res.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
+      }
+      const mapped = (res.items || []).map((r) => {
+        const localHit = parties.find((p) => (p.name_id || (p as any).id) === r.id);
+        if (localHit) return localHit;
+        return {
+          name_id: r.id,
+          id: r.id,
+          full_name: r.name,
+          phone_number: r.phone,
+          email: r.email,
+          name_gstin_number: r.gstin,
+          amount: r.balance,
+          name_type: r.type,
+        } as unknown as Party;
+      });
+      return {
+        items: mapped,
+        totalCount: res.totalCount,
+        hasMore: res.hasMore,
+        nextOffset: res.nextOffset,
+      };
+    },
+  });
+
+  const localFilteredParties = useMemo(() => {
     const active = parties.filter((p) => (p.name_type ?? 1) !== 4);
     const trimmed = query.trim();
     if (!trimmed) return active;
@@ -77,6 +113,10 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
         (p.name_gstin_number && p.name_gstin_number.toLowerCase().includes(q))
     );
   }, [parties, query]);
+  const filteredParties =
+    hasPagedApi && pagedParties.items.length > 0 ? pagedParties.items : localFilteredParties;
+  const totalPartiesCount =
+    hasPagedApi && pagedParties.totalCount > 0 ? pagedParties.totalCount : filteredParties.length;
 
   const handleSelect = (party: Party) => {
     onSelectParty(party);
@@ -102,6 +142,9 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
       rowHeight: PARTY_ROW_HEIGHT_PX,
       containerRef: scrollContainerRef,
       overscan: 8,
+      hasMore: hasPagedApi && pagedParties.hasMore,
+      isLoadingMore: pagedParties.isLoadingMore,
+      onLoadMore: pagedParties.loadNextPage,
       activeIndex: kbIdx,
     });
 
@@ -189,7 +232,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
         >
           {/* Sticky Header + Quick Add */}
           <div className="shrink-0 px-3.5 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
-            <span>Parties ({filteredParties.length.toLocaleString()})</span>
+            <span>Parties ({totalPartiesCount.toLocaleString()})</span>
             <span>Balance</span>
           </div>
 

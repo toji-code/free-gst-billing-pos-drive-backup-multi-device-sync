@@ -30,6 +30,7 @@ import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../compone
 import { SmartSearchInput } from '../../components/search/SmartSearchInput';
 import { useItemStore } from '../../store/item.store';
 import { getInitialRouteSnapshot, useEscapeKeyDismiss, useRouteNavigationState } from '../../hooks/useRouteNavigationState';
+import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
 import { useInventoryStore } from '../../store/inventory.store';
 import { useTaxStore } from '../../store/tax.store';
 import { useUIStore } from '../../store/ui.store';
@@ -228,6 +229,7 @@ export const ItemsView: React.FC = () => {
   };
 
   const selectedItemId = Number(selectedItem?.item_id || selectedItem?.id || 0);
+  const itemsListScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const savedId = Number(initialSnapFilters?.selectedItemId || 0);

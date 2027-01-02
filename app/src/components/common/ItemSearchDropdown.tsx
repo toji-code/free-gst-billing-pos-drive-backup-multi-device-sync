@@ -6,6 +6,7 @@ import { HighlightMatch } from '../search/HighlightMatch';
 import { scoreSearchMatch } from '../../utils/search-tokenizer';
 import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/currency';
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
+import { useSeamlessPagedQuery } from '../../hooks/useSeamlessPagedQuery';
 
 /**
  * 0ms Barcode-Scanner Enter bypass: resolves an exact case-insensitive `item_code` / barcode match
@@ -21,6 +22,49 @@ export function findExactBarcodeMatch(items: Item[], query: string): Item | null
     }
   }
   return null;
+}
+
+/**
+ * Immediate un-debounced barcode-scanner Enter resolver:
+ * 1) Checks loaded items in 0ms via findExactBarcodeMatch()
+ * 2) Falls back to un-debounced Read-Worker window.api.searchItemsPaged() if typed faster than debounce
+ */
+export async function resolveBarcodeEnter(
+  items: Item[],
+  query: string,
+  onSelectItem: (item: Item) => void
+): Promise<boolean> {
+  const local = findExactBarcodeMatch(items, query);
+  if (local) {
+    onSelectItem(local);
+    return true;
+  }
+  const q = (query || '').trim();
+  if (q.length >= 3 && typeof window !== 'undefined' && typeof window.api?.searchItemsPaged === 'function') {
+    const res = await window.api.searchItemsPaged({ query: q, limit: 5, offset: 0 });
+    if (res?.success && Array.isArray(res.items)) {
+      const mapped = res.items.map((r) => ({
+        item_id: r.id,
+        id: r.id,
+        item_name: r.name,
+        item_code: r.code,
+        item_hsn_sac_code: r.hsn,
+        item_mrp: r.mrp,
+        item_sale_unit_price: r.salePrice,
+        item_purchase_unit_price: r.purchasePrice,
+        item_stock_quantity: r.stockQty,
+        base_unit_short_name: r.unit,
+        tax_rate: r.taxRate,
+        item_is_active: 1,
+      })) as unknown as Item[];
+      const remote = findExactBarcodeMatch(mapped, q);
+      if (remote) {
+        onSelectItem(remote);
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -77,7 +121,49 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   onHoverIndex,
 }) => {
   useActiveCurrencySymbol();
-  const filtered = useMemo(() => filterItemsForDropdown(items, query), [items, query]);
+  const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchItemsPaged === 'function';
+  const pagedQuery = useSeamlessPagedQuery<Item>({
+    query,
+    pageSize: 80,
+    debounceMs: 90,
+    enabled: hasPagedApi,
+    getRowKey: (it) => it.item_id || (it as any).id || it.item_name,
+    fetcher: async ({ query: q, offset, limit }) => {
+      const res = await window.api.searchItemsPaged({ query: q, offset, limit });
+      if (!res?.success || res.superseded) {
+        return { items: [], totalCount: 0, hasMore: false, nextOffset: offset };
+      }
+      const mapped = (res.items || []).map((r) => {
+        const localHit = items.find((it) => (it.item_id || (it as any).id) === r.id);
+        if (localHit) return localHit;
+        return {
+          item_id: r.id,
+          id: r.id,
+          item_name: r.name,
+          item_code: r.code,
+          item_hsn_sac_code: r.hsn,
+          item_mrp: r.mrp,
+          item_sale_unit_price: r.salePrice,
+          item_purchase_unit_price: r.purchasePrice,
+          item_stock_quantity: r.stockQty,
+          base_unit_short_name: r.unit,
+          tax_rate: r.taxRate,
+          item_is_active: 1,
+        } as unknown as Item;
+      });
+      return {
+        items: mapped,
+        totalCount: res.totalCount,
+        hasMore: res.hasMore,
+        nextOffset: res.nextOffset,
+      };
+    },
+  });
+
+  const localFiltered = useMemo(() => filterItemsForDropdown(items, query), [items, query]);
+  const filtered = hasPagedApi && pagedQuery.items.length > 0 ? pagedQuery.items : localFiltered;
+  const totalDisplayCount =
+    hasPagedApi && pagedQuery.totalCount > 0 ? pagedQuery.totalCount : filtered.length;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const inputModeRef = useRef<'keyboard' | 'mouse'>('keyboard');
   const prevHighlightRef = useRef(highlightedIndex);
@@ -88,6 +174,9 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
       rowHeight: ROW_HEIGHT_PX,
       containerRef: scrollContainerRef,
       overscan: 8,
+      hasMore: hasPagedApi && pagedQuery.hasMore,
+      isLoadingMore: pagedQuery.isLoadingMore,
+      onLoadMore: pagedQuery.loadNextPage,
       activeIndex: highlightedIndex,
     });
 
@@ -123,7 +212,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
         )}
       >
         <div>
-          Item Name ({filtered.length.toLocaleString()})
+          Item Name ({totalDisplayCount.toLocaleString()})
           {trimmedQuery ? ` matching "${trimmedQuery}"` : ''}
         </div>
         <div className="text-right">MRP</div>
@@ -307,7 +396,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
       {/* Pinned compact footer (no bottom fade obscuring rows) */}
       <div className="shrink-0 px-4 py-2 border-t border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 flex items-center justify-between gap-3">
         <span className="text-[10px] text-slate-500 dark:text-slate-400">
-          Use ↑ / ↓ arrows to browse all {filtered.length.toLocaleString()} items • Enter to select
+          Use ↑ / ↓ arrows to browse all {totalDisplayCount.toLocaleString()} items • Enter to select
         </span>
         {trimmedQuery && (
           <button

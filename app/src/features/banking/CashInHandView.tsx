@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Wallet,
   SlidersHorizontal,
@@ -17,6 +17,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { RowActionMenu, RowActionMenuItem } from '../../components/common/RowActionMenu';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import { useBankingStore } from '../../store/banking.store';
 import { useUIStore } from '../../store/ui.store';
@@ -116,6 +117,7 @@ export const CashInHandView: React.FC = () => {
 
   const [printTarget, setPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [visibleCashCount, setVisibleCashCount] = useState(100);
+  const cashTableScrollRef = useRef<HTMLDivElement>(null);
   const showStatementLoader = useDeferredLoading(statementLoading, 120);
 
   useOverlayFocusRestore(
@@ -734,6 +736,7 @@ export const CashInHandView: React.FC = () => {
       <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
         <TopProgressBar active={showStatementLoader} />
         <div
+          ref={cashTableScrollRef}
           className="overflow-x-auto max-h-[68vh] overflow-y-auto"
           onScroll={(e) => {
             const el = e.currentTarget;
@@ -755,14 +758,16 @@ export const CashInHandView: React.FC = () => {
                 <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
-              {showStatementLoader && sortedItems.length === 0 ? (
+            {showStatementLoader && sortedItems.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="p-0">
                     <TableSkeleton rows={6} cols={7} label="Loading cash register..." />
                   </td>
                 </tr>
-              ) : sortedItems.length === 0 ? (
+              </tbody>
+            ) : sortedItems.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground space-y-2.5">
                     <div>No physical cash drawer entries found for this date range.</div>
@@ -794,8 +799,14 @@ export const CashInHandView: React.FC = () => {
                     </div>
                   </td>
                 </tr>
-              ) : (
-                sortedItems.slice(0, visibleCashCount).map((entry) => {
+              </tbody>
+            ) : (
+              <VirtualTableBody
+                items={sortedItems}
+                rowHeight={48}
+                colCount={8}
+                containerRef={cashTableScrollRef}
+                renderRow={(entry) => {
                   const isIn = entry.deposit_amount > 0;
                   return (
                     <tr
@@ -863,9 +874,9 @@ export const CashInHandView: React.FC = () => {
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
+                }}
+              />
+            )}
           </table>
         </div>
         {sortedItems.length > visibleCashCount ? (
