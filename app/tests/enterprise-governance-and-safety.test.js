@@ -257,3 +257,30 @@ test('Governance: SQLite pragmas, WAL checkpoint, audit log immutability, JSON s
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Governance closure: single shell.openExternal choke point, post-import WAL checkpoint, live EWB audit log & abortAll on quit', () => {
+  const roots = ['services', 'utils', 'ipc', 'main'];
+  const hits = [];
+  for (const r of roots) {
+    const dir = path.join(__dirname, '..', 'electron', r);
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.ts')) continue;
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      if (src.includes('shell.openExternal(')) {
+        hits.push(`${r}/${f}`);
+      }
+    }
+  }
+  assert.deepEqual(hits, ['utils/safe-url.ts']);
+
+  const vypSrc = fs.readFileSync(path.join(__dirname, '../electron/services/vyp-migration.service.ts'), 'utf8');
+  assert.equal(vypSrc.includes('checkpointWal(targetConn)'), true);
+
+  const apiIpcSrc = fs.readFileSync(path.join(__dirname, '../electron/ipc/api-settings.ipc.ts'), 'utf8');
+  assert.equal(apiIpcSrc.includes('ewb_live_generate'), true);
+  assert.equal(apiIpcSrc.includes('ewb_live_cancel'), true);
+  assert.equal(apiIpcSrc.includes('export function abortAllChatbotRequests'), true);
+
+  const mainSrc = fs.readFileSync(path.join(__dirname, '../electron/main/index.ts'), 'utf8');
+  assert.equal(mainSrc.includes('abortAllChatbotRequests()'), true);
+});

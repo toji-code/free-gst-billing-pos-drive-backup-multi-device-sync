@@ -1,6 +1,8 @@
 import { app, ipcMain, safeStorage } from 'electron';
 import path from 'path';
 import { getActiveDatabasePath, getDatabaseConnection, SQLiteConnection } from '../db/connection';
+import { logVoucherAudit } from '../db/audit-log';
+import { redactSensitiveString } from '../services/governance-safety';
 import { SalesRepository } from '../db/repositories/sales.repo';
 import {
   AiChatbotConfigInput,
@@ -46,6 +48,19 @@ function resolveVaultPath(): string {
   return path.join(userDataDir, 'BillingApp', 'api-vault.enc.json');
 }
 
+const activeChatbotControllers = new Map<string, AbortController>();
+
+export function abortAllChatbotRequests(): void {
+  for (const [, controller] of activeChatbotControllers) {
+    try {
+      controller.abort();
+    } catch {
+      // ignore abort errors
+    }
+  }
+  activeChatbotControllers.clear();
+}
+
 export function registerApiSettingsIPC(): void {
   const vault = new ApiVaultService({
     vaultPath: resolveVaultPath(),
@@ -53,7 +68,6 @@ export function registerApiSettingsIPC(): void {
   });
   const ewbApi = new EWayBillApiService({ vault });
   const chatbot = new McpChatbotService({ vault });
-  const activeChatbotControllers = new Map<string, AbortController>();
 
   const openShortLivedReadOnlyDb = async (): Promise<SQLiteConnection> => {
     const dbPath = getActiveDatabasePath();
@@ -175,11 +189,24 @@ export function registerApiSettingsIPC(): void {
         },
       });
       if (res.success) {
-        return { ...res, transaction: salesRepo.getSalesTransactionById(id) };
+        const updated = salesRepo.getSalesTransactionById(id);
+        logVoucherAudit(conn, {
+          entityType: 'SALE',
+          entityId: id,
+          refNumber: updated?.txn_ref_number_char || String(id),
+          action: 'UPDATE',
+          after: {
+            ewb_live_generate: true,
+            ewayBillNo: res.ewayBillNo,
+            ewayBillDate: res.ewayBillDate,
+            environment: res.environment,
+          },
+        });
+        return { ...res, transaction: updated };
       }
-      return res;
+      return { ...res, error: res.error ? redactSensitiveString(res.error) : res.error };
     } catch (err: any) {
-      return { success: false, code: 'NETWORK_ERROR', error: err?.message || String(err) };
+      return { success: false, code: 'NETWORK_ERROR', error: redactSensitiveString(err?.message || String(err)) };
     }
   });
 
@@ -220,11 +247,24 @@ export function registerApiSettingsIPC(): void {
           },
         });
         if (res.success) {
-          return { ...res, transaction: salesRepo.getSalesTransactionById(id) };
+          const updated = salesRepo.getSalesTransactionById(id);
+          logVoucherAudit(conn, {
+            entityType: 'SALE',
+            entityId: id,
+            refNumber: updated?.txn_ref_number_char || String(id),
+            action: 'UPDATE',
+            after: {
+              ewb_live_cancel: true,
+              cancelledEwbNo: String(invoice.txn_eway_bill_number || ''),
+              cancelRsnCode: code,
+              cancelRmrk: String(payload?.cancelRmrk || 'Cancelled by user').slice(0, 50),
+            },
+          });
+          return { ...res, transaction: updated };
         }
-        return res;
+        return { ...res, error: res.error ? redactSensitiveString(res.error) : res.error };
       } catch (err: any) {
-        return { success: false, code: 'NETWORK_ERROR', error: err?.message || String(err) };
+        return { success: false, code: 'NETWORK_ERROR', error: redactSensitiveString(err?.message || String(err)) };
       }
     }
   );

@@ -13,6 +13,7 @@ import {
   validateForEWayBill,
 } from '../services/eway-bill.service';
 import { openSafeExternalUrl } from '../utils/safe-url';
+import { writeFileAtomic } from '../services/governance-safety';
 
 export function registerSalesIPC(): void {
   const repo = new SalesRepository();
@@ -236,7 +237,7 @@ export function registerSalesIPC(): void {
       if (saveRes.canceled || !saveRes.filePath) {
         return { success: false, canceled: true, errors: [], warnings: validation.warnings };
       }
-      fs.writeFileSync(saveRes.filePath, JSON.stringify(payload, null, 2), 'utf-8');
+      writeFileAtomic(saveRes.filePath, JSON.stringify(payload, null, 2));
       return { success: true, filePath: saveRes.filePath, errors: [], warnings: validation.warnings };
     } catch (err: any) {
       console.error('[IPC] sales:exportEWayBillJson error:', err);
@@ -289,7 +290,7 @@ export function registerSalesIPC(): void {
       if (saveRes.canceled || !saveRes.filePath) {
         return { success: false, canceled: true, exportedCount: 0, skipped: bulk.skipped };
       }
-      fs.writeFileSync(saveRes.filePath, JSON.stringify(bulk.json, null, 2), 'utf-8');
+      writeFileAtomic(saveRes.filePath, JSON.stringify(bulk.json, null, 2));
       return {
         success: true,
         filePath: saveRes.filePath,

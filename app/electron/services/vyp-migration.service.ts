@@ -2822,6 +2822,12 @@ export class VypMigrationService {
             }
 
             const reconciliation = VypReconciler.runAudit(sourceDb, targetConn);
+            try {
+              const { checkpointWal } = require('../db/connection');
+              checkpointWal(targetConn);
+            } catch {
+              // non-fatal post-import WAL checkpoint
+            }
             onProgress?.('complete', 100, 'Migration completed successfully');
 
             return {

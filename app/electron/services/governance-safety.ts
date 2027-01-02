@@ -87,7 +87,8 @@ export function stripIllegalXmlControlChars(raw: string): string {
 }
 
 /**
- * Atomic write-then-rename so interrupted exports or power cuts never leave corrupt files.
+ * Atomic write-then-rename in the exact same directory so interrupted exports or power cuts
+ * never leave corrupt files. Includes a bounded Windows Defender EPERM/EBUSY retry loop.
  */
 export function writeFileAtomic(targetPath: string, data: Buffer | string, mode?: number): void {
   const dir = path.dirname(targetPath);
@@ -95,13 +96,33 @@ export function writeFileAtomic(targetPath: string, data: Buffer | string, mode?
     fs.mkdirSync(dir, { recursive: true });
   }
   const tmpPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
+  const retryDelaysMs = [50, 120, 250];
   try {
     if (typeof data === 'string') {
       fs.writeFileSync(tmpPath, data, { encoding: 'utf8', ...(mode ? { mode } : {}) });
     } else {
       fs.writeFileSync(tmpPath, data, mode ? { mode } : undefined);
     }
-    fs.renameSync(tmpPath, targetPath);
+    let lastErr: any;
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+      try {
+        fs.renameSync(tmpPath, targetPath);
+        lastErr = null;
+        break;
+      } catch (err: any) {
+        lastErr = err;
+        const code = String(err?.code || '');
+        if ((code === 'EPERM' || code === 'EBUSY') && attempt < retryDelaysMs.length) {
+          const waitUntil = Date.now() + retryDelaysMs[attempt];
+          while (Date.now() < waitUntil) {
+            // brief synchronous backoff for transient AV file locks on Windows
+          }
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (lastErr) throw lastErr;
   } catch (err) {
     try {
       if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);

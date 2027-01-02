@@ -32,7 +32,7 @@ import { registerOnlineStoreIPC } from '../ipc/online-store.ipc';
 import { registerActivityLogsIPC } from '../ipc/logs.ipc';
 import { registerSyncIPC, applySyncRuntimeFromConfig, buildSyncStatusSnapshot } from '../ipc/sync.ipc';
 import { registerCompanyHubIPC } from '../ipc/company-hub.ipc';
-import { registerApiSettingsIPC } from '../ipc/api-settings.ipc';
+import { abortAllChatbotRequests, registerApiSettingsIPC } from '../ipc/api-settings.ipc';
 import { installWorkspaceLockGuard } from '../ipc/workspace-guard';
 import { SecurityService } from '../services/security.service';
 import { SecureVaultService } from '../services/secure-vault.service';
@@ -645,6 +645,7 @@ app.on('before-quit', async (event) => {
   DriveDeltaSyncService.stopPolling();
   StoreOrderSyncService.stopBackgroundPolling();
   AutoWhatsAppSchedulerService.stop();
+  abortAllChatbotRequests();
   void WhatsAppService.shutdownAll().catch(() => undefined);
   void closeReadWorker().catch(() => undefined);
   LanSyncService.disconnectClient();

@@ -202,7 +202,7 @@ export class BackupVaultService {
   private static saveManifest(manifest: BackupManifest, companyManager: CompanyManager): void {
     const manifestPath = this.getManifestPath(companyManager);
     manifest.totalVersions = manifest.versions.length;
-    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf-8');
+    writeFileAtomic(manifestPath, JSON.stringify(manifest, null, 2));
   }
 
   /**

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import * as XLSX from 'xlsx';
+import { sanitizeSpreadsheetCell, writeFileAtomic } from './governance-safety';
 import { SQLiteConnection, getDatabaseConnection } from '../db/connection';
 
 export interface GstTaxReportRow {
@@ -131,7 +132,7 @@ export class GstTaxReportExportService {
     ];
 
     for (const row of data.rows) {
-      aoa.push([row.partyName, row.saleTax, row.purchaseExpenseTax]);
+      aoa.push([String(sanitizeSpreadsheetCell(row.partyName) ?? ''), row.saleTax, row.purchaseExpenseTax]);
     }
     aoa.push(['Total', data.totalSaleTax, data.totalPurchaseExpenseTax]);
 
@@ -140,11 +141,8 @@ export class GstTaxReportExportService {
     ws['!cols'] = [{ wch: 36 }, { wch: 18 }, { wch: 24 }];
     XLSX.utils.book_append_sheet(wb, ws, 'GST Tax Report');
 
-    const dir = path.dirname(outputPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    XLSX.writeFile(wb, outputPath);
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    writeFileAtomic(outputPath, buf);
 
     return {
       filePath: outputPath,

@@ -2050,9 +2050,8 @@ export class CompanyHubService {
             const digits = first.phone.replace(/\D/g, '');
             const e164 = digits.length === 10 ? `91${digits}` : digits;
             const waUrl = `https://wa.me/${e164}?text=${encodeURIComponent(fullText)}`;
-            if (electronModule?.shell?.openExternal) {
-              await electronModule.shell.openExternal(waUrl);
-            }
+            const { openSafeExternalUrl } = await import('../utils/safe-url');
+            await openSafeExternalUrl(waUrl).catch(() => undefined);
             results.whatsapp = {
               status: 'OPENED',
               detail: `WhatsApp QR not linked; opened wa.me draft for ${first.name}. Link WhatsApp for automatic ${partyRows.length}-party broadcast.`,

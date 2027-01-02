@@ -546,8 +546,9 @@ export class GoogleOAuthService {
       );
     }
 
-    if (!electronShell?.openExternal) {
-      throw new Error('Electron shell.openExternal is unavailable to open the system browser.');
+    const { openSafeExternalUrl } = await import('../utils/safe-url');
+    if (!electronShell) {
+      throw new Error('Electron shell is unavailable to open the system browser.');
     }
 
     const { codeVerifier, codeChallenge, state } = generatePkcePair();
@@ -696,7 +697,7 @@ export class GoogleOAuthService {
         authUrl.searchParams.set('access_type', 'offline');
         authUrl.searchParams.set('prompt', 'consent');
 
-        electronShell.openExternal(authUrl.toString()).catch((err: any) => {
+        openSafeExternalUrl(authUrl.toString()).catch((err: any) => {
           cleanup();
           if (!settled) {
             settled = true;
