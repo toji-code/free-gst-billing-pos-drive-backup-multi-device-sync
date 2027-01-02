@@ -5,6 +5,13 @@ import { CompanyManager } from '../main/company-manager';
 import { closeActiveDatabaseAsync, getDatabaseConnection } from '../db/connection';
 import { ActivityLoggerService } from './activity-logger.service';
 import {
+  checkDiskSpaceForBytes,
+  LATEST_SCHEMA_MIGRATION,
+  LATEST_SCHEMA_MIGRATION_NUM,
+  parseMigrationNumber,
+  writeFileAtomic,
+} from './governance-safety';
+import {
   BackupVersionMeta,
   BackupManifest,
   CreateBackupOptions,
@@ -25,6 +32,8 @@ export interface BgsBackupHeader {
   companyName: string;
   gstin?: string;
   financialYear?: string;
+  schemaVersion?: string;
+  appVersion?: string;
   createdAt: string;
   sha256: string;
 }
@@ -66,6 +75,8 @@ function parseEncryptedPackage(rawPackage: Buffer): ParsedEncryptedPackage | { e
         companyName: String(parsed?.companyName || ''),
         gstin: parsed?.gstin ? String(parsed.gstin) : undefined,
         financialYear: parsed?.financialYear ? String(parsed.financialYear) : undefined,
+        schemaVersion: parsed?.schemaVersion ? String(parsed.schemaVersion) : undefined,
+        appVersion: parsed?.appVersion ? String(parsed.appVersion) : undefined,
         createdAt: parsed?.createdAt ? String(parsed.createdAt) : new Date().toISOString(),
         sha256: parsed?.sha256 ? String(parsed.sha256) : '',
       };
@@ -94,15 +105,41 @@ async function inspectSqliteSnapshotMetadata(dbBuffer: Buffer): Promise<{
   gstin?: string;
   state?: string;
   phone?: string;
+  integrityOk: boolean;
+  missingTables: string[];
+  latestMigration?: string;
 }> {
   const os = require('os');
   const tmpPath = path.join(os.tmpdir(), `bgs-meta-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`);
+  const REQUIRED_CORE_TABLES = ['kb_firms', 'kb_transactions', 'kb_items', 'kb_names'];
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const Database = require('better-sqlite3');
     fs.writeFileSync(tmpPath, dbBuffer);
     const tmpDb = new Database(tmpPath, { readonly: true, fileMustExist: true });
     try {
+      let integrityOk = false;
+      try {
+        const chk = tmpDb.prepare('PRAGMA quick_check(1)').get() as any;
+        integrityOk = String(chk?.quick_check || '').toLowerCase() === 'ok';
+      } catch {
+        integrityOk = false;
+      }
+      const existingTables = new Set<string>(
+        (tmpDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as any[]).map((r) => String(r.name))
+      );
+      const missingTables = REQUIRED_CORE_TABLES.filter((t) => !existingTables.has(t));
+      let latestMigration: string | undefined;
+      if (existingTables.has('schema_migrations')) {
+        try {
+          const mRow = tmpDb
+            .prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1')
+            .get() as any;
+          if (mRow?.version) latestMigration = String(mRow.version);
+        } catch {
+          // ignore
+        }
+      }
       let companyUuid: string | undefined;
       try {
         const row = tmpDb.prepare("SELECT setting_value FROM kb_settings WHERE setting_key = 'company_uuid' LIMIT 1").get() as any;
@@ -124,12 +161,12 @@ async function inspectSqliteSnapshotMetadata(dbBuffer: Buffer): Promise<{
       } catch {
         // ignore if kb_firms unavailable
       }
-      return { companyUuid, companyName, gstin, state, phone };
+      return { companyUuid, companyName, gstin, state, phone, integrityOk, missingTables, latestMigration };
     } finally {
       tmpDb.close();
     }
   } catch {
-    return {};
+    return { integrityOk: false, missingTables: REQUIRED_CORE_TABLES };
   } finally {
     try {
       if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
@@ -228,12 +265,21 @@ export class BackupVaultService {
     if (format === 'sqlite') {
       outputBuffer = dbBuffer;
     } else {
+      let schemaVersion = LATEST_SCHEMA_MIGRATION;
+      try {
+        const mRow = conn.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get() as any;
+        if (mRow?.version) schemaVersion = String(mRow.version);
+      } catch {
+        // keep default
+      }
       const headerObj: BgsBackupHeader = {
         formatVersion: 2,
         companyUuid,
         companyName: headerCompanyName,
         ...(headerGstin ? { gstin: headerGstin } : {}),
         ...(active.fiscalYearLabel ? { financialYear: active.fiscalYearLabel } : {}),
+        schemaVersion,
+        appVersion: '1.0.15',
         createdAt,
         sha256,
       };
@@ -311,7 +357,11 @@ export class BackupVaultService {
       filePath = path.join(targetDir, defaultFileName);
     }
 
-    fs.writeFileSync(filePath, outputBuffer);
+    const diskCheck = checkDiskSpaceForBytes(path.dirname(filePath), Math.ceil(outputBuffer.length * 2.5));
+    if (!diskCheck.ok) {
+      throw new Error(diskCheck.error || 'Insufficient disk space on target drive.');
+    }
+    writeFileAtomic(filePath, outputBuffer);
 
     const manifest = this.loadManifest(companyManager);
     const nextVersion = manifest.versions.length + 1;
@@ -434,6 +484,33 @@ export class BackupVaultService {
       };
     }
 
+    // Validate header SHA-256 integrity if present (BGSBAK02) before touching live DB
+    if (parsedPkg.header?.sha256) {
+      const actualSha = crypto.createHash('sha256').update(decryptedBuffer).digest('hex');
+      if (actualSha !== parsedPkg.header.sha256) {
+        return {
+          success: false,
+          companyId: '',
+          companyName: '',
+          checksumSha256: actualSha,
+          restoredAt: new Date().toISOString(),
+          error: 'Backup integrity check failed: SHA-256 mismatch (archive may be corrupted or tampered with).',
+        };
+      }
+    }
+
+    // Forward-schema compatibility guard on header before touching live DB
+    if (parsedPkg.header?.schemaVersion && parseMigrationNumber(parsedPkg.header.schemaVersion) > LATEST_SCHEMA_MIGRATION_NUM) {
+      return {
+        success: false,
+        companyId: '',
+        companyName: '',
+        checksumSha256: '',
+        restoredAt: new Date().toISOString(),
+        error: `This backup was created by a newer version of BGS Billing Software (${parsedPkg.header.schemaVersion}) — please update the app before restoring.`,
+      };
+    }
+
     return await this.applyRestoredDatabaseBuffer(
       decryptedBuffer,
       {
@@ -468,6 +545,36 @@ export class BackupVaultService {
   ): Promise<RestoreBackupResult> {
     const checksumSha256 = crypto.createHash('sha256').update(decryptedBuffer).digest('hex');
     const sqliteMeta = await inspectSqliteSnapshotMetadata(decryptedBuffer);
+    if (!sqliteMeta.integrityOk) {
+      return {
+        success: false,
+        companyId: '',
+        companyName: '',
+        checksumSha256,
+        restoredAt: new Date().toISOString(),
+        error: 'Backup validation failed in sandbox: SQLite integrity check did not return OK. Live company data was untouched.',
+      };
+    }
+    if (sqliteMeta.missingTables.length > 0) {
+      return {
+        success: false,
+        companyId: '',
+        companyName: '',
+        checksumSha256,
+        restoredAt: new Date().toISOString(),
+        error: `Backup validation failed: missing core tables (${sqliteMeta.missingTables.join(', ')}). Live company data was untouched.`,
+      };
+    }
+    if (sqliteMeta.latestMigration && parseMigrationNumber(sqliteMeta.latestMigration) > LATEST_SCHEMA_MIGRATION_NUM) {
+      return {
+        success: false,
+        companyId: '',
+        companyName: '',
+        checksumSha256,
+        restoredAt: new Date().toISOString(),
+        error: `This backup was created by a newer version of BGS Billing Software (${sqliteMeta.latestMigration}) — please update the app before restoring.`,
+      };
+    }
     const snapshotUuid = String(meta.companyUuid || sqliteMeta.companyUuid || '').trim();
     const resolvedSnapshotName =
       String(meta.companyName || sqliteMeta.companyName || 'Restored Company').trim() || 'Restored Company';
@@ -506,7 +613,16 @@ export class BackupVaultService {
 
         // Close active better-sqlite3 DB handle (and read worker) before atomically replacing target.dbPath.
         await closeActiveDatabaseAsync();
+        const preRestoreBakPath = `${target.dbPath}.pre-restore.bak`;
         const restoreTmpPath = `${target.dbPath}.restore.tmp`;
+        const hadOriginal = fs.existsSync(target.dbPath);
+        if (hadOriginal) {
+          try {
+            fs.copyFileSync(target.dbPath, preRestoreBakPath);
+          } catch {
+            // continue; pre-restore encrypted snapshot already exists
+          }
+        }
         try {
           fs.writeFileSync(restoreTmpPath, decryptedBuffer);
           // Remove stale WAL/SHM sidecars so SQLite never replays old frames over the restored file.
@@ -518,14 +634,28 @@ export class BackupVaultService {
             }
           }
           fs.renameSync(restoreTmpPath, target.dbPath);
+          await companyManager.switchCompany(target.id);
+        } catch (swapErr: any) {
+          // Automatic rollback to pre-restore.bak if swap or reopen fails!
+          if (hadOriginal && fs.existsSync(preRestoreBakPath)) {
+            try {
+              await closeActiveDatabaseAsync();
+              fs.copyFileSync(preRestoreBakPath, target.dbPath);
+              await companyManager.switchCompany(target.id);
+            } catch {
+              // ignore nested rollback error
+            }
+          }
+          throw swapErr;
         } finally {
-          try {
-            if (fs.existsSync(restoreTmpPath)) fs.unlinkSync(restoreTmpPath);
-          } catch {
-            // ignore temp cleanup warning
+          for (const leftover of [restoreTmpPath, preRestoreBakPath]) {
+            try {
+              if (fs.existsSync(leftover)) fs.unlinkSync(leftover);
+            } catch {
+              // ignore temp cleanup warning
+            }
           }
         }
-        await companyManager.switchCompany(target.id);
 
         // Sync companies.json registry name & GSTIN from restored kb_firms when placeholder/default
         try {

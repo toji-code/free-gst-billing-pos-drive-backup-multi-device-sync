@@ -67,19 +67,19 @@ export class SQLiteConnection {
   private applyStartupPragmas(readonly: boolean): void {
     const pragmas = readonly
       ? [
-          'PRAGMA busy_timeout = 5000;',
+          'PRAGMA busy_timeout = 8000;',
           'PRAGMA temp_store = MEMORY;',
-          'PRAGMA cache_size = -32000;',
+          'PRAGMA cache_size = -16000;',
           'PRAGMA mmap_size = 268435456;',
         ]
       : [
-          'PRAGMA busy_timeout = 5000;',
+          'PRAGMA busy_timeout = 8000;',
           'PRAGMA foreign_keys = ON;',
           'PRAGMA auto_vacuum = INCREMENTAL;',
           'PRAGMA journal_mode = WAL;',
           'PRAGMA synchronous = NORMAL;',
           'PRAGMA temp_store = MEMORY;',
-          'PRAGMA cache_size = -32000;',
+          'PRAGMA cache_size = -16000;',
           'PRAGMA mmap_size = 268435456;',
         ];
 
@@ -313,6 +313,20 @@ export function getActiveDatabasePath(): string | null {
   return activeDbConnection.getPath();
 }
 
+/**
+ * Safely checkpoints and truncates the SQLite WAL file so `.sqlite-wal` never bloats unboundedly.
+ */
+export function checkpointWal(conn?: SQLiteConnection | null): { ok: boolean; error?: string } {
+  const target = conn || activeDbConnection;
+  if (!target || !target.isOpen() || target.isReadOnly()) return { ok: true };
+  try {
+    target.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
 export function closeActiveDatabase(): void {
   try {
     const { closeReadWorker } = require('./read-worker-client');
@@ -322,6 +336,7 @@ export function closeActiveDatabase(): void {
   }
   if (activeDbConnection) {
     try {
+      checkpointWal(activeDbConnection);
       activeDbConnection.close();
     } catch {
       // ignore close errors
@@ -339,6 +354,7 @@ export async function closeActiveDatabaseAsync(): Promise<void> {
   }
   if (activeDbConnection) {
     try {
+      checkpointWal(activeDbConnection);
       activeDbConnection.close();
     } catch {
       // ignore close errors

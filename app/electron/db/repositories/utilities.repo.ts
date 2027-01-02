@@ -3,6 +3,11 @@ import { roundMoney } from '../../../src/utils/money';
 import path from 'path';
 import * as XLSX from 'xlsx';
 import { getDatabaseConnection, SQLiteConnection } from '../connection';
+import {
+  redactSensitiveObject,
+  sanitizeSpreadsheetCell,
+  writeFileAtomic,
+} from '../../services/governance-safety';
 import { SQL_TXN_TOTAL } from '../accounting-metrics';
 import {
   applyWarehouseStockDelta,
@@ -2113,7 +2118,7 @@ export class UtilitiesRepository {
     if (hasAssetDeleted) assetWhereParts.push('COALESCE(is_deleted, 0) = 0');
     const assetWhereSql = assetWhereParts.length > 0 ? `WHERE ${assetWhereParts.join(' AND ')}` : '';
     const hasSalesmanActive = this.hasColumn(conn, 'kb_salesmen', 'is_active');
-    return {
+    return redactSensitiveObject({
       exportedAt: new Date().toISOString(),
       companyProfile: conn.prepare('SELECT * FROM kb_firms LIMIT 1').get() || null,
       parties: conn.prepare('SELECT * FROM kb_names WHERE name_is_active = 1').all(),
@@ -2134,7 +2139,7 @@ export class UtilitiesRepository {
             .prepare(`SELECT * FROM kb_salesmen ${hasSalesmanActive ? 'WHERE is_active = 1' : ''}`)
             .all()
         : [],
-    };
+    });
   }
 
   public generateCaAuditPackage(
@@ -2160,11 +2165,18 @@ export class UtilitiesRepository {
 
       const writeXlsx = (fileName: string, sheetName: string, rows: any[]) => {
         const wb = XLSX.utils.book_new();
-        const ws = XLSX.utils.json_to_sheet(rows.length > 0 ? rows : [{ Note: 'No records in selected period' }]);
+        const safeRows = (rows.length > 0 ? rows : [{ Note: 'No records in selected period' }]).map((row) => {
+          const out: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(row || {})) {
+            out[k] = sanitizeSpreadsheetCell(v);
+          }
+          return out;
+        });
+        const ws = XLSX.utils.json_to_sheet(safeRows);
         XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
         const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
         const out = path.join(packageDir, fileName);
-        fs.writeFileSync(out, buf);
+        writeFileAtomic(out, buf);
         filesCreated.push(out);
       };
 

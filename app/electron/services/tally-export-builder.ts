@@ -40,9 +40,11 @@ function round5(n: number): number {
   return Math.round((Number(n) || 0) * 100000) / 100000;
 }
 
+import { stripIllegalXmlControlChars } from './governance-safety';
+
 function escapeXml(str: string | number | null | undefined): string {
   if (str === null || str === undefined) return '';
-  return String(str)
+  return stripIllegalXmlControlChars(String(str))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

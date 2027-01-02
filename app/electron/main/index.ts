@@ -3,7 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { CompanyManager } from './company-manager';
 import { applyPendingFactoryResetIfPresent, performLocalDataWipe } from './factory-reset';
-import { closeActiveDatabaseAsync } from '../db/connection';
+import { closeActiveDatabaseAsync, checkpointWal } from '../db/connection';
+import { redactSensitiveString } from '../services/governance-safety';
 import { closeReadWorker } from '../db/read-worker-client';
 import { isMaintenanceActive } from '../services/maintenance-lock';
 import { registerCompanyIPC } from '../ipc/company.ipc';
@@ -649,7 +650,15 @@ app.on('before-quit', async (event) => {
   LanSyncService.disconnectClient();
   LanSyncService.stopLanDiscoveryListener();
   void LanSyncService.stopHost().catch(() => undefined);
-  if (closeBackupDone || !companyManager) return;
+  try {
+    checkpointWal();
+  } catch {
+    // ignore shutdown checkpoint warnings
+  }
+  if (closeBackupDone || !companyManager) {
+    await closeActiveDatabaseAsync().catch(() => undefined);
+    return;
+  }
   const tokens = SecureVaultService.getGoogleTokens();
   const settings = SecureVaultService.getDriveBackupSettings();
   if (tokens?.access_token && settings.backupOnClose) {
@@ -673,4 +682,12 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
+});
+
+// DPDP Act 2023 hygiene: redact any potential API keys/tokens in global crash logs
+process.on('uncaughtException', (err) => {
+  appendStartupLog('ERROR', `uncaughtException: ${redactSensitiveString(err?.stack || err?.message || String(err))}`);
+});
+process.on('unhandledRejection', (reason: any) => {
+  appendStartupLog('ERROR', `unhandledRejection: ${redactSensitiveString(reason?.stack || reason?.message || String(reason))}`);
 });

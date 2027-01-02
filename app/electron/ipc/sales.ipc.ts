@@ -1,6 +1,7 @@
 import { dialog, ipcMain } from 'electron';
 import fs from 'fs';
 import { getActiveDatabasePath, getDatabaseConnection } from '../db/connection';
+import { logVoucherAudit } from '../db/audit-log';
 import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import { SalesRepository } from '../db/repositories/sales.repo';
 import { CreateSalesTransactionInput, SalesFilter } from '../../src/types/transaction';
@@ -166,6 +167,20 @@ export function registerSalesIPC(): void {
         return { success: false, error: `Transaction #${id} not found.` };
       }
       const updated = repo.getSalesTransactionById(id);
+      logVoucherAudit(conn, {
+        entityType: 'SALE',
+        entityId: id,
+        refNumber: updated?.txn_ref_number_char || String(id),
+        action: 'UPDATE',
+        after: {
+          ewb_update: true,
+          txn_eway_bill_number: ewbNo,
+          txn_eway_bill_date: ewbDate,
+          vehicle_number: vehicleNo.slice(0, 32),
+          transport_mode: modeRaw.slice(0, 32),
+          transport_distance_km: Math.round(dist),
+        },
+      });
       return { success: true, transaction: updated };
     } catch (err: any) {
       console.error('[IPC] sales:updateEWayBillDetails error:', err);

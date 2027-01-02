@@ -28,6 +28,8 @@ const ZIP_CENTRAL_DIR_SIGNATURE = 0x02014b50;
 const ZIP_LOCAL_HEADER_SIGNATURE = 0x04034b50;
 
 const DB_ENTRY_EXTENSIONS = ['.vyp', '.sqlite', '.sqlite3', '.db'];
+const MAX_ZIP_ENTRIES = 200;
+const MAX_ZIP_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024; // 1 GB safety cap against zip bombs
 
 interface ZipCentralEntry {
   fileName: string;
@@ -138,6 +140,12 @@ function parseCentralDirectory(fd: number, fileSize: number): ZipCentralEntry[] 
     throw new Error('Corrupted .vyb/.zip archive: invalid central directory bounds.');
   }
 
+  if (totalEntries > MAX_ZIP_ENTRIES) {
+    throw new Error(
+      `Archive rejected (zip-bomb guard): contains ${totalEntries} entries (max allowed: ${MAX_ZIP_ENTRIES}).`
+    );
+  }
+
   const cdBuf = readAt(fd, cdOffset, cdSize);
   const entries: ZipCentralEntry[] = [];
   let cursor = 0;
@@ -228,6 +236,13 @@ async function extractLargestDbEntry(
     const entries = parseCentralDirectory(fd, stats.size);
     if (entries.length === 0) {
       throw new Error('The selected .vyb/.zip archive is empty.');
+    }
+    const totalUncompressed = entries.reduce((sum, e) => sum + (Number(e.uncompressedSize) || 0), 0);
+    if (totalUncompressed > MAX_ZIP_UNCOMPRESSED_BYTES) {
+      const mb = Math.ceil(totalUncompressed / (1024 * 1024));
+      throw new Error(
+        `Archive rejected (zip-bomb guard): uncompressed size (${mb} MB) exceeds the 1024 MB safety limit.`
+      );
     }
 
     const candidates = entries.filter((entry) => {

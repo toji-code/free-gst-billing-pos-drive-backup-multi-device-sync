@@ -21,6 +21,7 @@ import {
   createBgsToolRegistry,
   EWayBillStatusProvider,
 } from '../mcp/tool-registry';
+import { redactSensitiveObject } from './governance-safety';
 
 export interface ChatbotMessage {
   role: 'user' | 'assistant';
@@ -87,7 +88,7 @@ function truncateData(value: unknown, depth = 0): unknown {
 }
 
 function serializeToolOutput(summary: string, data: unknown): string {
-  const safeData = truncateData(data);
+  const safeData = truncateData(redactSensitiveObject(data));
   let text = JSON.stringify({ summary, data: safeData });
   if (Buffer.byteLength(text, 'utf8') > MAX_TOOL_OUTPUT_BYTES) {
     text = `${text.slice(0, MAX_TOOL_OUTPUT_BYTES - 60)}… [output truncated at 12 KB]`;
