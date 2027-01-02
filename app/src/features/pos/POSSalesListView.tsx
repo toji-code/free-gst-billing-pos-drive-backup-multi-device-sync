@@ -792,17 +792,6 @@ export const POSSalesListView: React.FC = () => {
                                   <button
                                     onClick={() => {
                                       closeMenu();
-                                      handleOpenPrint(txn);
-                                    }}
-                                    className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
-                                  >
-                                    <Printer className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                                    <span>Print / PDF</span>
-                                  </button>
-
-                                  <button
-                                    onClick={() => {
-                                      closeMenu();
                                       handleShareRowWhatsApp(txn);
                                     }}
                                     className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-600 font-medium"

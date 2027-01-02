@@ -201,6 +201,22 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [showCopyPicker, setShowCopyPicker] = useState(false);
   const [showEwbModal, setShowEwbModal] = useState(false);
+  const [ewayBillFeatureEnabled, setEwayBillFeatureEnabled] = useState(false);
+
+  useEffect(() => {
+    const syncEwb = async () => {
+      try {
+        const res = await window.api?.getApiSettingsConfig?.();
+        setEwayBillFeatureEnabled(Boolean(res?.success && res?.config?.ewayBillApi?.featureEnabled));
+      } catch {
+        setEwayBillFeatureEnabled(false);
+      }
+    };
+    void syncEwb();
+    const onChanged = () => void syncEwb();
+    window.addEventListener('bgs:api-settings-changed', onChanged);
+    return () => window.removeEventListener('bgs:api-settings-changed', onChanged);
+  }, []);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [salesmen, setSalesmen] = useState<Array<{ salesman_id: number; name: string }>>([]);
   const appSettings = useAppSettingsStore((s) => s.settings);
@@ -2763,15 +2779,17 @@ Thank you for your business!`;
                 <Printer className="w-3.5 h-3.5 text-primary" />
                 <span className="hidden md:inline">Copies</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setShowEwbModal(true)}
-                className="h-9 px-3 border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 rounded-lg text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5 transition-colors"
-                title="Prepare / Export / Print Government E-Way Bill (Form EWB-01)"
-              >
-                <Truck className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">E-Way Bill</span>
-              </button>
+              {ewayBillFeatureEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setShowEwbModal(true)}
+                  className="h-9 px-3 border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 rounded-lg text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5 transition-colors"
+                  title="Prepare / Export / Print Government E-Way Bill (Form EWB-01)"
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">E-Way Bill</span>
+                </button>
+              )}
             </>
           )}
           <div className="flex items-center h-9 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold overflow-hidden">

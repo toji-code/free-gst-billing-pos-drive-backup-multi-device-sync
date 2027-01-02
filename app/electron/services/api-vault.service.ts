@@ -29,6 +29,9 @@ export interface SecretCipher {
 }
 
 export interface EWayBillApiConfigInput {
+  /** Master UI feature toggle for E-Way Bill across the app (OFF by default). */
+  featureEnabled?: boolean;
+  /** Optional BYOK Direct GSP / NIC API toggle (OFF by default). */
   enabled?: boolean;
   provider?: EWayBillApiProvider;
   environment?: EWayBillApiEnv;
@@ -56,6 +59,7 @@ export interface AiChatbotConfigInput {
 }
 
 export interface EWayBillApiInternalConfig {
+  featureEnabled: boolean;
   enabled: boolean;
   provider: EWayBillApiProvider;
   environment: EWayBillApiEnv;
@@ -85,6 +89,7 @@ export interface ApiVaultInternalConfig {
 }
 
 export interface SanitizedEWayBillApiConfig {
+  featureEnabled: boolean;
   enabled: boolean;
   provider: EWayBillApiProvider;
   environment: EWayBillApiEnv;
@@ -219,6 +224,7 @@ export function validateAndNormalizeBaseUrl(
 export function createDefaultInternalConfig(): ApiVaultInternalConfig {
   return {
     ewayBillApi: {
+      featureEnabled: false,
       enabled: false,
       provider: 'whitebooks',
       environment: 'sandbox',
@@ -292,9 +298,14 @@ function normalizeInternalConfig(raw: any): ApiVaultInternalConfig {
   const rawSteps = Number(chat.maxToolSteps ?? def.aiChatbot.maxToolSteps);
   const clampedSteps = Number.isFinite(rawSteps) ? Math.max(1, Math.min(8, Math.round(rawSteps))) : 5;
 
+  const ewbEnabled = Boolean(ewb.enabled);
+  const ewbFeatureEnabled =
+    typeof ewb.featureEnabled === 'boolean' ? ewb.featureEnabled : ewbEnabled;
+
   return {
     ewayBillApi: {
-      enabled: Boolean(ewb.enabled),
+      featureEnabled: ewbFeatureEnabled,
+      enabled: ewbFeatureEnabled ? ewbEnabled : false,
       provider: ewbProvider,
       environment: ewbEnv,
       baseUrl: String(ewb.baseUrl ?? DEFAULT_EWB_BASE_URLS[ewbProvider][ewbEnv]).trim(),
@@ -421,7 +432,8 @@ export class ApiVaultService {
       backend: read.backend,
       vaultFileName: path.basename(this.vaultPath),
       ewayBillApi: {
-        enabled: e.enabled,
+        featureEnabled: e.featureEnabled,
+        enabled: e.featureEnabled && e.enabled,
         provider: e.provider,
         environment: e.environment,
         baseUrl: e.baseUrl,
@@ -469,10 +481,19 @@ export class ApiVaultService {
           : prev.baseUrl;
     const nextBaseUrl = validateAndNormalizeBaseUrl(rawNextBaseUrl, { allowEmpty: true });
 
+    const nextFeatureEnabled =
+      typeof input.featureEnabled === 'boolean' ? input.featureEnabled : prev.featureEnabled;
+    const nextDirectApiEnabled = nextFeatureEnabled
+      ? typeof input.enabled === 'boolean'
+        ? input.enabled
+        : prev.enabled
+      : false;
+
     const next: ApiVaultInternalConfig = {
       ...current.config,
       ewayBillApi: {
-        enabled: typeof input.enabled === 'boolean' ? input.enabled : prev.enabled,
+        featureEnabled: nextFeatureEnabled,
+        enabled: nextDirectApiEnabled,
         provider,
         environment,
         baseUrl: nextBaseUrl,

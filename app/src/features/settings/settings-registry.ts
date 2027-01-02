@@ -6,6 +6,7 @@ export type SettingsCategoryId =
   | 'pos'
   | 'print'
   | 'taxes'
+  | 'eway-bill'
   | 'message'
   | 'marketing-store'
   | 'party'
@@ -178,6 +179,13 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
     keys: [],
   },
   {
+    id: 'eway-bill',
+    group: 'billing',
+    label: 'E-Way Bill',
+    subtitle: 'Form GST EWB-01 printing, free NIC Bulk JSON export & optional BYOK Direct GSP API (off by default)',
+    keys: ['api_eway_bill_enabled'],
+  },
+  {
     id: 'message',
     group: 'billing',
     label: 'Transaction Messages',
@@ -280,8 +288,8 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
     id: 'api-settings',
     group: 'system',
     label: 'API Settings',
-    subtitle: 'Optional BYOK Direct E-Way Bill GSP API & AI Business Chatbot (MCP) — off by default',
-    keys: ['api_eway_bill_enabled', 'api_ai_chatbot_enabled'],
+    subtitle: 'Optional BYOK AI Business Chatbot (MCP Assistant) — off by default',
+    keys: ['api_ai_chatbot_enabled'],
   },
   {
     id: 'shortcuts',
@@ -374,8 +382,10 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   { key: 'hide_cost_for_counter_staff', category: 'security-access', section: 'Privacy', title: 'Mask Purchase Cost & Profit Margins for Counter Staff', description: 'Hide buying prices and margin badges from Counter Biller logins', keywords: 'hide mask purchase cost profit margin counter biller staff' },
   { key: 'startup_default_user_id', category: 'security-access', section: 'Staff Startup', title: 'Default Startup Profile & Require Owner Password', description: 'Set pre-selected staff profile on startup and enforce Owner PIN verification', keywords: 'startup default user owner password pin' },
 
+  // E-Way Bill
+  { key: 'api_eway_bill_enabled', category: 'eway-bill', section: 'E-Way Bill', title: 'E-Way Bill Module & Direct GSP API', description: 'Turn ON/OFF Form GST EWB-01 printing, NIC Bulk JSON export & optional BYOK Direct GSP API', keywords: 'eway bill ewb nic gsp whitebooks cleartax sandbox production toggle' },
+
   // API Settings (BYOK)
-  { key: 'api_eway_bill_enabled', category: 'api-settings', section: 'Direct E-Way Bill', title: 'Direct E-Way Bill GSP / NIC API (BYOK)', description: 'Optional 1-click live E-Way Bill generation using your own GSP credentials (Sandbox/Production)', keywords: 'api settings byok eway bill gsp nic whitebooks cleartax sandbox production token' },
   { key: 'api_ai_chatbot_enabled', category: 'api-settings', section: 'AI Assistant', title: 'AI Business Chatbot (MCP Assistant)', description: 'Optional read-only AI assistant connected to local MCP tools (Gemini, OpenAI, Claude, OpenRouter, Ollama)', keywords: 'api settings ai chatbot mcp assistant gemini openai claude anthropic openrouter ollama byok key' },
 
   // Keyboard Shortcuts

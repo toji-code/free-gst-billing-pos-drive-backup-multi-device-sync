@@ -130,7 +130,22 @@ export const SalesListView: React.FC = () => {
   const [registerPrintTarget, setRegisterPrintTarget] = useState<PrintPreviewTarget | null>(null);
   const [copyPickerTxn, setCopyPickerTxn] = useState<SalesTransaction | null>(null);
   const [ewbModalTxn, setEwbModalTxn] = useState<SalesTransaction | null>(null);
-  const [ewbPendingOnly, setEwbPendingOnly] = useState(false);
+  const [ewayBillFeatureEnabled, setEwayBillFeatureEnabled] = useState(false);
+
+  useEffect(() => {
+    const syncEwbFlag = async () => {
+      try {
+        const res = await window.api?.getApiSettingsConfig?.();
+        setEwayBillFeatureEnabled(Boolean(res?.success && res?.config?.ewayBillApi?.featureEnabled));
+      } catch {
+        setEwayBillFeatureEnabled(false);
+      }
+    };
+    void syncEwbFlag();
+    const onChanged = () => void syncEwbFlag();
+    window.addEventListener('bgs:api-settings-changed', onChanged);
+    return () => window.removeEventListener('bgs:api-settings-changed', onChanged);
+  }, []);
   const [visibleCount, setVisibleCount] = useState(150);
   const showTableLoader = useDeferredLoading(isLoading, 120);
   const lastListScrollRef = useRef(0);
@@ -421,30 +436,12 @@ export const SalesListView: React.FC = () => {
     alert('Invoice summary copied to clipboard!');
   };
 
-  const ewbPendingCount = useMemo(
-    () =>
-      transactions.filter((t) => {
-        if (Number(t.txn_type) !== 1 || Number(t.txn_status) === TXN_STATUS_CANCELLED) return false;
-        const ewb = String(t.txn_eway_bill_number || '').replace(/\s+/g, '');
-        return Number(t.txn_total_amount || 0) > 50000 && !/^\d{12}$/.test(ewb);
-      }).length,
-    [transactions]
-  );
-
   // Date & status filtering (timezone-safe string comparison on YYYY-MM-DD)
   const filteredTxns = useMemo(() => {
     let list = [...transactions];
 
     if (statusFilter !== null) {
       list = list.filter((t) => t.txn_status === statusFilter);
-    }
-
-    if (ewbPendingOnly) {
-      list = list.filter((t) => {
-        if (Number(t.txn_type) !== 1 || Number(t.txn_status) === TXN_STATUS_CANCELLED) return false;
-        const ewb = String(t.txn_eway_bill_number || '').replace(/\s+/g, '');
-        return Number(t.txn_total_amount || 0) > 50000 && !/^\d{12}$/.test(ewb);
-      });
     }
 
     if (customStartDate) {
@@ -455,7 +452,7 @@ export const SalesListView: React.FC = () => {
     }
 
     return list;
-  }, [transactions, statusFilter, ewbPendingOnly, customStartDate, customEndDate]);
+  }, [transactions, statusFilter, customStartDate, customEndDate]);
 
   // 3-State Clickable Column Sorting (Default: normal)
   const {
@@ -802,24 +799,6 @@ export const SalesListView: React.FC = () => {
             >
               Unpaid
             </button>
-            {activeDocType === 1 && (
-              <button
-                type="button"
-                onClick={() => setEwbPendingOnly((v) => !v)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1.5 whitespace-nowrap ${
-                  ewbPendingOnly
-                    ? 'bg-amber-600 text-white shadow-sm'
-                    : 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/20'
-                }`}
-                title="Show active Sale Invoices over ₹50,000 missing a 12-digit NIC E-Way Bill No."
-              >
-                <Truck className="w-3 h-3" />
-                EWB Pending (&gt;₹50k)
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${ewbPendingOnly ? 'bg-white/25 text-white' : 'bg-amber-500/25'}`}>
-                  {ewbPendingCount}
-                </span>
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1024,7 +1003,7 @@ export const SalesListView: React.FC = () => {
                       <td className="py-3 px-4 font-mono font-semibold text-foreground">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span>{txn.txn_ref_number_char}</span>
-                          {Number(txn.txn_type) === 1 && !isCancelled && (() => {
+                          {ewayBillFeatureEnabled && Number(txn.txn_type) === 1 && !isCancelled && (() => {
                             const ewbNo = String(txn.txn_eway_bill_number || '').trim().replace(/\s+/g, '');
                             const totalAmt = Number(txn.txn_total_amount || 0);
                             if (/^\d{12}$/.test(ewbNo)) {
@@ -1146,7 +1125,7 @@ export const SalesListView: React.FC = () => {
                             </button>
                             {Number(txn.txn_type) === 1 && !isCancelled && (
                               <FloatingRowMenu
-                                title="Print Copies / E-Way Bill Options"
+                                title={ewayBillFeatureEnabled ? 'Print Copies / E-Way Bill Options' : 'Print Copy Options'}
                                 buttonClassName="h-full px-1.5 py-1.5 border-l border-border hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors inline-flex items-center justify-center"
                                 trigger={<span className="text-[10px] leading-none">▾</span>}
                               >
@@ -1236,15 +1215,19 @@ export const SalesListView: React.FC = () => {
                                       <Copy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                                       <span>Custom Copies...</span>
                                     </button>
-                                    <div className="my-1 border-t border-border" />
-                                    <button
-                                      type="button"
-                                      onClick={() => { closePrintMenu(); setEwbModalTxn(txn); }}
-                                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-700 dark:text-amber-300 text-xs font-semibold"
-                                    >
-                                      <Truck className="w-3.5 h-3.5 shrink-0" />
-                                      <span>E-Way Bill (Form EWB-01)</span>
-                                    </button>
+                                    {ewayBillFeatureEnabled && (
+                                      <>
+                                        <div className="my-1 border-t border-border" />
+                                        <button
+                                          type="button"
+                                          onClick={() => { closePrintMenu(); setEwbModalTxn(txn); }}
+                                          className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-700 dark:text-amber-300 text-xs font-semibold"
+                                        >
+                                          <Truck className="w-3.5 h-3.5 shrink-0" />
+                                          <span>E-Way Bill (Form EWB-01)</span>
+                                        </button>
+                                      </>
+                                    )}
                                   </div>
                                 )}
                               </FloatingRowMenu>
@@ -1264,86 +1247,11 @@ export const SalesListView: React.FC = () => {
                               </button>
                             )}
 
-                          {/* Point 6: 3-Dot Action Menu */}
+                          {/* Point 6: 3-Dot Action Menu (non-print actions only; printing lives in 🖨️ button) */}
                           <FloatingRowMenu>
                             {(closeMenu) => (
                               <>
                                 <div className="p-1 space-y-0.5">
-                                  {Number(txn.txn_type) === 1 && !isCancelled ? (
-                                    <>
-                                      <button
-                                        onClick={() => {
-                                          closeMenu();
-                                          void import('../../services/print-dispatcher').then(async (m) => {
-                                            const fullTxn = (await window.api?.getSalesTransaction?.(txn.txn_id)) || txn;
-                                            await m.dispatchPrint({
-                                              module: 'sale',
-                                              kind: 'sale',
-                                              data: { kind: 'sale', transaction: fullTxn, forceMode: 'regular', selectedCopies: ['ORIGINAL'] },
-                                              title: `${fullTxn.txn_ref_number_char || 'INV'}-Orig`,
-                                              forceMode: 'normal',
-                                              selectedCopies: ['ORIGINAL'],
-                                            });
-                                          });
-                                        }}
-                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
-                                      >
-                                        <Printer className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                                        <span>Print 1 Copy (Original)</span>
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          closeMenu();
-                                          void import('../../services/print-dispatcher').then(async (m) => {
-                                            const fullTxn = (await window.api?.getSalesTransaction?.(txn.txn_id)) || txn;
-                                            await m.dispatchPrint({
-                                              module: 'sale',
-                                              kind: 'sale',
-                                              data: { kind: 'sale', transaction: fullTxn, forceMode: 'regular', selectedCopies: ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE'] },
-                                              title: `${fullTxn.txn_ref_number_char || 'INV'}-All3`,
-                                              forceMode: 'normal',
-                                              selectedCopies: ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE'],
-                                            });
-                                          });
-                                        }}
-                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-semibold"
-                                      >
-                                        <Copy className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                        <span>Print 3 Copies (Orig + Dup + Tri)</span>
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          closeMenu();
-                                          setCopyPickerTxn(txn);
-                                        }}
-                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
-                                      >
-                                        <Copy className="w-3.5 h-3.5 text-primary shrink-0" />
-                                        <span>Custom Copies / Multi-Copy PDF...</span>
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          closeMenu();
-                                          setEwbModalTxn(txn);
-                                        }}
-                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-700 dark:text-amber-300 font-medium"
-                                      >
-                                        <Truck className="w-3.5 h-3.5 shrink-0" />
-                                        <span>E-Way Bill (Form EWB-01)</span>
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <button
-                                      onClick={() => {
-                                        closeMenu();
-                                        openPrintModal(txn);
-                                      }}
-                                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
-                                    >
-                                      <Printer className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                                      <span>Print / PDF</span>
-                                    </button>
-                                  )}
 
                                   <button
                                     onClick={() => {

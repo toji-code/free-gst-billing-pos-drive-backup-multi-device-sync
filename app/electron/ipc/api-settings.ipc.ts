@@ -69,8 +69,10 @@ export function registerApiSettingsIPC(): void {
 
   const getEWayBillApiStatus = () => {
     const read = vault.readInternal();
+    const featureEnabled = read.status === 'OK' && read.config.ewayBillApi.featureEnabled;
     return {
-      enabled: read.status === 'OK' && read.config.ewayBillApi.enabled,
+      featureEnabled,
+      enabled: featureEnabled && read.config.ewayBillApi.enabled,
       provider: read.config.ewayBillApi.provider,
       environment: read.config.ewayBillApi.environment,
     };

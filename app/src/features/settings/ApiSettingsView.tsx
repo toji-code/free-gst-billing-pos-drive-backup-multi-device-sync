@@ -18,40 +18,11 @@ import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
+import { ToggleSwitch } from '../../components/ui/ToggleSwitch';
 import { ModernSelect } from '../../components/common/ModernSelect';
-import { useCompanyStore } from '../../store/company.store';
+import { useUIStore } from '../../store/ui.store';
 
-type EwbProvider = 'whitebooks' | 'cleartax' | 'nic_direct' | 'custom';
-type EwbEnv = 'sandbox' | 'production';
 type ChatProvider = 'gemini' | 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'custom';
-
-const EWB_PROVIDER_OPTIONS = [
-  { value: 'whitebooks', label: 'WhiteBooks / MasterGST' },
-  { value: 'cleartax', label: 'ClearTax GSP' },
-  { value: 'nic_direct', label: 'NIC Direct Portal API' },
-  { value: 'custom', label: 'Custom GSP Endpoint' },
-];
-
-const EWB_ENV_OPTIONS = [
-  { value: 'sandbox', label: 'Sandbox (Testing — Safe)' },
-  { value: 'production', label: 'Production (Live Govt Filing)' },
-];
-
-const EWB_DEFAULT_URLS: Record<EwbProvider, Record<EwbEnv, string>> = {
-  whitebooks: {
-    sandbox: 'https://apisandbox.whitebooks.in/ewaybillapi/v1.03',
-    production: 'https://api.whitebooks.in/ewaybillapi/v1.03',
-  },
-  cleartax: {
-    sandbox: 'https://sandbox.cleartax.in/ewb/v1.03',
-    production: 'https://api.cleartax.in/ewb/v1.03',
-  },
-  nic_direct: {
-    sandbox: 'https://einv-apisandbox.nic.in/ewaybillapi/v1.03',
-    production: 'https://ewbapi.nic.in/ewaybillapi/v1.03',
-  },
-  custom: { sandbox: '', production: '' },
-};
 
 const CHAT_PROVIDER_OPTIONS = [
   { value: 'gemini', label: 'Google Gemini' },
@@ -81,13 +52,12 @@ const CHAT_DEFAULT_URLS: Record<ChatProvider, string> = {
 };
 
 export const ApiSettingsView: React.FC = () => {
-  const activeCompany = useCompanyStore((s) => s.activeCompany);
+  const { setSettingsTargetTab } = useUIStore();
   const [loading, setLoading] = useState(true);
   const [vaultStatus, setVaultStatus] = useState<'OK' | 'VAULT_LOCKED'>('OK');
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [backend, setBackend] = useState<'os_keychain' | 'local_aes_0600'>('os_keychain');
 
-  // Card 1: AI Chatbot
   const [chatEnabled, setChatEnabled] = useState(false);
   const [chatProvider, setChatProvider] = useState<ChatProvider>('gemini');
   const [chatModel, setChatModel] = useState(CHAT_DEFAULT_MODELS.gemini);
@@ -100,65 +70,26 @@ export const ApiSettingsView: React.FC = () => {
   const [chatBusy, setChatBusy] = useState(false);
   const [chatFeedback, setChatFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  // Card 2: Direct E-Way Bill GSP API
-  const [ewbEnabled, setEwbEnabled] = useState(false);
-  const [ewbProvider, setEwbProvider] = useState<EwbProvider>('whitebooks');
-  const [ewbEnv, setEwbEnv] = useState<EwbEnv>('sandbox');
-  const [ewbBaseUrl, setEwbBaseUrl] = useState(EWB_DEFAULT_URLS.whitebooks.sandbox);
-  const [ewbGstin, setEwbGstin] = useState('');
-  const [ewbClientId, setEwbClientId] = useState('');
-  const [ewbClientSecretInput, setEwbClientSecretInput] = useState('');
-  const [ewbHasSecret, setEwbHasSecret] = useState(false);
-  const [ewbMaskedSecret, setEwbMaskedSecret] = useState('');
-  const [ewbUsername, setEwbUsername] = useState('');
-  const [ewbPasswordInput, setEwbPasswordInput] = useState('');
-  const [ewbHasPassword, setEwbHasPassword] = useState(false);
-  const [ewbMaskedPassword, setEwbMaskedPassword] = useState('');
-  const [ewbEmail, setEwbEmail] = useState('');
-  const [ewbShowSecrets, setEwbShowSecrets] = useState(false);
-  const [ewbBusy, setEwbBusy] = useState(false);
-  const [ewbFeedback, setEwbFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-
-  const applySanitized = useCallback(
-    (cfg: any) => {
-      if (!cfg) return;
-      setVaultStatus(cfg.status === 'VAULT_LOCKED' ? 'VAULT_LOCKED' : 'OK');
-      setVaultError(cfg.error || null);
-      setBackend(cfg.backend === 'local_aes_0600' ? 'local_aes_0600' : 'os_keychain');
-
-      const c = cfg.aiChatbot || {};
-      setChatEnabled(Boolean(c.enabled));
-      setChatProvider((c.provider as ChatProvider) || 'gemini');
-      setChatModel(c.model || CHAT_DEFAULT_MODELS.gemini);
-      setChatBaseUrl(c.baseUrl || CHAT_DEFAULT_URLS[(c.provider as ChatProvider) || 'gemini']);
-      setChatHasKey(Boolean(c.hasApiKey));
-      setChatMaskedKey(String(c.maskedApiKey || ''));
-      setChatMaxSteps(Number(c.maxToolSteps || 5));
-
-      const e = cfg.ewayBillApi || {};
-      setEwbEnabled(Boolean(e.enabled));
-      setEwbProvider((e.provider as EwbProvider) || 'whitebooks');
-      setEwbEnv((e.environment as EwbEnv) || 'sandbox');
-      setEwbBaseUrl(e.baseUrl || EWB_DEFAULT_URLS[(e.provider as EwbProvider) || 'whitebooks'][(e.environment as EwbEnv) || 'sandbox']);
-      setEwbGstin(e.gstin || String((activeCompany as any)?.gstin || ''));
-      setEwbClientId(e.clientId || '');
-      setEwbHasSecret(Boolean(e.hasClientSecret));
-      setEwbMaskedSecret(String(e.maskedClientSecret || ''));
-      setEwbUsername(e.apiUsername || '');
-      setEwbHasPassword(Boolean(e.hasApiPassword));
-      setEwbMaskedPassword(String(e.maskedApiPassword || ''));
-      setEwbEmail(e.email || '');
-    },
-    [activeCompany]
-  );
+  const applySanitized = useCallback((cfg: any) => {
+    if (!cfg) return;
+    setVaultStatus(cfg.status === 'VAULT_LOCKED' ? 'VAULT_LOCKED' : 'OK');
+    setVaultError(cfg.error || null);
+    setBackend(cfg.backend === 'local_aes_0600' ? 'local_aes_0600' : 'os_keychain');
+    const c = cfg.aiChatbot || {};
+    setChatEnabled(Boolean(c.enabled));
+    setChatProvider((c.provider as ChatProvider) || 'gemini');
+    setChatModel(c.model || CHAT_DEFAULT_MODELS.gemini);
+    setChatBaseUrl(c.baseUrl || CHAT_DEFAULT_URLS[(c.provider as ChatProvider) || 'gemini']);
+    setChatHasKey(Boolean(c.hasApiKey));
+    setChatMaskedKey(String(c.maskedApiKey || ''));
+    setChatMaxSteps(Number(c.maxToolSteps || 5));
+  }, []);
 
   const loadConfig = useCallback(async () => {
     setLoading(true);
     try {
       const res = await window.api?.getApiSettingsConfig?.();
-      if (res?.success && res.config) {
-        applySanitized(res.config);
-      }
+      if (res?.success && res.config) applySanitized(res.config);
     } finally {
       setLoading(false);
     }
@@ -168,8 +99,40 @@ export const ApiSettingsView: React.FC = () => {
     void loadConfig();
   }, [loadConfig]);
 
-  const notifyApiConfigChanged = () => {
+  const notifyChanged = () => {
     window.dispatchEvent(new CustomEvent('bgs:api-settings-changed'));
+  };
+
+  const handleToggleChatbot = async (nextVal: boolean) => {
+    setChatEnabled(nextVal);
+    setChatBusy(true);
+    setChatFeedback(null);
+    try {
+      const res = await window.api?.saveChatbotApiConfig?.({
+        enabled: nextVal,
+        provider: chatProvider,
+        model: chatModel,
+        baseUrl: chatBaseUrl,
+        apiKey: chatApiKeyInput.trim() || undefined,
+        mcpReadOnlyOnly: true,
+        maxToolSteps: chatMaxSteps,
+      });
+      if (!res?.success) {
+        setChatFeedback({ type: 'err', text: res?.error || 'Could not update AI Chatbot toggle.' });
+        return;
+      }
+      setChatApiKeyInput('');
+      applySanitized(res.config);
+      notifyChanged();
+      setChatFeedback({
+        type: 'ok',
+        text: nextVal
+          ? 'AI Business Chatbot turned ON. The AI Assistant button is now visible in the top bar.'
+          : 'AI Business Chatbot turned OFF and completely hidden across the app.',
+      });
+    } finally {
+      setChatBusy(false);
+    }
   };
 
   const handleSaveChatbot = async () => {
@@ -191,7 +154,7 @@ export const ApiSettingsView: React.FC = () => {
       }
       setChatApiKeyInput('');
       applySanitized(res.config);
-      notifyApiConfigChanged();
+      notifyChanged();
       setChatFeedback({
         type: 'ok',
         text: `Saved AI Chatbot settings (${res.config.aiChatbot.enabled ? 'ON' : 'OFF'}).`,
@@ -215,14 +178,14 @@ export const ApiSettingsView: React.FC = () => {
         maxToolSteps: chatMaxSteps,
       });
       const res = await window.api?.testChatbotApiConnection?.();
-      if (res?.success) {
-        setChatFeedback({ type: 'ok', text: res.message || 'Connected successfully.' });
-      } else {
-        setChatFeedback({ type: 'err', text: res?.error || 'Connection test failed.' });
-      }
+      setChatFeedback(
+        res?.success
+          ? { type: 'ok', text: res.message || 'Connected successfully.' }
+          : { type: 'err', text: res?.error || 'Connection test failed.' }
+      );
       setChatApiKeyInput('');
       await loadConfig();
-      notifyApiConfigChanged();
+      notifyChanged();
     } finally {
       setChatBusy(false);
     }
@@ -236,96 +199,13 @@ export const ApiSettingsView: React.FC = () => {
       if (res?.success) {
         setChatApiKeyInput('');
         applySanitized(res.config);
-        notifyApiConfigChanged();
+        notifyChanged();
         setChatFeedback({ type: 'ok', text: 'API key cleared and chatbot disabled.' });
       } else {
         setChatFeedback({ type: 'err', text: res?.error || 'Could not clear key.' });
       }
     } finally {
       setChatBusy(false);
-    }
-  };
-
-  const handleSaveEwb = async () => {
-    setEwbBusy(true);
-    setEwbFeedback(null);
-    try {
-      const res = await window.api?.saveEWayBillApiConfig?.({
-        enabled: ewbEnabled,
-        provider: ewbProvider,
-        environment: ewbEnv,
-        baseUrl: ewbBaseUrl,
-        gstin: ewbGstin,
-        clientId: ewbClientId,
-        clientSecret: ewbClientSecretInput.trim() || undefined,
-        apiUsername: ewbUsername,
-        apiPassword: ewbPasswordInput.trim() || undefined,
-        email: ewbEmail,
-      });
-      if (!res?.success) {
-        setEwbFeedback({ type: 'err', text: res?.error || 'Could not save E-Way Bill API settings.' });
-        return;
-      }
-      setEwbClientSecretInput('');
-      setEwbPasswordInput('');
-      applySanitized(res.config);
-      notifyApiConfigChanged();
-      setEwbFeedback({
-        type: 'ok',
-        text: `Saved E-Way Bill API settings (${res.config.ewayBillApi.enabled ? 'ON' : 'OFF'} • ${res.config.ewayBillApi.environment}).`,
-      });
-    } finally {
-      setEwbBusy(false);
-    }
-  };
-
-  const handleTestEwb = async () => {
-    setEwbBusy(true);
-    setEwbFeedback(null);
-    try {
-      await window.api?.saveEWayBillApiConfig?.({
-        enabled: ewbEnabled,
-        provider: ewbProvider,
-        environment: ewbEnv,
-        baseUrl: ewbBaseUrl,
-        gstin: ewbGstin,
-        clientId: ewbClientId,
-        clientSecret: ewbClientSecretInput.trim() || undefined,
-        apiUsername: ewbUsername,
-        apiPassword: ewbPasswordInput.trim() || undefined,
-        email: ewbEmail,
-      });
-      const res = await window.api?.testEWayBillApiConnection?.();
-      if (res?.success) {
-        setEwbFeedback({ type: 'ok', text: res.message || 'Auth token verified.' });
-      } else {
-        setEwbFeedback({ type: 'err', text: res?.error || 'Auth token test failed.' });
-      }
-      setEwbClientSecretInput('');
-      setEwbPasswordInput('');
-      await loadConfig();
-      notifyApiConfigChanged();
-    } finally {
-      setEwbBusy(false);
-    }
-  };
-
-  const handleClearEwb = async () => {
-    setEwbBusy(true);
-    setEwbFeedback(null);
-    try {
-      const res = await window.api?.clearEWayBillApiSecrets?.();
-      if (res?.success) {
-        setEwbClientSecretInput('');
-        setEwbPasswordInput('');
-        applySanitized(res.config);
-        notifyApiConfigChanged();
-        setEwbFeedback({ type: 'ok', text: 'GSP credentials cleared and Direct API disabled.' });
-      } else {
-        setEwbFeedback({ type: 'err', text: res?.error || 'Could not clear credentials.' });
-      }
-    } finally {
-      setEwbBusy(false);
     }
   };
 
@@ -341,14 +221,14 @@ export const ApiSettingsView: React.FC = () => {
   return (
     <div className="w-full max-w-full min-w-0 space-y-5 overflow-x-hidden">
       {/* Intro Security Banner */}
-      <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 text-sm font-bold text-foreground">
             <KeyRound className="w-4 h-4 text-primary shrink-0" />
-            <span>Optional Bring-Your-Own-Key (BYOK) Integrations</span>
+            <span>AI &amp; MCP API Settings (Bring Your Own Key)</span>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Both integrations are <strong className="text-foreground">OFF by default</strong>. BGS ships zero built-in API keys. Your keys are encrypted locally in{' '}
+            Optional BYOK AI Chatbot configuration. <strong className="text-foreground">OFF by default.</strong> Keys are encrypted locally in{' '}
             <code className="px-1 py-0.5 rounded bg-secondary font-mono text-[11px]">api-vault.enc.json</code> and{' '}
             <strong className="text-foreground">never stored in .sqlite or .bgs backups</strong>.
           </p>
@@ -367,18 +247,24 @@ export const ApiSettingsView: React.FC = () => {
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
             <div className="font-bold">Encrypted API Vault Is Locked</div>
-            <div className="mt-0.5">{vaultError || 'Unlock your OS keychain to read or update saved API credentials. Existing keys have been preserved safely.'}</div>
+            <div className="mt-0.5">{vaultError}</div>
           </div>
         </div>
       )}
 
-      {/* Card 1: AI Business Chatbot (MCP Assistant) */}
-      <Card className="border-border shadow-xs">
+      {/* AI Business Chatbot (MCP Assistant) Card */}
+      <Card className="rounded-2xl border-border shadow-xs">
         <CardContent className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="h-9 w-9 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                <Bot className="w-4.5 h-4.5" />
+              <div
+                className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                  chatEnabled
+                    ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <Bot className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -388,22 +274,21 @@ export const ApiSettingsView: React.FC = () => {
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Ask questions about sales, GST, overdue parties, low stock &amp; pending E-Way Bills. Completely hidden when OFF.
+                  Ask questions about sales, GST, overdue parties &amp; low stock. Completely hidden when OFF.
                 </p>
               </div>
             </div>
-            <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 select-none">
-              <span className="text-xs font-semibold text-foreground">{chatEnabled ? 'ON' : 'OFF'}</span>
-              <input
-                type="checkbox"
-                checked={chatEnabled}
-                onChange={(e) => setChatEnabled(e.target.checked)}
-                className="h-4 w-4 accent-primary cursor-pointer"
-              />
-            </label>
+            <ToggleSwitch
+              checked={chatEnabled}
+              onChange={(v) => void handleToggleChatbot(v)}
+              disabled={chatBusy || vaultStatus === 'VAULT_LOCKED'}
+              size="lg"
+              activeColor="indigo"
+              ariaLabel="Enable AI Business Chatbot"
+            />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-border">
             <div>
               <label className="block text-[11px] font-semibold text-foreground mb-1">Provider</label>
               <ModernSelect
@@ -485,7 +370,11 @@ export const ApiSettingsView: React.FC = () => {
                   : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
               }`}
             >
-              {chatFeedback.type === 'ok' ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+              {chatFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              )}
               <span className="break-words">{chatFeedback.text}</span>
             </div>
           )}
@@ -529,210 +418,20 @@ export const ApiSettingsView: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Card 2: Direct E-Way Bill GSP / NIC API */}
-      <Card className="border-border shadow-xs">
-        <CardContent className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="h-9 w-9 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <Truck className="w-4.5 h-4.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm font-bold text-foreground">Direct E-Way Bill GSP / NIC API</h3>
-                  {ewbEnv === 'production' ? (
-                    <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                      Production (Live Govt)
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-[10px] border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300">
-                      Sandbox (Testing)
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  1-click live E-Way Bill generation using your own GSP account. When OFF, free offline NIC Bulk JSON Export continues working.
-                </p>
-              </div>
-            </div>
-            <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 select-none">
-              <span className="text-xs font-semibold text-foreground">{ewbEnabled ? 'ON' : 'OFF'}</span>
-              <input
-                type="checkbox"
-                checked={ewbEnabled}
-                onChange={(e) => setEwbEnabled(e.target.checked)}
-                className="h-4 w-4 accent-primary cursor-pointer"
-              />
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-[11px] font-semibold text-foreground mb-1">GSP Provider</label>
-              <ModernSelect
-                value={ewbProvider}
-                onChange={(e) => {
-                  const p = e.target.value as EwbProvider;
-                  setEwbProvider(p);
-                  setEwbBaseUrl(EWB_DEFAULT_URLS[p][ewbEnv]);
-                }}
-                options={EWB_PROVIDER_OPTIONS}
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-foreground mb-1">Environment</label>
-              <ModernSelect
-                value={ewbEnv}
-                onChange={(e) => {
-                  const env = e.target.value as EwbEnv;
-                  setEwbEnv(env);
-                  setEwbBaseUrl(EWB_DEFAULT_URLS[ewbProvider][env]);
-                }}
-                options={EWB_ENV_OPTIONS}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-[11px] font-semibold text-foreground mb-1">API Base URL</label>
-              <Input
-                value={ewbBaseUrl}
-                onChange={(e) => setEwbBaseUrl(e.target.value)}
-                placeholder="https://apisandbox.whitebooks.in/ewaybillapi/v1.03"
-                className="text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-foreground mb-1">Company GSTIN</label>
-              <Input
-                value={ewbGstin}
-                onChange={(e) => setEwbGstin(e.target.value.toUpperCase())}
-                placeholder="29AKTPD1198F1ZT"
-                className="text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-foreground mb-1">Registered Email (Optional)</label>
-              <Input
-                value={ewbEmail}
-                onChange={(e) => setEwbEmail(e.target.value)}
-                placeholder="gst@example.com"
-                className="text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-foreground mb-1">Client ID</label>
-              <Input
-                value={ewbClientId}
-                onChange={(e) => setEwbClientId(e.target.value)}
-                placeholder="GSP client_id"
-                className="text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-foreground mb-1">
-                Client Secret
-                {ewbHasSecret && (
-                  <span className="ml-2 text-emerald-600 dark:text-emerald-400 font-mono font-normal">
-                    Saved ({ewbMaskedSecret})
-                  </span>
-                )}
-              </label>
-              <Input
-                type={ewbShowSecrets ? 'text' : 'password'}
-                value={ewbClientSecretInput}
-                onChange={(e) => setEwbClientSecretInput(e.target.value)}
-                placeholder={ewbHasSecret ? 'Leave blank to keep saved secret' : 'Enter client_secret'}
-                className="text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-foreground mb-1">NIC API Username</label>
-              <Input
-                value={ewbUsername}
-                onChange={(e) => setEwbUsername(e.target.value)}
-                placeholder="API username from ewaybillgst.gov.in"
-                className="text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-foreground mb-1">
-                NIC API Password
-                {ewbHasPassword && (
-                  <span className="ml-2 text-emerald-600 dark:text-emerald-400 font-mono font-normal">
-                    Saved ({ewbMaskedPassword})
-                  </span>
-                )}
-              </label>
-              <div className="relative">
-                <Input
-                  type={ewbShowSecrets ? 'text' : 'password'}
-                  value={ewbPasswordInput}
-                  onChange={(e) => setEwbPasswordInput(e.target.value)}
-                  placeholder={ewbHasPassword ? 'Leave blank to keep saved password' : 'Enter API password'}
-                  className="text-xs font-mono pr-9"
-                />
-                <button
-                  type="button"
-                  onClick={() => setEwbShowSecrets((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  aria-label="Toggle secret visibility"
-                >
-                  {ewbShowSecrets ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {ewbFeedback && (
-            <div
-              className={`rounded-lg px-3 py-2 text-xs font-medium border flex items-center gap-2 ${
-                ewbFeedback.type === 'ok'
-                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-              }`}
-            >
-              {ewbFeedback.type === 'ok' ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
-              <span className="break-words">{ewbFeedback.text}</span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={ewbBusy || (!ewbHasSecret && !ewbHasPassword)}
-              onClick={() => void handleClearEwb()}
-              className="text-rose-600 hover:text-rose-700 hover:bg-rose-500/10 gap-1.5 text-xs"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Clear Credentials
-            </Button>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={ewbBusy || !ewbEnabled}
-                onClick={() => void handleTestEwb()}
-                className="gap-1.5 text-xs"
-              >
-                {ewbBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-                Test Auth Token
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={ewbBusy || vaultStatus === 'VAULT_LOCKED'}
-                onClick={() => void handleSaveEwb()}
-                className="gap-1.5 text-xs"
-              >
-                <Save className="w-3.5 h-3.5" />
-                Save Settings
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {/* Friendly Cross-Link to Settings → E-Way Bill */}
+      <button
+        type="button"
+        onClick={() => setSettingsTargetTab('eway-bill' as any)}
+        className="w-full text-left rounded-xl border border-border bg-card hover:bg-secondary/50 px-4 py-3 flex items-center justify-between gap-3 transition-colors group"
+      >
+        <div className="flex items-center gap-2.5 text-xs text-muted-foreground group-hover:text-foreground">
+          <Truck className="w-4 h-4 text-primary shrink-0" />
+          <span>
+            Looking for E-Way Bill settings or Direct GSP API?{' '}
+            <strong className="text-primary group-hover:underline">Open Settings → E-Way Bill</strong>
+          </span>
+        </div>
+      </button>
     </div>
   );
 };

@@ -452,13 +452,13 @@ export const EWayBillModal: React.FC<EWayBillModalProps> = ({
                 type="button"
                 onClick={() => {
                   onClose();
-                  setSettingsTargetTab('api-settings' as any);
+                  setSettingsTargetTab('eway-bill' as any);
                   setCurrentRoute('settings');
                 }}
                 className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary hover:underline"
               >
                 <Settings className="w-3 h-3" />
-                Want 1-click Direct E-Way Bill? Configure your GSP API in Settings → API Settings
+                Want 1-click Direct E-Way Bill? Configure your GSP API in Settings → E-Way Bill
               </button>
             )}
 

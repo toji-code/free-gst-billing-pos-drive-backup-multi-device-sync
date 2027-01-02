@@ -100,6 +100,7 @@ test('API Vault defaults OFF, encrypts strictly outside SQLite, masks secrets & 
     // Defaults must have BOTH modules OFF and EWB environment = sandbox
     const def = vault.getSanitizedConfig();
     assert.equal(def.status, 'OK');
+    assert.equal(def.ewayBillApi.featureEnabled, false);
     assert.equal(def.ewayBillApi.enabled, false);
     assert.equal(def.ewayBillApi.environment, 'sandbox');
     assert.equal(def.aiChatbot.enabled, false);
@@ -177,8 +178,9 @@ test('EWayBillApiService enforces DISABLED guard, 6-hour token cache, 401 refres
     assert.equal(disRes.code, 'DISABLED');
     assert.equal(httpCalls, 0);
 
-    // Enable with test credentials
+    // Enable with test credentials (both master featureEnabled and direct API enabled)
     vault.saveEWayBillConfig({
+      featureEnabled: true,
       enabled: true,
       provider: 'whitebooks',
       environment: 'sandbox',
@@ -466,6 +468,7 @@ test('Edge-case hardening: base URL SSRF guard, atomic vault write, cross-compan
     const vaultPath = path.join(dir, 'api-vault.enc.json');
     const vault = new ApiVaultService({ vaultPath, cipher: createLocalAesCipher('harden-seed') });
     vault.saveEWayBillConfig({
+      featureEnabled: true,
       enabled: true,
       provider: 'whitebooks',
       environment: 'sandbox',
@@ -602,4 +605,30 @@ test('Edge-case hardening: base URL SSRF guard, atomic vault write, cross-compan
     }
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('UI hygiene: ToggleSwitch used, split E-Way Bill vs API Settings, no EWB filter tag & no duplicate print in 3-dot menus', () => {
+  const apiView = fs.readFileSync(path.join(__dirname, '../src/features/settings/ApiSettingsView.tsx'), 'utf8');
+  const ewbView = fs.readFileSync(path.join(__dirname, '../src/features/settings/EWayBillSettingsView.tsx'), 'utf8');
+  const registry = fs.readFileSync(path.join(__dirname, '../src/features/settings/settings-registry.ts'), 'utf8');
+  const salesList = fs.readFileSync(path.join(__dirname, '../src/features/sales/SalesListView.tsx'), 'utf8');
+
+  assert.equal(apiView.includes('<ToggleSwitch'), true);
+  assert.equal(ewbView.includes('<ToggleSwitch'), true);
+  assert.equal(apiView.includes('type="checkbox"'), false);
+  assert.equal(ewbView.includes('type="checkbox"'), false);
+  assert.equal(registry.includes("label: 'E-Way Bill'"), true);
+  assert.equal(registry.includes("label: 'API Settings'"), true);
+
+  // EWB Pending filter pill permanently removed
+  assert.equal(salesList.includes('EWB Pending'), false);
+  assert.equal(salesList.includes('ewbPendingOnly'), false);
+
+  // 3-dot menu has ZERO duplicate print / copy / E-Way Bill items (kept inside 🖨️ ▾ button)
+  assert.equal(salesList.includes('Print 1 Copy (Original)'), false);
+  assert.equal(salesList.includes('Print 3 Copies (Orig + Dup + Tri)'), false);
+  assert.equal(salesList.includes('Custom Copies / Multi-Copy PDF...'), false);
+  assert.equal(salesList.includes('Thermal Receipt'), true);
+  assert.equal(salesList.includes('All 3 GST Copies'), true);
+  assert.equal(salesList.includes('Custom Copies...'), true);
 });

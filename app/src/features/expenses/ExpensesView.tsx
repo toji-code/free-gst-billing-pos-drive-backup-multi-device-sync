@@ -912,27 +912,31 @@ export const ExpensesView: React.FC = () => {
                       {getActiveCurrencySymbol()} {(exp.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                      <RowActionMenu
-                        title="Expense Actions"
-                        items={[
-                          {
-                            id: 'edit-exp',
-                            label: 'View / Edit Expense',
-                            icon: <Edit2 className="w-3.5 h-3.5 text-indigo-500" />,
-                            onClick: () => handleOpenEditExpense(exp),
-                          },
-                          {
-                            id: 'print-exp',
-                            label: 'Print Expense Voucher',
-                            icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                            onClick: () =>
-                              setPrintTarget({
-                                kind: 'voucher',
-                                voucher: { kind: 'expense', expense: exp },
-                              }),
-                          },
-                          {
-                            id: 'wa-exp',
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPrintTarget({
+                              kind: 'voucher',
+                              voucher: { kind: 'expense', expense: exp },
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                          title="Print Expense Voucher"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                        <RowActionMenu
+                          title="Expense Actions"
+                          items={[
+                            {
+                              id: 'edit-exp',
+                              label: 'View / Edit Expense',
+                              icon: <Edit2 className="w-3.5 h-3.5 text-indigo-500" />,
+                              onClick: () => handleOpenEditExpense(exp),
+                            },
+                            {
+                              id: 'wa-exp',
                             label: 'Share on WhatsApp',
                             icon: <MessageSquare className="w-3.5 h-3.5 text-emerald-500" />,
                             variant: 'success',
@@ -977,6 +981,7 @@ export const ExpensesView: React.FC = () => {
                           },
                         ]}
                       />
+                      </div>
                     </td>
                   </tr>
                 ))

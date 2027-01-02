@@ -730,27 +730,31 @@ export const PaymentOutView: React.FC = () => {
                       {getActiveCurrencySymbol()} {r.total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                      <RowActionMenu
-                        title="Voucher Actions"
-                        items={[
-                          {
-                            id: 'edit-pay',
-                            label: 'View / Edit Voucher',
-                            icon: <Edit2 className="w-3.5 h-3.5 text-indigo-500" />,
-                            onClick: () => openEditPaymentModal(r),
-                          },
-                          {
-                            id: 'print-pay',
-                            label: 'Print Payment Voucher',
-                            icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                            onClick: () =>
-                              setPrintTarget({
-                                kind: 'voucher',
-                                voucher: { kind: 'payment_out', payment: r },
-                              }),
-                          },
-                          {
-                            id: 'pdf-pay',
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPrintTarget({
+                              kind: 'voucher',
+                              voucher: { kind: 'payment_out', payment: r },
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                          title="Print Payment Voucher"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                        <RowActionMenu
+                          title="Voucher Actions"
+                          items={[
+                            {
+                              id: 'edit-pay',
+                              label: 'View / Edit Voucher',
+                              icon: <Edit2 className="w-3.5 h-3.5 text-indigo-500" />,
+                              onClick: () => openEditPaymentModal(r),
+                            },
+                            {
+                              id: 'pdf-pay',
                             label: 'Download PDF',
                             icon: <Download className="w-3.5 h-3.5 text-rose-500" />,
                             onClick: async () => {
@@ -834,6 +838,7 @@ export const PaymentOutView: React.FC = () => {
                           },
                         ]}
                       />
+                      </div>
                     </td>
                   </tr>
                 ))

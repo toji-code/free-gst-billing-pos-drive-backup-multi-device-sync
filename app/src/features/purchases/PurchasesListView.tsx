@@ -922,7 +922,7 @@ export const PurchasesListView: React.FC = () => {
                             </button>
                           )}
 
-                        {/* 3-Dot Action Menu Button (Point 6 & 7) */}
+                        {/* 3-Dot Action Menu Button (non-print actions only; printing lives in 🖨️ button) */}
                         <FloatingRowMenu
                           buttonClassName="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
                           iconClassName="w-4 h-4"
@@ -930,16 +930,6 @@ export const PurchasesListView: React.FC = () => {
                           {(closeMenu) => (
                             <>
                               <div className="p-1 space-y-0.5">
-                                <button
-                                  onClick={() => {
-                                    openPrintModal(txn);
-                                    closeMenu();
-                                  }}
-                                  className="w-full flex items-center gap-2.5 px-3 py-1.5 text-foreground hover:bg-muted text-left rounded-md transition-colors"
-                                >
-                                  <Printer className="w-3.5 h-3.5 text-primary" />
-                                  <span>Print / PDF</span>
-                                </button>
                                 <button
                                   onClick={() => {
                                     handleShareRowWhatsApp(txn);

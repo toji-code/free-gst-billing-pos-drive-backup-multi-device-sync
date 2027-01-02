@@ -738,27 +738,31 @@ export const PaymentInView: React.FC = () => {
                       {getActiveCurrencySymbol()} {r.total_amount.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                      <RowActionMenu
-                        title="Receipt Actions"
-                        items={[
-                          {
-                            id: 'edit-rec',
-                            label: 'View / Edit Receipt',
-                            icon: <Edit2 className="w-3.5 h-3.5 text-indigo-500" />,
-                            onClick: () => openEditPaymentModal(r),
-                          },
-                          {
-                            id: 'print-rec',
-                            label: 'Print Payment Receipt',
-                            icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                            onClick: () =>
-                              setPrintTarget({
-                                kind: 'voucher',
-                                voucher: { kind: 'payment_in', payment: r },
-                              }),
-                          },
-                          {
-                            id: 'pdf-rec',
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPrintTarget({
+                              kind: 'voucher',
+                              voucher: { kind: 'payment_in', payment: r },
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                          title="Print Payment Receipt"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                        <RowActionMenu
+                          title="Receipt Actions"
+                          items={[
+                            {
+                              id: 'edit-rec',
+                              label: 'View / Edit Receipt',
+                              icon: <Edit2 className="w-3.5 h-3.5 text-indigo-500" />,
+                              onClick: () => openEditPaymentModal(r),
+                            },
+                            {
+                              id: 'pdf-rec',
                             label: 'Download PDF',
                             icon: <Download className="w-3.5 h-3.5 text-rose-500" />,
                             onClick: async () => {
@@ -850,6 +854,7 @@ export const PaymentInView: React.FC = () => {
                           },
                         ]}
                       />
+                      </div>
                     </td>
                   </tr>
                 ))

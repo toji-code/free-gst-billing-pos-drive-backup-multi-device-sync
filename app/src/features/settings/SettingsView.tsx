@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   Sliders,
   Trash2,
+  Truck,
   Upload,
   Users,
   X,
@@ -64,6 +65,7 @@ import {
 } from './SettingsAdvancedTabs';
 import { SecurityAccessSettingsTab } from './SecurityAccessSettingsTab';
 import { ApiSettingsView } from './ApiSettingsView';
+import { EWayBillSettingsView } from './EWayBillSettingsView';
 import { SidebarCustomizationPanel } from './SidebarCustomizationPanel';
 import { ThemeSettingsTab } from './ThemeSettingsTab';
 
@@ -75,6 +77,7 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className
   pos: ScanBarcode,
   print: Printer,
   taxes: FileSpreadsheet,
+  'eway-bill': Truck,
   message: MessageSquare,
   'marketing-store': Megaphone,
   party: Users,
@@ -338,6 +341,8 @@ export const SettingsView: React.FC = () => {
         return <PrintSettingsDesigner />;
       case 'taxes':
         return <TaxesGstSettingsTab highlightKey={highlightKey} />;
+      case 'eway-bill':
+        return <EWayBillSettingsView />;
       case 'message':
         return <MessageSettingsTab highlightKey={highlightKey} />;
       case 'marketing-store':

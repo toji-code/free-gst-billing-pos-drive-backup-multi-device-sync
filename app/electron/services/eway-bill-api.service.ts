@@ -147,11 +147,11 @@ export class EWayBillApiService {
       return { ok: false, code: 'VAULT_LOCKED', error: read.error || 'API Vault is locked.' };
     }
     const cfg = read.config.ewayBillApi;
-    if (!cfg.enabled) {
+    if (!cfg.featureEnabled || !cfg.enabled) {
       return {
         ok: false,
         code: 'DISABLED',
-        error: 'Direct E-Way Bill API is disabled. Enable it in Settings → API Settings or use free Export NIC JSON.',
+        error: 'Direct E-Way Bill API is disabled. Enable it in Settings → E-Way Bill or use free Export NIC JSON.',
       };
     }
     if (!cfg.baseUrl || !cfg.clientId || !cfg.clientSecret || !cfg.apiUsername || !cfg.apiPassword || !cfg.gstin) {

@@ -139,6 +139,22 @@ export const ReportsView: React.FC = () => {
   useActiveCurrencySymbol();
   const { activeCompany } = useCompanyStore();
   const { openWhatsAppShare } = useWhatsAppShareStore();
+  const [ewayBillFeatureEnabled, setEwayBillFeatureEnabled] = useState(false);
+
+  useEffect(() => {
+    const syncEwb = async () => {
+      try {
+        const res = await window.api?.getApiSettingsConfig?.();
+        setEwayBillFeatureEnabled(Boolean(res?.success && res?.config?.ewayBillApi?.featureEnabled));
+      } catch {
+        setEwayBillFeatureEnabled(false);
+      }
+    };
+    void syncEwb();
+    const onChanged = () => void syncEwb();
+    window.addEventListener('bgs:api-settings-changed', onChanged);
+    return () => window.removeEventListener('bgs:api-settings-changed', onChanged);
+  }, []);
   const {
     category,
     report,
@@ -1179,7 +1195,18 @@ export const ReportsView: React.FC = () => {
           {report === 'gstr2' && gstr2 && <Gstr2View gstr2={gstr2} query={tableSearch} />}
           {report === 'gstr3b' && gstr3b && <Gstr3BView gstr3b={gstr3b} />}
           {report === 'eway_bill' && (
-            <EWayBillsHubView startDate={startDate} endDate={endDate} query={tableSearch} />
+            <div className="space-y-3">
+              {ewayBillFeatureEnabled ? (
+                <EWayBillsHubView startDate={startDate} endDate={endDate} query={tableSearch} />
+              ) : (
+                <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-2">
+                  <div className="text-sm font-bold text-foreground">E-Way Bill Module is OFF</div>
+                  <p className="text-xs text-muted-foreground">
+                    Enable E-Way Bill in <strong>Settings → E-Way Bill</strong> to access Form GST EWB-01 and bulk NIC JSON export.
+                  </p>
+                </div>
+              )}
+            </div>
           )}
 
           {/* 2. Unified Sortable SQLite Report Renderer (50+ Reports) */}
