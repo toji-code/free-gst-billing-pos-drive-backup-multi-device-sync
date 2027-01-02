@@ -72,6 +72,7 @@ import {
 import { useAppSettingsStore } from '../../store/settings.store';
 import { SortableTh, useTableSort } from '../../components/common/SortableTableHeader';
 import { FloatingRowMenu } from '../../components/common/FloatingRowMenu';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
 import {
   getActiveCurrencySymbol,
@@ -147,6 +148,7 @@ export const SalesListView: React.FC = () => {
     return () => window.removeEventListener('bgs:api-settings-changed', onChanged);
   }, []);
   const [visibleCount, setVisibleCount] = useState(150);
+  const salesTableScrollRef = useRef<HTMLDivElement>(null);
   const showTableLoader = useDeferredLoading(isLoading, 120);
   const lastListScrollRef = useRef(0);
   const wasEditorOpenRef = useRef(isEditorOpen);
@@ -900,6 +902,7 @@ export const SalesListView: React.FC = () => {
       {/* Main Transactions Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
         <div
+          ref={salesTableScrollRef}
           className="overflow-x-auto max-h-[68vh] overflow-y-auto"
           onScroll={(e) => {
             const el = e.currentTarget;
@@ -922,20 +925,24 @@ export const SalesListView: React.FC = () => {
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
-              {showTableLoader && sortedAndFilteredTxns.length === 0 ? (
+            {showTableLoader && sortedAndFilteredTxns.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="p-0">
                     <TableSkeleton rows={8} cols={7} label="Loading transactions..." />
                   </td>
                 </tr>
-              ) : isLoading && sortedAndFilteredTxns.length === 0 ? (
+              </tbody>
+            ) : isLoading && sortedAndFilteredTxns.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     <span>Loading transactions...</span>
                   </td>
                 </tr>
-              ) : sortedAndFilteredTxns.length === 0 ? (
+              </tbody>
+            ) : sortedAndFilteredTxns.length === 0 ? (
+              <tbody className="divide-y divide-border/60">
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-muted-foreground">
                     <FileText className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -979,8 +986,15 @@ export const SalesListView: React.FC = () => {
                     )}
                   </td>
                 </tr>
-              ) : (
-                sortedAndFilteredTxns.slice(0, visibleCount).map((txn, rowIdx) => {
+              </tbody>
+            ) : (
+              <VirtualTableBody
+                items={sortedAndFilteredTxns}
+                rowHeight={56}
+                colCount={8}
+                containerRef={salesTableScrollRef}
+                resetKey={`${dateFilter}:${customStartDate}:${customEndDate}:${filter.search || ''}`}
+                renderRow={(txn, rowIdx) => {
                   const isPaid = txn.txn_status === TXN_STATUS_PAID;
                   const isPartial = txn.txn_status === TXN_STATUS_PARTIAL;
                   const isUnpaid = txn.txn_status === TXN_STATUS_UNPAID;
@@ -1316,9 +1330,9 @@ export const SalesListView: React.FC = () => {
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
+                }}
+              />
+            )}
           </table>
         </div>
         {sortedAndFilteredTxns.length > visibleCount ? (

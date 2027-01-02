@@ -79,6 +79,9 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
       activePosterDesign: null,
     });
     usePOSStore.getState().clearCart?.();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bgs:search-cache-invalidate', { detail: { scope: 'all' } }));
+    }
     useReportsStore.setState({
       activeResult: null,
       pnl: null,

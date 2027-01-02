@@ -75,7 +75,7 @@ import {
 } from '../../utils/gst-calculator';
 import { Item } from '../../types/item';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
-import { ItemSearchDropdown, filterItemsForDropdown } from '../../components/common/ItemSearchDropdown';
+import { ItemSearchDropdown, filterItemsForDropdown, findExactBarcodeMatch, resolveBarcodeEnter } from '../../components/common/ItemSearchDropdown';
 import {
   CloseVoucherConfirmModal,
   shouldConfirmVoucherClose,
@@ -1006,6 +1006,36 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       return;
     }
 
+    if (e.key === 'PageDown' && matching.length > 0) {
+      e.preventDefault();
+      setActiveItemDropdownIdx(idx);
+      setItemHighlightIdx((prev) => Math.min(matching.length - 1, Math.max(0, prev) + 10));
+      hasItemArrowNavRef.current = true;
+      return;
+    }
+
+    if (e.key === 'PageUp' && matching.length > 0) {
+      e.preventDefault();
+      setActiveItemDropdownIdx(idx);
+      setItemHighlightIdx((prev) => Math.max(0, (prev < 0 ? 0 : prev) - 10));
+      hasItemArrowNavRef.current = true;
+      return;
+    }
+
+    if (e.key === 'Home' && activeItemDropdownIdx === idx && matching.length > 0) {
+      e.preventDefault();
+      setItemHighlightIdx(0);
+      hasItemArrowNavRef.current = true;
+      return;
+    }
+
+    if (e.key === 'End' && activeItemDropdownIdx === idx && matching.length > 0) {
+      e.preventDefault();
+      setItemHighlightIdx(matching.length - 1);
+      hasItemArrowNavRef.current = true;
+      return;
+    }
+
     if (e.key === 'Enter') {
       e.preventDefault();
       const currentName = activeDraft.lineItems[idx]?.item_name?.trim() || '';
@@ -1021,6 +1051,13 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         return;
       }
 
+      // 0ms barcode-scanner exact item_code match bypass (never waits for debounce)
+      const exactBarcode = findExactBarcodeMatch(items, currentName);
+      if (exactBarcode) {
+        handleSelectInlineItem(idx, exactBarcode);
+        return;
+      }
+
       // Check for exact item match
       const exact = items.find((it) => it.item_name.toLowerCase() === currentName.toLowerCase());
       if (exact) {
@@ -1032,6 +1069,9 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         handleSelectInlineItem(idx, matching[itemHighlightIdx] || matching[0]);
         return;
       }
+
+      // Un-debounced off-thread Read-Worker barcode lookup fallback
+      void resolveBarcodeEnter(items, currentName, (found) => handleSelectInlineItem(idx, found));
 
       // Item not in catalog -> Prompt to create new item
       handlePromptCreateNewItem(idx, currentName);

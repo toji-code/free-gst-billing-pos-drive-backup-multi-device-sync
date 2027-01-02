@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Landmark,
   Plus,
@@ -22,6 +22,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { RowActionMenu } from '../../components/common/RowActionMenu';
+import { VirtualTableBody } from '../../components/common/VirtualTableBody';
 import { TopProgressBar, TableSkeleton, useDeferredLoading } from '../../components/ui/DataLoader';
 import { useBankingStore } from '../../store/banking.store';
 import { useUIStore } from '../../store/ui.store';
@@ -96,6 +97,7 @@ export const BankAccountsView: React.FC = () => {
   const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
   const [loadingMore, setLoadingMore] = useState(false);
   const [visibleStmtCount, setVisibleStmtCount] = useState(100);
+  const bankTableScrollRef = useRef<HTMLDivElement>(null);
   const showStatementLoader = useDeferredLoading(statementLoading, 120);
 
   useEffect(() => {
@@ -844,6 +846,7 @@ export const BankAccountsView: React.FC = () => {
                 />
 
                 <div
+                  ref={bankTableScrollRef}
                   className="bg-card border border-border rounded-xl overflow-x-auto max-h-[68vh] overflow-y-auto"
                   onScroll={(e) => {
                     const el = e.currentTarget;
@@ -883,14 +886,16 @@ export const BankAccountsView: React.FC = () => {
                         <th className="py-2.5 px-3 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border/60">
-                      {showStatementLoader && sortedItems.length === 0 ? (
+                    {showStatementLoader && sortedItems.length === 0 ? (
+                      <tbody className="divide-y divide-border/60">
                         <tr>
                           <td colSpan={8} className="p-0">
                             <TableSkeleton rows={6} cols={7} label="Loading bank statement..." />
                           </td>
                         </tr>
-                      ) : sortedItems.length === 0 ? (
+                      </tbody>
+                    ) : sortedItems.length === 0 ? (
+                      <tbody className="divide-y divide-border/60">
                         <tr>
                           <td colSpan={8} className="py-12 text-center text-muted-foreground space-y-2.5">
                             <div>No bank statement entries found in this period.</div>
@@ -937,8 +942,29 @@ export const BankAccountsView: React.FC = () => {
                             </div>
                           </td>
                         </tr>
-                      ) : (
-                        sortedItems.slice(0, visibleStmtCount).map((entry) => (
+                      </tbody>
+                    ) : (
+                      <VirtualTableBody
+                        items={sortedItems}
+                        rowHeight={48}
+                        colCount={8}
+                        containerRef={bankTableScrollRef}
+                        resetKey={`${selectedBankId}:${dateFilter}:${startDate}:${endDate}:${debouncedSearch}`}
+                        hasMore={Boolean(accountStatement?.account.account_id === selectedBankId && accountStatement.hasMore)}
+                        isLoadingMore={loadingMore}
+                        onLoadMore={() => {
+                          if (!selectedBankId || loadingMore || !accountStatement?.hasMore) return;
+                          setLoadingMore(true);
+                          void loadAccountStatement(selectedBankId, {
+                            startDate,
+                            endDate,
+                            search: debouncedSearch || undefined,
+                            limit: 200,
+                            offset: accountStatement.entries.length,
+                            append: true,
+                          }).finally(() => setLoadingMore(false));
+                        }}
+                        renderRow={(entry) => (
                           <tr
                             key={entry.id}
                             data-row-id={entry.txn_id || undefined}
@@ -1072,9 +1098,9 @@ export const BankAccountsView: React.FC = () => {
                               </div>
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
+                        )}
+                      />
+                    )}
                   </table>
                   {sortedItems.length > visibleStmtCount && (
                     <div className="py-2 text-center text-[11px] text-muted-foreground border-t border-border bg-secondary/10">

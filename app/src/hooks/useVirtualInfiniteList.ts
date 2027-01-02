@@ -11,6 +11,7 @@ export interface UseVirtualInfiniteListOptions<T> {
   prefetchThresholdPx?: number;
   onLoadMore?: () => void | Promise<void>;
   activeIndex?: number;
+  resetKey?: string | number;
 }
 
 export interface VirtualInfiniteListResult<T> {
@@ -40,6 +41,7 @@ export function useVirtualInfiniteList<T>({
   prefetchThresholdPx = 600,
   onLoadMore,
   activeIndex = -1,
+  resetKey,
 }: UseVirtualInfiniteListOptions<T>): VirtualInfiniteListResult<T> {
   const [scrollTop, setScrollTop] = useState(0);
   const [containerHeight, setContainerHeight] = useState(420);
@@ -110,6 +112,27 @@ export function useVirtualInfiniteList<T>({
   const totalCount = items.length;
   const safeRowHeight = Math.max(24, rowHeight);
   const totalHeight = totalCount * safeRowHeight;
+
+  // Reset scrollTop to 0 when resetKey (query/filter/epoch) changes
+  const prevResetKeyRef = useRef(resetKey);
+  useEffect(() => {
+    if (resetKey !== undefined && resetKey !== prevResetKeyRef.current) {
+      prevResetKeyRef.current = resetKey;
+      const el = containerRef.current;
+      if (el) el.scrollTop = 0;
+      setScrollTop(0);
+    }
+  }, [containerRef, resetKey]);
+
+  // Clamp scrollTop when list shrinks below current scroll offset (prevents blank viewport)
+  useEffect(() => {
+    const maxScroll = Math.max(0, totalHeight - containerHeight);
+    if (scrollTop > maxScroll) {
+      const el = containerRef.current;
+      if (el) el.scrollTop = maxScroll;
+      setScrollTop(maxScroll);
+    }
+  }, [containerHeight, containerRef, scrollTop, totalHeight]);
 
   const { startIndex, endIndex, offsetY } = useMemo(() => {
     if (totalCount === 0) {

@@ -11,6 +11,7 @@ export interface VirtualTableBodyProps<T> {
   isLoadingMore?: boolean;
   onLoadMore?: () => void | Promise<void>;
   className?: string;
+  resetKey?: string | number;
   renderRow: (item: T, index: number) => React.ReactNode;
 }
 
@@ -29,6 +30,7 @@ export function VirtualTableBody<T>({
   isLoadingMore = false,
   onLoadMore,
   className = 'divide-y divide-border/60',
+  resetKey,
   renderRow,
 }: VirtualTableBodyProps<T>) {
   const { visibleItems, totalHeight, offsetY, endIndex } = useVirtualInfiniteList({
@@ -39,6 +41,7 @@ export function VirtualTableBody<T>({
     hasMore,
     isLoadingMore,
     onLoadMore,
+    resetKey,
   });
 
   const bottomSpacerHeight = Math.max(0, totalHeight - offsetY - visibleItems.length * Math.max(24, rowHeight));

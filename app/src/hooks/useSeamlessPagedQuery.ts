@@ -25,6 +25,12 @@ interface CacheEntry<T> {
 const CACHE_TTL_MS = 5000;
 const MAX_CACHE_KEYS = 25;
 
+export function invalidateSeamlessSearchCache(scope: 'items' | 'parties' | 'transactions' | 'all' = 'all'): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('bgs:search-cache-invalidate', { detail: { scope } }));
+  }
+}
+
 /**
  * Companion hook for virtualized infinite scroll:
  * - Adaptive 90ms debounce on typed search (0ms on clear)
@@ -153,6 +159,19 @@ export function useSeamlessPagedQuery<T>({
     cacheRef.current.clear();
     void resetAndFetch();
   }, [resetAndFetch]);
+
+  // Listen to global mutation/company-switch cache invalidation events (zero stale 5s LRU)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onInvalidate = () => {
+      cacheRef.current.clear();
+      if (enabled) {
+        void resetAndFetch();
+      }
+    };
+    window.addEventListener('bgs:search-cache-invalidate', onInvalidate);
+    return () => window.removeEventListener('bgs:search-cache-invalidate', onInvalidate);
+  }, [enabled, resetAndFetch]);
 
   useEffect(() => {
     if (!enabled) return;

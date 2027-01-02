@@ -200,10 +200,32 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
   assert.equal(itemDrop.includes('useSeamlessPagedQuery'), true);
   assert.equal(partyDrop.includes('useSeamlessPagedQuery'), true);
   const saleFormSrc = read('src/features/sales/SaleInvoiceFormView.tsx');
+  const purchaseFormSrc = read('src/features/purchases/PurchaseFormView.tsx');
   assert.equal(saleFormSrc.includes('findExactBarcodeMatch('), true);
   assert.equal(saleFormSrc.includes('resolveBarcodeEnter('), true);
-  const cashViewSrc = read('src/features/banking/CashInHandView.tsx');
-  assert.equal(cashViewSrc.includes('<VirtualTableBody'), true);
+  assert.equal(purchaseFormSrc.includes('findExactBarcodeMatch('), true);
+  assert.equal(purchaseFormSrc.includes('resolveBarcodeEnter('), true);
+
+  // Per-file VirtualTableBody wiring assertions across core heavy tables
+  for (const vf of [
+    'src/features/sales/SalesListView.tsx',
+    'src/features/purchases/PurchasesListView.tsx',
+    'src/features/banking/CashInHandView.tsx',
+    'src/features/banking/BankAccountsView.tsx',
+  ]) {
+    assert.equal(read(vf).includes('<VirtualTableBody'), true, `${vf} missing <VirtualTableBody`);
+  }
+
+  // Edge-case guards: scrollTop resetKey clamp + global LRU cache invalidation
+  const virtHookSrc = read('src/hooks/useVirtualInfiniteList.ts');
+  const pagedHookSrc = read('src/hooks/useSeamlessPagedQuery.ts');
+  assert.equal(virtHookSrc.includes('resetKey'), true);
+  assert.equal(virtHookSrc.includes('maxScroll'), true);
+  assert.equal(pagedHookSrc.includes('invalidateSeamlessSearchCache'), true);
+  assert.equal(pagedHookSrc.includes('bgs:search-cache-invalidate'), true);
+  assert.equal(read('src/components/common/RowActionMenu.tsx').includes('createPortal'), true);
+  assert.equal(read('src/components/common/FloatingRowMenu.tsx').includes('RowActionMenu'), true);
+
   const kbNavSrc = read('src/hooks/useKeyboardListNav.ts');
   for (const k of ['PageDown', 'PageUp', 'Home', 'End']) {
     assert.equal(kbNavSrc.includes(k), true, `Missing keyboard key ${k}`);
