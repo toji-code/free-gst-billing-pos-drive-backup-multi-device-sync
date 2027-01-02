@@ -1185,43 +1185,14 @@ export const BillingSummaryCard: React.FC<BillingSummaryCardProps> = ({
         </div>
       </div>
 
-      {/* Subtle Cashier Speed Chips & Change to Return */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          {[
-            { label: 'Exact', apply: () => onToggleMarkedAsPaid(true) },
-            {
-              label: `+${displayMeta.symbol}100`,
-              apply: () => {
-                const cur = isMarkedAsPaid ? grandTotal : Number(enteredAmountText) || 0;
-                onChangeEnteredAmount((cur + 100).toFixed(2));
-              },
-            },
-            {
-              label: `+${displayMeta.symbol}500`,
-              apply: () => {
-                const cur = isMarkedAsPaid ? grandTotal : Number(enteredAmountText) || 0;
-                onChangeEnteredAmount((cur + 500).toFixed(2));
-              },
-            },
-          ].map((chip) => (
-            <button
-              key={chip.label}
-              type="button"
-              onClick={chip.apply}
-              className="px-2 py-0.5 rounded-[5px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[11px] font-medium text-[#475569] dark:text-slate-300 hover:border-[#2563EB] hover:text-[#2563EB] transition-colors tabular-nums"
-            >
-              {chip.label}
-            </button>
-          ))}
-        </div>
-
-        {changeToReturn > 0.009 && (
+      {/* Change to Return indicator (shown only when overpaid) */}
+      {changeToReturn > 0.009 && (
+        <div className="flex justify-end">
           <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[#ECFDF5] dark:bg-emerald-950/50 border border-[#BBF7D0] dark:border-emerald-800 text-[11.5px] font-semibold text-[#15803D] dark:text-emerald-300 tabular-nums">
             Change to Return: {formatAmountInMeta(changeToReturn, displayMeta)}
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Prominent Balance Due Banner */}
       <div

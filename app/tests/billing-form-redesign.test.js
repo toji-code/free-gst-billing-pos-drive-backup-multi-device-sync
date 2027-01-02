@@ -249,6 +249,21 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(primitivesSrc.includes('Change to Return'), true, 'Missing Change to Return badge');
   assert.equal(primitivesSrc.includes('h-[60px]'), true, 'Sticky bottom bar must be 60px');
 
+  // Quick-amount chips (Exact, +₹100, +₹500) must stay removed from BillingSummaryCard, Sale & Purchase
+  for (const [label, src] of [
+    ['BillingWorkspacePrimitives', primitivesSrc],
+    ['SaleInvoiceFormView', saleSrc],
+    ['PurchaseFormView', purchaseSrc],
+  ]) {
+    assert.equal(src.includes("label: 'Exact'"), false, `${label} must not render Exact quick-amount chip`);
+    assert.equal(src.includes('displayMeta.symbol}100'), false, `${label} must not render +100 quick-amount chip`);
+    assert.equal(src.includes('displayMeta.symbol}500'), false, `${label} must not render +500 quick-amount chip`);
+    assert.equal(src.includes('+₹100'), false, `${label} must not render +₹100 quick-amount chip`);
+    assert.equal(src.includes('+₹500'), false, `${label} must not render +₹500 quick-amount chip`);
+  }
+  assert.equal(primitivesSrc.includes('Balance Due'), true, 'Balance Due banner must remain');
+  assert.equal(primitivesSrc.includes('settlementLabel'), true, 'Received/Paid settlement row must remain');
+
   // ItemSearchDropdown opaque soft-grey #E5E7EB spec + dynamic rightBoundaryRef portal width
   assert.equal(itemDropSrc.includes('bg-[#E5E7EB]'), true);
   assert.equal(itemDropSrc.includes('border-l-[#2563EB]'), true);
