@@ -275,8 +275,9 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(primitivesSrc.includes('settlementInputRef'), true);
   assert.equal(primitivesSrc.includes('overflow-y-hidden'), true);
   assert.equal(primitivesSrc.includes('[&::-webkit-scrollbar]:hidden'), true);
-  assert.equal(primitivesSrc.includes('min-h-[108px]'), true);
+  assert.equal(primitivesSrc.includes('min-h-[112px]'), true);
   assert.equal(primitivesSrc.includes('h-full bg-white'), true);
+  assert.equal(primitivesSrc.includes('flex flex-col'), true);
 
   assert.equal(saleSrc.includes('sale_invoice_attachments_'), true);
   assert.equal(saleSrc.includes('checkDuplicateSalesInvoiceNumber'), true);
@@ -289,7 +290,7 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(saleSrc.includes('priceColHeaderRef'), true);
   assert.equal(saleSrc.includes('rightBoundaryRef={priceColHeaderRef}'), true);
   assert.equal(saleSrc.includes('items-stretch'), true);
-  assert.equal(saleSrc.includes('pl-[46px]'), true);
+  assert.equal(saleSrc.includes('ml-[40px]'), true);
   assert.equal(saleSrc.includes('opacity-0 pointer-events-none'), true);
   assert.equal(saleSrc.includes("e.key === 'F2'"), true);
   assert.equal(saleSrc.includes("e.key === 'F4'"), true);
@@ -306,7 +307,7 @@ test('Static UI contract assertions on redesigned Sale, Purchase, Primitives & I
   assert.equal(purchaseSrc.includes('priceColHeaderRef'), true);
   assert.equal(purchaseSrc.includes('rightBoundaryRef={priceColHeaderRef}'), true);
   assert.equal(purchaseSrc.includes('items-stretch'), true);
-  assert.equal(purchaseSrc.includes('pl-[46px]'), true);
+  assert.equal(purchaseSrc.includes('ml-[40px]'), true);
   assert.equal(purchaseSrc.includes('opacity-0 pointer-events-none'), true);
   assert.equal(purchaseSrc.includes("e.key === 'F2'"), true);
   assert.equal(purchaseSrc.includes("e.key === 'F4'"), true);

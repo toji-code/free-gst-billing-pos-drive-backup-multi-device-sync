@@ -859,7 +859,7 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
       </div>
 
       {/* Row 3: Terms & Conditions (expands smoothly to match Summary card height) */}
-      <div className="flex-1 flex flex-col sm:flex-row sm:items-stretch gap-2 sm:gap-3 min-h-[108px]">
+      <div className="flex-1 flex flex-col sm:flex-row sm:items-stretch gap-2 sm:gap-3 min-h-[112px]">
         <label className="w-[136px] shrink-0 sm:pt-2 text-[12px] font-medium text-[#64748B] dark:text-slate-400">
           Terms &amp; Conditions
         </label>
@@ -868,7 +868,7 @@ export const BillingPaymentAttachmentsCard: React.FC<BillingPaymentAttachmentsCa
             value={terms}
             onChange={(e) => onChangeTerms(e.target.value)}
             placeholder="Enter invoice terms & conditions..."
-            className="w-full flex-1 h-full min-h-[108px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-2 text-[12.5px] leading-relaxed text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-none"
+            className="w-full flex-1 h-full min-h-[112px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC]/70 dark:bg-slate-800/50 px-3 py-2 text-[12.5px] leading-relaxed text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] outline-none focus:border-[#3B82F6] focus:bg-white dark:focus:bg-slate-900 resize-none"
           />
 
           {showNotesEditor && (

@@ -110,7 +110,7 @@ interface ItemSearchDropdownProps {
   rightBoundaryRef?: React.RefObject<HTMLElement | null>;
 }
 
-const POPUP_ROW_FLEX = 'flex items-center gap-2.5 px-3';
+const POPUP_ROW_FLEX = 'flex items-center gap-2 2xl:gap-2.5 px-3';
 
 const ROW_HEIGHT_PX = 52;
 const MAX_HEIGHT_PX = 348;
@@ -138,7 +138,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
     const targetWidth = rightBoundaryRef?.current
       ? Math.round(rightBoundaryRef.current.getBoundingClientRect().right - left)
       : Math.round(Math.min(Math.max(760, window.innerWidth * 0.56), window.innerWidth - left - 16));
-    const desiredWidth = Math.max(640, Math.min(targetWidth, window.innerWidth - left - 12));
+    const desiredWidth = Math.max(640, Math.min(targetWidth, window.innerWidth - left - 8));
     setCoords(
       computeFixedDropdownCoords(
         rect,
@@ -263,7 +263,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                 POPUP_ROW_FLEX
               )}
             >
-              <div className="flex-1 min-w-[200px] flex items-center">
+              <div className="flex-1 min-w-[180px] 2xl:min-w-[260px] flex items-center">
                 <button
                   type="button"
                   onMouseDown={(e) => {
@@ -276,11 +276,11 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                   <span>Add Item</span>
                 </button>
               </div>
-              <div className="w-[74px] xl:w-[90px] shrink-0 text-right whitespace-nowrap">MRP</div>
-              <div className="w-[82px] xl:w-[96px] shrink-0 text-right whitespace-nowrap">Sale Price</div>
-              <div className="w-[104px] xl:w-[116px] shrink-0 text-right whitespace-nowrap">Purchase Price</div>
-              <div className="w-[76px] xl:w-[86px] shrink-0 text-right whitespace-nowrap">Stock</div>
-              <div className="w-[138px] xl:w-[175px] shrink-0 pl-2 truncate whitespace-nowrap">Warehouse Name</div>
+              <div className="w-[70px] 2xl:w-[90px] shrink-0 text-right whitespace-nowrap">MRP</div>
+              <div className="w-[78px] 2xl:w-[96px] shrink-0 text-right whitespace-nowrap">Sale Price</div>
+              <div className="w-[104px] 2xl:w-[110px] shrink-0 text-right whitespace-nowrap">Purchase Price</div>
+              <div className="w-[72px] 2xl:w-[84px] shrink-0 text-right whitespace-nowrap">Stock</div>
+              <div className="w-[130px] 2xl:w-[175px] shrink-0 pl-2 truncate whitespace-nowrap">Warehouse Name</div>
             </div>
 
             {/* Virtualized scroll viewport — strictly opaque surface so lower cards never bleed through */}
@@ -369,7 +369,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                           )}
                         >
                           {/* 1. Item Name + SKU / HSN Sub-label */}
-                          <div className="flex-1 min-w-[200px] flex items-center gap-2">
+                          <div className="flex-1 min-w-[180px] 2xl:min-w-[260px] flex items-center gap-2">
                             <Box
                               className={cn(
                                 'w-4 h-4 shrink-0',
@@ -396,14 +396,14 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                           </div>
 
                           {/* 2. MRP */}
-                          <div className="w-[74px] xl:w-[90px] shrink-0 text-right text-[12px] text-[#475569] dark:text-slate-300 tabular-nums whitespace-nowrap">
+                          <div className="w-[70px] 2xl:w-[90px] shrink-0 text-right text-[12px] text-[#475569] dark:text-slate-300 tabular-nums whitespace-nowrap">
                             {sym}{(item.item_mrp || 0).toFixed(2)}
                           </div>
 
                           {/* 3. Sale Price */}
                           <div
                             className={cn(
-                              'w-[82px] xl:w-[96px] shrink-0 text-right text-[12px] font-semibold tabular-nums whitespace-nowrap',
+                              'w-[78px] 2xl:w-[96px] shrink-0 text-right text-[12px] font-semibold tabular-nums whitespace-nowrap',
                               mode === 'sale'
                                 ? 'text-[#2563EB] dark:text-blue-400'
                                 : 'text-[#334155] dark:text-slate-200'
@@ -415,7 +415,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                           {/* 4. Purchase Price */}
                           <div
                             className={cn(
-                              'w-[104px] xl:w-[116px] shrink-0 text-right text-[12px] tabular-nums whitespace-nowrap',
+                              'w-[104px] 2xl:w-[110px] shrink-0 text-right text-[12px] tabular-nums whitespace-nowrap',
                               mode === 'purchase'
                                 ? 'text-[#15803D] dark:text-emerald-400 font-semibold'
                                 : 'text-[#475569] dark:text-slate-300'
@@ -425,7 +425,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
                           </div>
 
                           {/* 5. Stock */}
-                          <div className="w-[76px] xl:w-[86px] shrink-0 text-right whitespace-nowrap tabular-nums">
+                          <div className="w-[72px] 2xl:w-[84px] shrink-0 text-right whitespace-nowrap tabular-nums">
                             {isNegativeStock ? (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded-[5px] bg-[#FEF2F2] text-[#DC2626] dark:bg-rose-950/50 dark:text-rose-300 text-[11px] font-semibold">
                                 {stockQty} {item.base_unit_short_name || ''}
@@ -443,7 +443,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
 
                           {/* 6. Warehouse Name */}
                           <div
-                            className="w-[138px] xl:w-[175px] shrink-0 pl-2 text-[11.5px] truncate text-[#64748B] dark:text-slate-400"
+                            className="w-[130px] 2xl:w-[175px] shrink-0 pl-2 text-[11.5px] truncate text-[#64748B] dark:text-slate-400"
                             title={warehouseTooltip}
                           >
                             {warehouseLabel}

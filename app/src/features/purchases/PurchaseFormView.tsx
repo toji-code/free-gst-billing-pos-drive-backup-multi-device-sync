@@ -2525,11 +2525,11 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
           </div>
 
           {/* Compact Table Footer (h-44px, + Add Row aligned flush under Item / Product & hidden during search) */}
-          <div className="h-[44px] pr-4 pl-[46px] border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-4 bg-white dark:bg-slate-900">
+          <div className="h-[44px] px-4 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-4 bg-white dark:bg-slate-900">
             <button
               type="button"
               onClick={handleAddLine}
-              className={`h-[30px] px-3 rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 text-[12.5px] font-medium text-[#334155] dark:text-slate-200 inline-flex items-center gap-1 transition-opacity duration-75 ${
+              className={`ml-[40px] h-[30px] px-3 rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 text-[12.5px] font-medium text-[#334155] dark:text-slate-200 inline-flex items-center gap-1 transition-opacity duration-75 ${
                 activeItemDropdownIdx !== null ? 'opacity-0 pointer-events-none' : 'opacity-100'
               }`}
             >
