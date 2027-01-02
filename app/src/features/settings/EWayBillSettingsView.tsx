@@ -55,7 +55,7 @@ export const EWayBillSettingsView: React.FC = () => {
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [backend, setBackend] = useState<'os_keychain' | 'local_aes_0600'>('os_keychain');
 
-  const [featureEnabled, setFeatureEnabled] = useState(false);
+  const [featureEnabled, setFeatureEnabled] = useState(true);
   const [apiEnabled, setApiEnabled] = useState(false);
   const [provider, setProvider] = useState<EwbProvider>('whitebooks');
   const [env, setEnv] = useState<EwbEnv>('sandbox');
@@ -367,19 +367,29 @@ export const EWayBillSettingsView: React.FC = () => {
                 />
               </div>
 
-              {apiEnabled && (
-                <div className="space-y-4 pt-3 border-t border-border">
+              <div className="space-y-4 pt-3 border-t border-border">
+                {!apiEnabled && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/8 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span>API is OFF — Turn ON the toggle above to enter your GSP/NIC credentials and enable 1-click live E-Way Bill generation.</span>
+                  </div>
+                )}
+                <fieldset
+                  disabled={!apiEnabled || vaultStatus === 'VAULT_LOCKED'}
+                  className={`space-y-4 transition-opacity ${!apiEnabled ? 'opacity-60 select-none' : ''}`}
+                >
                   {/* Segmented Sandbox / Production Switcher */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-foreground">API Environment</span>
                     <div className="inline-flex rounded-xl border border-border bg-secondary/50 p-1">
                       <button
                         type="button"
+                        disabled={!apiEnabled}
                         onClick={() => {
                           setEnv('sandbox');
                           setBaseUrl(EWB_DEFAULT_URLS[provider].sandbox);
                         }}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all disabled:cursor-not-allowed ${
                           env === 'sandbox'
                             ? 'bg-sky-600 text-white shadow-sm'
                             : 'text-muted-foreground hover:text-foreground'
@@ -389,11 +399,12 @@ export const EWayBillSettingsView: React.FC = () => {
                       </button>
                       <button
                         type="button"
+                        disabled={!apiEnabled}
                         onClick={() => {
                           setEnv('production');
                           setBaseUrl(EWB_DEFAULT_URLS[provider].production);
                         }}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all disabled:cursor-not-allowed ${
                           env === 'production'
                             ? 'bg-amber-600 text-white shadow-sm'
                             : 'text-muted-foreground hover:text-foreground'
@@ -525,7 +536,7 @@ export const EWayBillSettingsView: React.FC = () => {
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || !apiEnabled}
                         onClick={() => void handleTest()}
                         className="gap-1.5 text-xs"
                       >
@@ -535,7 +546,7 @@ export const EWayBillSettingsView: React.FC = () => {
                       <Button
                         type="button"
                         size="sm"
-                        disabled={busy || vaultStatus === 'VAULT_LOCKED'}
+                        disabled={busy || !apiEnabled || vaultStatus === 'VAULT_LOCKED'}
                         onClick={() => void handleSave()}
                         className="gap-1.5 text-xs"
                       >
@@ -544,8 +555,8 @@ export const EWayBillSettingsView: React.FC = () => {
                       </Button>
                     </div>
                   </div>
-                </div>
-              )}
+                </fieldset>
+              </div>
             </CardContent>
           </Card>
         </div>

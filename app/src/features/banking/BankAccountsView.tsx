@@ -590,6 +590,19 @@ export const BankAccountsView: React.FC = () => {
                           <span className="text-[9.5px] text-indigo-500 font-semibold">UPI Ready</span>
                         )}
                       </div>
+                      <button
+                        type="button"
+                        title="Print Bank Statement"
+                        aria-label="Print Bank Statement"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedBankId(acc.account_id);
+                          setTimeout(handlePrintStatement, 80);
+                        }}
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
                       <RowActionMenu
                         title="Bank Account Actions"
                         buttonClassName="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
@@ -614,15 +627,6 @@ export const BankAccountsView: React.FC = () => {
                             onClick: () => {
                               setSelectedBankId(acc.account_id);
                               openContraMode('CASH_TO_BANK');
-                            },
-                          },
-                          {
-                            id: 'print-stmt',
-                            label: 'Print Bank Statement',
-                            icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                            onClick: () => {
-                              setSelectedBankId(acc.account_id);
-                              setTimeout(handlePrintStatement, 80);
                             },
                           },
                           {
@@ -963,52 +967,56 @@ export const BankAccountsView: React.FC = () => {
                               className="py-2.5 px-3 text-right"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <RowActionMenu
-                                title="Bank Entry Actions"
-                                items={[
-                                  {
-                                    id: 'view-edit',
-                                    label: 'View / Edit Linked Voucher',
-                                    icon: <Eye className="w-3.5 h-3.5 text-indigo-500" />,
-                                    hidden: !(entry.txn_id && entry.txn_type),
-                                    onClick: () => openEditableTransaction(entry.txn_id!, entry.txn_type!),
-                                  },
-                                  {
-                                    id: 'reconcile',
-                                    label: entry.is_reconciled ? 'Mark Unreconciled' : 'Mark Reconciled',
-                                    icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />,
-                                    hidden: !entry.txn_id,
-                                    onClick: async () => {
-                                      if (!entry.txn_id) return;
-                                      await toggleBankEntryReconciled(entry.txn_id);
-                                      if (selectedBankId) {
-                                        await loadAccountStatement(selectedBankId, { startDate, endDate });
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  title="Print Receipt / Statement"
+                                  aria-label="Print Receipt / Statement"
+                                  onClick={async () => {
+                                    if (entry.txn_id && (entry.txn_type === 1 || entry.txn_type === 101 || entry.txn_type === 21)) {
+                                      const txn = await window.api.getSalesTransaction(entry.txn_id);
+                                      if (txn) {
+                                        setPrintTarget({ kind: 'sale', transaction: txn });
+                                        return;
                                       }
-                                    },
-                                  },
-                                  {
-                                    id: 'print',
-                                    label: 'Print Receipt / Statement',
-                                    icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                                    onClick: async () => {
-                                      if (entry.txn_id && (entry.txn_type === 1 || entry.txn_type === 101 || entry.txn_type === 21)) {
-                                        const txn = await window.api.getSalesTransaction(entry.txn_id);
-                                        if (txn) {
-                                          setPrintTarget({ kind: 'sale', transaction: txn });
-                                          return;
-                                        }
-                                      } else if (entry.txn_id && (entry.txn_type === 2 || entry.txn_type === 23)) {
-                                        const txn = await window.api.getPurchaseTransaction(entry.txn_id);
-                                        if (txn) {
-                                          setPrintTarget({ kind: 'purchase', transaction: txn });
-                                          return;
-                                        }
+                                    } else if (entry.txn_id && (entry.txn_type === 2 || entry.txn_type === 23)) {
+                                      const txn = await window.api.getPurchaseTransaction(entry.txn_id);
+                                      if (txn) {
+                                        setPrintTarget({ kind: 'purchase', transaction: txn });
+                                        return;
                                       }
-                                      handlePrintStatement();
+                                    }
+                                    handlePrintStatement();
+                                  }}
+                                  className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                </button>
+                                <RowActionMenu
+                                  title="Bank Entry Actions"
+                                  items={[
+                                    {
+                                      id: 'view-edit',
+                                      label: 'View / Edit Linked Voucher',
+                                      icon: <Eye className="w-3.5 h-3.5 text-indigo-500" />,
+                                      hidden: !(entry.txn_id && entry.txn_type),
+                                      onClick: () => openEditableTransaction(entry.txn_id!, entry.txn_type!),
                                     },
-                                  },
-                                  {
-                                    id: 'wa-share',
+                                    {
+                                      id: 'reconcile',
+                                      label: entry.is_reconciled ? 'Mark Unreconciled' : 'Mark Reconciled',
+                                      icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />,
+                                      hidden: !entry.txn_id,
+                                      onClick: async () => {
+                                        if (!entry.txn_id) return;
+                                        await toggleBankEntryReconciled(entry.txn_id);
+                                        if (selectedBankId) {
+                                          await loadAccountStatement(selectedBankId, { startDate, endDate });
+                                        }
+                                      },
+                                    },
+                                    {
+                                      id: 'wa-share',
                                     label: 'Share on WhatsApp',
                                     icon: <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />,
                                     variant: 'success',
@@ -1036,6 +1044,7 @@ export const BankAccountsView: React.FC = () => {
                                   },
                                 ]}
                               />
+                              </div>
                             </td>
                           </tr>
                         ))

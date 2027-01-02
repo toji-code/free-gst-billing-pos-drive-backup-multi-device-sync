@@ -224,7 +224,7 @@ export function validateAndNormalizeBaseUrl(
 export function createDefaultInternalConfig(): ApiVaultInternalConfig {
   return {
     ewayBillApi: {
-      featureEnabled: false,
+      featureEnabled: true,
       enabled: false,
       provider: 'whitebooks',
       environment: 'sandbox',
@@ -300,7 +300,7 @@ function normalizeInternalConfig(raw: any): ApiVaultInternalConfig {
 
   const ewbEnabled = Boolean(ewb.enabled);
   const ewbFeatureEnabled =
-    typeof ewb.featureEnabled === 'boolean' ? ewb.featureEnabled : ewbEnabled;
+    typeof ewb.featureEnabled === 'boolean' ? ewb.featureEnabled : true;
 
   return {
     ewayBillApi: {

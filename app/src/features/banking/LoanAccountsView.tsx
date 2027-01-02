@@ -462,6 +462,19 @@ export const LoanAccountsView: React.FC = () => {
                         </span>
                         <span className="text-[10px] text-muted-foreground">{l.interest_rate}% p.a.</span>
                       </div>
+                      <button
+                        type="button"
+                        title="Print Loan Statement"
+                        aria-label="Print Loan Statement"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedLoanId(l.loan_id);
+                          setTimeout(handlePrintLoan, 80);
+                        }}
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
                       <RowActionMenu
                         title="Loan Account Actions"
                         buttonClassName="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
@@ -483,15 +496,6 @@ export const LoanAccountsView: React.FC = () => {
                             label: 'Edit Loan Account',
                             icon: <Edit2 className="w-3.5 h-3.5 text-indigo-500" />,
                             onClick: () => openEditLoan(l),
-                          },
-                          {
-                            id: 'print-loan',
-                            label: 'Print Loan Statement',
-                            icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                            onClick: () => {
-                              setSelectedLoanId(l.loan_id);
-                              setTimeout(handlePrintLoan, 80);
-                            },
                           },
                           {
                             id: 'wa-loan',
@@ -751,23 +755,27 @@ export const LoanAccountsView: React.FC = () => {
                                 {p.notes || '—'}
                               </td>
                               <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                                <RowActionMenu
-                                  title="Loan Entry Actions"
-                                  items={[
-                                    {
-                                      id: 'record-next-emi',
-                                      label: 'Record EMI Payment',
-                                      icon: <CurrencyIcon className="w-3.5 h-3.5 text-emerald-500" />,
-                                      onClick: () => openEmiModalForLoan(activeLoan),
-                                    },
-                                    {
-                                      id: 'print-stmt',
-                                      label: 'Print Loan Statement',
-                                      icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                                      onClick: handlePrintLoan,
-                                    },
-                                    {
-                                      id: 'wa-entry',
+                                <div className="inline-flex items-center justify-end gap-1">
+                                  <button
+                                    type="button"
+                                    title="Print Loan Statement"
+                                    aria-label="Print Loan Statement"
+                                    onClick={handlePrintLoan}
+                                    className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                                  >
+                                    <Printer className="w-3.5 h-3.5" />
+                                  </button>
+                                  <RowActionMenu
+                                    title="Loan Entry Actions"
+                                    items={[
+                                      {
+                                        id: 'record-next-emi',
+                                        label: 'Record EMI Payment',
+                                        icon: <CurrencyIcon className="w-3.5 h-3.5 text-emerald-500" />,
+                                        onClick: () => openEmiModalForLoan(activeLoan),
+                                      },
+                                      {
+                                        id: 'wa-entry',
                                       label: 'Share on WhatsApp',
                                       icon: <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />,
                                       variant: 'success',
@@ -797,6 +805,7 @@ export const LoanAccountsView: React.FC = () => {
                                     },
                                   ]}
                                 />
+                                </div>
                               </td>
                             </tr>
                           );

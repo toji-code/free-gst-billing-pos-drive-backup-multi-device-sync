@@ -653,6 +653,16 @@ export const ChequesSettlementsView: React.FC = () => {
                             </span>
                           )}
 
+                          <button
+                            type="button"
+                            title="Print Cheque Slip"
+                            aria-label="Print Cheque Slip"
+                            onClick={() => handlePrintChequeSlip(c)}
+                            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
+
                           <RowActionMenu
                             title="Cheque Actions"
                             items={[
@@ -700,12 +710,6 @@ export const ChequesSettlementsView: React.FC = () => {
                                 icon: <Edit2 className="w-3.5 h-3.5 text-indigo-500" />,
                                 dividerBefore: isOpen,
                                 onClick: () => openEditCheque(c),
-                              },
-                              {
-                                id: 'print-cheque',
-                                label: 'Print Cheque Slip',
-                                icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                                onClick: () => handlePrintChequeSlip(c),
                               },
                               {
                                 id: 'wa-cheque',

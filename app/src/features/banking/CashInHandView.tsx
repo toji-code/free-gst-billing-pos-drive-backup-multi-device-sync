@@ -360,12 +360,6 @@ export const CashInHandView: React.FC = () => {
           onClick: () => openEditAdjustment(entry),
         },
         {
-          id: 'print-voucher',
-          label: 'Print Cash Voucher',
-          icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-          onClick: () => void handlePrintEntryVoucher(entry),
-        },
-        {
           id: 'wa-share',
           label: 'Share on WhatsApp',
           icon: <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />,
@@ -390,12 +384,6 @@ export const CashInHandView: React.FC = () => {
         icon: <Eye className="w-3.5 h-3.5 text-indigo-500" />,
         hidden: !(entry.txn_id && entry.txn_type),
         onClick: () => openEditableTransaction(entry.txn_id!, entry.txn_type!),
-      },
-      {
-        id: 'print-voucher',
-        label: 'Print Voucher',
-        icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-        onClick: () => void handlePrintEntryVoucher(entry),
       },
       {
         id: 'wa-share',
@@ -849,10 +837,21 @@ export const CashInHandView: React.FC = () => {
                         className="py-2.5 px-4 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <RowActionMenu
-                          title="Cash Entry Actions"
-                          items={buildRowActions(entry)}
-                        />
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            title={entry.adj_id ? 'Print Cash Voucher' : 'Print Voucher'}
+                            aria-label={entry.adj_id ? 'Print Cash Voucher' : 'Print Voucher'}
+                            onClick={() => void handlePrintEntryVoucher(entry)}
+                            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
+                          <RowActionMenu
+                            title="Cash Entry Actions"
+                            items={buildRowActions(entry)}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );

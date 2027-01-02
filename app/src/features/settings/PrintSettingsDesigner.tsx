@@ -8,10 +8,12 @@ import {
   Receipt,
   RefreshCw,
   Settings2,
+  Truck,
 } from 'lucide-react';
 import { usePrintStore } from '../../store/print.store';
 import { useCompanyStore } from '../../store/company.store';
 import { useAppSettingsStore } from '../../store/settings.store';
+import { useUIStore } from '../../store/ui.store';
 import {
   DEFAULT_MODULE_ROUTING,
   PaperSizeRegular,
@@ -186,6 +188,37 @@ export const PrintSettingsDesigner: React.FC = () => {
     [activeCompany, appSettings]
   );
   const [liveFirmMeta, setLiveFirmMeta] = useState<Partial<typeof baseCompanyMeta> | null>(null);
+  const setSettingsTargetTab = useUIStore((s) => s.setSettingsTargetTab);
+  const [ewayBillFeatureEnabled, setEwayBillFeatureEnabled] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadEwbFlag = () => {
+      const fn = (window as any)?.api?.getApiSettingsConfig;
+      if (typeof fn !== 'function') return;
+      void fn()
+        .then((res: any) => {
+          if (active && res?.success && res?.data?.ewayBillApi) {
+            setEwayBillFeatureEnabled(res.data.ewayBillApi.featureEnabled !== false);
+          }
+        })
+        .catch(() => {});
+    };
+    loadEwbFlag();
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.ewayBillApi && typeof detail.ewayBillApi.featureEnabled === 'boolean') {
+        setEwayBillFeatureEnabled(detail.ewayBillApi.featureEnabled);
+      } else {
+        loadEwbFlag();
+      }
+    };
+    window.addEventListener('bgs:api-settings-changed', onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('bgs:api-settings-changed', onChanged);
+    };
+  }, []);
 
   // Hydrate real company address, pincode, phone, email, and GSTIN from SQLite kb_firms for Live Settings Preview
   useEffect(() => {
@@ -463,6 +496,41 @@ export const PrintSettingsDesigner: React.FC = () => {
           <span>{successBanner}</span>
         </div>
       )}
+
+      {/* Always-visible E-Way Bill Print Capability Card */}
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+            <Truck className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-foreground">E-Way Bill Print (Form GST EWB-01)</span>
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                  ewayBillFeatureEnabled
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                    : 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-border'
+                }`}
+              >
+                {ewayBillFeatureEnabled ? 'Enabled' : 'Disabled'}
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Free Form GST EWB-01 slip printing &amp; NIC Bulk JSON export inside every Sale Invoice&apos;s Print menu. Optional BYOK Direct GSP API can be turned on separately.
+            </p>
+          </div>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setSettingsTargetTab('eway-bill' as any)}
+          className="h-8 text-xs font-semibold gap-1.5 shrink-0 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/10"
+        >
+          <span>Configure E-Way Bill Settings →</span>
+        </Button>
+      </div>
 
       {activeTab === 'routing' ? (
         <div className="max-w-3xl rounded-2xl border border-border bg-card p-5 space-y-5">

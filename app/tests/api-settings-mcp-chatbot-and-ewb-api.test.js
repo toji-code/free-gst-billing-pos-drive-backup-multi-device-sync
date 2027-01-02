@@ -97,13 +97,30 @@ test('API Vault defaults OFF, encrypts strictly outside SQLite, masks secrets & 
     const cipher = createLocalAesCipher('test-seed-1');
     const vault = new ApiVaultService({ vaultPath, cipher });
 
-    // Defaults must have BOTH modules OFF and EWB environment = sandbox
+    // Defaults must have EWB print feature ON, BOTH BYOK API modules OFF, and EWB environment = sandbox
     const def = vault.getSanitizedConfig();
     assert.equal(def.status, 'OK');
-    assert.equal(def.ewayBillApi.featureEnabled, false);
+    assert.equal(def.ewayBillApi.featureEnabled, true);
     assert.equal(def.ewayBillApi.enabled, false);
     assert.equal(def.ewayBillApi.environment, 'sandbox');
     assert.equal(def.aiChatbot.enabled, false);
+
+    // Showcase-but-locked-until-enabled UI assertions
+    const ewbViewSrc = fs.readFileSync(
+      path.join(__dirname, '..', 'src', 'features', 'settings', 'EWayBillSettingsView.tsx'),
+      'utf8'
+    );
+    const apiViewSrc = fs.readFileSync(
+      path.join(__dirname, '..', 'src', 'features', 'settings', 'ApiSettingsView.tsx'),
+      'utf8'
+    );
+    const printDesignerSrc = fs.readFileSync(
+      path.join(__dirname, '..', 'src', 'features', 'settings', 'PrintSettingsDesigner.tsx'),
+      'utf8'
+    );
+    assert.match(ewbViewSrc, /<fieldset\s+disabled=\{!/);
+    assert.match(apiViewSrc, /<fieldset\s+disabled=\{!/);
+    assert.match(printDesignerSrc, /Form GST EWB-01/);
 
     // Save real-looking secrets
     const saved = vault.saveChatbotConfig({

@@ -1320,11 +1320,21 @@ export const AccountingView: React.FC = () => {
                             className="py-2.5 px-4 text-right"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <FloatingRowMenu
-                              buttonClassName="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary"
-                              menuClassName="w-44 bg-card border border-border rounded-xl shadow-2xl py-1 text-left text-xs"
-                              iconClassName="w-4 h-4"
-                            >
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                title="Print Voucher"
+                                aria-label="Print Voucher"
+                                onClick={() => handlePrintVoucher(row)}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </button>
+                              <FloatingRowMenu
+                                buttonClassName="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary"
+                                menuClassName="w-44 bg-card border border-border rounded-xl shadow-2xl py-1 text-left text-xs"
+                                iconClassName="w-4 h-4"
+                              >
                               {(closeMenu) => (
                                 <>
                                   <button
@@ -1353,17 +1363,6 @@ export const AccountingView: React.FC = () => {
                                   >
                                     <Edit2 className="w-3.5 h-3.5 text-primary" />
                                     View / Edit Voucher
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      closeMenu();
-                                      handlePrintVoucher(row);
-                                    }}
-                                    className="w-full px-3 py-1.5 text-xs hover:bg-secondary flex items-center gap-2"
-                                  >
-                                    <Printer className="w-3.5 h-3.5 text-emerald-600" />
-                                    Print Voucher
                                   </button>
                                   <button
                                     type="button"
@@ -1413,6 +1412,7 @@ export const AccountingView: React.FC = () => {
                                 </>
                               )}
                             </FloatingRowMenu>
+                            </div>
                           </td>
                         </tr>
                       );

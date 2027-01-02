@@ -509,8 +509,58 @@ export const FixedAssetsView: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                        <RowActionMenu
-                          title="Fixed Asset Actions"
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            title="Print Asset Register Card"
+                            aria-label="Print Asset Register Card"
+                            onClick={() =>
+                              setPrintTarget({
+                                kind: 'report',
+                                report: {
+                                  title: `FIXED ASSET CARD — ${a.asset_name}`,
+                                  subtitle: `${a.category}${a.serial_number ? ` • SN: ${a.serial_number}` : ''}`,
+                                  dateRange: `Purchased ${a.purchase_date}`,
+                                  summaryCards: [
+                                    {
+                                      label: 'Purchase Cost',
+                                      value: `${getActiveCurrencySymbol()}${a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                                    },
+                                    {
+                                      label: 'Accumulated Dep.',
+                                      value: `${getActiveCurrencySymbol()}${a.accumulated_depreciation.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                                    },
+                                    {
+                                      label: 'Net Book Value',
+                                      value: `${getActiveCurrencySymbol()}${a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                                    },
+                                    { label: 'Status', value: a.status || 'ACTIVE' },
+                                  ],
+                                  columns: [
+                                    { key: 'name', label: 'Asset' },
+                                    { key: 'category', label: 'Category' },
+                                    { key: 'rate', label: 'Dep Rate' },
+                                    { key: 'cost', label: `Cost (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+                                    { key: 'book', label: `Book Value (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
+                                  ],
+                                  rows: [
+                                    {
+                                      name: a.asset_name,
+                                      category: a.category,
+                                      rate: `${a.depreciation_rate}% ${a.depreciation_method}`,
+                                      cost: `${getActiveCurrencySymbol()}${a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                                      book: `${getActiveCurrencySymbol()}${a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
+                                    },
+                                  ],
+                                },
+                              })
+                            }
+                            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
+                          <RowActionMenu
+                            title="Fixed Asset Actions"
                           items={[
                             {
                               id: 'depreciate',
@@ -549,51 +599,6 @@ export const FixedAssetsView: React.FC = () => {
                               onClick: () => openEditModal(a),
                             },
                             {
-                              id: 'print-card',
-                              label: 'Print Asset Register Card',
-                              icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                              onClick: () =>
-                                setPrintTarget({
-                                  kind: 'report',
-                                  report: {
-                                    title: `FIXED ASSET CARD — ${a.asset_name}`,
-                                    subtitle: `${a.category}${a.serial_number ? ` • SN: ${a.serial_number}` : ''}`,
-                                    dateRange: `Purchased ${a.purchase_date}`,
-                                    summaryCards: [
-                                      {
-                                        label: 'Purchase Cost',
-                                        value: `${getActiveCurrencySymbol()}${a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                                      },
-                                      {
-                                        label: 'Accumulated Dep.',
-                                        value: `${getActiveCurrencySymbol()}${a.accumulated_depreciation.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                                      },
-                                      {
-                                        label: 'Net Book Value',
-                                        value: `${getActiveCurrencySymbol()}${a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                                      },
-                                      { label: 'Status', value: a.status || 'ACTIVE' },
-                                    ],
-                                    columns: [
-                                      { key: 'name', label: 'Asset' },
-                                      { key: 'category', label: 'Category' },
-                                      { key: 'rate', label: 'Dep Rate' },
-                                      { key: 'cost', label: `Cost (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
-                                      { key: 'book', label: `Book Value (${getActiveCurrencySymbol()})`, align: 'right', isCurrency: true },
-                                    ],
-                                    rows: [
-                                      {
-                                        name: a.asset_name,
-                                        category: a.category,
-                                        rate: `${a.depreciation_rate}% ${a.depreciation_method}`,
-                                        cost: `${getActiveCurrencySymbol()}${a.purchase_cost.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                                        book: `${getActiveCurrencySymbol()}${a.current_value.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}`,
-                                      },
-                                    ],
-                                  },
-                                }),
-                            },
-                            {
                               id: 'wa-asset',
                               label: 'Share on WhatsApp',
                               icon: <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />,
@@ -622,6 +627,7 @@ export const FixedAssetsView: React.FC = () => {
                             },
                           ]}
                         />
+                        </div>
                       </td>
                     </tr>
                   );

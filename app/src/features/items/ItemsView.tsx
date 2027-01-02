@@ -769,6 +769,19 @@ export const ItemsView: React.FC = () => {
                         )}
                       </div>
 
+                      <button
+                        type="button"
+                        title="Print Barcode Label"
+                        aria-label="Print Barcode Label"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setBarcodeModalItem(item);
+                        }}
+                        className="p-1 rounded-md text-muted-foreground hover:text-sky-500 hover:bg-sky-500/10 transition-colors"
+                      >
+                        <Barcode className="w-3.5 h-3.5" />
+                      </button>
+
                       <RowActionMenu
                         title="Item Actions"
                         buttonClassName="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
@@ -785,12 +798,6 @@ export const ItemsView: React.FC = () => {
                             icon: <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500" />,
                             hidden: item.item_type !== 1,
                             onClick: () => openAdjustStockModal(item),
-                          },
-                          {
-                            id: 'print-barcode',
-                            label: 'Print Barcode Label',
-                            icon: <Barcode className="w-3.5 h-3.5 text-sky-500" />,
-                            onClick: () => setBarcodeModalItem(item),
                           },
                           {
                             id: 'view-ledger',

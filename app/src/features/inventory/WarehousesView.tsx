@@ -1227,24 +1227,29 @@ export const WarehousesView: React.FC = () => {
                             </td>
                             <td className="py-2.5 px-4 text-muted-foreground truncate max-w-[200px]">{t.notes || '—'}</td>
                             <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                              <RowActionMenu
-                                title="Transfer Challan Actions"
-                                items={[
-                                  {
-                                    id: 'print-challan',
-                                    label: 'Print Transfer Challan',
-                                    icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                                    onClick: () => openTransferChallanPrint(t.transfer_id),
-                                  },
-                                  {
-                                    id: 'wa-challan',
-                                    label: 'Share Challan on WhatsApp',
-                                    icon: <MessageSquare className="w-3.5 h-3.5 text-emerald-500" />,
-                                    variant: 'success',
-                                    onClick: () => void handleShareTransferChallanWhatsApp(t.transfer_id),
-                                  },
-                                ]}
-                              />
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  title="Print Transfer Challan"
+                                  aria-label="Print Transfer Challan"
+                                  onClick={() => openTransferChallanPrint(t.transfer_id)}
+                                  className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                </button>
+                                <RowActionMenu
+                                  title="Transfer Challan Actions"
+                                  items={[
+                                    {
+                                      id: 'wa-challan',
+                                      label: 'Share Challan on WhatsApp',
+                                      icon: <MessageSquare className="w-3.5 h-3.5 text-emerald-500" />,
+                                      variant: 'success',
+                                      onClick: () => void handleShareTransferChallanWhatsApp(t.transfer_id),
+                                    },
+                                  ]}
+                                />
+                              </div>
                             </td>
                           </tr>
                         ))

@@ -288,6 +288,17 @@ export const ApiSettingsView: React.FC = () => {
             />
           </div>
 
+          {!chatEnabled && (
+            <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/8 px-3.5 py-2.5 text-xs text-indigo-800 dark:text-indigo-200 flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>Chatbot is OFF — Turn ON the toggle above to add your API key and enable the AI Assistant.</span>
+            </div>
+          )}
+
+          <fieldset
+            disabled={!chatEnabled || vaultStatus === 'VAULT_LOCKED'}
+            className={`space-y-4 transition-opacity ${!chatEnabled ? 'opacity-60 select-none' : ''}`}
+          >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-border">
             <div>
               <label className="block text-[11px] font-semibold text-foreground mb-1">Provider</label>
@@ -406,7 +417,7 @@ export const ApiSettingsView: React.FC = () => {
               <Button
                 type="button"
                 size="sm"
-                disabled={chatBusy || vaultStatus === 'VAULT_LOCKED'}
+                disabled={chatBusy || !chatEnabled || vaultStatus === 'VAULT_LOCKED'}
                 onClick={() => void handleSaveChatbot()}
                 className="gap-1.5 text-xs"
               >
@@ -415,6 +426,7 @@ export const ApiSettingsView: React.FC = () => {
               </Button>
             </div>
           </div>
+          </fieldset>
         </CardContent>
       </Card>
 

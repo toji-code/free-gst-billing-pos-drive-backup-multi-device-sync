@@ -576,6 +576,25 @@ export const PartiesView: React.FC = () => {
                         </span>
                       </div>
 
+                      <button
+                        type="button"
+                        title="Print Statement"
+                        aria-label="Print Statement"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          selectParty(party);
+                          if (party.name_id && window.api?.getPartyStatement) {
+                            const res = await window.api.getPartyStatement({ partyId: party.name_id });
+                            if (res.success && res.data) {
+                              openPartyStatementPrint(party, res.data.transactions || []);
+                            }
+                          }
+                        }}
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
+
                       <RowActionMenu
                         title="Party Actions"
                         buttonClassName="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
@@ -619,20 +638,6 @@ export const PartiesView: React.FC = () => {
                               setCurrentRoute(
                                 party.name_type === 2 || isPayable ? 'purchase-payment-out' : 'sales-payment-in'
                               );
-                            },
-                          },
-                          {
-                            id: 'print-stmt',
-                            label: 'Print Statement',
-                            icon: <Printer className="w-3.5 h-3.5 text-slate-500" />,
-                            onClick: async () => {
-                              selectParty(party);
-                              if (party.name_id && window.api?.getPartyStatement) {
-                                const res = await window.api.getPartyStatement({ partyId: party.name_id });
-                                if (res.success && res.data) {
-                                  openPartyStatementPrint(party, res.data.transactions || []);
-                                }
-                              }
                             },
                           },
                           {
