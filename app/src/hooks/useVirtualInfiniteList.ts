@@ -260,10 +260,10 @@ export function useVirtualInfiniteList<T>({
     }
   }, [containerRef, resetKey]);
 
-  // Clamp scrollTop when list shrinks below current scroll offset (prevents blank viewport)
+  // Clamp scrollTop cleanly to maxScroll (NEVER reset to 0!) with 1px DPI subpixel tolerance
   useEffect(() => {
     const maxScroll = Math.max(0, totalHeight - containerHeight);
-    if (scrollTop > maxScroll) {
+    if (scrollTop > maxScroll + 1) {
       const el = containerRef.current;
       if (el) el.scrollTop = maxScroll;
       setScrollTop(maxScroll);
@@ -293,14 +293,14 @@ export function useVirtualInfiniteList<T>({
     return out;
   }, [endIndex, items, startIndex]);
 
-  // Post-render continuation check: if user is still near bottom after Page 2 arrives (or short viewport), auto-fetch Page 3+
+  // Post-render continuation check: strictly no-op when hasMore is false or no onLoadMore provided
   useEffect(() => {
-    if (!hasMore || isLoadingMore || totalCount === 0) return;
+    if (!hasMore || !onLoadMore || isLoadingMore || totalCount === 0) return;
     const el = containerRef.current;
     const ch = el && el.clientHeight > 0 ? el.clientHeight : containerHeight;
     const st = el ? el.scrollTop : scrollTop;
     maybePrefetch(el, st, ch);
-  }, [activeIndex, boundEl, containerHeight, containerRef, endIndex, hasMore, isLoadingMore, maybePrefetch, scrollTop, totalCount]);
+  }, [activeIndex, boundEl, containerHeight, containerRef, endIndex, hasMore, isLoadingMore, maybePrefetch, onLoadMore, scrollTop, totalCount]);
 
   const scrollToIndex = useCallback(
     (index: number, align: 'nearest' | 'start' | 'center' = 'nearest') => {

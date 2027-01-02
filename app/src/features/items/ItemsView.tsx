@@ -300,7 +300,7 @@ export const ItemsView: React.FC = () => {
   const isUnfilteredCatalog = !storeFilter && (!filter.type || filter.type === 0) && !filter.low_stock;
   const pagedItemsQuery = useSeamlessPagedQuery<Item>({
     query: searchInput,
-    pageSize: 80,
+    pageSize: 50000,
     debounceMs: 90,
     enabled: hasPagedItemsApi && isUnfilteredCatalog,
     cacheScope: 'items',
@@ -364,7 +364,7 @@ export const ItemsView: React.FC = () => {
     onScroll: onItemsVirtualScroll,
   } = useVirtualInfiniteList<Item>({
     items: displayItems,
-    rowHeight: 68,
+    rowHeight: 76,
     containerRef: itemsListScrollRef,
     overscan: 10,
     resetKey: `${searchInput}:${filter.category_id || 0}:${filter.type || 0}:${storeFilter}:${filter.low_stock ? 1 : 0}`,
@@ -429,12 +429,12 @@ export const ItemsView: React.FC = () => {
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % displayItems.length;
+      const nextIdx = currentIdx < 0 ? 0 : Math.min(displayItems.length - 1, currentIdx + 1);
       selectItem(displayItems[nextIdx]);
       itemRowRefs.current[nextIdx]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      const prevIdx = currentIdx <= 0 ? displayItems.length - 1 : currentIdx - 1;
+      const prevIdx = currentIdx < 0 ? 0 : Math.max(0, currentIdx - 1);
       selectItem(displayItems[prevIdx]);
       itemRowRefs.current[prevIdx]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
@@ -805,7 +805,7 @@ export const ItemsView: React.FC = () => {
                   return (
                     <div
                       key={itemId}
-                      style={{ height: '68px' }}
+                      style={{ height: '76px', boxSizing: 'border-box' }}
                       ref={(el) => {
                         itemRowRefs.current[iIdx] = el;
                       }}
@@ -921,20 +921,11 @@ export const ItemsView: React.FC = () => {
                 </div>
               </div>
             )}
-            {pagedItemsQuery.isLoadingMore && (
-              <div className="py-2 text-center text-[11px] text-primary font-medium border-t border-border/50 bg-secondary/20">
-                Loading more items...
-              </div>
-            )}
           </div>
           {displayItems.length > 0 && (
             <div className="shrink-0 px-3 py-1.5 border-t border-border/70 bg-secondary/30 flex items-center justify-between text-[10.5px] text-muted-foreground tabular-nums">
-              <span>Showing {displayItems.length.toLocaleString()} of {displayItemsTotal.toLocaleString()}</span>
-              {hasPagedItemsApi && isUnfilteredCatalog && pagedItemsQuery.hasMore ? (
-                <span className="text-primary">Scroll for more</span>
-              ) : (
-                <span>All loaded</span>
-              )}
+              <span>{displayItemsTotal.toLocaleString()} {searchInput.trim() ? 'matching items' : 'items'}</span>
+              <span>All loaded</span>
             </div>
           )}
         </div>

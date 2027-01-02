@@ -291,10 +291,23 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
   assert.equal(billingPrimSrc.includes('useSeamlessPagedQuery'), true);
   assert.equal(billingPrimSrc.includes('onLoadMore: pagedParties.loadNextPage'), true);
   assert.equal(billingPrimSrc.includes('onScroll={onScroll}'), true);
+  assert.equal(billingPrimSrc.includes('pageSize: 50000'), true);
+  assert.equal(billingPrimSrc.includes('portalElRef.current.contains(ev.target)'), true);
+  assert.equal(itemDrop.includes('pageSize: 50000'), true);
+  assert.equal(itemDrop.includes('portalElRef.current.contains(ev.target)'), true);
+  assert.equal(partyDrop.includes('pageSize: 50000'), true);
+  assert.equal(partyDrop.includes('menuRef.current.contains(ev.target)'), true);
+
   assert.equal(itemsViewSrc.includes('flex-1 min-h-0'), true);
   assert.equal(itemsViewSrc.includes('onScroll={onItemsVirtualScroll}'), true);
+  assert.equal(itemsViewSrc.includes('pageSize: 50000'), true);
+  assert.equal(itemsViewSrc.includes('Scroll for more'), false);
   assert.equal(partiesViewSrc.includes('flex-1 min-h-0'), true);
   assert.equal(partiesViewSrc.includes('onScroll={onPartiesVirtualScroll}'), true);
+  assert.equal(partiesViewSrc.includes('pageSize: 50000'), true);
+  assert.equal(partiesViewSrc.includes('Scroll for more'), false);
+  assert.equal(cashViewSrc.includes('limit: 50000'), true);
+  assert.equal(bankViewSrc.includes('limit: 50000'), true);
   assert.equal(cashViewSrc.includes('hasMore={Boolean(isCashStatementLoaded && accountStatement.hasMore)}'), true);
   assert.equal(cashViewSrc.includes('append: true'), true);
   assert.equal(allTxnSrc.includes('filteredRows.slice(0, 500)'), false);
@@ -302,6 +315,95 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
   assert.equal(bankViewSrc.includes('flex-1 min-h-0 overflow-y-auto'), true);
   assert.equal(whViewSrc.includes('flex-1 min-h-0 overflow-y-auto'), true);
   assert.equal(searchIpcSrc.includes('params?.callerId'), true);
+
+  // Loop-to-top clamp + non-wrapping keyboard nav regressions
+  assert.equal(virtHookSrc.includes('scrollTop > maxScroll + 1'), true);
+  assert.equal(/if\s*\(\s*scrollTop\s*>\s*maxScroll[\s\S]{0,120}\.scrollTop\s*=\s*0/.test(virtHookSrc), false);
+  assert.equal(kbNavSrc.includes('loop = false'), true);
+  assert.equal(/%\s*displayItems\.length/.test(itemsViewSrc), false);
+  assert.equal(/%\s*displayParties\.length/.test(partiesViewSrc), false);
+  assert.equal(/%\s*matching\.length/.test(saleFormSrc), false);
+  assert.equal(/%\s*matching\.length/.test(purchaseFormSrc), false);
+  assert.equal(/%\s*totalOptions/.test(saleFormSrc), false);
+  assert.equal(/%\s*filteredPartiesLocal\.length/.test(purchaseFormSrc), false);
+});
+
+test('Behavioral Test C: single-call full compact load benchmark (10k items, 5k parties incl. Cash Sale & Expense exclusion)', () => {
+  const Database = require('better-sqlite3');
+  const os = require('os');
+  const { SearchService } = require('../dist-electron/electron/services/search.service');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgs-single-load-'));
+  const dbPath = path.join(dir, 'single.db');
+  const db = new Database(dbPath);
+  try {
+    db.exec(`
+      CREATE TABLE kb_items (
+        item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_name TEXT NOT NULL,
+        item_code TEXT,
+        item_hsn_sac_code TEXT,
+        item_mrp REAL DEFAULT 0,
+        item_sale_unit_price REAL DEFAULT 0,
+        item_purchase_unit_price REAL DEFAULT 0,
+        item_stock_quantity REAL DEFAULT 0,
+        item_is_active INTEGER DEFAULT 1
+      );
+      CREATE TABLE kb_names (
+        name_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        full_name TEXT NOT NULL,
+        phone_number TEXT,
+        email TEXT,
+        name_gstin_number TEXT,
+        amount REAL DEFAULT 0,
+        name_type INTEGER DEFAULT 1,
+        name_is_active INTEGER DEFAULT 1
+      );
+      CREATE INDEX idx_items_name ON kb_items(LOWER(item_name), item_id);
+      CREATE INDEX idx_names_name ON kb_names(LOWER(full_name), name_id);
+    `);
+
+    const insItem = db.prepare('INSERT INTO kb_items (item_name, item_code) VALUES (?, ?)');
+    const insParty = db.prepare('INSERT INTO kb_names (full_name, phone_number, name_type, name_is_active) VALUES (?, ?, ?, ?)');
+    const seed = db.transaction(() => {
+      for (let i = 1; i <= 10000; i++) {
+        const pad = String(i).padStart(5, '0');
+        insItem.run(`Product ${pad}`, `BAR${pad}`);
+      }
+      for (let i = 1; i <= 4999; i++) {
+        const pad = String(i).padStart(4, '0');
+        insParty.run(`Customer ${pad}`, `980000${pad}`, 1, 1);
+      }
+      insParty.run('Expense Head Fuel', '', 4, 1); // excluded (name_type = 4)
+      insParty.run('Cash Sale', '', 1, 1); // excluded (exact match parity with party.repo.ts)
+    });
+    seed();
+
+    const t0 = performance.now();
+    const itemsRes = SearchService.searchItemsPaged(db, { query: '', limit: 50000, offset: 0 });
+    const itemsMs = performance.now() - t0;
+    assert.equal(itemsRes.items.length, 10000);
+    assert.equal(itemsRes.totalCount, 10000);
+    assert.equal(itemsRes.hasMore, false);
+    assert.equal(new Set(itemsRes.items.map((x) => x.id)).size, 10000);
+
+    const t1 = performance.now();
+    const partiesRes = SearchService.searchPartiesPaged(db, { query: '', limit: 50000, offset: 0 });
+    const partiesMs = performance.now() - t1;
+    assert.equal(partiesRes.items.length, 4999);
+    assert.equal(partiesRes.totalCount, 4999);
+    assert.equal(partiesRes.hasMore, false);
+    assert.equal(partiesRes.items.some((p) => p.type === 4), false);
+    assert.equal(partiesRes.items.some((p) => p.name.toLowerCase() === 'cash sale'), false);
+
+    console.log(
+      `[SingleCompactLoad] 10,000 items in ${itemsMs.toFixed(1)}ms | 4,999 parties (excl. Cash Sale & type=4) in ${partiesMs.toFixed(1)}ms | hasMore=false`
+    );
+    assert.equal(itemsMs < 500, true, `Items single load too slow: ${itemsMs}ms`);
+    assert.equal(partiesMs < 500, true, `Parties single load too slow: ${partiesMs}ms`);
+  } finally {
+    try { db.close(); } catch { /* ignore */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('Behavioral Test A: real multi-page SQLite loop (offset 0 -> 80 -> 160 -> 240 -> end) for items & parties', () => {

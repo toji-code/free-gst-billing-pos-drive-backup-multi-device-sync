@@ -183,7 +183,7 @@ export const PartiesView: React.FC = () => {
   const isUnfilteredParties = balanceFilter === 'all' && (!filter.type || filter.type === 0);
   const pagedPartiesQuery = useSeamlessPagedQuery<Party>({
     query: searchInput,
-    pageSize: 80,
+    pageSize: 50000,
     debounceMs: 90,
     enabled: hasPagedPartiesApi && isUnfilteredParties,
     cacheScope: 'parties',
@@ -300,13 +300,12 @@ export const PartiesView: React.FC = () => {
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % displayParties.length;
+      const nextIdx = currentIdx < 0 ? 0 : Math.min(displayParties.length - 1, currentIdx + 1);
       selectParty(displayParties[nextIdx]);
       partyRowRefs.current[nextIdx]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      const prevIdx =
-        currentIdx <= 0 ? displayParties.length - 1 : currentIdx - 1;
+      const prevIdx = currentIdx < 0 ? 0 : Math.max(0, currentIdx - 1);
       selectParty(displayParties[prevIdx]);
       partyRowRefs.current[prevIdx]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
@@ -601,7 +600,7 @@ export const PartiesView: React.FC = () => {
                   return (
                     <div
                       key={party.name_id}
-                      style={{ height: '68px' }}
+                      style={{ height: '68px', boxSizing: 'border-box' }}
                       ref={(el) => {
                         partyRowRefs.current[pIdx] = el;
                       }}
@@ -740,26 +739,17 @@ export const PartiesView: React.FC = () => {
                 </div>
               </div>
             )}
-            {pagedPartiesQuery.isLoadingMore && (
-              <div className="py-2 text-center text-[11px] text-primary font-medium border-t border-border/50 bg-secondary/20">
-                Loading more parties...
-              </div>
-            )}
           </div>
           {displayParties.length > 0 && (
             <div className="shrink-0 px-3 py-1.5 border-t border-border/70 bg-secondary/30 flex items-center justify-between text-[10.5px] text-muted-foreground tabular-nums">
               <span>
-                Showing {displayParties.length.toLocaleString()} of{' '}
                 {(hasPagedPartiesApi && isUnfilteredParties && pagedPartiesQuery.totalCount > 0
                   ? pagedPartiesQuery.totalCount
                   : displayParties.length
-                ).toLocaleString()}
+                ).toLocaleString()}{' '}
+                {searchInput.trim() ? 'matching parties' : 'parties'}
               </span>
-              {hasPagedPartiesApi && isUnfilteredParties && pagedPartiesQuery.hasMore ? (
-                <span className="text-primary">Scroll for more</span>
-              ) : (
-                <span>All loaded</span>
-              )}
+              <span>All loaded</span>
             </div>
           )}
         </div>
@@ -1093,6 +1083,7 @@ export const PartiesView: React.FC = () => {
                             return (
                               <tr
                                 key={tx.txn_id ? `${tx.txn_id}-${idx}` : idx}
+                                style={{ height: '42px', boxSizing: 'border-box' }}
                                 data-row-id={tx.txn_id || undefined}
                                 onClick={() => isClickable && handleOpenLedgerTransaction(tx)}
                                 className={`transition-colors ${isClickable

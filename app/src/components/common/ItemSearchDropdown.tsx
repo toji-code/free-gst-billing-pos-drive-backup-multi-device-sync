@@ -128,6 +128,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
 }) => {
   useActiveCurrencySymbol();
   const markerRef = useRef<HTMLSpanElement>(null);
+  const portalElRef = useRef<HTMLDivElement>(null);
   const [coords, setCoords] = useState<FixedDropdownCoords | null>(null);
 
   const updateCoords = useCallback(() => {
@@ -139,12 +140,20 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
       ? Math.round(rightBoundaryRef.current.getBoundingClientRect().right - left)
       : Math.round(Math.min(Math.max(760, window.innerWidth * 0.56), window.innerWidth - left - 16));
     const desiredWidth = Math.max(640, Math.min(targetWidth, window.innerWidth - left - 8));
-    setCoords(
-      computeFixedDropdownCoords(
-        rect,
-        { width: window.innerWidth, height: window.innerHeight },
-        { desiredWidth, maxHeight: MAX_HEIGHT_PX, footerClearance: 68 }
-      )
+    const next = computeFixedDropdownCoords(
+      rect,
+      { width: window.innerWidth, height: window.innerHeight },
+      { desiredWidth, maxHeight: MAX_HEIGHT_PX, footerClearance: 68 }
+    );
+    setCoords((prev) =>
+      prev &&
+      prev.left === next.left &&
+      prev.width === next.width &&
+      prev.top === next.top &&
+      prev.bottom === next.bottom &&
+      prev.maxHeight === next.maxHeight
+        ? prev
+        : next
     );
   }, [anchorRef, rightBoundaryRef]);
 
@@ -153,19 +162,23 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
   }, [updateCoords, query]);
 
   useEffect(() => {
-    const onScrollOrResize = () => updateCoords();
-    window.addEventListener('resize', onScrollOrResize, { passive: true });
-    window.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
+    const onResize = () => updateCoords();
+    const onExternalScroll = (ev: Event) => {
+      if (portalElRef.current && ev.target instanceof Node && portalElRef.current.contains(ev.target)) return;
+      updateCoords();
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('scroll', onExternalScroll, { capture: true, passive: true });
     return () => {
-      window.removeEventListener('resize', onScrollOrResize);
-      window.removeEventListener('scroll', onScrollOrResize, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onExternalScroll, { capture: true } as EventListenerOptions);
     };
   }, [updateCoords]);
 
   const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchItemsPaged === 'function';
   const pagedQuery = useSeamlessPagedQuery<Item>({
     query,
-    pageSize: 80,
+    pageSize: 50000,
     debounceMs: 90,
     enabled: hasPagedApi,
     cacheScope: 'items',
@@ -244,6 +257,7 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
     coords && typeof document !== 'undefined'
       ? createPortal(
           <div
+            ref={portalElRef}
             data-testid="item-search-dropdown-portal"
             className="fixed z-[9999] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.14)] overflow-hidden flex flex-col"
             style={{
@@ -462,11 +476,8 @@ export const ItemSearchDropdown: React.FC<ItemSearchDropdownProps> = ({
             {/* Pinned Footer Strip (h-34px) */}
             <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between gap-3 text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
               <span>
-                Showing {filtered.length.toLocaleString()} of {totalDisplayCount.toLocaleString()} items • Press ↑↓ to navigate, Enter to select
+                {totalDisplayCount.toLocaleString()} {trimmedQuery ? 'matching items' : 'items'} • Press ↑↓ to navigate, Enter to select
               </span>
-              {pagedQuery.isLoadingMore && (
-                <span className="text-[#2563EB] font-medium shrink-0">Loading more...</span>
-              )}
             </div>
           </div>,
           document.body

@@ -30,8 +30,11 @@ export function useKeyboardNavigation(): void {
           const idx = active ? items.indexOf(active) : -1;
           if (items.length > 0 && idx >= 0) {
             e.preventDefault();
-            const nextIdx = e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length;
-            items[nextIdx].focus();
+            const nextIdx =
+              e.key === 'ArrowDown'
+                ? Math.min(items.length - 1, idx + 1)
+                : Math.max(0, idx - 1);
+            if (nextIdx !== idx) items[nextIdx].focus();
           }
           return;
         }

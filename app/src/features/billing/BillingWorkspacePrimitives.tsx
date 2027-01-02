@@ -384,17 +384,26 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
   anchorRef,
 }) => {
   const markerRef = useRef<HTMLSpanElement>(null);
+  const portalElRef = useRef<HTMLDivElement>(null);
   const [coords, setCoords] = useState<FixedDropdownCoords | null>(null);
 
   const updateCoords = useCallback(() => {
     const el = anchorRef?.current || markerRef.current?.parentElement;
     if (!el) return;
-    setCoords(
-      computeFixedDropdownCoords(
-        el.getBoundingClientRect(),
-        { width: window.innerWidth, height: window.innerHeight },
-        { desiredWidth: 390, maxHeight: 310, footerClearance: 68 }
-      )
+    const next = computeFixedDropdownCoords(
+      el.getBoundingClientRect(),
+      { width: window.innerWidth, height: window.innerHeight },
+      { desiredWidth: 390, maxHeight: 310, footerClearance: 68 }
+    );
+    setCoords((prev) =>
+      prev &&
+      prev.left === next.left &&
+      prev.width === next.width &&
+      prev.top === next.top &&
+      prev.bottom === next.bottom &&
+      prev.maxHeight === next.maxHeight
+        ? prev
+        : next
     );
   }, [anchorRef]);
 
@@ -403,19 +412,23 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
   }, [updateCoords, query]);
 
   useEffect(() => {
-    const onReposition = () => updateCoords();
-    window.addEventListener('resize', onReposition, { passive: true });
-    window.addEventListener('scroll', onReposition, { capture: true, passive: true });
+    const onResize = () => updateCoords();
+    const onExternalScroll = (ev: Event) => {
+      if (portalElRef.current && ev.target instanceof Node && portalElRef.current.contains(ev.target)) return;
+      updateCoords();
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('scroll', onExternalScroll, { capture: true, passive: true });
     return () => {
-      window.removeEventListener('resize', onReposition);
-      window.removeEventListener('scroll', onReposition, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onExternalScroll, { capture: true } as EventListenerOptions);
     };
   }, [updateCoords]);
 
   const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchPartiesPaged === 'function';
   const pagedParties = useSeamlessPagedQuery<Party>({
     query,
-    pageSize: 80,
+    pageSize: 50000,
     debounceMs: 80,
     enabled: hasPagedApi,
     cacheScope: 'parties',
@@ -499,6 +512,7 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
     coords && typeof document !== 'undefined'
       ? createPortal(
           <div
+            ref={portalElRef}
             data-testid="billing-party-dropdown-portal"
             className="fixed z-[9999] bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.14)] overflow-hidden flex flex-col"
             style={{
@@ -620,10 +634,7 @@ export const BillingPartyDropdown: React.FC<BillingPartyDropdownProps> = ({
             </div>
 
             <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
-              <span>Showing {rows.length.toLocaleString()} of {totalCount.toLocaleString()} parties • ↑↓ Enter</span>
-              {pagedParties.isLoadingMore && (
-                <span className="text-[#2563EB] font-medium shrink-0">Loading more...</span>
-              )}
+              <span>{totalCount.toLocaleString()} {query.trim() ? 'matching parties' : 'parties'} • Press ↑↓ to navigate, Enter to select</span>
             </div>
           </div>,
           document.body

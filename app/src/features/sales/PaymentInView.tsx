@@ -884,11 +884,9 @@ export const PaymentInView: React.FC = () => {
             )}
           </table>
         </div>
-        {(receipts.length > visibleCount || totalReceiptsCount > receipts.length) && (
-          <div className="px-4 py-2 border-t border-border bg-secondary/20 flex items-center justify-between text-[11px] text-muted-foreground">
-            <span className="tabular-nums">
-              Showing {Math.min(visibleCount, receipts.length).toLocaleString()} of {Math.max(totalReceiptsCount, receipts.length).toLocaleString()} receipts — auto-loads as you scroll
-            </span>
+        {receipts.length > 0 && (
+          <div className="px-4 py-1.5 text-center text-[10.5px] text-muted-foreground/80 border-t border-border/40 tabular-nums">
+            All {receipts.length.toLocaleString()} receipts loaded
           </div>
         )}
       </div>

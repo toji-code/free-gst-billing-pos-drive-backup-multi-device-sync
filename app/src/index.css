@@ -144,20 +144,32 @@ tbody tr.cursor-pointer:hover {
   background-color: #1E293B !important;
 }
 
-/* Custom scrollbars */
+/* Crisp, easily grabbable 8px scrollbars for true position feedback */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #F8FAFC;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted-foreground) / 0.2);
-  border-radius: 3px;
+  background: #CBD5E1;
+  border-radius: 9999px;
+  border: 1.5px solid #F8FAFC;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.4);
+  background: #94A3B8;
+}
+.dark ::-webkit-scrollbar-track {
+  background: #0F172A;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-color: #0F172A;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
 }
 
 /* Eliminate duplicate/old browser webkit calendar icon */

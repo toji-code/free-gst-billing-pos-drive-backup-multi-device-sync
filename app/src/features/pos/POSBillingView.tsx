@@ -429,12 +429,12 @@ export const POSBillingView: React.FC = () => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!showItemDropdown) setShowItemDropdown(true);
-      if (filteredItems.length > 0) setItemHighlightIdx((p) => (p + 1) % filteredItems.length);
+      if (filteredItems.length > 0) setItemHighlightIdx((p) => Math.min(filteredItems.length - 1, p + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!showItemDropdown) setShowItemDropdown(true);
       if (filteredItems.length > 0) {
-        setItemHighlightIdx((p) => (p - 1 + filteredItems.length) % filteredItems.length);
+        setItemHighlightIdx((p) => Math.max(0, p - 1));
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();

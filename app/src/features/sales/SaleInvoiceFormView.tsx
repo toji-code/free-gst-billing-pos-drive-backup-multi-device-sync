@@ -1226,11 +1226,11 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!isPartyDropdownOpen) setIsPartyDropdownOpen(true);
-      setPartyHighlightIdx((prev) => (prev + 1) % totalOptions);
+      setPartyHighlightIdx((prev) => Math.min(totalOptions - 1, prev + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!isPartyDropdownOpen) setIsPartyDropdownOpen(true);
-      setPartyHighlightIdx((prev) => (prev - 1 + totalOptions) % totalOptions);
+      setPartyHighlightIdx((prev) => Math.max(0, prev - 1));
     } else if (e.key === 'Enter') {
       if (isPartyDropdownOpen) {
         e.preventDefault();
@@ -1251,7 +1251,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
         setActiveItemDropdownIdx(idx);
         setItemHighlightIdx(0);
       } else if (matching.length > 0) {
-        setItemHighlightIdx((prev) => (prev + 1) % matching.length);
+        setItemHighlightIdx((prev) => Math.min(matching.length - 1, prev + 1));
       }
       hasItemArrowNavRef.current = true;
       return;
@@ -1262,7 +1262,7 @@ export const SaleInvoiceFormView: React.FC<SaleInvoiceFormViewProps> = ({
         setActiveItemDropdownIdx(idx);
         setItemHighlightIdx(Math.max(0, matching.length - 1));
       } else if (matching.length > 0) {
-        setItemHighlightIdx((prev) => (prev - 1 + matching.length) % matching.length);
+        setItemHighlightIdx((prev) => Math.max(0, prev - 1));
       }
       hasItemArrowNavRef.current = true;
       return;

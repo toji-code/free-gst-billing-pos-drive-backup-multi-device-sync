@@ -133,13 +133,13 @@ export const CashInHandView: React.FC = () => {
     setVisibleCashCount(100);
     loadAccounts();
     loadCashSummary({ startDate, endDate });
-    loadAccountStatement(1, { startDate, endDate });
+    loadAccountStatement(1, { startDate, endDate, limit: 50000 });
   }, [loadAccounts, loadCashSummary, loadAccountStatement, startDate, endDate]);
 
   useEffect(() => {
     const onChanged = () => {
       loadCashSummary({ startDate, endDate });
-      loadAccountStatement(1, { startDate, endDate });
+      loadAccountStatement(1, { startDate, endDate, limit: 50000 });
     };
     window.addEventListener('bgs:data-changed', onChanged);
     return () => window.removeEventListener('bgs:data-changed', onChanged);
@@ -826,7 +826,7 @@ export const CashInHandView: React.FC = () => {
                   void loadAccountStatement(1, {
                     startDate,
                     endDate,
-                    limit: 200,
+                    limit: 50000,
                     offset: accountStatement.entries.length,
                     append: true,
                   }).finally(() => setLoadingMore(false));
@@ -904,18 +904,11 @@ export const CashInHandView: React.FC = () => {
             )}
           </table>
         </div>
-        {isCashStatementLoaded && accountStatement.hasMore ? (
-          <div className="px-4 py-2 border-t border-border bg-secondary/10 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-            <span>
-              Loaded {accountStatement.entries.length.toLocaleString()} entries — auto-loads more as you scroll
-            </span>
-            {loadingMore && <span className="text-primary font-medium">Loading more...</span>}
-          </div>
-        ) : sortedItems.length > 0 ? (
+        {sortedItems.length > 0 && (
           <div className="px-4 py-1.5 text-center text-[10.5px] text-muted-foreground/80 border-t border-border/40 tabular-nums">
             All {sortedItems.length.toLocaleString()} entries loaded
           </div>
-        ) : null}
+        )}
       </div>
 
       {/* ADJUST CASH MODAL */}

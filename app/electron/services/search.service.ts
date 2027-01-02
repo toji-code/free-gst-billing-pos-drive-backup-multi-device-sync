@@ -696,7 +696,7 @@ export class SearchService {
     params: { query?: string; offset?: number; limit?: number; inStockOnly?: boolean; categoryId?: number }
   ): PagedSearchEnvelope<SearchItemResult> {
     const raw = String(params.query || '').trim();
-    const limit = Math.max(1, Math.min(200, Number(params.limit || 80)));
+    const limit = Math.max(1, Math.min(50000, Number(params.limit || 80)));
     const offset = Math.max(0, Number(params.offset || 0));
 
     const hasMrp = tableHasColumn(db, 'kb_items', 'item_mrp');
@@ -876,7 +876,7 @@ export class SearchService {
     params: { query?: string; offset?: number; limit?: number }
   ): PagedSearchEnvelope<SearchPartyResult> {
     const raw = String(params.query || '').trim();
-    const limit = Math.max(1, Math.min(200, Number(params.limit || 80)));
+    const limit = Math.max(1, Math.min(50000, Number(params.limit || 80)));
     const offset = Math.max(0, Number(params.offset || 0));
 
     const hasActive = tableHasColumn(db, 'kb_names', 'name_is_active');
@@ -885,8 +885,9 @@ export class SearchService {
     const hasType = tableHasColumn(db, 'kb_names', 'name_type');
 
     const whereParts: string[] = [];
-    if (hasActive) whereParts.push('COALESCE(n.name_is_active, 1) != 0');
+    if (hasActive) whereParts.push('COALESCE(n.name_is_active, 1) = 1');
     if (hasType) whereParts.push('COALESCE(n.name_type, 1) != 4');
+    whereParts.push("LOWER(TRIM(COALESCE(n.full_name, ''))) != 'cash sale'");
     const baseWhere = whereParts.length ? whereParts.join(' AND ') : '1=1';
 
     const gstExpr = hasGstin ? "COALESCE(n.name_gstin_number, '')" : "''";
@@ -974,7 +975,7 @@ export class SearchService {
     params: { query?: string; txnTypes?: number[]; offset?: number; limit?: number }
   ): PagedSearchEnvelope<SearchTxnResult> {
     const raw = String(params.query || '').trim();
-    const limit = Math.max(1, Math.min(200, Number(params.limit || 80)));
+    const limit = Math.max(1, Math.min(50000, Number(params.limit || 80)));
     const offset = Math.max(0, Number(params.offset || 0));
     const hasDeleted = tableHasColumn(db, 'kb_transactions', 'is_deleted');
     const totalExpr = SQL_TXN_TOTAL('t');

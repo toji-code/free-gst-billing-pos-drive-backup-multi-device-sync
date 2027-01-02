@@ -305,12 +305,10 @@ export const ModernSelect: React.FC<ModernSelectProps> = ({
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setHighlightedIdx((prev) => (visibleOptions.length > 0 ? (prev + 1) % visibleOptions.length : 0));
+      setHighlightedIdx((prev) => (visibleOptions.length > 0 ? Math.min(visibleOptions.length - 1, prev + 1) : 0));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setHighlightedIdx((prev) =>
-        visibleOptions.length > 0 ? (prev - 1 + visibleOptions.length) % visibleOptions.length : 0
-      );
+      setHighlightedIdx((prev) => (visibleOptions.length > 0 ? Math.max(0, prev - 1) : 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const picked = visibleOptions[highlightedIdx];

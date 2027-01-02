@@ -158,7 +158,7 @@ export const SalesListView: React.FC = () => {
   const hasPagedTxnApi = typeof window !== 'undefined' && typeof window.api?.searchTransactionsPaged === 'function';
   const pagedSalesSearch = useSeamlessPagedQuery<{ id: number }>({
     query: searchInput,
-    pageSize: 100,
+    pageSize: 50000,
     debounceMs: 90,
     enabled: hasPagedTxnApi && searchInput.trim().length > 0,
     cacheScope: 'transactions',
@@ -1368,17 +1368,11 @@ export const SalesListView: React.FC = () => {
             )}
           </table>
         </div>
-        {sortedAndFilteredTxns.length > visibleCount ? (
-          <div className="px-4 py-2 border-t border-border bg-secondary/20 flex items-center justify-between text-[11px] text-muted-foreground">
-            <span className="tabular-nums">
-              Showing {Math.min(visibleCount, sortedAndFilteredTxns.length).toLocaleString()} of {sortedAndFilteredTxns.length.toLocaleString()} transactions — auto-loads as you scroll
-            </span>
-          </div>
-        ) : sortedAndFilteredTxns.length > 0 ? (
-          <div className="px-4 py-1.5 text-center text-[10px] text-muted-foreground/70 border-t border-border/40">
+        {sortedAndFilteredTxns.length > 0 && (
+          <div className="px-4 py-1.5 text-center text-[10.5px] text-muted-foreground/80 border-t border-border/40 tabular-nums">
             All {sortedAndFilteredTxns.length.toLocaleString()} transactions loaded
           </div>
-        ) : null}
+        )}
       </div>
 
       <InvoicePrintPreviewModal

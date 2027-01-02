@@ -49,12 +49,20 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   const updateCoords = useCallback(() => {
     if (!wrapperRef.current) return;
     const rect = wrapperRef.current.getBoundingClientRect();
-    setCoords(
-      computeFixedDropdownCoords(
-        rect,
-        { width: window.innerWidth, height: window.innerHeight },
-        { desiredWidth: Math.max(380, rect.width), maxHeight: 320, footerClearance: 68 }
-      )
+    const next = computeFixedDropdownCoords(
+      rect,
+      { width: window.innerWidth, height: window.innerHeight },
+      { desiredWidth: Math.max(380, rect.width), maxHeight: 320, footerClearance: 68 }
+    );
+    setCoords((prev) =>
+      prev &&
+      prev.left === next.left &&
+      prev.width === next.width &&
+      prev.top === next.top &&
+      prev.bottom === next.bottom &&
+      prev.maxHeight === next.maxHeight
+        ? prev
+        : next
     );
   }, []);
 
@@ -83,14 +91,18 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
         setQuery(selectedParty ? selectedParty.full_name : '');
       }
     };
-    const onScrollOrResize = () => updateCoords();
+    const onResize = () => updateCoords();
+    const onExternalScroll = (ev: Event) => {
+      if (menuRef.current && ev.target instanceof Node && menuRef.current.contains(ev.target)) return;
+      updateCoords();
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('resize', onScrollOrResize, { passive: true });
-    window.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('scroll', onExternalScroll, { capture: true, passive: true });
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('resize', onScrollOrResize);
-      window.removeEventListener('scroll', onScrollOrResize, { capture: true } as EventListenerOptions);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onExternalScroll, { capture: true } as EventListenerOptions);
     };
   }, [isOpen, selectedParty, updateCoords]);
 
@@ -98,7 +110,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchPartiesPaged === 'function';
   const pagedParties = useSeamlessPagedQuery<Party>({
     query,
-    pageSize: 80,
+    pageSize: 50000,
     debounceMs: 90,
     enabled: isOpen && hasPagedApi,
     cacheScope: 'parties',
@@ -405,11 +417,8 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
 
             <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
               <span>
-                Showing {filteredParties.length.toLocaleString()} of {totalPartiesCount.toLocaleString()} parties • ↑↓ Enter
+                {totalPartiesCount.toLocaleString()} {query.trim() ? 'matching parties' : 'parties'} • Press ↑↓ to navigate, Enter to select
               </span>
-              {pagedParties.isLoadingMore && (
-                <span className="text-[#2563EB] font-medium shrink-0">Loading more...</span>
-              )}
             </div>
           </div>,
           document.body

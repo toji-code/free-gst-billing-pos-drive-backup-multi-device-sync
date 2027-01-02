@@ -212,7 +212,7 @@ export const BankAccountsView: React.FC = () => {
         startDate,
         endDate,
         search: debouncedSearch || undefined,
-        limit: 200,
+        limit: 50000,
         offset: 0,
       });
     }
@@ -865,7 +865,7 @@ export const BankAccountsView: React.FC = () => {
                         startDate,
                         endDate,
                         search: debouncedSearch || undefined,
-                        limit: 200,
+                        limit: 50000,
                         offset: accountStatement.entries.length,
                         append: true,
                       }).finally(() => setLoadingMore(false));
@@ -959,7 +959,7 @@ export const BankAccountsView: React.FC = () => {
                             startDate,
                             endDate,
                             search: debouncedSearch || undefined,
-                            limit: 200,
+                            limit: 50000,
                             offset: accountStatement.entries.length,
                             append: true,
                           }).finally(() => setLoadingMore(false));
@@ -1102,16 +1102,16 @@ export const BankAccountsView: React.FC = () => {
                       />
                     )}
                   </table>
-                  {sortedItems.length > visibleStmtCount && (
-                    <div className="py-2 text-center text-[11px] text-muted-foreground border-t border-border bg-secondary/10">
-                      Showing {Math.min(visibleStmtCount, sortedItems.length)} of {sortedItems.length} entries — auto-loads on scroll
+                  {sortedItems.length > 0 && !(accountStatement?.account.account_id === selectedBankId && accountStatement.hasMore) && (
+                    <div className="px-4 py-1.5 text-center text-[10.5px] text-muted-foreground/80 border-t border-border/40 tabular-nums">
+                      All {sortedItems.length.toLocaleString()} entries loaded
                     </div>
                   )}
                   {accountStatement?.account.account_id === selectedBankId && accountStatement.hasMore && (
                     <div className="px-4 py-2 border-t border-border bg-secondary/20 text-[11px] text-muted-foreground tabular-nums">
                       {loadingMore
-                        ? `Loading more entries… (${accountStatement.entries.length} / ${accountStatement.totalCount ?? accountStatement.entries.length})`
-                        : `Showing ${accountStatement.entries.length} of ${accountStatement.totalCount ?? accountStatement.entries.length} entries — auto-loads as you scroll`}
+                        ? `Loading entries… (${accountStatement.entries.length} / ${accountStatement.totalCount ?? accountStatement.entries.length})`
+                        : `${accountStatement.entries.length} of ${accountStatement.totalCount ?? accountStatement.entries.length} entries loaded`}
                     </div>
                   )}
                 </div>

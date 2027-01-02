@@ -180,12 +180,10 @@ export const GlobalSearchModal: React.FC = () => {
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => (flatResults.length > 0 ? (prev + 1) % flatResults.length : 0));
+      setSelectedIndex((prev) => (flatResults.length > 0 ? Math.min(flatResults.length - 1, prev + 1) : 0));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) =>
-        flatResults.length > 0 ? (prev - 1 + flatResults.length) % flatResults.length : 0
-      );
+      setSelectedIndex((prev) => (flatResults.length > 0 ? Math.max(0, prev - 1) : 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (flatResults[selectedIndex]) handleSelect(flatResults[selectedIndex]);

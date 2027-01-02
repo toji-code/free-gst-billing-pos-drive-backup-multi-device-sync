@@ -1053,15 +1053,13 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       e.preventDefault();
       if (!isPartyDropdownOpen) setIsPartyDropdownOpen(true);
       if (filteredPartiesLocal.length > 0) {
-        setPartyHighlightIdx((prev) => (prev + 1) % filteredPartiesLocal.length);
+        setPartyHighlightIdx((prev) => Math.min(filteredPartiesLocal.length - 1, prev + 1));
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!isPartyDropdownOpen) setIsPartyDropdownOpen(true);
       if (filteredPartiesLocal.length > 0) {
-        setPartyHighlightIdx(
-          (prev) => (prev - 1 + filteredPartiesLocal.length) % filteredPartiesLocal.length
-        );
+        setPartyHighlightIdx((prev) => Math.max(0, prev - 1));
       }
     } else if (e.key === 'Enter') {
       if (isPartyDropdownOpen && filteredPartiesLocal.length > 0) {
@@ -1083,7 +1081,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         setActiveItemDropdownIdx(idx);
         setItemHighlightIdx(0);
       } else if (matching.length > 0) {
-        setItemHighlightIdx((prev) => (prev + 1) % matching.length);
+        setItemHighlightIdx((prev) => Math.min(matching.length - 1, prev + 1));
       }
       hasItemArrowNavRef.current = true;
       return;
@@ -1094,7 +1092,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         setActiveItemDropdownIdx(idx);
         setItemHighlightIdx(Math.max(0, matching.length - 1));
       } else if (matching.length > 0) {
-        setItemHighlightIdx((prev) => (prev - 1 + matching.length) % matching.length);
+        setItemHighlightIdx((prev) => Math.max(0, prev - 1));
       }
       hasItemArrowNavRef.current = true;
       return;

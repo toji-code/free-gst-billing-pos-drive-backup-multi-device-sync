@@ -18,7 +18,7 @@ export function useKeyboardListNav<T>({
   onSelect,
   onEscape,
   initialIndex = -1,
-  loop = true,
+  loop = false,
   isOpen = true,
 }: UseKeyboardListNavOptions<T>) {
   const [highlightedIndex, setHighlightedIndex] = useState<number>(initialIndex);
