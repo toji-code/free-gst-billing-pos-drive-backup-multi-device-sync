@@ -73,6 +73,12 @@
   --bgs-input-focus-width: 2px;
   --bgs-input-focus-radius-square: 0px;
   --bgs-input-focus-radius-curved: 7px;
+
+  /* Billing Item Header Bar & Positive Receivable/Margin Pill Tokens */
+  --bgs-item-thead-bg: #EBF1F9;
+  --bgs-item-thead-border: #D5E0EE;
+  --bgs-positive-pill-bg: #E6F6EC;
+  --bgs-positive-pill-text: #15803D;
 }
 
 html {

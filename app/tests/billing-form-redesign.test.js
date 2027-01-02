@@ -1115,4 +1115,21 @@ test('2-Profile input focus border contracts (zero purple bleed, zero button cha
   const footerStart = primSrc.indexOf('export const BillingStickyFooter');
   const footerBlock = primSrc.slice(footerStart);
   assert.equal(footerBlock.includes('bgs-input-'), false, 'Buttons in BillingStickyFooter must not use bgs-input-*');
+
+  // Visual theme tokens & pills: #EBF1F9 item table header bar + #E6F6EC positive Balance/Margin wash
+  assert.equal(css.includes('--bgs-item-thead-bg: #EBF1F9;'), true);
+  assert.equal(css.includes('--bgs-item-thead-border: #D5E0EE;'), true);
+  assert.equal(css.includes('--bgs-positive-pill-bg: #E6F6EC;'), true);
+  assert.equal(css.includes('--bgs-positive-pill-text: #15803D;'), true);
+  for (const rel of [
+    'src/features/sales/SaleInvoiceFormView.tsx',
+    'src/features/purchases/PurchaseFormView.tsx',
+  ]) {
+    const src = read(rel);
+    assert.equal(src.includes('bg-[#EBF1F9]'), true, `${rel} must use #EBF1F9 item table header bar`);
+    assert.equal(src.includes('border-[#D5E0EE]'), true, `${rel} must use #D5E0EE header hairline dividers`);
+    assert.equal(src.includes('bg-[#E6F6EC]'), true, `${rel} must use #E6F6EC positive Balance/Margin pill wash`);
+    assert.equal(src.includes('text-[#DC2626]'), true, `${rel} must keep negative Payable/Margin in red`);
+  }
+  assert.equal(read('src/features/sales/SaleInvoiceFormView.tsx').includes('bg-[#FEF2F2] dark:bg-rose-950/50 text-[#DC2626]'), true);
 });

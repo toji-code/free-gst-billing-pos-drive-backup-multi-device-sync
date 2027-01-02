@@ -2289,20 +2289,28 @@ Thank you for your business!`;
                   Balance
                 </label>
                 <div
-                  className={`h-[34px] flex items-center text-[13px] font-semibold tabular-nums whitespace-nowrap ${
-                    partyBal === null || Math.abs(partyBal) <= 0.009
-                      ? 'text-[#15803D] dark:text-emerald-400'
-                      : partyBal > 0
-                        ? 'text-[#15803D] dark:text-emerald-400'
-                        : 'text-[#DC2626] dark:text-rose-400'
-                  }`}
+                  className="h-[34px] flex items-center text-[13px] font-semibold tabular-nums whitespace-nowrap min-w-0"
                   style={TABULAR_NUMS_STYLE}
                 >
-                  {partyBal === null
-                    ? '—'
-                    : `${activeCurrencySymbol}${Math.abs(partyBal).toLocaleString(baseCurrencyMeta.locale, {
+                  {partyBal === null ? (
+                    <span className="text-[#64748B] dark:text-slate-400">—</span>
+                  ) : partyBal > 0.009 ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[#E6F6EC] dark:bg-emerald-950/50 text-[#15803D] dark:text-emerald-300 text-[12.5px] leading-tight font-semibold tabular-nums whitespace-nowrap">
+                      {`${activeCurrencySymbol}${Math.abs(partyBal).toLocaleString(baseCurrencyMeta.locale, {
                         minimumFractionDigits: 2,
-                      })}${partyBal > 0.009 ? ' (Rec.)' : partyBal < -0.009 ? ' (Pay.)' : ''}`}
+                      })} (Rec.)`}
+                    </span>
+                  ) : partyBal < -0.009 ? (
+                    <span className="text-[#DC2626] dark:text-rose-400 tabular-nums">
+                      {`${activeCurrencySymbol}${Math.abs(partyBal).toLocaleString(baseCurrencyMeta.locale, {
+                        minimumFractionDigits: 2,
+                      })} (Pay.)`}
+                    </span>
+                  ) : (
+                    <span className="text-[#64748B] dark:text-slate-400 font-medium tabular-nums">
+                      {`${activeCurrencySymbol}0.00`}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -2522,43 +2530,43 @@ Thank you for your business!`;
             >
               <thead>
                 {/* Grouped Header Row */}
-                <tr className="bg-[#F8FAFC] dark:bg-slate-800/80 border-b border-[#E2E8F0] dark:border-slate-700 text-[11px] font-semibold text-[#475569] dark:text-slate-300">
-                  <th rowSpan={2} className="w-[36px] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">#</th>
-                  <th rowSpan={2} className="w-[26%] px-3 py-2 border-r border-[#E2E8F0] dark:border-slate-700">
+                <tr className="bg-[#EBF1F9] dark:bg-slate-800/80 border-b border-[#D5E0EE] dark:border-slate-700 text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                  <th rowSpan={2} className="w-[36px] px-2 py-2 text-center border-r border-[#D5E0EE] dark:border-slate-700 rounded-tl-[9px]">#</th>
+                  <th rowSpan={2} className="w-[26%] px-3 py-2 border-r border-[#D5E0EE] dark:border-slate-700">
                     Item / Product
                   </th>
                   {columnVisibility.hsn && (
-                    <th rowSpan={2} className="w-[82px] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">
+                    <th rowSpan={2} className="w-[82px] px-2 py-2 text-center border-r border-[#D5E0EE] dark:border-slate-700">
                       HSN
                     </th>
                   )}
                   {columnVisibility.batch && (
-                    <th rowSpan={2} className="w-[88px] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">
+                    <th rowSpan={2} className="w-[88px] px-2 py-2 text-center border-r border-[#D5E0EE] dark:border-slate-700">
                       Batch
                     </th>
                   )}
                   {columnVisibility.expiry && (
-                    <th rowSpan={2} className="w-[96px] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">
+                    <th rowSpan={2} className="w-[96px] px-2 py-2 text-center border-r border-[#D5E0EE] dark:border-slate-700">
                       Expiry
                     </th>
                   )}
                   {columnVisibility.serial && (
-                    <th rowSpan={2} className="w-[100px] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">
+                    <th rowSpan={2} className="w-[100px] px-2 py-2 text-center border-r border-[#D5E0EE] dark:border-slate-700">
                       Serial
                     </th>
                   )}
-                  <th rowSpan={2} className="w-[8%] px-2 py-2 text-right border-r border-[#E2E8F0] dark:border-slate-700 whitespace-nowrap">
+                  <th rowSpan={2} className="w-[8%] px-2 py-2 text-right border-r border-[#D5E0EE] dark:border-slate-700 whitespace-nowrap">
                     MRP ({activeCurrencySymbol})
                   </th>
                   <th
                     colSpan={2}
-                    className="w-[10%] px-2 py-1 text-center border-r border-b border-[#E2E8F0] dark:border-slate-700 relative"
+                    className="w-[10%] px-2 py-1 text-center border-r border-b border-[#D5E0EE] dark:border-slate-700 relative"
                     onMouseEnter={() => setShowFreeQtyTooltip(true)}
                     onMouseLeave={() => setShowFreeQtyTooltip(false)}
                   >
                     <span className="inline-flex items-center gap-1 uppercase tracking-[0.03em]">
                       QTY
-                      <Info className="w-3 h-3 text-[#94A3B8]" />
+                      <Info className="w-3 h-3 text-[#64748B]" />
                     </span>
                     {showFreeQtyTooltip && (
                       <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 w-56 rounded-[8px] bg-[#0F172A] text-white text-[11px] font-normal px-2.5 py-2 shadow-lg z-50 text-left leading-snug pointer-events-none">
@@ -2566,13 +2574,13 @@ Thank you for your business!`;
                       </div>
                     )}
                   </th>
-                  <th rowSpan={2} className="w-[6%] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">
+                  <th rowSpan={2} className="w-[6%] px-2 py-2 text-center border-r border-[#D5E0EE] dark:border-slate-700">
                     Unit
                   </th>
                   <th
                     ref={priceColHeaderRef}
                     rowSpan={2}
-                    className="w-[11%] px-2.5 py-1.5 text-right border-r border-[#E2E8F0] dark:border-slate-700 relative"
+                    className="w-[11%] px-2.5 py-1.5 text-right border-r border-[#D5E0EE] dark:border-slate-700 relative"
                   >
                     <div className="flex flex-col items-end gap-0.5">
                       <span className="whitespace-nowrap inline-flex items-center gap-1">
@@ -2580,7 +2588,7 @@ Thank you for your business!`;
                         <span
                           onMouseEnter={() => setShowPricingTooltip(true)}
                           onMouseLeave={() => setShowPricingTooltip(false)}
-                          className="cursor-help text-[#94A3B8]"
+                          className="cursor-help text-[#64748B]"
                         >
                           <Info className="w-3 h-3" />
                         </span>
@@ -2600,8 +2608,8 @@ Thank you for your business!`;
                         title="Toggle between Tax Inclusive and Tax Exclusive pricing"
                         className={`px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold transition-colors ${
                           activeDraft.priceIncludesTax
-                            ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
-                            : 'bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]'
+                            ? 'bg-white dark:bg-slate-900 text-[#2563EB] dark:text-blue-400 border border-[#BFDBFE] dark:border-blue-800'
+                            : 'bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 border border-[#CBD5E1] dark:border-slate-600'
                         }`}
                       >
                         {activeDraft.priceIncludesTax ? '(Incl. Tax)' : '(Excl. Tax)'}
@@ -2613,27 +2621,27 @@ Thank you for your business!`;
                       </div>
                     )}
                   </th>
-                  <th colSpan={2} className="w-[11%] px-2 py-1 text-center border-r border-b border-[#E2E8F0] dark:border-slate-700 uppercase tracking-[0.03em]">
+                  <th colSpan={2} className="w-[11%] px-2 py-1 text-center border-r border-b border-[#D5E0EE] dark:border-slate-700 uppercase tracking-[0.03em]">
                     DISCOUNT
                   </th>
-                  <th colSpan={2} className="w-[13%] px-2 py-1 text-center border-r border-b border-[#E2E8F0] dark:border-slate-700 uppercase tracking-[0.03em]">
+                  <th colSpan={2} className="w-[13%] px-2 py-1 text-center border-r border-b border-[#D5E0EE] dark:border-slate-700 uppercase tracking-[0.03em]">
                     TAX
                   </th>
-                  <th rowSpan={2} className="w-[11%] px-3 py-2 text-right border-r border-[#E2E8F0] dark:border-slate-700 whitespace-nowrap">
+                  <th rowSpan={2} className="w-[11%] px-3 py-2 text-right border-r border-[#D5E0EE] dark:border-slate-700 whitespace-nowrap">
                     Amount ({activeCurrencySymbol})
                   </th>
-                  <th rowSpan={2} className="w-[40px] px-1 py-2 text-center">
+                  <th rowSpan={2} className="w-[40px] px-1 py-2 text-center rounded-tr-[9px]">
                     Actions
                   </th>
                 </tr>
                 {/* Sub-Headers Row */}
-                <tr className="bg-[#F8FAFC] dark:bg-slate-800/80 border-b border-[#E2E8F0] dark:border-slate-700 text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] dark:text-slate-400">
-                  <th className="w-[5%] px-2 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">QTY</th>
-                  <th className="w-[5%] px-2 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">FREE</th>
-                  <th className="w-[4%] px-1.5 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">%</th>
-                  <th className="w-[7%] px-2 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">AMOUNT</th>
-                  <th className="w-[6.5%] px-1.5 py-1 text-left border-r border-[#E2E8F0] dark:border-slate-700">%</th>
-                  <th className="w-[6.5%] px-2 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">AMOUNT</th>
+                <tr className="bg-[#EBF1F9] dark:bg-slate-800/80 border-b border-[#D5E0EE] dark:border-slate-700 text-[10px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-400">
+                  <th className="w-[5%] px-2 py-1 text-right border-r border-[#D5E0EE] dark:border-slate-700">QTY</th>
+                  <th className="w-[5%] px-2 py-1 text-right border-r border-[#D5E0EE] dark:border-slate-700">FREE</th>
+                  <th className="w-[4%] px-1.5 py-1 text-right border-r border-[#D5E0EE] dark:border-slate-700">%</th>
+                  <th className="w-[7%] px-2 py-1 text-right border-r border-[#D5E0EE] dark:border-slate-700">AMOUNT</th>
+                  <th className="w-[6.5%] px-1.5 py-1 text-left border-r border-[#D5E0EE] dark:border-slate-700">%</th>
+                  <th className="w-[6.5%] px-2 py-1 text-right border-r border-[#D5E0EE] dark:border-slate-700">AMOUNT</th>
                 </tr>
               </thead>
 
@@ -2831,8 +2839,16 @@ Thank you for your business!`;
                             {showProfitHint && catalogItem && (() => {
                               const margin = (li.priceperunit || 0) - (catalogItem.item_purchase_unit_price || 0);
                               return (
-                                <span className={margin >= 0 ? 'text-[#15803D]' : 'text-[#DC2626]'}>
-                                  Margin: {margin >= 0 ? '+' : ''}
+                                <span
+                                  className={`inline-flex items-center px-1.5 py-0.5 rounded-[5px] text-[10.5px] font-semibold tabular-nums ${
+                                    margin > 0.0001
+                                      ? 'bg-[#E6F6EC] dark:bg-emerald-950/50 text-[#15803D] dark:text-emerald-300'
+                                      : margin < -0.0001
+                                        ? 'bg-[#FEF2F2] dark:bg-rose-950/50 text-[#DC2626] dark:text-rose-300'
+                                        : 'bg-[#F1F5F9] dark:bg-slate-800 text-[#475569] dark:text-slate-300 font-medium'
+                                  }`}
+                                >
+                                  Margin: {margin > 0 ? '+' : ''}
                                   {activeCurrencySymbol}
                                   {margin.toFixed(2)}/unit
                                 </span>
