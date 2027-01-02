@@ -322,7 +322,7 @@ export function renderSimpleRetail(doc: NormalizedPrintDocument, accent: string)
       <div style="display:grid;grid-template-columns:1fr auto 1fr;padding:3px 8px;border-bottom:1px solid ${escapeHtml(accent)};font-size:${REGULAR_TYPOGRAPHY.meta};">
         <span>Page No. 1 of 1</span>
         <span style="font-weight:900;font-size:${REGULAR_TYPOGRAPHY.docTitle};color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</span>
-        <span style="text-align:right;">${doc.semantics.showCopyCheckboxes ? 'Original Copy' : ''}</span>
+        <span style="text-align:right;">${doc.semantics.showCopyCheckboxes ? escapeHtml(doc.copyLabel) : ''}</span>
       </div>
       <div style="text-align:center;padding:8px 10px;border-bottom:1px solid ${escapeHtml(accent)};">
         ${logoHtml(doc, 40) ? `<div style="display:flex;justify-content:center;margin-bottom:3px;">${logoHtml(doc, 40)}</div>` : ''}

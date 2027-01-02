@@ -12,7 +12,8 @@ export type PrintDocumentType =
   | 'payment_in'
   | 'payment_out'
   | 'expense'
-  | 'report';
+  | 'report'
+  | 'eway_bill';
 
 export type PrintDocumentDirection =
   | 'OUTWARD'
@@ -58,6 +59,7 @@ export function resolvePrintDocumentType(params: {
   const kind = String(params.kind || '').trim().toLowerCase();
   const t = Number(params.txnType) || 0;
 
+  if (kind === 'eway_bill' || kind === 'eway') return 'eway_bill';
   if (kind === 'report' || kind === 'statement' || kind === 'register') return 'report';
   if (kind === 'payment_in' || t === 3) return 'payment_in';
   if (kind === 'payment_out' || t === 4) return 'payment_out';
@@ -370,6 +372,31 @@ export function getDocumentSemantics(
         defaultFooterNote: 'Internal Accounting Record — Expense Voucher',
         thermalPrimaryPartyPrefix: 'Paid To:',
         thermalSecondaryPartyPrefix: 'Recorded By:',
+      };
+
+    case 'eway_bill':
+      return {
+        docType,
+        direction: 'OUTWARD_NON_TAX',
+        title: 'E-WAY BILL (FORM GST EWB-01)',
+        statutorySubtitle: '(Rule 138 of the Central Goods and Services Tax Rules, 2017)',
+        showCopyCheckboxes: false,
+        isInwardPartyOrder: false,
+        primaryPartySectionLabel: 'From (Consignor / Supplier)',
+        secondaryPartySectionLabel: 'To (Consignee / Recipient)',
+        billNumberLabel: 'Doc No',
+        billDateLabel: 'Doc Date',
+        allowYouSaved: false,
+        allowUpiQr: false,
+        allowThankYouFooter: false,
+        allowTermsAndConditions: false,
+        showReverseChargeRow: false,
+        declarationText: '',
+        leftSignatureLabel: 'Consignor / Transporter',
+        rightSignatureLabel: 'Authorized Signatory',
+        defaultFooterNote: 'Generated for Goods Movement under GST Rule 138',
+        thermalPrimaryPartyPrefix: 'From:',
+        thermalSecondaryPartyPrefix: 'To:',
       };
 
     case 'report':

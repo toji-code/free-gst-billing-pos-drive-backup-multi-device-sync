@@ -1,5 +1,6 @@
 import { NormalizedPrintDocument } from '../helpers';
 import { CanonicalRegularTemplateId, getTemplateAccent } from '../types';
+import { renderEWayBillTemplate } from './eway-bill';
 import {
   renderCorporateTeal,
   renderRule7Statutory,
@@ -16,11 +17,16 @@ import {
   renderWavePremium,
 } from './modern';
 
+export { renderEWayBillTemplate };
+
 export function renderRegularTemplate(
   id: CanonicalRegularTemplateId,
   doc: NormalizedPrintDocument,
   accentOverride?: string
 ): string {
+  if (doc.docType === 'eway_bill') {
+    return renderEWayBillTemplate(doc);
+  }
   const accent = getTemplateAccent(id, 'regular', accentOverride || doc.accentColor);
   switch (id) {
     case 'regular_corporate_teal': return renderCorporateTeal(doc, accent);

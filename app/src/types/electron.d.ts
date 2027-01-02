@@ -293,6 +293,42 @@ export interface ElectronAPI {
   getSalesStats: (filter?: SalesFilter) => Promise<SalesSummaryStats>;
   listPaymentTypes: () => Promise<{ payment_type_id: number; payment_type_name: string }[]>;
   getNextVoucherNumber: (txnType: number) => Promise<{ refNumber: string; prefixVal: string }>;
+  updateEWayBillDetails: (
+    txnId: number,
+    payload: {
+      txn_eway_bill_number?: string;
+      txn_eway_bill_date?: string;
+      transporter_name?: string;
+      transporter_id?: string;
+      vehicle_number?: string;
+      transport_distance_km?: number;
+      transport_mode?: string;
+    }
+  ) => Promise<{ success: boolean; transaction?: SalesTransaction | null; error?: string }>;
+  validateEWayBill: (txnId: number) => Promise<{
+    valid: boolean;
+    errors: string[];
+    warnings: string[];
+    preview?: {
+      docNo: string;
+      docDate: string;
+      fromGstin: string;
+      fromPincode: number | null;
+      toGstin: string;
+      toPincode: number | null;
+      totInvValue: number;
+      itemCount: number;
+      requiresEwb: boolean;
+    };
+  }>;
+  exportEWayBillJson: (txnId: number) => Promise<{
+    success: boolean;
+    canceled?: boolean;
+    filePath?: string;
+    errors: string[];
+    warnings: string[];
+  }>;
+  openEWayBillPortal: () => Promise<{ success: boolean; error?: string }>;
 
   // Purchase APIs
   createPurchaseTransaction: (data: CreatePurchaseTransactionInput) => Promise<{ success: boolean; transaction?: PurchaseTransaction; error?: string }>;

@@ -1,4 +1,6 @@
 import {
+  CopyTypeKey,
+  INVOICE_COPY_META,
   NormalizedPrintDocument,
   NormalizedTemplateLineItem,
   PrintToggleFlags,
@@ -39,6 +41,8 @@ export function buildNormalizedPrintDocument(
   opts: {
     mode: 'regular' | 'thermal';
     paymentMode: string;
+    copyType?: CopyTypeKey;
+    ewayQrDataUrl?: string;
     upiQrDataUrl?: string;
     upiId?: string;
     paperWidthMm?: number;
@@ -336,12 +340,16 @@ export function buildNormalizedPrintDocument(
 
   const docTitle = semantics.title;
 
+  const activeCopy: CopyTypeKey = opts.copyType || 'ORIGINAL';
+  const activeCopyLabel = INVOICE_COPY_META[activeCopy]?.bannerLabel || 'ORIGINAL FOR RECIPIENT';
+
   return {
     flags,
     docType,
     semantics,
     docTitle,
-    copyLabel: 'ORIGINAL FOR RECIPIENT',
+    copyType: activeCopy,
+    copyLabel: activeCopyLabel,
     invoiceNo: String(txn.txn_ref_number_char || txn.refNumber || txn.txn_id || '').trim(),
     date: String(txn.txn_date || txn.date || '').slice(0, 10),
     time: String(txn.txn_time || '').trim(),
@@ -406,14 +414,18 @@ export function buildNormalizedPrintDocument(
     ackDate: String(txn.txn_ack_date || '').trim(),
     eInvoiceQrDataUrl: safeImageUrl(txn.einvoice_qr_data_url || txn.txn_einvoice_qr || rawData?.eInvoiceQrDataUrl),
     ewayBillNo: String(txn.txn_eway_bill_number || '').trim(),
+    ewayBillDate: String(txn.txn_eway_bill_date || '').trim(),
+    ewayQrDataUrl: safeImageUrl(opts.ewayQrDataUrl || rawData?.ewayQrDataUrl),
+    transportMode: String(txn.transport_mode || 'Road').trim(),
+    transportDistanceKm: Number(txn.transport_distance_km || 0) || 0,
     challanNo: String(txn.challan_no || '').trim(),
     challanDate: String(txn.challan_date || '').trim(),
     orderNo: String(txn.order_no || '').trim(),
     orderDate: String(txn.order_date || '').trim(),
     supplierRef: String(txn.supplier_ref || '').trim(),
-    transportName: String(txn.transport_name || '').trim(),
-    transportId: String(txn.transport_id || '').trim(),
-    vehicleNo: String(txn.vehicle_no || '').trim(),
+    transportName: String(txn.transporter_name || txn.transport_name || '').trim(),
+    transportId: String(txn.transporter_id || txn.transport_id || '').trim(),
+    vehicleNo: String(txn.vehicle_number || txn.vehicle_no || '').trim(),
     dispatchDocNo: String(txn.dispatch_doc_no || '').trim(),
     destination: String(txn.destination || '').trim(),
     deliveryTerms: String(txn.delivery_terms || '').trim(),
@@ -485,4 +497,64 @@ export function renderTemplateHtml(
     return renderThermalTemplate(canonical as CanonicalThermalTemplateId, doc);
   }
   return renderRegularTemplate(canonical as CanonicalRegularTemplateId, doc, accentOverride);
+}
+
+/**
+ * Renders 1..4 selected GST invoice copies (Original / Duplicate / Triplicate / Extra)
+ * inside a single HTML document with crisp CSS page breaks (no trailing blank page).
+ * Strictly honors PrintDocumentSemantics: non-copy documents (Purchase, CN/DN, Vouchers,
+ * Reports, E-Way Bill) ALWAYS ignore `copies` and render 1 clean sheet with zero checkboxes.
+ */
+export function renderMultiCopyRegularHtml(
+  templateId: string | undefined,
+  baseDoc: NormalizedPrintDocument,
+  copies?: CopyTypeKey[],
+  accentOverride?: string
+): string {
+  const canonical = normalizeTemplateId(templateId, 'regular') as CanonicalRegularTemplateId;
+  if (!baseDoc.semantics?.showCopyCheckboxes || !copies || copies.length === 0) {
+    return renderRegularTemplate(canonical, baseDoc, accentOverride);
+  }
+  const uniqueCopies = Array.from(new Set(copies));
+  if (uniqueCopies.length === 1) {
+    const c = uniqueCopies[0];
+    const singleDoc: NormalizedPrintDocument = {
+      ...baseDoc,
+      copyType: c,
+      copyLabel: INVOICE_COPY_META[c]?.bannerLabel || 'ORIGINAL FOR RECIPIENT',
+    };
+    return renderRegularTemplate(canonical, singleDoc, accentOverride);
+  }
+
+  let headHtml = '';
+  let bodyAttrs = `data-template="${canonical}"`;
+  const sheets: string[] = [];
+
+  uniqueCopies.forEach((copyKey, idx) => {
+    const copyDoc: NormalizedPrintDocument = {
+      ...baseDoc,
+      copyType: copyKey,
+      copyLabel: INVOICE_COPY_META[copyKey]?.bannerLabel || 'ORIGINAL FOR RECIPIENT',
+    };
+    const fullHtml = renderRegularTemplate(canonical, copyDoc, accentOverride);
+    if (!headHtml) {
+      const headMatch = fullHtml.match(/<head[^>]*>([\s\S]*?)<\/head>/i);
+      headHtml = headMatch ? headMatch[1] : '';
+      const bodyOpenMatch = fullHtml.match(/<body([^>]*)>/i);
+      if (bodyOpenMatch && bodyOpenMatch[1].trim()) {
+        bodyAttrs = bodyOpenMatch[1].trim();
+      }
+    }
+    const bodyMatch = fullHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+    const inner = bodyMatch ? bodyMatch[1] : fullHtml;
+    const isLast = idx === uniqueCopies.length - 1;
+    const breakStyle = isLast
+      ? 'page-break-after:auto;break-after:auto;'
+      : 'page-break-after:always;break-after:page;';
+    sheets.push(
+      `<div class="invoice-copy-sheet" data-copy-type="${copyKey}" style="${breakStyle}">${inner}</div>`
+    );
+  });
+
+  return `<!DOCTYPE html><html><head>${headHtml}</head><body ${bodyAttrs}>${sheets.join('\n')}</body></html>`;
 }

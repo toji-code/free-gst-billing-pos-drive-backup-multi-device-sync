@@ -615,7 +615,7 @@ export function renderRule7Statutory(doc: NormalizedPrintDocument, accent: strin
 
       <div style="background:${softTint};border-bottom:1px solid ${borderCol};text-align:center;padding:5px 8px;">
         <div style="font-size:${REGULAR_TYPOGRAPHY.docTitle};font-weight:700;color:${escapeHtml(accent)};">${escapeHtml(doc.docTitle)}</div>
-        <div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:600;border-top:1px solid ${borderCol};margin-top:2px;padding-top:2px;">${escapeHtml(subRuleText)}</div>
+        <div style="font-size:${REGULAR_TYPOGRAPHY.meta};font-weight:600;border-top:1px solid ${borderCol};margin-top:2px;padding-top:2px;">${escapeHtml(subRuleText)}${doc.flags.showCopyCheckboxes && doc.semantics.showCopyCheckboxes && doc.copyLabel ? ` &mdash; <span data-testid="copy-banner-label">${escapeHtml(doc.copyLabel)}</span>` : ''}</div>
       </div>
       ${complianceNoticesHtml(doc)}
 

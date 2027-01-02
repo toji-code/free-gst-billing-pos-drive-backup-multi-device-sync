@@ -1,8 +1,16 @@
-import { ipcMain } from 'electron';
-import { getActiveDatabasePath } from '../db/connection';
+import { dialog, ipcMain } from 'electron';
+import fs from 'fs';
+import { getActiveDatabasePath, getDatabaseConnection } from '../db/connection';
 import { isSupersededTaskError, readWorkerClient } from '../db/read-worker-client';
 import { SalesRepository } from '../db/repositories/sales.repo';
 import { CreateSalesTransactionInput, SalesFilter } from '../../src/types/transaction';
+import {
+  EWayBillDetailsInput,
+  buildNicEWayBillJson,
+  normalizeVehicleNumber,
+  validateForEWayBill,
+} from '../services/eway-bill.service';
+import { openSafeExternalUrl } from '../utils/safe-url';
 
 export function registerSalesIPC(): void {
   const repo = new SalesRepository();
@@ -109,6 +117,123 @@ export function registerSalesIPC(): void {
     } catch (err: any) {
       console.error('[IPC] sales:nextNumber error:', err);
       return { refNumber: 'INV-0001', prefixVal: 'INV-' };
+    }
+  });
+
+  ipcMain.handle('sales:updateEWayBillDetails', async (_, txnId: number, payload: EWayBillDetailsInput) => {
+    try {
+      const id = Number(txnId);
+      if (!Number.isFinite(id) || id <= 0) {
+        return { success: false, error: 'Invalid transaction ID.' };
+      }
+      const ewbNo = String(payload?.txn_eway_bill_number || '').replace(/\s+/g, '');
+      if (ewbNo && !/^\d{12}$/.test(ewbNo)) {
+        return { success: false, error: 'E-Way Bill number must be exactly 12 digits.' };
+      }
+      const dist = Number(payload?.transport_distance_km ?? 0);
+      if (!Number.isFinite(dist) || dist < 0) {
+        return { success: false, error: 'Transport distance (km) must be a non-negative number.' };
+      }
+      const vehicleNo = normalizeVehicleNumber(payload?.vehicle_number);
+      const modeRaw = String(payload?.transport_mode || 'Road').trim() || 'Road';
+      const ewbDate = String(payload?.txn_eway_bill_date || '').trim().slice(0, 10);
+      const conn = getDatabaseConnection();
+      const info = conn
+        .prepare(
+          `UPDATE kb_transactions
+           SET txn_eway_bill_number = ?,
+               txn_eway_bill_date = ?,
+               transporter_name = ?,
+               transporter_id = ?,
+               vehicle_number = ?,
+               transport_distance_km = ?,
+               transport_mode = ?,
+               txn_date_modified = CURRENT_TIMESTAMP
+           WHERE txn_id = ?`
+        )
+        .run(
+          ewbNo,
+          ewbDate,
+          String(payload?.transporter_name || '').trim().slice(0, 128),
+          String(payload?.transporter_id || '').trim().toUpperCase().slice(0, 64),
+          vehicleNo.slice(0, 32),
+          Math.round(dist),
+          modeRaw.slice(0, 32),
+          id
+        );
+      if (!info.changes) {
+        return { success: false, error: `Transaction #${id} not found.` };
+      }
+      const updated = repo.getSalesTransactionById(id);
+      return { success: true, transaction: updated };
+    } catch (err: any) {
+      console.error('[IPC] sales:updateEWayBillDetails error:', err);
+      return { success: false, error: err.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('sales:validateEWayBill', async (_, txnId: number) => {
+    try {
+      const id = Number(txnId);
+      const invoice = repo.getSalesTransactionById(id);
+      if (!invoice) {
+        return { valid: false, errors: [`Invoice #${id} not found.`], warnings: [] };
+      }
+      const conn = getDatabaseConnection();
+      const company = conn.prepare('SELECT * FROM kb_firms WHERE firm_id = ? LIMIT 1').get(invoice.txn_firm_id || 1)
+        || conn.prepare('SELECT * FROM kb_firms LIMIT 1').get();
+      const party = invoice.txn_name_id
+        ? conn.prepare('SELECT * FROM kb_names WHERE name_id = ? LIMIT 1').get(invoice.txn_name_id)
+        : null;
+      return validateForEWayBill(invoice, company, party);
+    } catch (err: any) {
+      console.error('[IPC] sales:validateEWayBill error:', err);
+      return { valid: false, errors: [err.message || String(err)], warnings: [] };
+    }
+  });
+
+  ipcMain.handle('sales:exportEWayBillJson', async (_, txnId: number) => {
+    try {
+      const id = Number(txnId);
+      const invoice = repo.getSalesTransactionById(id);
+      if (!invoice) {
+        return { success: false, errors: [`Invoice #${id} not found.`], warnings: [] };
+      }
+      const conn = getDatabaseConnection();
+      const company = conn.prepare('SELECT * FROM kb_firms WHERE firm_id = ? LIMIT 1').get(invoice.txn_firm_id || 1)
+        || conn.prepare('SELECT * FROM kb_firms LIMIT 1').get();
+      const party = invoice.txn_name_id
+        ? conn.prepare('SELECT * FROM kb_names WHERE name_id = ? LIMIT 1').get(invoice.txn_name_id)
+        : null;
+      const validation = validateForEWayBill(invoice, company, party);
+      if (!validation.valid) {
+        return { success: false, errors: validation.errors, warnings: validation.warnings };
+      }
+      const payload = buildNicEWayBillJson(invoice, company, party);
+      const safeInv = String(invoice.txn_ref_number_char || id).replace(/[^A-Za-z0-9_-]/g, '_');
+      const safeDate = String(invoice.txn_date || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+      const saveRes = await dialog.showSaveDialog({
+        title: 'Export NIC E-Way Bill Bulk JSON',
+        defaultPath: `EWayBill_${safeInv}_${safeDate}.json`,
+        filters: [{ name: 'NIC E-Way Bill JSON', extensions: ['json'] }],
+      });
+      if (saveRes.canceled || !saveRes.filePath) {
+        return { success: false, canceled: true, errors: [], warnings: validation.warnings };
+      }
+      fs.writeFileSync(saveRes.filePath, JSON.stringify(payload, null, 2), 'utf-8');
+      return { success: true, filePath: saveRes.filePath, errors: [], warnings: validation.warnings };
+    } catch (err: any) {
+      console.error('[IPC] sales:exportEWayBillJson error:', err);
+      return { success: false, errors: [err.message || String(err)], warnings: [] };
+    }
+  });
+
+  ipcMain.handle('sales:openEWayBillPortal', async () => {
+    try {
+      await openSafeExternalUrl('https://ewaybillgst.gov.in');
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || String(err) };
     }
   });
 }

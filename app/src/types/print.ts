@@ -512,8 +512,17 @@ export interface PrintableVoucherData {
   expense?: ExpenseTransaction;
 }
 
+export type InvoiceCopyType = 'ORIGINAL' | 'DUPLICATE' | 'TRIPLICATE' | 'EXTRA';
+
 export type PrintPreviewTarget =
-  | { kind: 'sale'; transaction: SalesTransaction; previousPartyBalance?: number; forceMode?: 'regular' | 'thermal' }
+  | {
+      kind: 'sale';
+      transaction: SalesTransaction;
+      previousPartyBalance?: number;
+      forceMode?: 'regular' | 'thermal';
+      selectedCopies?: InvoiceCopyType[];
+    }
+  | { kind: 'eway_bill'; transaction: SalesTransaction; ewayQrDataUrl?: string }
   | { kind: 'purchase'; transaction: PurchaseTransaction; previousPartyBalance?: number; forceMode?: 'regular' | 'thermal' }
   | { kind: 'voucher'; voucher: PrintableVoucherData; previousPartyBalance?: number }
   | { kind: 'report'; report: PrintableReportData };

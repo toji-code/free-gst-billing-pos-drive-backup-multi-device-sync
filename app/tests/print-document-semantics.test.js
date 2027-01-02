@@ -21,6 +21,7 @@ function loadCompiledPrintStack() {
     'services/print-templates/types.ts',
     'services/print-templates/helpers.ts',
     'services/print-templates/regular/shared.ts',
+    'services/print-templates/regular/eway-bill.ts',
     'services/print-templates/regular/statutory.ts',
     'services/print-templates/regular/modern.ts',
     'services/print-templates/regular/index.ts',

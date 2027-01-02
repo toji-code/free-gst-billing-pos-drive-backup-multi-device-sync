@@ -929,6 +929,8 @@ export class SalesRepository {
              n.email AS customer_email,
              n.name_gstin_number AS customer_gstin,
              n.address AS customer_address,
+             n.pincode AS customer_pincode,
+             n.name_state AS customer_state,
              p.payment_type_name,
              s.store_name,
              parent.txn_ref_number_char AS converted_from_ref_number,
@@ -950,6 +952,7 @@ export class SalesRepository {
     const lineQuery = `
       SELECT l.*,
              u.unit_name,
+             u.unit_short_name,
              t.tax_code_name,
              t.tax_rate,
              i.item_code,

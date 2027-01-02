@@ -1,6 +1,7 @@
 import {
   PrintConfig,
   PrintModuleKey,
+  InvoiceCopyType,
   resolvePrintRouteForModule,
 } from '../types/print';
 import { usePrintStore } from '../store/print.store';
@@ -16,6 +17,7 @@ import {
   getThermalTypography,
   normalizeTemplateId,
   numberToIndianWords,
+  renderMultiCopyRegularHtml,
   renderTemplateHtml,
   resolvePrintDocumentType,
   resolveTemplateAccent,
@@ -308,7 +310,7 @@ export function resolveActiveCompanyPrintMeta(
   };
 }
 
-export type DispatchPrintKind = 'sale' | 'purchase' | 'voucher' | 'report' | 'html';
+export type DispatchPrintKind = 'sale' | 'purchase' | 'voucher' | 'report' | 'html' | 'eway_bill';
 
 export interface DispatchPrintRequest {
   module: PrintModuleKey;
@@ -317,6 +319,7 @@ export interface DispatchPrintRequest {
   title?: string;
   forceMode?: 'thermal' | 'normal';
   silentOverride?: boolean;
+  selectedCopies?: InvoiceCopyType[];
 }
 
 export interface DispatchPrintResult {
@@ -604,7 +607,8 @@ export function buildDeterministicPrintHtml(
   config: PrintConfig,
   company: Partial<ActiveCompanyPrintMeta> | null | undefined,
   isThermal: boolean,
-  title: string
+  title: string,
+  selectedCopies?: InvoiceCopyType[]
 ): string {
   if (kind === 'html' && typeof data === 'string') {
     return buildPrintableHtmlDocument({
@@ -668,6 +672,23 @@ export function buildDeterministicPrintHtml(
     config.thermalCustomWidthMm
   );
 
+  // Route dedicated Government E-Way Bill (Form GST EWB-01) slip directly
+  if (kind === 'eway_bill') {
+    const ewbDoc = buildNormalizedPrintDocument(
+      { ...data, kind: 'eway_bill' },
+      config,
+      company,
+      {
+        mode: 'regular',
+        paymentMode: '',
+        ewayQrDataUrl: data?.ewayQrDataUrl,
+        paperWidthMm: printableWidthMm,
+        charWidth: 48,
+      }
+    );
+    return renderTemplateHtml('regular', regularTpl, ewbDoc);
+  }
+
   // Route canonical 11 Regular + 8 Thermal templates through the modular print-templates engine
   const isCanonicalNewRegular = !isThermal && String(regularTpl).startsWith('regular_');
   const isCanonicalNewThermal = isThermal && String(thermalTpl).startsWith('thermal_');
@@ -680,6 +701,7 @@ export function buildDeterministicPrintHtml(
       {
         mode,
         paymentMode: doc.paymentMode || '',
+        copyType: selectedCopies?.[0] || 'ORIGINAL',
         upiQrDataUrl: doc.upiQrDataUrl,
         upiId: doc.upiId,
         paperWidthMm: printableWidthMm,
@@ -687,12 +709,11 @@ export function buildDeterministicPrintHtml(
       }
     );
     const canonicalTpl = normalizeTemplateId(isThermal ? thermalTpl : regularTpl, mode);
-    return renderTemplateHtml(
-      mode,
-      canonicalTpl,
-      normDoc,
-      resolveTemplateAccent(canonicalTpl, config, mode)
-    );
+    const accent = resolveTemplateAccent(canonicalTpl, config, mode);
+    if (!isThermal && selectedCopies && selectedCopies.length > 0) {
+      return renderMultiCopyRegularHtml(canonicalTpl, normDoc, selectedCopies, accent);
+    }
+    return renderTemplateHtml(mode, canonicalTpl, normDoc, accent);
   }
   const isBoldHeader = isThermal && thermalTpl === 'theme4';
   const isCompact =
@@ -848,10 +869,10 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
   const deviceName = isThermal
     ? String(config.thermalPrinterName || '').trim()
     : String(config.defaultRegularPrinter || '').trim();
-  const copies = Math.max(
-    1,
-    Math.min(10, Number(isThermal ? config.thermalCopies : config.copies) || 1)
-  );
+  const hasExplicitMultiCopy = !isThermal && req.kind === 'sale' && Array.isArray(req.selectedCopies) && req.selectedCopies.length > 0;
+  const copies = hasExplicitMultiCopy
+    ? 1
+    : Math.max(1, Math.min(10, Number(isThermal ? config.thermalCopies : config.copies) || 1));
   const docTitle = req.title || req.data?.transaction?.txn_ref_number_char || req.data?.title || 'Document';
 
   const dedupeKey = `${req.module}:${req.kind}:${docTitle}:${mode}:${deviceName}`;
@@ -931,9 +952,18 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
       return { success: true, engineUsed: 'escpos', printerUsed: res.printerUsed };
     }
 
-    // Offline-first QR generation for unpaid bills when a default UPI ID is configured
+    // Offline-first QR generation for unpaid bills (UPI QR) or official 12-digit E-Way Bill QR
     let printPayload = req.data;
-    if (!isThermal || config.thermalEngine !== 'escpos') {
+    if (req.kind === 'eway_bill') {
+      const txnObj = req.data?.transaction || req.data || {};
+      const ewbNo = String(txnObj.txn_eway_bill_number || '').trim().replace(/\s+/g, '');
+      if (/^\d{12}$/.test(ewbNo) && !req.data?.ewayQrDataUrl) {
+        const ewbDate = String(txnObj.txn_eway_bill_date || txnObj.txn_date || '').slice(0, 10);
+        const qrPayloadText = `${ewbNo}/${companyMeta.gstin || ''}/${ewbDate}`;
+        const qrImg = await generateQrDataUrl(qrPayloadText, { width: 180, margin: 1 });
+        if (qrImg) printPayload = { ...req.data, ewayQrDataUrl: qrImg };
+      }
+    } else if (!isThermal || config.thermalEngine !== 'escpos') {
       const prelimDoc = mapToThermalDoc(req.data, config, companyMeta);
       if (prelimDoc.upiQrData && !prelimDoc.upiQrDataUrl) {
         const qrImg = await generateQrDataUrl(prelimDoc.upiQrData, { width: 180, margin: 1 });
@@ -943,7 +973,7 @@ export async function dispatchPrint(req: DispatchPrintRequest): Promise<Dispatch
       }
     }
 
-    const html = buildDeterministicPrintHtml(req.kind, printPayload, config, companyMeta, isThermal, docTitle);
+    const html = buildDeterministicPrintHtml(req.kind, printPayload, config, companyMeta, isThermal, docTitle, req.selectedCopies);
     const paperSize = isThermal
       ? (config.thermalPageSize as '2inch' | '3inch' | '4inch' | 'custom') || '3inch'
       : (config.paperSize as 'A4' | 'A5') || 'A4';
@@ -992,6 +1022,7 @@ export async function dispatchExportPdf(params: {
   kind: DispatchPrintKind;
   data: any;
   filename: string;
+  selectedCopies?: InvoiceCopyType[];
 }): Promise<{ success: boolean; filePath?: string; error?: string }> {
   const config = usePrintStore.getState().config;
   const activeCompany = useCompanyStore.getState().activeCompany;
@@ -1007,7 +1038,25 @@ export async function dispatchExportPdf(params: {
       companyMeta = { ...companyMeta, upiId: fallbackUpi };
     }
   }
-  const html = buildDeterministicPrintHtml(params.kind, params.data, config, companyMeta, false, params.filename);
+  let exportPayload = params.data;
+  if (params.kind === 'eway_bill') {
+    const txnObj = params.data?.transaction || params.data || {};
+    const ewbNo = String(txnObj.txn_eway_bill_number || '').trim().replace(/\s+/g, '');
+    if (/^\d{12}$/.test(ewbNo) && !params.data?.ewayQrDataUrl) {
+      const ewbDate = String(txnObj.txn_eway_bill_date || txnObj.txn_date || '').slice(0, 10);
+      const qrImg = await generateQrDataUrl(`${ewbNo}/${companyMeta.gstin || ''}/${ewbDate}`, { width: 180, margin: 1 });
+      if (qrImg) exportPayload = { ...params.data, ewayQrDataUrl: qrImg };
+    }
+  }
+  const html = buildDeterministicPrintHtml(
+    params.kind,
+    exportPayload,
+    config,
+    companyMeta,
+    false,
+    params.filename,
+    params.selectedCopies
+  );
   if (!window.api?.exportPdf) {
     return { success: false, error: 'PDF export service unavailable.' };
   }

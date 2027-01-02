@@ -289,11 +289,21 @@ export interface PrintToggleFlags {
   showCess: boolean;
 }
 
+export type CopyTypeKey = 'ORIGINAL' | 'DUPLICATE' | 'TRIPLICATE' | 'EXTRA';
+
+export const INVOICE_COPY_META: Record<CopyTypeKey, { index: number; shortLabel: string; bannerLabel: string }> = {
+  ORIGINAL: { index: 0, shortLabel: 'Original', bannerLabel: 'ORIGINAL FOR RECIPIENT' },
+  DUPLICATE: { index: 1, shortLabel: 'Duplicate', bannerLabel: 'DUPLICATE FOR TRANSPORTER' },
+  TRIPLICATE: { index: 2, shortLabel: 'Triplicate', bannerLabel: 'TRIPLICATE FOR SUPPLIER' },
+  EXTRA: { index: 3, shortLabel: 'Extra OC', bannerLabel: 'EXTRA COPY' },
+};
+
 export interface NormalizedPrintDocument {
   flags: PrintToggleFlags;
   docType: PrintDocumentType;
   semantics: PrintDocumentSemantics;
   docTitle: string;
+  copyType?: CopyTypeKey;
   copyLabel: string;
   invoiceNo: string;
   date: string;
@@ -353,6 +363,10 @@ export interface NormalizedPrintDocument {
   ackDate: string;
   eInvoiceQrDataUrl: string;
   ewayBillNo: string;
+  ewayBillDate?: string;
+  ewayQrDataUrl?: string;
+  transportMode?: string;
+  transportDistanceKm?: number;
   challanNo: string;
   challanDate: string;
   orderNo: string;

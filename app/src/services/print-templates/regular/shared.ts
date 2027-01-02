@@ -1,4 +1,6 @@
 import {
+  CopyTypeKey,
+  INVOICE_COPY_META,
   NormalizedPrintDocument,
   NormalizedTemplateLineItem,
   REGULAR_TYPOGRAPHY,
@@ -246,15 +248,21 @@ export function customerSigHtml(doc: NormalizedPrintDocument): string {
   return `<div style="margin-top:10px;border-top:1px solid #94a3b8;padding-top:2px;font-size:${REGULAR_TYPOGRAPHY.footer};font-weight:700;min-width:130px;display:inline-block;">${escapeHtml(lbl)}</div>`;
 }
 
-export function copyCheckboxesHtml(doc: NormalizedPrintDocument, border = '#334155'): string {
+export function copyCheckboxesHtml(
+  doc: NormalizedPrintDocument,
+  border = '#334155',
+  copyTypeOverride?: CopyTypeKey
+): string {
   if (!doc.flags.showCopyCheckboxes || !doc.semantics?.showCopyCheckboxes) return '';
+  const activeCopy: CopyTypeKey = copyTypeOverride || doc.copyType || 'ORIGINAL';
+  const activeIdx = INVOICE_COPY_META[activeCopy]?.index ?? 0;
   const labels = ['Original', 'Duplicate', 'Triplicate', 'Extra OC'];
-  return `<table data-testid="copy-checkboxes" style="width:120px;font-size:${REGULAR_TYPOGRAPHY.meta};border-collapse:collapse;">
+  return `<table data-testid="copy-checkboxes" data-active-copy="${activeCopy}" style="width:120px;font-size:${REGULAR_TYPOGRAPHY.meta};border-collapse:collapse;">
     ${labels
       .map(
         (lbl, idx) => `<tr>
           <td style="border:1px solid ${escapeHtml(border)};padding:2px 5px;font-weight:700;">${lbl}</td>
-          <td style="border:1px solid ${escapeHtml(border)};width:18px;text-align:center;">${idx === 0 ? '■' : '&nbsp;'}</td>
+          <td style="border:1px solid ${escapeHtml(border)};width:18px;text-align:center;">${idx === activeIdx ? '■' : '&nbsp;'}</td>
         </tr>`
       )
       .join('')}

@@ -48,20 +48,26 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
     const title =
       target.kind === 'sale'
         ? target.transaction.txn_ref_number_char || 'Sale Invoice'
-        : target.kind === 'purchase'
-          ? target.transaction.txn_ref_number_char || 'Purchase Bill'
-          : target.kind === 'voucher'
-            ? target.voucher.payment?.txn_ref_number_char ||
-              target.voucher.expense?.txn_ref_number_char ||
-              'Voucher'
-            : target.report.title;
+        : target.kind === 'eway_bill'
+          ? `EWB-${target.transaction.txn_ref_number_char || 'Draft'}`
+          : target.kind === 'purchase'
+            ? target.transaction.txn_ref_number_char || 'Purchase Bill'
+            : target.kind === 'voucher'
+              ? target.voucher.payment?.txn_ref_number_char ||
+                target.voucher.expense?.txn_ref_number_char ||
+                'Voucher'
+              : target.report.title;
 
     const forceMode =
-      (target.kind === 'sale' || target.kind === 'purchase') && target.forceMode
-        ? target.forceMode === 'thermal'
-          ? 'thermal'
-          : 'normal'
-        : undefined;
+      target.kind === 'eway_bill'
+        ? 'normal'
+        : (target.kind === 'sale' || target.kind === 'purchase') && target.forceMode
+          ? target.forceMode === 'thermal'
+            ? 'thermal'
+            : 'normal'
+          : undefined;
+
+    const selectedCopies = target.kind === 'sale' ? target.selectedCopies : undefined;
 
     setBusy(true);
     setErrorMsg(null);
@@ -72,6 +78,7 @@ export const UniversalPrintPreviewModal: React.FC<UniversalPrintPreviewModalProp
       data: target,
       title,
       forceMode,
+      selectedCopies,
     }).then((res) => {
       setBusy(false);
       if (res.success) {

@@ -47,6 +47,8 @@ import {
 } from '../../types/transaction';
 import { SaleInvoiceFormView } from './SaleInvoiceFormView';
 import { InvoicePrintPreviewModal } from './InvoicePrintPreviewModal';
+import { InvoiceCopyPickerModal } from '../../components/print/InvoiceCopyPickerModal';
+import { EWayBillModal } from '../../components/print/EWayBillModal';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { buildInvoiceAttachmentHtml } from '../marketing/whatsapp-doc-pdf';
 import { UniversalPrintPreviewModal } from '../../components/print/UniversalPrintPreviewModal';
@@ -126,6 +128,8 @@ export const SalesListView: React.FC = () => {
     setCustomEndDate,
   } = useConfiguredDateRangeState(defaultSalesPeriod, 'this_month');
   const [registerPrintTarget, setRegisterPrintTarget] = useState<PrintPreviewTarget | null>(null);
+  const [copyPickerTxn, setCopyPickerTxn] = useState<SalesTransaction | null>(null);
+  const [ewbModalTxn, setEwbModalTxn] = useState<SalesTransaction | null>(null);
   const [visibleCount, setVisibleCount] = useState(150);
   const showTableLoader = useDeferredLoading(isLoading, 120);
   const lastListScrollRef = useRef(0);
@@ -983,6 +987,41 @@ export const SalesListView: React.FC = () => {
                       <td className="py-3 px-4 font-mono font-semibold text-foreground">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span>{txn.txn_ref_number_char}</span>
+                          {Number(txn.txn_type) === 1 && !isCancelled && (() => {
+                            const ewbNo = String(txn.txn_eway_bill_number || '').trim().replace(/\s+/g, '');
+                            const totalAmt = Number(txn.txn_total_amount || 0);
+                            if (/^\d{12}$/.test(ewbNo)) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEwbModalTxn(txn);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-sans text-[10px] font-bold hover:bg-emerald-500/25 transition-colors"
+                                  title={`E-Way Bill: ${ewbNo} (click to edit/print)`}
+                                >
+                                  EWB: {ewbNo.slice(0, 4)}...
+                                </button>
+                              );
+                            }
+                            if (totalAmt > 50000) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEwbModalTxn(txn);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/35 font-sans text-[10px] font-bold hover:bg-amber-500/25 transition-colors"
+                                  title="Invoice exceeds ₹50,000 — click to prepare NIC E-Way Bill"
+                                >
+                                  EWB Req (&gt;₹50k)
+                                </button>
+                              );
+                            }
+                            return null;
+                          })()}
                           {Number(txn.is_online_order || 0) === 1 && (
                             <span
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 font-sans text-[10px] font-bold"
@@ -1097,6 +1136,31 @@ export const SalesListView: React.FC = () => {
                                     <span>Print / PDF</span>
                                   </button>
 
+                                  {Number(txn.txn_type) === 1 && !isCancelled && (
+                                    <>
+                                      <button
+                                        onClick={() => {
+                                          closeMenu();
+                                          setCopyPickerTxn(txn);
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
+                                      >
+                                        <Copy className="w-3.5 h-3.5 text-primary shrink-0" />
+                                        <span>Print Copies (Orig/Dup/Tri)</span>
+                                      </button>
+                                      <button
+                                        onClick={() => {
+                                          closeMenu();
+                                          setEwbModalTxn(txn);
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-700 dark:text-amber-300 font-medium"
+                                      >
+                                        <Truck className="w-3.5 h-3.5 shrink-0" />
+                                        <span>E-Way Bill (Form EWB-01)</span>
+                                      </button>
+                                    </>
+                                  )}
+
                                   <button
                                     onClick={() => {
                                       closeMenu();
@@ -1183,6 +1247,21 @@ export const SalesListView: React.FC = () => {
         target={registerPrintTarget}
         isOpen={Boolean(registerPrintTarget)}
         onClose={() => setRegisterPrintTarget(null)}
+      />
+
+      <InvoiceCopyPickerModal
+        isOpen={Boolean(copyPickerTxn)}
+        transaction={copyPickerTxn}
+        onClose={() => setCopyPickerTxn(null)}
+      />
+
+      <EWayBillModal
+        isOpen={Boolean(ewbModalTxn)}
+        transaction={ewbModalTxn}
+        onClose={() => setEwbModalTxn(null)}
+        onSaved={() => {
+          void loadTransactions();
+        }}
       />
     </div>
   );

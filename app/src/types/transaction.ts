@@ -138,6 +138,8 @@ export interface SalesTransaction {
   customer_email?: string;
   customer_gstin?: string;
   customer_address?: string;
+  customer_pincode?: string;
+  customer_state?: string;
   txn_firm_id: number;
   txn_cash_amount: number;      // Amount Received
   txn_balance_amount: number;   // Balance Due
@@ -177,6 +179,13 @@ export interface SalesTransaction {
   txn_currency_code?: string;
   txn_exchange_rate?: number;
   txn_foreign_total?: number;
+  txn_eway_bill_number?: string;
+  txn_eway_bill_date?: string;
+  transporter_name?: string;
+  transporter_id?: string;
+  vehicle_number?: string;
+  transport_distance_km?: number;
+  transport_mode?: string;
   additional_charges: AdditionalChargeResult[];
   line_items: TransactionLineItem[];
 }
