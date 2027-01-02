@@ -1269,19 +1269,48 @@ export const SalesListView: React.FC = () => {
                             {(closeMenu) => (
                               <>
                                 <div className="p-1 space-y-0.5">
-                                  <button
-                                    onClick={() => {
-                                      closeMenu();
-                                      openPrintModal(txn);
-                                    }}
-                                    className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
-                                  >
-                                    <Printer className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                                    <span>Print / PDF</span>
-                                  </button>
-
-                                  {Number(txn.txn_type) === 1 && !isCancelled && (
+                                  {Number(txn.txn_type) === 1 && !isCancelled ? (
                                     <>
+                                      <button
+                                        onClick={() => {
+                                          closeMenu();
+                                          void import('../../services/print-dispatcher').then(async (m) => {
+                                            const fullTxn = (await window.api?.getSalesTransaction?.(txn.txn_id)) || txn;
+                                            await m.dispatchPrint({
+                                              module: 'sale',
+                                              kind: 'sale',
+                                              data: { kind: 'sale', transaction: fullTxn, forceMode: 'regular', selectedCopies: ['ORIGINAL'] },
+                                              title: `${fullTxn.txn_ref_number_char || 'INV'}-Orig`,
+                                              forceMode: 'normal',
+                                              selectedCopies: ['ORIGINAL'],
+                                            });
+                                          });
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
+                                      >
+                                        <Printer className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                        <span>Print 1 Copy (Original)</span>
+                                      </button>
+                                      <button
+                                        onClick={() => {
+                                          closeMenu();
+                                          void import('../../services/print-dispatcher').then(async (m) => {
+                                            const fullTxn = (await window.api?.getSalesTransaction?.(txn.txn_id)) || txn;
+                                            await m.dispatchPrint({
+                                              module: 'sale',
+                                              kind: 'sale',
+                                              data: { kind: 'sale', transaction: fullTxn, forceMode: 'regular', selectedCopies: ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE'] },
+                                              title: `${fullTxn.txn_ref_number_char || 'INV'}-All3`,
+                                              forceMode: 'normal',
+                                              selectedCopies: ['ORIGINAL', 'DUPLICATE', 'TRIPLICATE'],
+                                            });
+                                          });
+                                        }}
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-semibold"
+                                      >
+                                        <Copy className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <span>Print 3 Copies (Orig + Dup + Tri)</span>
+                                      </button>
                                       <button
                                         onClick={() => {
                                           closeMenu();
@@ -1290,7 +1319,7 @@ export const SalesListView: React.FC = () => {
                                         className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
                                       >
                                         <Copy className="w-3.5 h-3.5 text-primary shrink-0" />
-                                        <span>Print Copies (Orig/Dup/Tri)</span>
+                                        <span>Custom Copies / Multi-Copy PDF...</span>
                                       </button>
                                       <button
                                         onClick={() => {
@@ -1303,6 +1332,17 @@ export const SalesListView: React.FC = () => {
                                         <span>E-Way Bill (Form EWB-01)</span>
                                       </button>
                                     </>
+                                  ) : (
+                                    <button
+                                      onClick={() => {
+                                        closeMenu();
+                                        openPrintModal(txn);
+                                      }}
+                                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left rounded-md hover:bg-secondary text-foreground font-medium"
+                                    >
+                                      <Printer className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                      <span>Print / PDF</span>
+                                    </button>
                                   )}
 
                                   <button

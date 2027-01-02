@@ -81,9 +81,9 @@ test('bgs-billing-mcp stdio e2e: serves 12 read-only tools, 3 resources, 3 promp
   try {
     await client.connect(transport);
 
-    // Verify all 12 tools with readOnlyHint: true
+    // Verify all 16 tools (12 core + 4 E-Way Bill) with readOnlyHint: true
     const toolsRes = await client.listTools();
-    assert.equal(toolsRes.tools.length, 12, `Expected 12 tools, got ${toolsRes.tools.length}`);
+    assert.equal(toolsRes.tools.length, 16, `Expected 16 tools, got ${toolsRes.tools.length}`);
     for (const tool of toolsRes.tools) {
       assert.equal(tool.annotations?.readOnlyHint, true, `Tool ${tool.name} must set readOnlyHint: true`);
     }

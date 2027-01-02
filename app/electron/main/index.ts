@@ -31,6 +31,7 @@ import { registerOnlineStoreIPC } from '../ipc/online-store.ipc';
 import { registerActivityLogsIPC } from '../ipc/logs.ipc';
 import { registerSyncIPC, applySyncRuntimeFromConfig, buildSyncStatusSnapshot } from '../ipc/sync.ipc';
 import { registerCompanyHubIPC } from '../ipc/company-hub.ipc';
+import { registerApiSettingsIPC } from '../ipc/api-settings.ipc';
 import { installWorkspaceLockGuard } from '../ipc/workspace-guard';
 import { SecurityService } from '../services/security.service';
 import { SecureVaultService } from '../services/secure-vault.service';
@@ -408,6 +409,7 @@ app.whenReady().then(async () => {
   registerActivityLogsIPC();
   registerSyncIPC(companyManager);
   registerCompanyHubIPC();
+  registerApiSettingsIPC();
 
   ipcMain.handle('app:factoryResetLocalData', async () => {
     try {

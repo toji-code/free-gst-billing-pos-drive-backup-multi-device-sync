@@ -1495,6 +1495,60 @@ export interface ElectronAPI {
   onNavGestureBegin?: (callback: () => void) => () => void;
   onNavGestureEnd?: (callback: () => void) => () => void;
   onNavSwipe?: (callback: (direction: 'left' | 'right') => void) => () => void;
+
+  // BYOK API Settings (Direct E-Way Bill GSP API & MCP AI Chatbot)
+  getApiSettingsConfig?: () => Promise<{ success: boolean; config?: any; error?: string }>;
+  saveEWayBillApiConfig?: (input: any) => Promise<{ success: boolean; config?: any; error?: string }>;
+  clearEWayBillApiSecrets?: () => Promise<{ success: boolean; config?: any; error?: string }>;
+  testEWayBillApiConnection?: () => Promise<{
+    success: boolean;
+    code?: string;
+    environment?: 'sandbox' | 'production';
+    provider?: string;
+    latencyMs?: number;
+    message?: string;
+    error?: string;
+  }>;
+  saveChatbotApiConfig?: (input: any) => Promise<{ success: boolean; config?: any; error?: string }>;
+  clearChatbotApiSecrets?: () => Promise<{ success: boolean; config?: any; error?: string }>;
+  testChatbotApiConnection?: () => Promise<{
+    success: boolean;
+    code?: string;
+    provider?: string;
+    model?: string;
+    latencyMs?: number;
+    message?: string;
+    error?: string;
+  }>;
+  generateLiveEWayBill?: (txnId: number) => Promise<{
+    success: boolean;
+    code?: string;
+    ewayBillNo?: string;
+    ewayBillDate?: string;
+    validUpto?: string;
+    environment?: 'sandbox' | 'production';
+    errors?: string[];
+    error?: string;
+    transaction?: any;
+  }>;
+  cancelLiveEWayBill?: (
+    txnId: number,
+    payload: { cancelRsnCode: 1 | 2 | 3 | 4; cancelRmrk: string }
+  ) => Promise<{ success: boolean; code?: string; message?: string; error?: string; transaction?: any }>;
+  sendChatbotMessage?: (messages: Array<{ role: 'user' | 'assistant'; content: string }>) => Promise<{
+    success: boolean;
+    code?: string;
+    reply?: string;
+    toolsUsed?: Array<{ name: string; summary: string; isError?: boolean }>;
+    provider?: string;
+    model?: string;
+    error?: string;
+  }>;
+  listChatbotTools?: () => Promise<{
+    success: boolean;
+    tools: Array<{ name: string; title: string; description: string }>;
+    error?: string;
+  }>;
 }
 
 declare global {

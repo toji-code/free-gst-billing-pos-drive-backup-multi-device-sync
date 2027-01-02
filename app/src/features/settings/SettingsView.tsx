@@ -6,6 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   Globe,
+  KeyRound,
   Keyboard,
   Loader2,
   Megaphone,
@@ -62,6 +63,7 @@ import {
   PartySettingsTab,
 } from './SettingsAdvancedTabs';
 import { SecurityAccessSettingsTab } from './SecurityAccessSettingsTab';
+import { ApiSettingsView } from './ApiSettingsView';
 import { SidebarCustomizationPanel } from './SidebarCustomizationPanel';
 import { ThemeSettingsTab } from './ThemeSettingsTab';
 
@@ -80,6 +82,7 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, React.ComponentType<{ className
   accounting: BookOpen,
   'multi-currency': Globe,
   'security-access': ShieldCheck,
+  'api-settings': KeyRound,
   shortcuts: Keyboard,
 };
 
@@ -349,6 +352,8 @@ export const SettingsView: React.FC = () => {
         return <MultiCurrencySettingsTab highlightKey={highlightKey} onNavigateCategory={setActiveCategory} />;
       case 'security-access':
         return <SecurityAccessSettingsTab highlightKey={highlightKey} />;
+      case 'api-settings':
+        return <ApiSettingsView />;
       case 'shortcuts':
         return <KeyboardShortcutsSettingsTab highlightKey={highlightKey} />;
       default:

@@ -1,0 +1,243 @@
+import { app, ipcMain, safeStorage } from 'electron';
+import path from 'path';
+import { getDatabaseConnection } from '../db/connection';
+import { SalesRepository } from '../db/repositories/sales.repo';
+import {
+  AiChatbotConfigInput,
+  ApiVaultService,
+  createLocalAesCipher,
+  EWayBillApiConfigInput,
+  SecretCipher,
+} from '../services/api-vault.service';
+import { EWayBillApiService } from '../services/eway-bill-api.service';
+import { ChatbotMessage, McpChatbotService } from '../services/mcp-chatbot.service';
+
+function resolveVaultCipher(): SecretCipher {
+  try {
+    if (safeStorage && typeof safeStorage.isEncryptionAvailable === 'function' && safeStorage.isEncryptionAvailable()) {
+      // On Linux without Secret Service, Electron may return 'basic_text' (plaintext wrapper).
+      // Use our machine-bound AES-256-GCM + 0600 fallback instead of weak basic_text!
+      const backendName =
+        typeof (safeStorage as any).getSelectedStorageBackend === 'function'
+          ? String((safeStorage as any).getSelectedStorageBackend() || '')
+          : '';
+      if (process.platform === 'linux' && backendName === 'basic_text') {
+        return createLocalAesCipher();
+      }
+      return {
+        backend: 'os_keychain',
+        encryptString: (plain: string) => safeStorage.encryptString(plain).toString('base64'),
+        decryptString: (cipherText: string) => safeStorage.decryptString(Buffer.from(cipherText, 'base64')),
+      };
+    }
+  } catch {
+    // Fallback to machine-bound AES-256-GCM with 0600 permissions
+  }
+  return createLocalAesCipher();
+}
+
+function resolveVaultPath(): string {
+  let userDataDir = process.cwd();
+  try {
+    userDataDir = app.getPath('userData');
+  } catch {
+    userDataDir = path.join(process.cwd(), '.data');
+  }
+  return path.join(userDataDir, 'BillingApp', 'api-vault.enc.json');
+}
+
+export function registerApiSettingsIPC(): void {
+  const vault = new ApiVaultService({
+    vaultPath: resolveVaultPath(),
+    cipher: resolveVaultCipher(),
+  });
+  const ewbApi = new EWayBillApiService({ vault });
+  const chatbot = new McpChatbotService({ vault });
+
+  const getEWayBillApiStatus = () => {
+    const read = vault.readInternal();
+    return {
+      enabled: read.status === 'OK' && read.config.ewayBillApi.enabled,
+      provider: read.config.ewayBillApi.provider,
+      environment: read.config.ewayBillApi.environment,
+    };
+  };
+
+  ipcMain.handle('apiSettings:getConfig', async () => {
+    try {
+      return { success: true, config: vault.getSanitizedConfig() };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('apiSettings:saveEWayBillConfig', async (_, input: EWayBillApiConfigInput) => {
+    try {
+      const config = vault.saveEWayBillConfig(input || {});
+      ewbApi.clearTokenCache();
+      return { success: true, config };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('apiSettings:clearEWayBillSecrets', async () => {
+    try {
+      const config = vault.clearEWayBillSecrets();
+      ewbApi.clearTokenCache();
+      return { success: true, config };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('apiSettings:testEWayBillConnection', async () => {
+    try {
+      return await ewbApi.testConnection();
+    } catch (err: any) {
+      return { success: false, code: 'NETWORK_ERROR', error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('apiSettings:saveChatbotConfig', async (_, input: AiChatbotConfigInput) => {
+    try {
+      const config = vault.saveChatbotConfig(input || {});
+      return { success: true, config };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('apiSettings:clearChatbotSecrets', async () => {
+    try {
+      const config = vault.clearChatbotSecrets();
+      return { success: true, config };
+    } catch (err: any) {
+      return { success: false, error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('apiSettings:testChatbotConnection', async () => {
+    try {
+      return await chatbot.testConnection();
+    } catch (err: any) {
+      return { success: false, code: 'NETWORK_ERROR', error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('ewayBillApi:generateLive', async (_, txnId: number) => {
+    try {
+      const id = Number(txnId);
+      if (!Number.isFinite(id) || id <= 0) {
+        return { success: false, code: 'VALIDATION_FAILED', error: 'Invalid transaction ID.' };
+      }
+      const conn = getDatabaseConnection();
+      const salesRepo = new SalesRepository(conn);
+      const invoice = salesRepo.getSalesTransactionById(id);
+      if (!invoice) {
+        return { success: false, code: 'VALIDATION_FAILED', error: `Invoice #${id} not found.` };
+      }
+      const company =
+        conn.prepare('SELECT * FROM kb_firms WHERE firm_id = ? LIMIT 1').get(invoice.txn_firm_id || 1) ||
+        conn.prepare('SELECT * FROM kb_firms LIMIT 1').get();
+      const party = invoice.txn_name_id
+        ? conn.prepare('SELECT * FROM kb_names WHERE name_id = ? LIMIT 1').get(invoice.txn_name_id)
+        : null;
+
+      const res = await ewbApi.generateLiveEWayBill({
+        txnId: id,
+        invoice,
+        company,
+        party,
+        persistEwb: ({ ewayBillNo, ewayBillDate }) => {
+          conn
+            .prepare(
+              `UPDATE kb_transactions
+               SET txn_eway_bill_number = ?, txn_eway_bill_date = ?, txn_date_modified = CURRENT_TIMESTAMP
+               WHERE txn_id = ?`
+            )
+            .run(ewayBillNo, ewayBillDate, id);
+        },
+      });
+      if (res.success) {
+        return { ...res, transaction: salesRepo.getSalesTransactionById(id) };
+      }
+      return res;
+    } catch (err: any) {
+      return { success: false, code: 'NETWORK_ERROR', error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle(
+    'ewayBillApi:cancelLive',
+    async (_, txnId: number, payload: { cancelRsnCode: 1 | 2 | 3 | 4; cancelRmrk: string }) => {
+      try {
+        const id = Number(txnId);
+        if (!Number.isFinite(id) || id <= 0) {
+          return { success: false, code: 'VALIDATION_FAILED', error: 'Invalid transaction ID.' };
+        }
+        const conn = getDatabaseConnection();
+        const salesRepo = new SalesRepository(conn);
+        const invoice = salesRepo.getSalesTransactionById(id);
+        if (!invoice) {
+          return { success: false, code: 'VALIDATION_FAILED', error: `Invoice #${id} not found.` };
+        }
+        const code = ([1, 2, 3, 4].includes(Number(payload?.cancelRsnCode))
+          ? Number(payload.cancelRsnCode)
+          : 2) as 1 | 2 | 3 | 4;
+        const res = await ewbApi.cancelLiveEWayBill({
+          txnId: id,
+          ewayBillNo: String(invoice.txn_eway_bill_number || ''),
+          cancelRsnCode: code,
+          cancelRmrk: String(payload?.cancelRmrk || 'Cancelled by user'),
+          clearPersistedEwb: () => {
+            conn
+              .prepare(
+                `UPDATE kb_transactions
+                 SET txn_eway_bill_number = '', txn_eway_bill_date = '', txn_date_modified = CURRENT_TIMESTAMP
+                 WHERE txn_id = ?`
+              )
+              .run(id);
+          },
+        });
+        if (res.success) {
+          return { ...res, transaction: salesRepo.getSalesTransactionById(id) };
+        }
+        return res;
+      } catch (err: any) {
+        return { success: false, code: 'NETWORK_ERROR', error: err?.message || String(err) };
+      }
+    }
+  );
+
+  ipcMain.handle('chatbot:sendMessage', async (_, messages: ChatbotMessage[]) => {
+    try {
+      const safeMsgs: ChatbotMessage[] = Array.isArray(messages)
+        ? messages
+            .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+            .slice(-20)
+        : [];
+      if (safeMsgs.length === 0) {
+        return { success: false, code: 'CONFIG_INVALID', error: 'Message list cannot be empty.' };
+      }
+      const conn = getDatabaseConnection();
+      return await chatbot.sendMessage({
+        db: conn,
+        messages: safeMsgs,
+        getEWayBillApiStatus,
+      });
+    } catch (err: any) {
+      return { success: false, code: 'NETWORK_ERROR', error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle('chatbot:listTools', async () => {
+    try {
+      const conn = getDatabaseConnection();
+      const tools = chatbot.listAvailableTools(conn, getEWayBillApiStatus);
+      return { success: true, tools };
+    } catch (err: any) {
+      return { success: false, tools: [], error: err?.message || String(err) };
+    }
+  });
+}

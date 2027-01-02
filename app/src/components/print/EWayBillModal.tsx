@@ -6,12 +6,15 @@ import {
   FileJson,
   Printer,
   Save,
+  Settings,
   Truck,
   X,
+  Zap,
 } from 'lucide-react';
 import { SalesTransaction } from '../../types/transaction';
 import { ModernSelect } from '../common/ModernSelect';
 import { dispatchPrint } from '../../services/print-dispatcher';
+import { useUIStore } from '../../store/ui.store';
 
 interface EWayBillModalProps {
   isOpen: boolean;
@@ -48,6 +51,11 @@ export const EWayBillModal: React.FC<EWayBillModalProps> = ({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [ewbApiMeta, setEwbApiMeta] = useState<{ enabled: boolean; environment: 'sandbox' | 'production' }>({
+    enabled: false,
+    environment: 'sandbox',
+  });
+  const { setCurrentRoute, setSettingsTargetTab } = useUIStore();
 
   const runValidation = useCallback(async (txnId: number) => {
     try {
@@ -72,6 +80,14 @@ export const EWayBillModal: React.FC<EWayBillModalProps> = ({
     setToast(null);
     setBusy(false);
     void runValidation(transaction.txn_id);
+    void window.api?.getApiSettingsConfig?.().then((res) => {
+      const e = res?.config?.ewayBillApi;
+      if (res?.success && e?.enabled) {
+        setEwbApiMeta({ enabled: true, environment: e.environment === 'production' ? 'production' : 'sandbox' });
+      } else {
+        setEwbApiMeta({ enabled: false, environment: 'sandbox' });
+      }
+    });
   }, [isOpen, transaction, runValidation]);
 
   if (!isOpen || !transaction) return null;
@@ -347,6 +363,49 @@ export const EWayBillModal: React.FC<EWayBillModalProps> = ({
             )}
 
             <div className="flex flex-wrap gap-2">
+              {ewbApiMeta.enabled && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setToast(null);
+                    try {
+                      await window.api?.updateEWayBillDetails?.(transaction.txn_id, {
+                        transport_mode: transportMode,
+                        vehicle_number: vehicleNumber,
+                        transporter_name: transporterName,
+                        transporter_id: transporterId,
+                        transport_distance_km: Number(distanceKm) || 0,
+                        txn_eway_bill_number: ewbNumber,
+                        txn_eway_bill_date: ewbDate,
+                      });
+                      const res = await window.api?.generateLiveEWayBill?.(transaction.txn_id);
+                      if (!res?.success) {
+                        setToast({ type: 'err', text: res?.error || 'Live E-Way Bill generation failed.' });
+                        return;
+                      }
+                      if (res.ewayBillNo) setEwbNumber(res.ewayBillNo);
+                      if (res.ewayBillDate) setEwbDate(res.ewayBillDate);
+                      setToast({
+                        type: 'ok',
+                        text: `Live E-Way Bill #${res.ewayBillNo} generated (${res.environment === 'production' ? 'Production' : 'Sandbox'}).`,
+                      });
+                      if (res.transaction) onSaved?.(res.transaction);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white disabled:opacity-50 transition-colors ${
+                    ewbApiMeta.environment === 'production'
+                      ? 'bg-amber-600 hover:bg-amber-700'
+                      : 'bg-sky-600 hover:bg-sky-700'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  Generate Live E-Way Bill ({ewbApiMeta.environment === 'production' ? 'Live Production' : 'Sandbox'})
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy}
@@ -374,6 +433,21 @@ export const EWayBillModal: React.FC<EWayBillModalProps> = ({
                 Print E-Way Bill Slip (Form EWB-01)
               </button>
             </div>
+
+            {!ewbApiMeta.enabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setSettingsTargetTab('api-settings' as any);
+                  setCurrentRoute('settings');
+                }}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary hover:underline"
+              >
+                <Settings className="w-3 h-3" />
+                Want 1-click Direct E-Way Bill? Configure your GSP API in Settings → API Settings
+              </button>
+            )}
           </div>
 
           {toast && (

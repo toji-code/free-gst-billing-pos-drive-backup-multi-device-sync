@@ -783,6 +783,21 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('nav:swipe', handler);
     return () => ipcRenderer.removeListener('nav:swipe', handler);
   },
+
+  // BYOK API Settings (Direct E-Way Bill GSP API & MCP AI Chatbot)
+  getApiSettingsConfig: () => ipcRenderer.invoke('apiSettings:getConfig'),
+  saveEWayBillApiConfig: (input: any) => ipcRenderer.invoke('apiSettings:saveEWayBillConfig', input),
+  clearEWayBillApiSecrets: () => ipcRenderer.invoke('apiSettings:clearEWayBillSecrets'),
+  testEWayBillApiConnection: () => ipcRenderer.invoke('apiSettings:testEWayBillConnection'),
+  saveChatbotApiConfig: (input: any) => ipcRenderer.invoke('apiSettings:saveChatbotConfig', input),
+  clearChatbotApiSecrets: () => ipcRenderer.invoke('apiSettings:clearChatbotSecrets'),
+  testChatbotApiConnection: () => ipcRenderer.invoke('apiSettings:testChatbotConnection'),
+  generateLiveEWayBill: (txnId: number) => ipcRenderer.invoke('ewayBillApi:generateLive', txnId),
+  cancelLiveEWayBill: (txnId: number, payload: { cancelRsnCode: 1 | 2 | 3 | 4; cancelRmrk: string }) =>
+    ipcRenderer.invoke('ewayBillApi:cancelLive', txnId, payload),
+  sendChatbotMessage: (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
+    ipcRenderer.invoke('chatbot:sendMessage', messages),
+  listChatbotTools: () => ipcRenderer.invoke('chatbot:listTools'),
 });
 
 contextBridge.exposeInMainWorld('electronAPI', {

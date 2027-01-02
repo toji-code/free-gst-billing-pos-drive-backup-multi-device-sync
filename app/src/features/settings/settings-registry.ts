@@ -13,6 +13,7 @@ export type SettingsCategoryId =
   | 'accounting'
   | 'multi-currency'
   | 'security-access'
+  | 'api-settings'
   | 'shortcuts';
 
 export type SettingsGroupId = 'workspace' | 'billing' | 'catalog' | 'system';
@@ -276,6 +277,13 @@ export const SETTINGS_CATEGORIES: SettingsCategoryMeta[] = [
     ],
   },
   {
+    id: 'api-settings',
+    group: 'system',
+    label: 'API Settings',
+    subtitle: 'Optional BYOK Direct E-Way Bill GSP API & AI Business Chatbot (MCP) — off by default',
+    keys: ['api_eway_bill_enabled', 'api_ai_chatbot_enabled'],
+  },
+  {
     id: 'shortcuts',
     group: 'workspace',
     label: 'Keyboard Shortcuts',
@@ -365,6 +373,10 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
   { key: 'app_inactivity_lock_mins', category: 'security-access', section: 'Security Modes', title: 'App Lock, Multi-User Staff PIN & Auto-Lock Timeout', description: 'Configure device App Lock PIN, staff role accounts, 4-layer recovery, and idle auto-lock', keywords: 'app lock pin multi user staff idle timeout auto lock recovery' },
   { key: 'hide_cost_for_counter_staff', category: 'security-access', section: 'Privacy', title: 'Mask Purchase Cost & Profit Margins for Counter Staff', description: 'Hide buying prices and margin badges from Counter Biller logins', keywords: 'hide mask purchase cost profit margin counter biller staff' },
   { key: 'startup_default_user_id', category: 'security-access', section: 'Staff Startup', title: 'Default Startup Profile & Require Owner Password', description: 'Set pre-selected staff profile on startup and enforce Owner PIN verification', keywords: 'startup default user owner password pin' },
+
+  // API Settings (BYOK)
+  { key: 'api_eway_bill_enabled', category: 'api-settings', section: 'Direct E-Way Bill', title: 'Direct E-Way Bill GSP / NIC API (BYOK)', description: 'Optional 1-click live E-Way Bill generation using your own GSP credentials (Sandbox/Production)', keywords: 'api settings byok eway bill gsp nic whitebooks cleartax sandbox production token' },
+  { key: 'api_ai_chatbot_enabled', category: 'api-settings', section: 'AI Assistant', title: 'AI Business Chatbot (MCP Assistant)', description: 'Optional read-only AI assistant connected to local MCP tools (Gemini, OpenAI, Claude, OpenRouter, Ollama)', keywords: 'api settings ai chatbot mcp assistant gemini openai claude anthropic openrouter ollama byok key' },
 
   // Keyboard Shortcuts
   { key: 'shortcuts_double_esc_exit', category: 'shortcuts', section: 'Navigation', title: 'Double-Esc Exit & Shortcut Badges', description: 'Configure Esc x 2 exit behavior and Alt+S / Alt+P button hints', keywords: 'keyboard shortcuts esc double hints badges' },

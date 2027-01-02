@@ -29,6 +29,7 @@ import {
   Cloud,
   Database,
   Zap,
+  Bot,
 } from 'lucide-react';
 import { useCompanyStore } from '../../store/company.store';
 import { useUIStore } from '../../store/ui.store';
@@ -43,6 +44,7 @@ import { Badge } from '../ui/badge';
 import { User } from '../../types/user';
 import { SyncMode, SyncStatusSnapshot } from '../../types/sync';
 import { ShortcutsModal } from './ShortcutsModal';
+import { McpChatbotDrawer } from '../ai/McpChatbotDrawer';
 import {
   canRoleManageCompanies,
   evaluateUserSwitchPermission,
@@ -88,6 +90,12 @@ export const TopHeader: React.FC = () => {
   const [googleFeedback, setGoogleFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [aiChatConfig, setAiChatConfig] = useState<{ enabled: boolean; provider: string; model: string }>({
+    enabled: false,
+    provider: '',
+    model: '',
+  });
+  const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
 
   const [promptPinUser, setPromptPinUser] = useState<User | null>(null);
   const [pinInput, setPinInput] = useState('');
@@ -141,6 +149,27 @@ export const TopHeader: React.FC = () => {
     const handleOpenShortcuts = () => setIsShortcutsOpen(true);
     window.addEventListener('bgs:open-shortcuts', handleOpenShortcuts);
     return () => window.removeEventListener('bgs:open-shortcuts', handleOpenShortcuts);
+  }, []);
+
+  useEffect(() => {
+    const loadAiState = async () => {
+      try {
+        const res = await window.api?.getApiSettingsConfig?.();
+        const c = res?.config?.aiChatbot;
+        if (res?.success && c?.enabled) {
+          setAiChatConfig({ enabled: true, provider: String(c.provider || ''), model: String(c.model || '') });
+        } else {
+          setAiChatConfig({ enabled: false, provider: '', model: '' });
+          setIsAiDrawerOpen(false);
+        }
+      } catch {
+        setAiChatConfig({ enabled: false, provider: '', model: '' });
+      }
+    };
+    void loadAiState();
+    const onChanged = () => void loadAiState();
+    window.addEventListener('bgs:api-settings-changed', onChanged);
+    return () => window.removeEventListener('bgs:api-settings-changed', onChanged);
   }, []);
 
   useEffect(() => {
@@ -1403,6 +1432,19 @@ export const TopHeader: React.FC = () => {
           </Button>
         )}
 
+        {aiChatConfig.enabled && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setIsAiDrawerOpen(true)}
+            title="AI Business Assistant (Read-Only MCP)"
+            className="h-9 px-2.5 gap-1.5 rounded-lg border border-indigo-300/40 bg-indigo-500/25 hover:bg-indigo-500/35 text-white hover:text-white text-[12px] font-semibold shrink-0 transition-colors"
+          >
+            <Bot className="w-4 h-4 text-indigo-100" />
+            <span className="hidden xl:inline">AI Assistant</span>
+          </Button>
+        )}
+
         {canAccessRoute('settings') && (
           <Button
             variant="ghost"
@@ -1659,6 +1701,14 @@ export const TopHeader: React.FC = () => {
       </div>
 
       <ShortcutsModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
+      {aiChatConfig.enabled && (
+        <McpChatbotDrawer
+          isOpen={isAiDrawerOpen}
+          onClose={() => setIsAiDrawerOpen(false)}
+          provider={aiChatConfig.provider}
+          model={aiChatConfig.model}
+        />
+      )}
     </header>
   );
 };
