@@ -17,7 +17,7 @@ interface PartySearchSelectProps {
   className?: string;
 }
 
-const PARTY_ROW_HEIGHT_PX = 56;
+const PARTY_ROW_HEIGHT_PX = 54;
 
 export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   parties,
@@ -65,7 +65,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [selectedParty]);
 
-  // Zero hard 30-party cap — off-thread Read-Worker paged query + exclude expense heads (name_type = 4)
+  // Zero hard party cap — off-thread Read-Worker paged query + exclude expense heads (name_type = 4)
   const hasPagedApi = typeof window !== 'undefined' && typeof window.api?.searchPartiesPaged === 'function';
   const pagedParties = useSeamlessPagedQuery<Party>({
     query,
@@ -172,18 +172,20 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   return (
     <div ref={wrapperRef} className={`relative ${className}`}>
       {label && (
-        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-          {label} {required && <span className="text-rose-500">*</span>}
+        <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+          {label} {required && <span className="text-[#DC2626]">*</span>}
         </label>
       )}
 
       <div
-        className={`flex items-center border rounded-lg bg-white dark:bg-slate-900 transition-all shadow-sm ${
-          isOpen ? 'border-primary ring-2 ring-primary/20' : 'border-slate-300 dark:border-slate-700 hover:border-slate-400'
+        className={`flex items-center border rounded-[7px] bg-white dark:bg-slate-900 transition-all ${
+          isOpen
+            ? 'border-[#3B82F6] ring-2 ring-[#3B82F6]/15'
+            : 'border-[#CBD5E1] dark:border-slate-700 hover:border-slate-400'
         }`}
       >
-        <div className="pl-3 pr-2 text-slate-400">
-          <User className="w-4 h-4" />
+        <div className="pl-2.5 pr-1.5 text-[#94A3B8]">
+          <User className="w-3.5 h-3.5" />
         </div>
         <input
           ref={inputRef}
@@ -201,59 +203,79 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
             handleInputKeyDown(e);
           }}
           placeholder={placeholder}
-          className="w-full py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 bg-transparent outline-none font-medium"
+          className="w-full py-1.5 text-[13px] text-[#0F172A] dark:text-slate-100 placeholder-[#94A3B8] bg-transparent outline-none font-medium"
         />
 
         {selectedParty ? (
           <button
             type="button"
             onClick={handleClear}
-            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 mr-1"
+            className="p-1 text-[#94A3B8] hover:text-[#DC2626] rounded hover:bg-[#F1F5F9] dark:hover:bg-slate-800 mr-1"
             title="Clear selection"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         ) : (
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}
-            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 mr-1"
+            className="p-1 text-[#94A3B8] hover:text-[#0F172A] rounded hover:bg-[#F1F5F9] dark:hover:bg-slate-800 mr-1"
           >
-            <ChevronDown className="w-4 h-4" />
+            <ChevronDown className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
-      {/* Virtualized Dropdown Menu */}
+      {/* Opaque Virtualized Dropdown Menu — Soft Grey #E5E7EB Active Highlight */}
       {isOpen && (
         <div
-          className="absolute z-50 left-0 min-w-[340px] max-w-[460px] w-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden max-h-80 flex flex-col"
+          className="absolute z-50 left-0 min-w-[360px] max-w-[480px] w-full mt-1 bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[10px] shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden max-h-80 flex flex-col"
           onMouseMove={() => {
             inputModeRef.current = 'mouse';
           }}
         >
-          {/* Sticky Header + Quick Add */}
-          <div className="shrink-0 px-3.5 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
-            <span>Parties ({totalPartiesCount.toLocaleString()})</span>
-            <span>Balance</span>
+          {/* Pinned Header + Quick Add Party */}
+          <div className="shrink-0 h-[42px] px-3 border-b border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 flex items-center justify-between gap-2">
+            {onAddNewParty ? (
+              <button
+                type="button"
+                onClick={() => {
+                  invalidateSeamlessSearchCache('parties');
+                  setIsOpen(false);
+                  onAddNewParty();
+                }}
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[#2563EB] bg-white dark:bg-slate-900 px-2.5 py-1 text-[12px] font-semibold text-[#2563EB] dark:text-blue-400 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/40 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Add Party</span>
+              </button>
+            ) : (
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300">
+                Party Name
+              </span>
+            )}
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#475569] dark:text-slate-300">
+              Balance
+            </span>
           </div>
 
           <div
             ref={scrollContainerRef}
             onScroll={onScroll}
-            className="overflow-y-auto overscroll-contain flex-1 min-h-0 relative"
+            className="overflow-y-auto overscroll-contain flex-1 min-h-0 relative bg-white dark:bg-slate-900"
           >
             {filteredParties.length === 0 ? (
-              <div className="p-4 text-center text-sm text-slate-500">
+              <div className="p-5 text-center text-[12.5px] text-[#64748B] dark:text-slate-400 bg-white dark:bg-slate-900">
                 <p>No parties found matching &quot;{query}&quot;</p>
                 {onAddNewParty && (
                   <button
                     type="button"
                     onClick={() => {
+                      invalidateSeamlessSearchCache('parties');
                       setIsOpen(false);
                       onAddNewParty();
                     }}
-                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-[7px] border border-[#2563EB] bg-[#EFF6FF] px-3 py-1.5 text-[12px] font-semibold text-[#2563EB] hover:bg-blue-100/80 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add &quot;{query}&quot; as New Party
                   </button>
@@ -269,7 +291,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
                     left: 0,
                     right: 0,
                   }}
-                  className="divide-y divide-slate-100 dark:divide-slate-800"
+                  className="divide-y divide-[#F1F5F9] dark:divide-slate-800"
                 >
                   {visibleItems.map(({ item: party, index: pIdx }) => {
                     const partyId = party.name_id || (party as any).id;
@@ -288,62 +310,44 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
                           }
                         }}
                         onClick={() => handleSelect(party)}
-                        className={`w-full px-3.5 text-left flex items-center justify-between transition-colors ${
+                        className={`w-full px-3 text-left flex items-center justify-between transition-colors border-l-2 ${
                           isKbActive
-                            ? 'bg-indigo-600 text-white'
+                            ? 'bg-[#E5E7EB] dark:bg-slate-700/85 border-l-[#2563EB] text-[#0F172A] dark:text-white'
                             : isSelected
-                            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-200 hover:bg-slate-50'
-                            : 'text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            ? 'bg-[#EFF6FF]/60 dark:bg-blue-950/30 border-l-[#2563EB]/60 text-[#0F172A] dark:text-blue-100 hover:bg-[#F1F5F9]'
+                            : 'bg-white dark:bg-slate-900 border-l-transparent text-[#0F172A] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-slate-800'
                         }`}
                       >
                         <div className="min-w-0 pr-3">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             <span
-                              className="font-semibold text-xs truncate"
+                              className="font-semibold text-[12.5px] truncate text-[#0F172A] dark:text-slate-100"
                               title={party.full_name}
                             >
                               {party.full_name}
                             </span>
                             {isSelected && (
-                              <Check
-                                className={`w-3.5 h-3.5 shrink-0 ${isKbActive ? 'text-white' : 'text-indigo-600'}`}
-                              />
+                              <Check className="w-3.5 h-3.5 shrink-0 text-[#2563EB]" />
                             )}
                           </div>
-                          <div
-                            className={`flex items-center gap-3 text-[10px] mt-0.5 truncate ${
-                              isKbActive ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
+                          <div className="flex items-center gap-3 text-[10.5px] mt-0.5 truncate text-[#64748B] dark:text-slate-400">
                             {party.phone_number && <span>Ph: {party.phone_number}</span>}
                             {party.name_gstin_number && <span>GST: {party.name_gstin_number}</span>}
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0">
+                        <div className="text-right shrink-0 tabular-nums">
                           {bal > 0 ? (
-                            <span
-                              className={`inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
-                                isKbActive
-                                  ? 'bg-emerald-500/30 text-emerald-100 border border-emerald-300/40'
-                                  : 'text-emerald-700 bg-emerald-50 border border-emerald-200'
-                              }`}
-                            >
-                              {getActiveCurrencySymbol()} {bal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↓
+                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-[5px] text-[#15803D] bg-[#ECFDF5] dark:bg-emerald-950/40 dark:text-emerald-300 border border-[#BBF7D0] dark:border-emerald-800 tabular-nums">
+                              {getActiveCurrencySymbol()}{bal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↓
                             </span>
                           ) : bal < 0 ? (
-                            <span
-                              className={`inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
-                                isKbActive
-                                  ? 'bg-rose-500/30 text-rose-100 border border-rose-300/40'
-                                  : 'text-rose-700 bg-rose-50 border border-rose-200'
-                              }`}
-                            >
-                              {getActiveCurrencySymbol()} {Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↑
+                            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-[5px] text-[#DC2626] bg-[#FEF2F2] dark:bg-rose-950/40 dark:text-rose-300 border border-[#FECACA] dark:border-rose-800 tabular-nums">
+                              {getActiveCurrencySymbol()}{Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↑
                             </span>
                           ) : (
-                            <span className={`text-[11px] font-medium tabular-nums ${isKbActive ? 'text-indigo-100' : 'text-slate-400'}`}>
-                              {getActiveCurrencySymbol()} 0.00
+                            <span className="text-[11px] font-medium tabular-nums text-[#64748B] dark:text-slate-400">
+                              {getActiveCurrencySymbol()}0.00
                             </span>
                           )}
                         </div>
@@ -355,21 +359,11 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
             )}
           </div>
 
-          {onAddNewParty && (
-            <div className="shrink-0 p-2 border-t border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  invalidateSeamlessSearchCache('parties');
-                  setIsOpen(false);
-                  onAddNewParty();
-                }}
-                className="w-full py-1.5 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-600 hover:border-indigo-400 flex items-center justify-center gap-1.5 transition-all shadow-sm"
-              >
-                <Plus className="w-3.5 h-3.5 text-indigo-600" /> Add New Party
-              </button>
-            </div>
-          )}
+          <div className="shrink-0 h-[34px] px-3 border-t border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/95 flex items-center justify-between text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+            <span>
+              Showing {filteredParties.length.toLocaleString()} of {totalPartiesCount.toLocaleString()} parties • ↑↓ Enter
+            </span>
+          </div>
         </div>
       )}
     </div>

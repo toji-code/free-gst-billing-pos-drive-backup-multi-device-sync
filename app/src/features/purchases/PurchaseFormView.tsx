@@ -1,42 +1,13 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { HighlightMatch } from '../../components/search/HighlightMatch';
-import {
-  Plus,
-  Trash2,
-  Calendar,
-  AlertCircle,
-  X,
-  Printer,
-  Save,
-  Share2,
-  FileText,
-  Image as ImageIcon,
-  Paperclip,
-  Calculator,
-  ChevronDown,
-  ArrowUpRight,
-  ArrowDownLeft,
-  Check,
-  MessageSquare,
-  Mail,
-  Smartphone,
-  Copy,
-  Boxes,
-  Warehouse,
-} from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { AlertCircle, Boxes, ChevronDown, Info, Plus, Trash2, Warehouse, X } from 'lucide-react';
 import { useEscapeKeyDismiss } from '../../hooks/useRouteNavigationState';
 import { usePurchaseStore } from '../../store/purchase.store';
 import { usePartyStore } from '../../store/party.store';
 import { useItemStore } from '../../store/item.store';
 import { useInventoryStore } from '../../store/inventory.store';
+import { useBankingStore } from '../../store/banking.store';
 import { useTaxStore } from '../../store/tax.store';
 import { useCompanyStore } from '../../store/company.store';
-import { useUIStore } from '../../store/ui.store';
-import {
-  DEFAULT_PARTY_RULES_KEY,
-  getDefaultPartyForModule,
-  getDefaultPartyModuleForDocType,
-} from '../../utils/defaultParty';
 import { useWhatsAppShareStore } from '../../store/whatsapp-share.store';
 import { useEmailShareStore } from '../../store/email-share.store';
 import { useAppSettingsStore } from '../../store/settings.store';
@@ -45,7 +16,7 @@ import {
   buildCurrencyNoteTag,
   extractCurrencyCodeFromNote,
   extractCurrencyTagMeta,
-  formatAmountInMeta,
+  formatQty,
   getActiveCurrenciesList,
   getBaseCurrencyMeta,
   stripCurrencyTag,
@@ -66,21 +37,46 @@ import {
   normalizeGstState,
   resolveBillPlaceOfSupply,
 } from '../../utils/gst-states';
+import { isInterStateGstSupply, isUtgstSupply, round2 } from '../../utils/gst-calculator';
 import {
-  calculateInvoice,
-  isInterStateGstSupply,
-  isUtgstSupply,
-  LineItemInput,
-  round2,
-} from '../../utils/gst-calculator';
+  calculateBillingSummary,
+  computeDueDateFromTerms,
+  computeSettlementState,
+  DiscountEditDriver,
+  ensureTrailingBlankRow,
+  isLineRowEmpty,
+  isValidGstin,
+  syncDiscountFromAmount,
+  syncDiscountFromPercent,
+} from '../../utils/billing-form-math';
 import { Item } from '../../types/item';
 import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
-import { ItemSearchDropdown, filterItemsForDropdown, findExactBarcodeMatch, resolveBarcodeEnter } from '../../components/common/ItemSearchDropdown';
+import {
+  ItemSearchDropdown,
+  filterItemsForDropdown,
+  findExactBarcodeMatch,
+  resolveBarcodeEnter,
+} from '../../components/common/ItemSearchDropdown';
 import {
   CloseVoucherConfirmModal,
   shouldConfirmVoucherClose,
 } from '../../components/common/CloseVoucherConfirmModal';
 import { ModernSelect } from '../../components/common/ModernSelect';
+import {
+  BILLING_FONT_STYLE,
+  BillingAttachmentItem,
+  BillingAttachmentPreviewModal,
+  BillingColumnVisibility,
+  BillingModeBar,
+  BillingPartyDropdown,
+  BillingPaymentAttachmentsCard,
+  BillingQuickCalculator,
+  BillingStickyFooter,
+  BillingSummaryCard,
+  BillingTabBar,
+  BillingUndoToast,
+  TABULAR_NUMS_STYLE,
+} from '../billing/BillingWorkspacePrimitives';
 
 interface PurchaseFormViewProps {
   onClose: () => void;
@@ -89,13 +85,7 @@ interface PurchaseFormViewProps {
   editingTransaction?: PurchaseTransaction | null;
 }
 
-export interface FormAttachment {
-  id: string;
-  name: string;
-  type: string;
-  size: number;
-  dataUrl?: string;
-}
+export type FormAttachment = BillingAttachmentItem;
 
 interface DraftPurchaseInvoice {
   id: string;
@@ -105,10 +95,12 @@ interface DraftPurchaseInvoice {
   supplierPhone: string;
   supplierAddress: string;
   supplierGstin: string;
-  supplierInvoiceNumber: string; // Starts blank for Purchase
+  supplierState: string;
+  supplierInvoiceNumber: string;
   supplierInvoiceDate: string;
   placeOfSupply: string;
   storeId: number;
+  bankAccountId: number | null;
   txnDate: string;
   dueDate: string;
   paymentTerms: string;
@@ -118,20 +110,24 @@ interface DraftPurchaseInvoice {
   updatePurchasePrice: boolean;
   priceIncludesTax: boolean;
   lineItems: CreateLineItemInput[];
+  discountDrivers: DiscountEditDriver[];
   additionalCharges: { name: string; baseAmount: number; taxRatePercent: number }[];
   billDiscountPercent: number;
   billDiscountAmount: number;
   autoRoundOff: boolean;
-  amountPaid: number;
+  amountPaidText: string;
   isMarkedAsPaid: boolean;
   notes: string;
   terms: string;
   hasDescription: boolean;
-  hasTerms: boolean;
-  attachments?: FormAttachment[];
+  attachments: BillingAttachmentItem[];
 }
 
-const createDefaultLine = (defaultStoreId = 1): CreateLineItemInput => ({
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const STANDARD_GST_RATES = [0, 0.1, 0.25, 1.5, 3, 5, 12, 18, 28];
+const BASE_UNITS = ['NONE', 'PCS', 'BOX', 'KGS', 'LTR', 'MTR', 'PKT', 'SET', 'NOS', 'BAG', 'DZN'];
+
+const createDefaultLine = (defaultStoreId = 1, priceIncludesTax = true): CreateLineItemInput => ({
   item_name: '',
   quantity: 1,
   lineitem_free_quantity: 0,
@@ -140,11 +136,11 @@ const createDefaultLine = (defaultStoreId = 1): CreateLineItemInput => ({
   discount_amount: 0,
   tax_rate: 0,
   lineitem_tax_id: 1,
-  lineitem_tax_type: 1,
+  lineitem_tax_type: priceIncludesTax ? 2 : 1,
   cess_percent: 0,
   cess_per_unit: 0,
   hsn_sac_code: '',
-  unit_name: 'NONE',
+  unit_name: 'PCS',
   lineitem_unit_id: 1,
   lineitem_store_id: defaultStoreId,
   batch_number: '',
@@ -175,9 +171,10 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const { parties, loadParties, openCreateModal: openPartyModal, lastCreatedParty } = usePartyStore();
   const { items, loadItems, openCreateModal: openItemModal, lastCreatedItem } = useItemStore();
   const { stores, loadStores, loadBatches } = useInventoryStore();
+  const { accounts: bankAccounts, loadAccounts: loadBankAccounts } = useBankingStore();
   const { taxCodes, loadTaxCodes } = useTaxStore();
   const { activeCompany } = useCompanyStore();
-  const { setCurrentRoute } = useUIStore();
+  const appSettings = useAppSettingsStore((s) => s.settings);
 
   const defaultStoreId = useMemo(
     () => stores.find((s) => s.is_default === 1)?.store_id || stores[0]?.store_id || 1,
@@ -191,37 +188,62 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const itemInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const qtyInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const freeQtyInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const priceInputRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
+  const discPctInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef<boolean>(false);
 
   const pendingItemRowRef = useRef<number | null>(null);
   const pendingPartySelectRef = useRef<boolean>(false);
   const handledCreatedItemRef = useRef<Item | null>(lastCreatedItem);
   const handledCreatedPartyRef = useRef<Party | null>(lastCreatedParty);
+  const partyContainerRef = useRef<HTMLDivElement>(null);
 
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [columnVisibility, setColumnVisibility] = useState<BillingColumnVisibility>({
+    hsn: false,
+    warehouse: false,
+    batch: false,
+    expiry: false,
+    serial: false,
+  });
+  const [showPricingTooltip, setShowPricingTooltip] = useState(false);
+  const [showFreeQtyTooltip, setShowFreeQtyTooltip] = useState(false);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<BillingAttachmentItem | null>(null);
+  const [batchModalRowIdx, setBatchModalRowIdx] = useState<number | null>(null);
+  const [undoDeleteState, setUndoDeleteState] = useState<{
+    line: CreateLineItemInput;
+    driver: DiscountEditDriver;
+    index: number;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
-  // Multi-tab draft state
+  const initialPlaceOfSupply = resolveBillPlaceOfSupply({
+    defaultPlaceOfSupply: appSettings.default_place_of_supply,
+    companyGstin: activeCompany?.gstin,
+    companyState: activeCompany?.state,
+    autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+  });
+
+  // Multi-tab draft state (default pricing mode: Tax-Inclusive = true, Round Off = ON)
   const [drafts, setDrafts] = useState<DraftPurchaseInvoice[]>([
     {
       id: 'pur-1',
-      tabTitle: 'Purchase #1',
+      tabTitle: 'New Purchase',
       selectedPartyId: null,
       supplierName: '',
       supplierPhone: '',
       supplierAddress: '',
       supplierGstin: '',
-      supplierInvoiceNumber: '', // Starts completely blank as per requirement
+      supplierState: initialPlaceOfSupply,
+      supplierInvoiceNumber: '',
       supplierInvoiceDate: new Date().toISOString().split('T')[0],
-      placeOfSupply: resolveBillPlaceOfSupply({
-        defaultPlaceOfSupply: useAppSettingsStore.getState().settings.default_place_of_supply,
-        companyGstin: activeCompany?.gstin,
-        companyState: activeCompany?.state,
-        autoDetectFromGstin: useAppSettingsStore.getState().settings.auto_detect_state_from_gstin !== '0',
-      }),
+      placeOfSupply: initialPlaceOfSupply,
       storeId: defaultStoreId,
+      bankAccountId: 1,
       txnDate: new Date().toISOString().split('T')[0],
       dueDate: new Date().toISOString().split('T')[0],
       paymentTerms: 'Due On Receipt',
@@ -229,23 +251,18 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       itcApplicable: 1,
       reverseCharge: 0,
       updatePurchasePrice: true,
-      priceIncludesTax: false,
-      lineItems: [
-        createDefaultLine(defaultStoreId),
-        createDefaultLine(defaultStoreId),
-        createDefaultLine(defaultStoreId),
-        createDefaultLine(defaultStoreId),
-      ],
+      priceIncludesTax: true,
+      lineItems: [createDefaultLine(defaultStoreId, true)],
+      discountDrivers: ['percent'],
       additionalCharges: [],
       billDiscountPercent: 0,
       billDiscountAmount: 0,
       autoRoundOff: true,
-      amountPaid: 0,
+      amountPaidText: '0',
       isMarkedAsPaid: false,
       notes: '',
       terms: 'Goods received in good condition.',
       hasDescription: false,
-      hasTerms: false,
       attachments: [],
     },
   ]);
@@ -261,13 +278,10 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const [activeItemDropdownIdx, setActiveItemDropdownIdx] = useState<number | null>(null);
   const [itemHighlightIdx, setItemHighlightIdx] = useState(0);
   const hasItemArrowNavRef = useRef(false);
-  const partyDropdownRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const partyContainerRef = useRef<HTMLDivElement>(null);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
-  const [batchModalRowIdx, setBatchModalRowIdx] = useState<number | null>(null);
   const [showCalculator, setShowCalculator] = useState(false);
   const [calcInput, setCalcInput] = useState('');
-  const appSettings = useAppSettingsStore((s) => s.settings);
+
   const [selectedCurrencyCode, setSelectedCurrencyCode] = useState<string>(() => {
     const initSettings = useAppSettingsStore.getState().settings;
     return (
@@ -279,11 +293,10 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const [exchangeRate, setExchangeRate] = useState<number>(() => {
     const initSettings = useAppSettingsStore.getState().settings;
     const baseCode = getBaseCurrencyMeta(initSettings).code.toUpperCase();
-    const code = (
+    const code =
       String(editingTxn?.txn_currency_code || '').trim().toUpperCase() ||
       extractCurrencyCodeFromNote(editingTxn?.txn_notes) ||
-      baseCode
-    );
+      baseCode;
     if (!code || code === baseCode) return 1;
     if (editingTxn?.txn_exchange_rate && editingTxn.txn_exchange_rate > 0) {
       return editingTxn.txn_exchange_rate;
@@ -298,9 +311,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const activeFxCurrencies = useMemo(() => getActiveCurrenciesList(appSettings), [appSettings]);
   const selectedFxConfig = useMemo(
     () =>
-      activeFxCurrencies.find(
-        (c) => c.code.toUpperCase() === selectedCurrencyCode.toUpperCase()
-      ),
+      activeFxCurrencies.find((c) => c.code.toUpperCase() === selectedCurrencyCode.toUpperCase()),
     [activeFxCurrencies, selectedCurrencyCode]
   );
   const isForeignCurrency =
@@ -324,10 +335,16 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         : baseCurrencyMeta.decimals,
       locale: isForeignCurrency ? 'en-US' : baseCurrencyMeta.locale,
     }),
-    [activeCurrencySymbol, baseCurrencyMeta.decimals, baseCurrencyMeta.locale, isForeignCurrency, selectedFxConfig?.decimals]
+    [
+      activeCurrencySymbol,
+      baseCurrencyMeta.decimals,
+      baseCurrencyMeta.locale,
+      isForeignCurrency,
+      selectedFxConfig?.decimals,
+    ]
   );
 
-  // Ensure initial draft uses the actual primary default warehouse once stores load
+  // Sync default store once loaded on new draft
   const defaultStoreSyncedRef = useRef(false);
   useEffect(() => {
     if (!editingTxn && stores.length > 0 && !defaultStoreSyncedRef.current) {
@@ -338,18 +355,27 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
           storeId: defaultStoreId,
           lineItems: d.lineItems.map((li) => ({
             ...li,
-            lineitem_store_id: li.lineitem_store_id && li.lineitem_store_id !== 1 ? li.lineitem_store_id : defaultStoreId,
+            lineitem_store_id:
+              li.lineitem_store_id && li.lineitem_store_id !== 1 ? li.lineitem_store_id : defaultStoreId,
           })),
         }))
       );
     }
   }, [stores, defaultStoreId, editingTxn]);
 
-  // Active Draft Reference
-  const activeDraft = useMemo(() => {
-    return drafts.find((d) => d.id === activeDraftId) || drafts[0];
-  }, [drafts, activeDraftId]);
+  const activeDraft = useMemo(
+    () => drafts.find((d) => d.id === activeDraftId) || drafts[0],
+    [drafts, activeDraftId]
+  );
 
+  const updateActiveDraft = useCallback(
+    (updater: (prev: DraftPurchaseInvoice) => DraftPurchaseInvoice) => {
+      setDrafts((prev) => prev.map((d) => (d.id === activeDraftId ? updater(d) : d)));
+    },
+    [activeDraftId]
+  );
+
+  // Load saved purchase bill attachments when editing
   useEffect(() => {
     if (!editingTxn?.txn_id) return;
     let cancelled = false;
@@ -376,12 +402,11 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   useEscapeKeyDismiss(batchModalRowIdx !== null, () => setBatchModalRowIdx(null));
   useEscapeKeyDismiss(showCalculator, () => setShowCalculator(false));
 
-  // Update active draft helper
-  const updateActiveDraft = (updater: (prev: DraftPurchaseInvoice) => DraftPurchaseInvoice) => {
-    setDrafts((prev) =>
-      prev.map((d) => (d.id === activeDraftId ? updater(d) : d))
-    );
-  };
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   const handleCurrencyCodeChange = (nextCodeRaw: string) => {
     const nextCode = (nextCodeRaw || baseCurrencyMeta.code).toUpperCase();
@@ -392,31 +417,32 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
 
     if (prevRate > 0 && nextRate > 0 && Math.abs(prevRate - nextRate) > 1e-6) {
       const factor = prevRate / nextRate;
-      updateActiveDraft((prev) => ({
-        ...prev,
-        lineItems: prev.lineItems.map((li) => ({
-          ...li,
-          priceperunit: li.priceperunit ? round2(li.priceperunit * factor) : 0,
-          discount_amount: li.discount_amount ? round2(li.discount_amount * factor) : 0,
-        })),
-        additionalCharges: (prev.additionalCharges || []).map((ac) => ({
-          ...ac,
-          baseAmount: ac.baseAmount ? round2(ac.baseAmount * factor) : 0,
-        })),
-        billDiscountAmount: prev.billDiscountAmount ? round2(prev.billDiscountAmount * factor) : 0,
-        amountPaid: prev.amountPaid ? round2(prev.amountPaid * factor) : 0,
-      }));
+      updateActiveDraft((prev) => {
+        const curPaid = parseFloat(prev.amountPaidText) || 0;
+        return {
+          ...prev,
+          lineItems: prev.lineItems.map((li) => ({
+            ...li,
+            priceperunit: li.priceperunit ? round2(li.priceperunit * factor) : 0,
+            discount_amount: li.discount_amount ? round2(li.discount_amount * factor) : 0,
+          })),
+          additionalCharges: (prev.additionalCharges || []).map((ac) => ({
+            ...ac,
+            baseAmount: ac.baseAmount ? round2(ac.baseAmount * factor) : 0,
+          })),
+          billDiscountAmount: prev.billDiscountAmount ? round2(prev.billDiscountAmount * factor) : 0,
+          amountPaidText: curPaid > 0 ? String(round2(curPaid * factor)) : prev.amountPaidText,
+        };
+      });
     }
 
     setSelectedCurrencyCode(nextCode);
     setExchangeRate(nextRate);
   };
 
-  // Initial load (reuse already-cached Zustand reference lists)
+  // Initial load (reuse cached Zustand stores)
   useEffect(() => {
-    if (usePartyStore.getState().parties.length === 0) {
-      loadParties();
-    }
+    if (usePartyStore.getState().parties.length === 0) loadParties();
     const itemState = useItemStore.getState();
     const hasItemFilter = Boolean(
       itemState.filter.search || itemState.filter.category_id || itemState.filter.low_stock
@@ -426,18 +452,13 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     } else if (itemState.items.length === 0) {
       loadItems();
     }
-    if (useInventoryStore.getState().stores.length === 0) {
-      loadStores();
-    }
-    if (useTaxStore.getState().taxCodes.length === 0) {
-      loadTaxCodes();
-    }
-    if (usePurchaseStore.getState().paymentTypes.length === 0) {
-      loadPaymentTypes();
-    }
-  }, [editingTxn, loadParties, loadItems, loadStores, loadTaxCodes, loadPaymentTypes]);
+    if (useInventoryStore.getState().stores.length === 0) loadStores();
+    if (useBankingStore.getState().accounts.length === 0) void loadBankAccounts();
+    if (useTaxStore.getState().taxCodes.length === 0) loadTaxCodes();
+    if (usePurchaseStore.getState().paymentTypes.length === 0) loadPaymentTypes();
+  }, [editingTxn, loadParties, loadItems, loadStores, loadBankAccounts, loadTaxCodes, loadPaymentTypes]);
 
-  // Dismiss supplier dropdown when clicking outside so navigation is unrestricted
+  // Dismiss supplier dropdown on outside click
   useEffect(() => {
     const handleOutsideMouseDown = (e: MouseEvent) => {
       if (partyContainerRef.current && !partyContainerRef.current.contains(e.target as Node)) {
@@ -448,17 +469,14 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     return () => document.removeEventListener('mousedown', handleOutsideMouseDown);
   }, []);
 
-  // Hydrate original purchase bill/order/debit note values when editing
+  // Hydrate original purchase bill when editing (preserving saved tax inclusiveness!)
   useEffect(() => {
     if (!editingTxn) return;
     const settingsSnap = useAppSettingsStore.getState().settings;
     const baseCode = getBaseCurrencyMeta(settingsSnap).code.toUpperCase();
     const tagMeta = extractCurrencyTagMeta(editingTxn.txn_notes);
-    const savedCode = (
-      String(editingTxn.txn_currency_code || '').trim().toUpperCase() ||
-      tagMeta.code ||
-      baseCode
-    );
+    const savedCode =
+      String(editingTxn.txn_currency_code || '').trim().toUpperCase() || tagMeta.code || baseCode;
     const savedFxCfg = getActiveCurrenciesList(settingsSnap).find(
       (c) => c.code.toUpperCase() === savedCode
     );
@@ -474,7 +492,13 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     setExchangeRate(savedRate);
     const divisor = savedIsForeign && savedRate > 0 ? savedRate : 1;
 
-    const mappedLines: CreateLineItemInput[] =
+    const firstSavedTaxType = editingTxn.line_items?.[0]?.lineitem_tax_type;
+    const savedPriceIncludesTax =
+      editingTxn.line_items && editingTxn.line_items.length > 0
+        ? firstSavedTaxType === 2
+        : true;
+
+    const mappedRawLines: CreateLineItemInput[] =
       editingTxn.line_items && editingTxn.line_items.length > 0
         ? editingTxn.line_items.map((li) => ({
             item_id: li.item_id || undefined,
@@ -490,7 +514,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
             cess_percent: li.cess_percent || 0,
             cess_per_unit: li.cess_per_unit || 0,
             hsn_sac_code: li.hsn_sac_code || '',
-            unit_name: li.unit_name || 'NONE',
+            unit_name: li.unit_name || 'PCS',
             lineitem_unit_id: li.lineitem_unit_id || 1,
             conversion_rate: li.conversion_rate || 1,
             lineitem_store_id: li.lineitem_store_id || editingTxn.store_id || defaultStoreId,
@@ -500,29 +524,42 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
             serial_numbers: li.serial_numbers || [],
             mrp: li.mrp || 0,
           }))
-        : [createDefaultLine()];
+        : [];
+
+    const mappedLines = ensureTrailingBlankRow(mappedRawLines, () =>
+      createDefaultLine(editingTxn.store_id || defaultStoreId, savedPriceIncludesTax)
+    );
+    const mappedDrivers: DiscountEditDriver[] = mappedLines.map((li) =>
+      (li.discount_percent || 0) <= 0 && (li.discount_amount || 0) > 0 ? 'amount' : 'percent'
+    );
+
+    const resolvedPos = resolveBillPlaceOfSupply({
+      partyGstin: editingTxn.supplier_gstin,
+      partyState: editingTxn.txn_place_of_supply,
+      defaultPlaceOfSupply: appSettings.default_place_of_supply,
+      companyGstin: activeCompany?.gstin,
+      companyState: activeCompany?.state,
+      autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+    });
 
     const cleanNotes = stripCurrencyTag(editingTxn.txn_notes || '');
-    const isPaidFull = editingTxn.txn_balance_amount <= 0.001 && editingTxn.txn_cash_amount > 0;
+    const isPaidFull = editingTxn.txn_balance_amount <= 0.009 && editingTxn.txn_cash_amount > 0;
     const editDraft: DraftPurchaseInvoice = {
       id: `edit-pur-${editingTxn.txn_id}`,
-      tabTitle: editingTxn.txn_ref_number_char || 'Edit Purchase',
+      tabTitle: editingTxn.supplier_name || editingTxn.txn_ref_number_char || 'Edit Purchase',
       selectedPartyId: editingTxn.txn_name_id || null,
       supplierName: editingTxn.supplier_name || '',
       supplierPhone: editingTxn.supplier_phone || '',
       supplierAddress: editingTxn.supplier_address || '',
       supplierGstin: editingTxn.supplier_gstin || '',
-      supplierInvoiceNumber: editingTxn.supplier_invoice_number || editingTxn.txn_ref_number_char || '',
-      supplierInvoiceDate: editingTxn.supplier_invoice_date || editingTxn.txn_date || new Date().toISOString().split('T')[0],
-      placeOfSupply: resolveBillPlaceOfSupply({
-        partyGstin: editingTxn.supplier_gstin,
-        partyState: editingTxn.txn_place_of_supply,
-        defaultPlaceOfSupply: appSettings.default_place_of_supply,
-        companyGstin: activeCompany?.gstin,
-        companyState: activeCompany?.state,
-        autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
-      }),
-      storeId: editingTxn.store_id || 1,
+      supplierState: resolvedPos,
+      supplierInvoiceNumber:
+        editingTxn.supplier_invoice_number || editingTxn.txn_ref_number_char || '',
+      supplierInvoiceDate:
+        editingTxn.supplier_invoice_date || editingTxn.txn_date || new Date().toISOString().split('T')[0],
+      placeOfSupply: resolvedPos,
+      storeId: editingTxn.store_id || defaultStoreId,
+      bankAccountId: editingTxn.bank_account_id ?? null,
       txnDate: editingTxn.txn_date || new Date().toISOString().split('T')[0],
       dueDate: editingTxn.txn_due_date || editingTxn.txn_date || new Date().toISOString().split('T')[0],
       paymentTerms: 'Due On Receipt',
@@ -530,82 +567,67 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       itcApplicable: editingTxn.txn_itc_applicable !== undefined ? editingTxn.txn_itc_applicable : 1,
       reverseCharge: editingTxn.txn_reverse_charge || 0,
       updatePurchasePrice: false,
-      priceIncludesTax: false,
+      priceIncludesTax: savedPriceIncludesTax,
       lineItems: mappedLines,
+      discountDrivers: mappedDrivers,
       additionalCharges: (editingTxn.additional_charges || []).map((ac) => ({
         name: ac.name,
         baseAmount: ac.baseAmount ? round2(ac.baseAmount / divisor) : 0,
         taxRatePercent: ac.taxRatePercent,
       })),
       billDiscountPercent: editingTxn.txn_discount_percent || 0,
-      billDiscountAmount: editingTxn.txn_discount_amount ? round2(editingTxn.txn_discount_amount / divisor) : 0,
+      billDiscountAmount: editingTxn.txn_discount_amount
+        ? round2(editingTxn.txn_discount_amount / divisor)
+        : 0,
       autoRoundOff: true,
-      amountPaid: editingTxn.txn_cash_amount ? round2(editingTxn.txn_cash_amount / divisor) : 0,
+      amountPaidText: String(
+        editingTxn.txn_cash_amount ? round2(editingTxn.txn_cash_amount / divisor) : 0
+      ),
       isMarkedAsPaid: isPaidFull,
       notes: cleanNotes,
       terms: editingTxn.txn_terms || 'Goods received in good condition.',
       hasDescription: Boolean(cleanNotes),
-      hasTerms: Boolean(editingTxn.txn_terms),
       attachments: [],
     };
     setDrafts([editDraft]);
     setActiveDraftId(editDraft.id);
+    setPartySearchQuery(editingTxn.supplier_name || '');
     setIsPartyDropdownOpen(false);
-  }, [editingTxn, activeCompany?.state]);
+  }, [
+    editingTxn,
+    activeCompany?.state,
+    activeCompany?.gstin,
+    appSettings.default_place_of_supply,
+    appSettings.auto_detect_state_from_gstin,
+    defaultStoreId,
+  ]);
 
-  // Read autoFocusItemsAfterParty setting (default true)
   const shouldAutoFocusItems = useMemo(() => {
+    if (appSettings.autoFocusItemsAfterParty !== undefined) {
+      return appSettings.autoFocusItemsAfterParty !== '0' && appSettings.autoFocusItemsAfterParty !== 'false';
+    }
     const val = localStorage.getItem('setting_autoFocusItemsAfterParty');
     return val !== '0' && val !== 'false';
-  }, []);
+  }, [appSettings.autoFocusItemsAfterParty]);
 
-  // Selected party object for balance display
   const selectedPartyObj = useMemo(() => {
     if (!activeDraft.selectedPartyId) return null;
     return parties.find((p) => (p.name_id || (p as any).id) === activeDraft.selectedPartyId) || null;
   }, [parties, activeDraft.selectedPartyId]);
 
-  // FTS5-backed party ranking (supports phone-tail, address, GSTIN & Top 20 recents on empty focus)
-  const [ftsPartyIds, setFtsPartyIds] = useState<number[] | null>(null);
-  const partySearchReqRef = useRef(0);
-  useEffect(() => {
-    if (!isPartyDropdownOpen && !partySearchQuery.trim()) return;
-    const reqId = ++partySearchReqRef.current;
-    const timer = window.setTimeout(async () => {
-      try {
-        const res = await window.api.searchParties({ query: partySearchQuery.trim(), limit: 30 });
-        if (reqId !== partySearchReqRef.current) return;
-        if (res?.success) {
-          setFtsPartyIds((res.results || []).map((r) => r.id));
-        }
-      } catch {
-        // non-fatal fallback to local filter below
-      }
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [partySearchQuery, isPartyDropdownOpen]);
-
-  // Filtered parties list (FTS5 ranked when available, smart fallback otherwise)
-  const filteredParties = useMemo(() => {
+  const filteredPartiesLocal = useMemo(() => {
+    const active = parties.filter((p) => (p.name_type ?? 1) !== 4);
     const q = partySearchQuery.trim().toLowerCase();
-    if (ftsPartyIds && ftsPartyIds.length > 0 && q) {
-      const byId = new Map(parties.map((p) => [p.name_id || (p as any).id, p]));
-      const ranked = ftsPartyIds.map((id) => byId.get(id)).filter(Boolean) as typeof parties;
-      if (ranked.length > 0) return ranked;
-    }
-    if (!q) return parties.slice(0, 20);
-    return parties
-      .filter(
-        (p) =>
-          p.full_name.toLowerCase().includes(q) ||
-          (p.phone_number && p.phone_number.includes(q)) ||
-          (p.name_gstin_number && p.name_gstin_number.toLowerCase().includes(q)) ||
-          (p.address && p.address.toLowerCase().includes(q))
-      )
-      .slice(0, 30);
-  }, [parties, partySearchQuery, ftsPartyIds]);
+    if (!q) return active;
+    return active.filter(
+      (p) =>
+        p.full_name.toLowerCase().includes(q) ||
+        (p.phone_number && p.phone_number.includes(q)) ||
+        (p.name_gstin_number && p.name_gstin_number.toLowerCase().includes(q)) ||
+        (p.address && p.address.toLowerCase().includes(q))
+    );
+  }, [parties, partySearchQuery]);
 
-  // Add new draft tab
   const handleAddDraftTab = () => {
     const nextIdx = drafts.length + 1;
     const newId = `pur-${Date.now()}`;
@@ -617,15 +639,12 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       supplierPhone: '',
       supplierAddress: '',
       supplierGstin: '',
-      supplierInvoiceNumber: '', // Starts completely blank
+      supplierState: initialPlaceOfSupply,
+      supplierInvoiceNumber: '',
       supplierInvoiceDate: new Date().toISOString().split('T')[0],
-      placeOfSupply: resolveBillPlaceOfSupply({
-        defaultPlaceOfSupply: useAppSettingsStore.getState().settings.default_place_of_supply,
-        companyGstin: activeCompany?.gstin,
-        companyState: activeCompany?.state,
-        autoDetectFromGstin: useAppSettingsStore.getState().settings.auto_detect_state_from_gstin !== '0',
-      }),
+      placeOfSupply: initialPlaceOfSupply,
       storeId: defaultStoreId,
+      bankAccountId: 1,
       txnDate: new Date().toISOString().split('T')[0],
       dueDate: new Date().toISOString().split('T')[0],
       paymentTerms: 'Due On Receipt',
@@ -633,70 +652,45 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       itcApplicable: 1,
       reverseCharge: 0,
       updatePurchasePrice: true,
-      priceIncludesTax: false,
-      lineItems: [
-        createDefaultLine(defaultStoreId),
-        createDefaultLine(defaultStoreId),
-        createDefaultLine(defaultStoreId),
-        createDefaultLine(defaultStoreId),
-      ],
+      priceIncludesTax: true,
+      lineItems: [createDefaultLine(defaultStoreId, true)],
+      discountDrivers: ['percent'],
       additionalCharges: [],
       billDiscountPercent: 0,
       billDiscountAmount: 0,
       autoRoundOff: true,
-      amountPaid: 0,
+      amountPaidText: '0',
       isMarkedAsPaid: false,
       notes: '',
       terms: 'Goods received in good condition.',
       hasDescription: false,
-      hasTerms: false,
       attachments: [],
     };
     setDrafts((prev) => [...prev, newDraft]);
     setActiveDraftId(newId);
+    setPartySearchQuery('');
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+    setAttachmentError(null);
     Array.from(files).forEach((file) => {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        setAttachmentError(`"${file.name}" exceeds the 10 MB limit.`);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (evt) => {
         const dataUrl = evt.target?.result as string;
         updateActiveDraft((prev) => ({
           ...prev,
           attachments: [
-            ...(prev.attachments || []),
+            ...prev.attachments,
             {
-              id: `img-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+              id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
               name: file.name,
-              type: file.type || 'image',
-              size: file.size,
-              dataUrl,
-            },
-          ],
-        }));
-      };
-      reader.readAsDataURL(file);
-    });
-    e.target.value = '';
-  };
-
-  const handleDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    Array.from(files).forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        const dataUrl = evt.target?.result as string;
-        updateActiveDraft((prev) => ({
-          ...prev,
-          attachments: [
-            ...(prev.attachments || []),
-            {
-              id: `doc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-              name: file.name,
-              type: file.type || 'document',
+              type: file.type || 'application/octet-stream',
               size: file.size,
               dataUrl,
             },
@@ -711,11 +705,11 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   const handleRemoveAttachment = (attId: string) => {
     updateActiveDraft((prev) => ({
       ...prev,
-      attachments: (prev.attachments || []).filter((a) => a.id !== attId),
+      attachments: prev.attachments.filter((a) => a.id !== attId),
     }));
   };
 
-  // Auto-fill newly created item into the pending line item
+  // Auto-fill newly created item
   useEffect(() => {
     if (lastCreatedItem && lastCreatedItem !== handledCreatedItemRef.current) {
       handledCreatedItemRef.current = lastCreatedItem;
@@ -727,7 +721,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     }
   }, [lastCreatedItem]);
 
-  // Auto-fill newly created party immediately after saving
+  // Auto-fill newly created party
   useEffect(() => {
     if (lastCreatedParty && lastCreatedParty !== handledCreatedPartyRef.current) {
       handledCreatedPartyRef.current = lastCreatedParty;
@@ -739,31 +733,26 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
   }, [lastCreatedParty]);
 
   const requestCloseForm = () => {
-    if (shouldConfirmVoucherClose()) {
-      setShowCloseConfirm(true);
-    } else {
-      onClose();
-    }
+    if (shouldConfirmVoucherClose()) setShowCloseConfirm(true);
+    else onClose();
   };
 
-  // Close draft tab (if last tab, prompt or close page and return to previous route)
   const handleCloseDraftTab = (idToClose: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (drafts.length <= 1) {
       requestCloseForm();
       return;
     }
-
     const idx = drafts.findIndex((d) => d.id === idToClose);
     const nextDrafts = drafts.filter((d) => d.id !== idToClose);
     setDrafts(nextDrafts);
     if (activeDraftId === idToClose) {
       const nextActive = nextDrafts[Math.max(0, idx - 1)] || nextDrafts[0];
       setActiveDraftId(nextActive.id);
+      setPartySearchQuery(nextActive.supplierName);
     }
   };
 
-  // Party selection handler with auto-focus pipeline
   const handleSelectParty = (party: Party | null) => {
     if (!party) {
       updateActiveDraft((prev) => ({
@@ -773,7 +762,7 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         supplierPhone: '',
         supplierAddress: '',
         supplierGstin: '',
-        tabTitle: `Purchase #${drafts.findIndex((d) => d.id === prev.id) + 1}`,
+        tabTitle: `Purchase #${drafts.findIndex((d) => d.id === activeDraftId) + 1 || 1}`,
       }));
       setPartySearchQuery('');
       setIsPartyDropdownOpen(false);
@@ -781,6 +770,14 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     }
 
     const partyId = party.name_id || (party as any).id;
+    const pos = resolveBillPlaceOfSupply({
+      partyGstin: party.name_gstin_number,
+      partyState: party.name_state,
+      defaultPlaceOfSupply: appSettings.default_place_of_supply,
+      companyGstin: activeCompany?.gstin,
+      companyState: activeCompany?.state,
+      autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+    });
     updateActiveDraft((prev) => ({
       ...prev,
       selectedPartyId: partyId,
@@ -788,20 +785,13 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       supplierPhone: party.phone_number || '',
       supplierAddress: party.address || '',
       supplierGstin: party.name_gstin_number || '',
-      placeOfSupply: resolveBillPlaceOfSupply({
-        partyGstin: party.name_gstin_number,
-        partyState: party.name_state,
-        defaultPlaceOfSupply: appSettings.default_place_of_supply,
-        companyGstin: activeCompany?.gstin,
-        companyState: activeCompany?.state,
-        autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
-      }),
-      tabTitle: party.full_name.length > 14 ? `${party.full_name.slice(0, 12)}...` : party.full_name,
+      supplierState: normalizeGstState(party.name_state, party.name_gstin_number) || pos,
+      placeOfSupply: pos,
+      tabTitle: party.full_name.length > 22 ? `${party.full_name.slice(0, 20)}…` : party.full_name,
     }));
     setPartySearchQuery(party.full_name);
     setIsPartyDropdownOpen(false);
 
-    // Auto-focus flow based on setting
     setTimeout(() => {
       if (shouldAutoFocusItems) {
         itemInputRefs.current[0]?.focus();
@@ -812,13 +802,13 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     }, 50);
   };
 
-  // Inline item selection with auto-focus pipeline
   const handleSelectInlineItem = (idx: number, item: Item) => {
     const taxObj = taxCodes.find((t) => t.tax_code_id === (item.item_tax_id || 1));
-    const rate = taxObj ? taxObj.tax_rate : 0;
+    const rate = taxObj ? taxObj.tax_rate : item.tax_rate || 0;
 
     updateActiveDraft((prev) => {
       const updated = [...prev.lineItems];
+      const drivers = [...prev.discountDrivers];
       const basePurchasePrice = item.item_purchase_unit_price || 0;
       const convertedPurchasePrice =
         isForeignCurrency && activeExchangeRate > 0
@@ -833,73 +823,35 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         tax_rate: rate,
         lineitem_tax_id: item.item_tax_id || 1,
         lineitem_tax_type: prev.priceIncludesTax ? 2 : 1,
-        unit_name: item.base_unit_name || 'NONE',
+        unit_name: item.base_unit_short_name || item.base_unit_name || 'PCS',
         lineitem_store_id: updated[idx].lineitem_store_id || prev.storeId || defaultStoreId,
         mrp: item.item_mrp || updated[idx].mrp || 0,
       };
+      drivers[idx] = 'percent';
 
-      // Auto ensure blank row below if selecting into last row
-      if (idx === updated.length - 1) {
-        updated.push(createDefaultLine(prev.storeId || defaultStoreId));
-      }
-
-      return { ...prev, lineItems: updated };
+      const nextLines = ensureTrailingBlankRow(updated, () =>
+        createDefaultLine(prev.storeId || defaultStoreId, prev.priceIncludesTax)
+      );
+      while (drivers.length < nextLines.length) drivers.push('percent');
+      return { ...prev, lineItems: nextLines, discountDrivers: drivers };
     });
 
     setActiveItemDropdownIdx(null);
-
-    // Auto-focus QTY input and select text
     setTimeout(() => {
       const qtyInput = qtyInputRefs.current[idx];
       if (qtyInput) {
         qtyInput.focus();
         qtyInput.select();
       }
-    }, 50);
+    }, 40);
   };
 
-  // Keyboard navigation on QTY (Enter -> Price)
-  const handleQtyKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const priceInput = priceInputRefs.current[idx];
-      if (priceInput) {
-        priceInput.focus();
-        priceInput.select();
-      }
-    }
-  };
-
-  // Keyboard navigation on Price (Enter -> Next Row Item)
-  const handlePriceKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const nextIdx = idx + 1;
-      updateActiveDraft((prev) => {
-        if (nextIdx >= prev.lineItems.length) {
-          return { ...prev, lineItems: [...prev.lineItems, createDefaultLine(prev.storeId || defaultStoreId)] };
-        }
-        return prev;
-      });
-
-      setTimeout(() => {
-        const nextItemInput = itemInputRefs.current[nextIdx];
-        if (nextItemInput) {
-          nextItemInput.focus();
-          setActiveItemDropdownIdx(nextIdx);
-        }
-      }, 50);
-    }
-  };
-
-  // Open create new item modal pre-filled with typed name
   const handlePromptCreateNewItem = (idx: number, name: string) => {
     setActiveItemDropdownIdx(null);
     pendingItemRowRef.current = idx;
     openItemModal({ item_name: name });
   };
 
-  // Keyboard navigation on ITEM & PARTY (ArrowUp / ArrowDown / Enter / Escape)
   const activeRowItemQuery =
     activeItemDropdownIdx !== null ? activeDraft.lineItems[activeItemDropdownIdx]?.item_name || '' : '';
 
@@ -910,25 +862,119 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
 
   useEffect(() => {
     setPartyHighlightIdx(0);
-  }, [partySearchQuery, isPartyDropdownOpen, filteredParties.length]);
+  }, [partySearchQuery, isPartyDropdownOpen, filteredPartiesLocal.length]);
 
-  useEffect(() => {
-    if (isPartyDropdownOpen) {
-      partyDropdownRefs.current[partyHighlightIdx]?.scrollIntoView({ block: 'nearest' });
+  const companyState = resolveBillPlaceOfSupply({
+    companyGstin: activeCompany?.gstin,
+    companyState: activeCompany?.state,
+    autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
+  });
+  const isInterState = isInterStateGstSupply(
+    companyState,
+    activeDraft.placeOfSupply,
+    activeDraft.supplierGstin
+  );
+  const isUtgst = isUtgstSupply(companyState, activeDraft.placeOfSupply, activeDraft.supplierGstin);
+
+  // Unified GST / Inclusive Tax / Free Qty / Discount / Settlement Calculation
+  const calculationResult = useMemo(() => {
+    return calculateBillingSummary({
+      lines: activeDraft.lineItems.map((li, idx) => ({
+        quantity: li.quantity,
+        freeQuantity: li.lineitem_free_quantity || 0,
+        pricePerUnit: li.priceperunit,
+        discountPercent: li.discount_percent,
+        discountAmount: li.discount_amount,
+        discountDriver: activeDraft.discountDrivers[idx] || 'percent',
+        taxRatePercent: li.tax_rate || 0,
+        cessPercent: li.cess_percent,
+        cessPerUnit: li.cess_per_unit,
+      })),
+      additionalCharges: activeDraft.additionalCharges,
+      billDiscountPercent: activeDraft.billDiscountPercent,
+      billDiscountAmount: activeDraft.billDiscountAmount,
+      priceIncludesTax: activeDraft.priceIncludesTax,
+      autoRoundOff: activeDraft.autoRoundOff,
+      enteredPaidAmount: parseFloat(activeDraft.amountPaidText) || 0,
+      isMarkedAsPaid: activeDraft.isMarkedAsPaid,
+      isInterState,
+      isUtgst,
+    });
+  }, [
+    activeDraft.lineItems,
+    activeDraft.discountDrivers,
+    activeDraft.additionalCharges,
+    activeDraft.billDiscountPercent,
+    activeDraft.billDiscountAmount,
+    activeDraft.autoRoundOff,
+    activeDraft.amountPaidText,
+    activeDraft.isMarkedAsPaid,
+    activeDraft.priceIncludesTax,
+    isInterState,
+    isUtgst,
+  ]);
+
+  const uniformTaxRate = useMemo(() => {
+    const activeRates = activeDraft.lineItems
+      .filter((li) => !isLineRowEmpty(li) && (li.tax_rate || 0) > 0)
+      .map((li) => Number(li.tax_rate || 0));
+    if (activeRates.length === 0) return null;
+    const first = activeRates[0];
+    return activeRates.every((r) => Math.abs(r - first) < 0.001) ? first : null;
+  }, [activeDraft.lineItems]);
+
+  const taxSlabOptions = useMemo(() => {
+    const rateSet = new Set<number>(STANDARD_GST_RATES);
+    for (const tc of taxCodes) {
+      if (Number.isFinite(tc.tax_rate)) rateSet.add(Number(tc.tax_rate));
     }
-  }, [partyHighlightIdx, isPartyDropdownOpen]);
+    for (const li of activeDraft.lineItems) {
+      if (Number.isFinite(li.tax_rate)) rateSet.add(Number(li.tax_rate));
+    }
+    return Array.from(rateSet).sort((a, b) => a - b);
+  }, [taxCodes, activeDraft.lineItems]);
 
-  // Form-level keyboard shortcuts (Ctrl+S, Ctrl+P, Ctrl+W)
+  const gstinInvalidWarning =
+    activeDraft.supplierGstin.trim().length > 0 && !isValidGstin(activeDraft.supplierGstin);
+
+  // Sync top Credit / Paid toggle cleanly with settlement state
+  const handleToggleCreditPaid = (toPaid: boolean) => {
+    updateActiveDraft((prev) => ({
+      ...prev,
+      isMarkedAsPaid: toPaid,
+      amountPaidText: toPaid ? calculationResult.finalTotal.toFixed(2) : '0',
+    }));
+  };
+
+  // Keyboard shortcuts
   useEffect(() => {
     const onFormKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        partyInputRef.current?.focus();
+        setIsPartyDropdownOpen(true);
+        return;
+      }
+      if (e.key === 'F4') {
+        e.preventDefault();
+        const trailingIdx = Math.max(0, activeDraft.lineItems.length - 1);
+        itemInputRefs.current[trailingIdx]?.focus();
+        setActiveItemDropdownIdx(trailingIdx);
+        return;
+      }
+      if (e.key === 'F8') {
+        e.preventDefault();
+        handleToggleCreditPaid(!activeDraft.isMarkedAsPaid);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         const k = e.key.toLowerCase();
         if (k === 's') {
           e.preventDefault();
-          handleSubmit(false);
+          void handleSubmit(false);
         } else if (k === 'p') {
           e.preventDefault();
-          handleSubmit(true);
+          void handleSubmit(true);
         } else if (k === 'w') {
           e.preventDefault();
           requestCloseForm();
@@ -959,19 +1005,21 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!isPartyDropdownOpen) setIsPartyDropdownOpen(true);
-      if (filteredParties.length > 0) {
-        setPartyHighlightIdx((prev) => (prev + 1) % filteredParties.length);
+      if (filteredPartiesLocal.length > 0) {
+        setPartyHighlightIdx((prev) => (prev + 1) % filteredPartiesLocal.length);
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!isPartyDropdownOpen) setIsPartyDropdownOpen(true);
-      if (filteredParties.length > 0) {
-        setPartyHighlightIdx((prev) => (prev - 1 + filteredParties.length) % filteredParties.length);
+      if (filteredPartiesLocal.length > 0) {
+        setPartyHighlightIdx(
+          (prev) => (prev - 1 + filteredPartiesLocal.length) % filteredPartiesLocal.length
+        );
       }
     } else if (e.key === 'Enter') {
-      if (isPartyDropdownOpen && filteredParties.length > 0) {
+      if (isPartyDropdownOpen && filteredPartiesLocal.length > 0) {
         e.preventDefault();
-        const picked = filteredParties[partyHighlightIdx] || filteredParties[0];
+        const picked = filteredPartiesLocal[partyHighlightIdx] || filteredPartiesLocal[0];
         if (picked) handleSelectParty(picked);
       }
     } else if (e.key === 'Escape') {
@@ -993,7 +1041,6 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       hasItemArrowNavRef.current = true;
       return;
     }
-
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (activeItemDropdownIdx !== idx) {
@@ -1005,7 +1052,6 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       hasItemArrowNavRef.current = true;
       return;
     }
-
     if (e.key === 'PageDown' && matching.length > 0) {
       e.preventDefault();
       setActiveItemDropdownIdx(idx);
@@ -1013,7 +1059,6 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       hasItemArrowNavRef.current = true;
       return;
     }
-
     if (e.key === 'PageUp' && matching.length > 0) {
       e.preventDefault();
       setActiveItemDropdownIdx(idx);
@@ -1021,21 +1066,18 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
       hasItemArrowNavRef.current = true;
       return;
     }
-
     if (e.key === 'Home' && activeItemDropdownIdx === idx && matching.length > 0) {
       e.preventDefault();
       setItemHighlightIdx(0);
       hasItemArrowNavRef.current = true;
       return;
     }
-
     if (e.key === 'End' && activeItemDropdownIdx === idx && matching.length > 0) {
       e.preventDefault();
       setItemHighlightIdx(matching.length - 1);
       hasItemArrowNavRef.current = true;
       return;
     }
-
     if (e.key === 'Enter') {
       e.preventDefault();
       const currentName = activeDraft.lineItems[idx]?.item_name?.trim() || '';
@@ -1044,48 +1086,183 @@ export const PurchaseFormView: React.FC<PurchaseFormViewProps> = ({
         handleSelectInlineItem(idx, matching[itemHighlightIdx]);
         return;
       }
-
       if (!currentName) {
         qtyInputRefs.current[idx]?.focus();
         qtyInputRefs.current[idx]?.select();
         return;
       }
-
-      // 0ms barcode-scanner exact item_code match bypass (never waits for debounce)
+      // 0ms barcode-scanner exact item_code match bypass
       const exactBarcode = findExactBarcodeMatch(items, currentName);
       if (exactBarcode) {
         handleSelectInlineItem(idx, exactBarcode);
         return;
       }
-
-      // Check for exact item match
       const exact = items.find((it) => it.item_name.toLowerCase() === currentName.toLowerCase());
       if (exact) {
         handleSelectInlineItem(idx, exact);
         return;
       }
-
       if (matching.length > 0) {
         handleSelectInlineItem(idx, matching[itemHighlightIdx] || matching[0]);
         return;
       }
-
       // Un-debounced off-thread Read-Worker barcode lookup fallback
       void resolveBarcodeEnter(items, currentName, (found) => handleSelectInlineItem(idx, found));
-
-      // Item not in catalog -> Prompt to create new item
       handlePromptCreateNewItem(idx, currentName);
     } else if (e.key === 'Escape') {
       setActiveItemDropdownIdx(null);
     }
   };
 
-  // Share builders and handlers for Purchase
+  const focusNextField = (el: HTMLInputElement | null) => {
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  };
+
+  const handleUpdateLine = (index: number, field: keyof CreateLineItemInput, value: any) => {
+    updateActiveDraft((prev) => {
+      const updated = [...prev.lineItems];
+      const drivers = [...prev.discountDrivers];
+      const cur = { ...updated[index], [field]: value };
+
+      if (field === 'quantity' || field === 'priceperunit') {
+        const driver = drivers[index] || 'percent';
+        const synced =
+          driver === 'amount'
+            ? syncDiscountFromAmount(cur.quantity || 0, cur.priceperunit || 0, cur.discount_amount || 0)
+            : syncDiscountFromPercent(cur.quantity || 0, cur.priceperunit || 0, cur.discount_percent || 0);
+        cur.discount_percent = synced.discountPercent;
+        cur.discount_amount = synced.discountAmount;
+      } else if (field === 'tax_rate') {
+        const matchedTax = taxCodes.find((t) => Math.abs(t.tax_rate - Number(value)) < 0.001);
+        if (matchedTax) cur.lineitem_tax_id = matchedTax.tax_code_id;
+      }
+
+      updated[index] = cur;
+      const nextLines =
+        field === 'item_name'
+          ? ensureTrailingBlankRow(updated, () =>
+              createDefaultLine(prev.storeId || defaultStoreId, prev.priceIncludesTax)
+            )
+          : updated;
+      while (drivers.length < nextLines.length) drivers.push('percent');
+      return { ...prev, lineItems: nextLines, discountDrivers: drivers };
+    });
+  };
+
+  const handleUpdateDiscountPercent = (index: number, raw: string) => {
+    const pct = parseFloat(raw);
+    updateActiveDraft((prev) => {
+      const updated = [...prev.lineItems];
+      const drivers = [...prev.discountDrivers];
+      const row = updated[index];
+      const synced = syncDiscountFromPercent(
+        row.quantity || 0,
+        row.priceperunit || 0,
+        Number.isFinite(pct) ? pct : 0
+      );
+      updated[index] = {
+        ...row,
+        discount_percent: synced.discountPercent,
+        discount_amount: synced.discountAmount,
+      };
+      drivers[index] = 'percent';
+      return { ...prev, lineItems: updated, discountDrivers: drivers };
+    });
+  };
+
+  const handleUpdateDiscountAmount = (index: number, raw: string) => {
+    const amt = parseFloat(raw);
+    updateActiveDraft((prev) => {
+      const updated = [...prev.lineItems];
+      const drivers = [...prev.discountDrivers];
+      const row = updated[index];
+      const synced = syncDiscountFromAmount(
+        row.quantity || 0,
+        row.priceperunit || 0,
+        Number.isFinite(amt) ? amt : 0
+      );
+      updated[index] = {
+        ...row,
+        discount_percent: synced.discountPercent,
+        discount_amount: synced.discountAmount,
+      };
+      drivers[index] = 'amount';
+      return { ...prev, lineItems: updated, discountDrivers: drivers };
+    });
+  };
+
+  const handleAddLine = () => {
+    updateActiveDraft((prev) => ({
+      ...prev,
+      lineItems: [
+        ...prev.lineItems,
+        createDefaultLine(prev.storeId || defaultStoreId, prev.priceIncludesTax),
+      ],
+      discountDrivers: [...prev.discountDrivers, 'percent'],
+    }));
+    setTimeout(() => {
+      const target = activeDraft.lineItems.length;
+      itemInputRefs.current[target]?.focus();
+      setActiveItemDropdownIdx(target);
+    }, 30);
+  };
+
+  const handleRemoveLine = (index: number) => {
+    const targetLine = activeDraft.lineItems[index];
+    if (!targetLine) return;
+    const targetDriver = activeDraft.discountDrivers[index] || 'percent';
+    const wasNonEmpty = !isLineRowEmpty(targetLine);
+
+    updateActiveDraft((prev) => {
+      const updated = prev.lineItems.filter((_, i) => i !== index);
+      const drivers = prev.discountDrivers.filter((_, i) => i !== index);
+      const nextLines = ensureTrailingBlankRow(updated, () =>
+        createDefaultLine(prev.storeId || defaultStoreId, prev.priceIncludesTax)
+      );
+      while (drivers.length < nextLines.length) drivers.push('percent');
+      return { ...prev, lineItems: nextLines, discountDrivers: drivers };
+    });
+
+    if (wasNonEmpty) {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+      setUndoDeleteState({ line: targetLine, driver: targetDriver, index });
+      undoTimerRef.current = window.setTimeout(() => setUndoDeleteState(null), 5000);
+    }
+  };
+
+  const handleUndoRemoveLine = () => {
+    if (!undoDeleteState) return;
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    const { line, driver, index } = undoDeleteState;
+    setUndoDeleteState(null);
+    updateActiveDraft((prev) => {
+      const updated = [...prev.lineItems];
+      const drivers = [...prev.discountDrivers];
+      const insertAt = Math.min(index, Math.max(0, updated.length - 1));
+      updated.splice(insertAt, 0, line);
+      drivers.splice(insertAt, 0, driver);
+      return {
+        ...prev,
+        lineItems: ensureTrailingBlankRow(updated, () =>
+          createDefaultLine(prev.storeId || defaultStoreId, prev.priceIncludesTax)
+        ),
+        discountDrivers: drivers,
+      };
+    });
+  };
+
+  // Share builders and handlers
   const buildShareSummary = () => {
     const compName = activeCompany?.name || 'Our Company';
     const lines = activeDraft.lineItems
       .filter((l) => l.item_name)
-      .map((l) => `• ${l.item_name} x ${l.quantity} = ${getActiveCurrencySymbol()}${((l.priceperunit || 0) * (l.quantity || 1)).toFixed(2)}`)
+      .map(
+        (l) =>
+          `• ${l.item_name} x ${formatQty(l.quantity, { settings: appSettings })} = ${getActiveCurrencySymbol()}${((l.priceperunit || 0) * (l.quantity || 1)).toFixed(2)}`
+      )
       .join('\n');
 
     return `*PURCHASE BILL: ${activeDraft.supplierInvoiceNumber || 'Draft'}*
@@ -1099,7 +1276,6 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
 
   const handleShareWhatsApp = () => {
     setShowShareMenu(false);
-    const msg = buildShareSummary();
     const refNum = activeDraft.supplierInvoiceNumber || 'Purchase-Draft';
     const shareDocType =
       docType === TXN_TYPE_PURCHASE_ORDER
@@ -1117,7 +1293,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
       balanceDue: calculationResult.balanceDue,
       defaultPartyName: activeDraft.supplierName || 'Supplier',
       defaultPhone: activeDraft.supplierPhone || '',
-      defaultMessage: msg,
+      defaultMessage: buildShareSummary(),
       pdfHtmlBuilder: () =>
         buildInvoiceAttachmentHtml({
           kind: 'purchase',
@@ -1216,542 +1392,619 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
     setShowShareMenu(false);
     const msg = buildShareSummary();
     const cleanPhone = (activeDraft.supplierPhone || '').replace(/[^0-9]/g, '');
-    const url = cleanPhone ? `sms:${cleanPhone}?body=${encodeURIComponent(msg)}` : `sms:?body=${encodeURIComponent(msg)}`;
+    const url = cleanPhone
+      ? `sms:${cleanPhone}?body=${encodeURIComponent(msg)}`
+      : `sms:?body=${encodeURIComponent(msg)}`;
     window.open(url, '_blank');
   };
 
   const handleCopySummary = () => {
-    const msg = buildShareSummary();
-    navigator.clipboard.writeText(msg);
+    navigator.clipboard.writeText(buildShareSummary());
     setCopiedSummary(true);
     setTimeout(() => setCopiedSummary(false), 2000);
   };
 
-  const companyState = resolveBillPlaceOfSupply({
-    companyGstin: activeCompany?.gstin,
-    companyState: activeCompany?.state,
-    autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
-  });
-  const isInterState = isInterStateGstSupply(companyState, activeDraft.placeOfSupply, activeDraft.supplierGstin);
-  const isUtgst = isUtgstSupply(companyState, activeDraft.placeOfSupply, activeDraft.supplierGstin);
-
-  // Dynamic GST calculations
-  const calculationResult = useMemo(() => {
-    const calcLines: LineItemInput[] = activeDraft.lineItems.map((li) => ({
-      quantity: li.quantity,
-      pricePerUnit: li.priceperunit,
-      discountPercent: li.discount_percent,
-      discountAmount: li.discount_amount,
-      taxRatePercent: li.tax_rate || 0,
-      taxType: activeDraft.priceIncludesTax ? 2 : 1,
-      cessPercent: li.cess_percent,
-      cessPerUnit: li.cess_per_unit,
-      isInterState,
-      isUtgst,
-    }));
-
-    const result = calculateInvoice({
-      lineItems: calcLines,
-      additionalCharges: activeDraft.additionalCharges,
-      billDiscountPercent: activeDraft.billDiscountPercent,
-      billDiscountAmount: activeDraft.billDiscountAmount,
-      autoRoundOff: activeDraft.autoRoundOff,
-      amountReceived: activeDraft.isMarkedAsPaid ? 0 : activeDraft.amountPaid,
-      isInterState,
-    });
-
-    if (activeDraft.isMarkedAsPaid) {
-      result.amountReceived = result.finalTotal;
-      result.balanceDue = 0;
-    }
-
-    return result;
-  }, [
-    activeDraft.lineItems,
-    activeDraft.additionalCharges,
-    activeDraft.billDiscountPercent,
-    activeDraft.billDiscountAmount,
-    activeDraft.autoRoundOff,
-    activeDraft.amountPaid,
-    activeDraft.isMarkedAsPaid,
-    activeDraft.priceIncludesTax,
-    isInterState,
-  ]);
-
-  const handleUpdateLine = (index: number, field: keyof CreateLineItemInput, value: any) => {
-    const updated = [...activeDraft.lineItems];
-    updated[index] = { ...updated[index], [field]: value };
-    updateActiveDraft((prev) => ({ ...prev, lineItems: updated }));
-  };
-
-  const handleAddLine = () => {
-    updateActiveDraft((prev) => ({
-      ...prev,
-      lineItems: [...prev.lineItems, createDefaultLine(prev.storeId || defaultStoreId)],
-    }));
-  };
-
-  const handleRemoveLine = (index: number) => {
-    if (activeDraft.lineItems.length <= 1) return;
-    const updated = activeDraft.lineItems.filter((_, i) => i !== index);
-    updateActiveDraft((prev) => ({ ...prev, lineItems: updated }));
-  };
-
-  const handleSubmit = async (andPrint = false) => {
-    setFormError(null);
-
-    const validLines = activeDraft.lineItems.filter(
-      (li) => li.item_name.trim().length > 0 && li.quantity > 0
+  const handlePrintPreview = () => {
+    const validForPrint = activeDraft.lineItems.filter((l) => !isLineRowEmpty(l));
+    const previewLines = (validForPrint.length > 0 ? validForPrint : activeDraft.lineItems).map(
+      (li: any, idx: number) => {
+        const origIdx = activeDraft.lineItems.indexOf(li);
+        const computed = calculationResult.lines[origIdx >= 0 ? origIdx : idx];
+        return {
+          lineitem_id: idx + 1,
+          item_name: li.item_name || 'Item',
+          quantity: li.quantity || 1,
+          lineitem_free_quantity: li.lineitem_free_quantity || 0,
+          priceperunit: li.priceperunit || 0,
+          lineitem_tax_rate: li.tax_rate || 0,
+          tax_rate: li.tax_rate || 0,
+          lineitem_tax_amount: computed?.taxAmount || 0,
+          lineitem_taxable_amount: computed?.taxableAmount || 0,
+          lineitem_cgst_amount: computed?.cgst || 0,
+          lineitem_sgst_amount: computed?.sgst || 0,
+          lineitem_igst_amount: computed?.igst || 0,
+          lineitem_discount_amount: computed?.discountAmount || 0,
+          total_amount: computed?.lineTotal || 0,
+          unit_name: li.unit_name || 'PCS',
+          hsn_sac_code: li.hsn_sac_code || '',
+          mrp: li.mrp || 0,
+        };
+      }
     );
-    if (validLines.length === 0) {
-      setFormError('Please enter at least one line item with valid description.');
-      return;
-    }
 
-    setIsSubmitting(true);
-
-    const fxFactor = isForeignCurrency ? activeExchangeRate : 1;
-    const baseFinalTotal = isForeignCurrency
-      ? round2(calculationResult.finalTotal * fxFactor)
-      : calculationResult.finalTotal;
-    const basePaidAmount = activeDraft.isMarkedAsPaid
-      ? baseFinalTotal
-      : round2((activeDraft.amountPaid || 0) * fxFactor);
-    const convertedLines = validLines.map((li) => ({
-      ...li,
-      priceperunit: isForeignCurrency ? round2((li.priceperunit || 0) * fxFactor) : li.priceperunit,
-      discount_amount: isForeignCurrency && li.discount_amount ? round2(li.discount_amount * fxFactor) : li.discount_amount,
-      lineitem_store_id: li.lineitem_store_id || activeDraft.storeId || defaultStoreId,
-    }));
-    const convertedCharges = (activeDraft.additionalCharges || []).map((ac) => ({
-      ...ac,
-      baseAmount: isForeignCurrency ? round2((ac.baseAmount || 0) * fxFactor) : ac.baseAmount,
-    }));
-
-    const payload: CreatePurchaseTransactionInput = {
-      txn_type: ((editingTxn ? editingTxn.txn_type : docType) as 2 | 23 | 28) || TXN_TYPE_PURCHASE_BILL,
-      txn_ref_number_char: editingTxn?.txn_ref_number_char || undefined,
-      txn_name_id: activeDraft.selectedPartyId,
-      supplier_name: activeDraft.supplierName || 'General Supplier',
-      supplier_phone: activeDraft.supplierPhone,
-      supplier_address: activeDraft.supplierAddress,
-      supplier_gstin: activeDraft.supplierGstin,
-      supplier_invoice_number: activeDraft.supplierInvoiceNumber,
-      supplier_invoice_date: activeDraft.supplierInvoiceDate,
-      supplier_state: activeDraft.placeOfSupply,
+    const previewTxn = {
+      txn_id: 0,
+      txn_ref_number_char: activeDraft.supplierInvoiceNumber || 'BILL-DRAFT',
+      txn_type: docType,
+      customer_name: activeDraft.supplierName || 'Walk-in Supplier',
+      customer_phone: activeDraft.supplierPhone,
+      customer_address: activeDraft.supplierAddress,
+      customer_gstin: activeDraft.supplierGstin,
       txn_date: activeDraft.txnDate,
       txn_due_date: activeDraft.dueDate,
       txn_place_of_supply: activeDraft.placeOfSupply,
-      store_id: activeDraft.storeId,
-      txn_itc_applicable: activeDraft.itcApplicable,
-      txn_reverse_charge: activeDraft.reverseCharge,
-      txn_payment_type_id: activeDraft.paymentTypeId,
-      amount_paid: basePaidAmount,
-      bill_discount_percent: activeDraft.billDiscountPercent,
-      bill_discount_amount: round2((activeDraft.billDiscountAmount || 0) * fxFactor),
-      auto_round_off: isForeignCurrency ? false : activeDraft.autoRoundOff,
-      additional_charges: convertedCharges,
-      txn_notes: (() => {
-        const baseNotes = stripCurrencyTag(activeDraft.notes);
-        const tag =
-          isForeignCurrency && selectedFxConfig
-            ? buildCurrencyNoteTag(
-                selectedFxConfig.code,
-                selectedFxConfig.symbol,
-                fxFactor,
-                baseFinalTotal,
-                baseCurrencyMeta.code,
-                round2(calculationResult.finalTotal)
-              )
-            : '';
-        return [baseNotes, tag].filter(Boolean).join('\n');
-      })(),
+      txn_total_amount: calculationResult.finalTotal,
+      txn_cash_amount: calculationResult.amountReceived,
+      txn_balance_amount: calculationResult.balanceDue,
+      txn_round_off_amount: calculationResult.roundOffAmount,
+      txn_tax_amount: calculationResult.totalTax,
+      txn_cgst_amount: calculationResult.totalCgst,
+      txn_sgst_amount: calculationResult.totalSgst,
+      txn_igst_amount: calculationResult.totalIgst,
+      txn_notes: activeDraft.notes,
       txn_terms: activeDraft.terms,
-      txn_currency_code: isForeignCurrency && selectedFxConfig ? selectedFxConfig.code : '',
-      txn_exchange_rate: isForeignCurrency ? fxFactor : 1,
-      txn_foreign_total: isForeignCurrency ? round2(calculationResult.finalTotal) : 0,
-      line_items: convertedLines,
-      update_purchase_price: activeDraft.updatePurchasePrice,
+      party_balance: selectedPartyObj?.amount || 0,
+      line_items: previewLines,
     };
-
-    const saved = editingTxn
-      ? await updateTransaction(editingTxn.txn_id, payload)
-      : await createTransaction(payload);
-    setIsSubmitting(false);
-
-    if (saved) {
-      try {
-        const atts = (activeDraft.attachments || []).slice(0, 8);
-        if (atts.length > 0) {
-          await window.api?.setSetting?.(
-            `purchase_bill_attachments_${saved.txn_id}`,
-            JSON.stringify(atts)
-          );
-        } else if (editingTxn?.txn_id) {
-          await window.api?.setSetting?.(`purchase_bill_attachments_${saved.txn_id}`, '');
-        }
-      } catch {
-        // Non-fatal attachment persistence fallback
-      }
-      loadItems();
-      loadBatches();
-      window.dispatchEvent(new CustomEvent('bgs:data-changed'));
-      if (andPrint) {
-        openPrintModal(saved);
-      }
-      if (onSuccess) onSuccess(saved);
-      onClose();
-    } else {
-      setFormError(usePurchaseStore.getState().error || 'Failed to save purchase bill.');
-    }
+    openPrintModal(previewTxn as any);
   };
 
-  // Quantities and amounts for Total row
-  const totalQty = useMemo(() => {
-    return activeDraft.lineItems.reduce((acc, li) => acc + (Number(li.quantity) || 0), 0);
-  }, [activeDraft.lineItems]);
+  const handleSubmit = async (andPrint = false) => {
+    if (submittingRef.current) return;
+    setFormError(null);
 
-  const totalFreeQty = useMemo(() => {
-    return activeDraft.lineItems.reduce((acc, li) => acc + (Number(li.lineitem_free_quantity) || 0), 0);
-  }, [activeDraft.lineItems]);
+    const validEntries = activeDraft.lineItems
+      .map((li, idx) => ({ li, driver: activeDraft.discountDrivers[idx] || 'percent' }))
+      .filter(({ li }) => li.item_name.trim().length > 0 && li.quantity > 0);
 
-  const totalDiscount = useMemo(() => {
-    return calculationResult.lines.reduce((acc, l) => acc + (l.discountAmount || 0), 0);
-  }, [calculationResult.lines]);
+    if (validEntries.length === 0) {
+      setFormError('Please enter at least one item with a valid quantity.');
+      itemInputRefs.current[0]?.focus();
+      return;
+    }
 
-  const totalTax = useMemo(() => {
-    return calculationResult.totalTax;
-  }, [calculationResult.totalTax]);
+    if (calculationResult.finalTotal < 0) {
+      setFormError('Grand Total cannot be negative.');
+      return;
+    }
+
+    if (gstinInvalidWarning) {
+      setFormError('Please enter a valid 15-character GSTIN (e.g. 27ABCDE1234F1Z5) or leave it blank.');
+      return;
+    }
+
+    if (
+      !activeDraft.isMarkedAsPaid &&
+      calculationResult.balanceDue > 0.009 &&
+      !activeDraft.selectedPartyId &&
+      !activeDraft.supplierName.trim()
+    ) {
+      setFormError('Please select a Supplier / Party for a Credit purchase.');
+      partyInputRef.current?.focus();
+      setIsPartyDropdownOpen(true);
+      return;
+    }
+
+    submittingRef.current = true;
+    setIsSubmitting(true);
+
+    try {
+      // Optional duplicate supplier bill check for new Purchase Bills
+      if (
+        !editingTxn &&
+        docType === TXN_TYPE_PURCHASE_BILL &&
+        activeDraft.selectedPartyId &&
+        activeDraft.supplierInvoiceNumber.trim()
+      ) {
+        try {
+          const dupRes = await window.api?.checkDuplicatePurchaseBillNumber?.(
+            activeDraft.selectedPartyId,
+            activeDraft.supplierInvoiceNumber.trim()
+          );
+          if (dupRes?.isDuplicate) {
+            setFormError(
+              `Duplicate Bill No: "${activeDraft.supplierInvoiceNumber.trim()}" already exists for this supplier.`
+            );
+            return;
+          }
+        } catch {
+          // Server repo enforces duplicate protection as well
+        }
+      }
+
+      const fxFactor = isForeignCurrency ? activeExchangeRate : 1;
+      const baseFinalTotal = isForeignCurrency
+        ? round2(calculationResult.finalTotal * fxFactor)
+        : calculationResult.finalTotal;
+      const settlement = computeSettlementState(
+        calculationResult.finalTotal,
+        activeDraft.amountPaidText,
+        activeDraft.isMarkedAsPaid
+      );
+      const basePaidAmount = activeDraft.isMarkedAsPaid
+        ? baseFinalTotal
+        : round2(settlement.ledgerSettledAmount * fxFactor);
+
+      const convertedLines: CreateLineItemInput[] = validEntries.map(({ li, driver }) => ({
+        ...li,
+        lineitem_tax_type: activeDraft.priceIncludesTax ? 2 : 1,
+        priceperunit: isForeignCurrency ? round2((li.priceperunit || 0) * fxFactor) : li.priceperunit,
+        discount_percent: driver === 'amount' ? 0 : li.discount_percent || 0,
+        discount_amount:
+          driver === 'percent'
+            ? 0
+            : isForeignCurrency && li.discount_amount
+              ? round2(li.discount_amount * fxFactor)
+              : li.discount_amount || 0,
+        lineitem_store_id: li.lineitem_store_id || activeDraft.storeId || defaultStoreId,
+      }));
+      const convertedCharges = (activeDraft.additionalCharges || []).map((ac) => ({
+        ...ac,
+        baseAmount: isForeignCurrency ? round2((ac.baseAmount || 0) * fxFactor) : ac.baseAmount,
+      }));
+
+      const payload: CreatePurchaseTransactionInput = {
+        txn_type: ((editingTxn ? editingTxn.txn_type : docType) as 2 | 23 | 28) || TXN_TYPE_PURCHASE_BILL,
+        txn_ref_number_char: editingTxn?.txn_ref_number_char || undefined,
+        txn_name_id: activeDraft.selectedPartyId,
+        supplier_name: activeDraft.supplierName || 'General Supplier',
+        supplier_phone: activeDraft.supplierPhone,
+        supplier_address: activeDraft.supplierAddress,
+        supplier_gstin: activeDraft.supplierGstin.trim().toUpperCase(),
+        supplier_invoice_number: activeDraft.supplierInvoiceNumber,
+        supplier_invoice_date: activeDraft.supplierInvoiceDate,
+        supplier_state: activeDraft.placeOfSupply,
+        txn_date: activeDraft.txnDate,
+        txn_due_date: activeDraft.dueDate,
+        txn_place_of_supply: activeDraft.placeOfSupply,
+        store_id: activeDraft.storeId,
+        txn_itc_applicable: activeDraft.itcApplicable,
+        txn_reverse_charge: activeDraft.reverseCharge,
+        txn_payment_type_id: activeDraft.paymentTypeId,
+        bank_account_id: activeDraft.bankAccountId || null,
+        amount_paid: basePaidAmount,
+        bill_discount_percent: activeDraft.billDiscountPercent,
+        bill_discount_amount: round2((activeDraft.billDiscountAmount || 0) * fxFactor),
+        auto_round_off: isForeignCurrency ? false : activeDraft.autoRoundOff,
+        additional_charges: convertedCharges,
+        txn_notes: (() => {
+          const baseNotes = stripCurrencyTag(activeDraft.notes);
+          const tag =
+            isForeignCurrency && selectedFxConfig
+              ? buildCurrencyNoteTag(
+                  selectedFxConfig.code,
+                  selectedFxConfig.symbol,
+                  fxFactor,
+                  baseFinalTotal,
+                  baseCurrencyMeta.code,
+                  round2(calculationResult.finalTotal)
+                )
+              : '';
+          return [baseNotes, tag].filter(Boolean).join('\n');
+        })(),
+        txn_terms: activeDraft.terms,
+        txn_currency_code: isForeignCurrency && selectedFxConfig ? selectedFxConfig.code : '',
+        txn_exchange_rate: isForeignCurrency ? fxFactor : 1,
+        txn_foreign_total: isForeignCurrency ? round2(calculationResult.finalTotal) : 0,
+        line_items: convertedLines,
+        update_purchase_price: activeDraft.updatePurchasePrice,
+      };
+
+      const saved = editingTxn
+        ? await updateTransaction(editingTxn.txn_id, payload)
+        : await createTransaction(payload);
+
+      if (saved) {
+        try {
+          const atts = (activeDraft.attachments || []).slice(0, 8);
+          if (atts.length > 0) {
+            await window.api?.setSetting?.(
+              `purchase_bill_attachments_${saved.txn_id}`,
+              JSON.stringify(atts)
+            );
+          } else if (editingTxn?.txn_id) {
+            await window.api?.setSetting?.(`purchase_bill_attachments_${saved.txn_id}`, '');
+          }
+        } catch {
+          // Non-fatal attachment persistence fallback
+        }
+        loadItems();
+        loadBatches();
+        window.dispatchEvent(new CustomEvent('bgs:data-changed'));
+        if (andPrint) openPrintModal(saved);
+        if (onSuccess) onSuccess(saved);
+        onClose();
+      } else {
+        setFormError(usePurchaseStore.getState().error || 'Failed to save purchase bill.');
+      }
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
 
   const formHeading =
     docType === TXN_TYPE_PURCHASE_ORDER
       ? 'Purchase Order'
       : docType === TXN_TYPE_PURCHASE_RETURN
-        ? 'Purchase Return / Debit Note'
-        : 'Purchase Bill';
+        ? 'Debit Note'
+        : 'Purchase';
 
-  const closeModalTitle = `Close ${formHeading.split(' /')[0]}`;
+  const summaryTitle =
+    docType === TXN_TYPE_PURCHASE_ORDER ? 'Order Summary' : 'Bill Summary';
+
+  const closeModalTitle = `Close ${formHeading}`;
+  const partyBal = selectedPartyObj ? Number(selectedPartyObj.amount || 0) : null;
+  const showBatchModalTrigger =
+    columnVisibility.batch || columnVisibility.expiry || columnVisibility.serial;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 dark:bg-background overflow-y-auto select-none !m-0">
-      {/* Top Draft Tab Bar */}
-      <div className="h-12 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-5 shrink-0 sticky top-0 z-40 shadow-xs">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {drafts.map((draft) => {
-            const isActive = draft.id === activeDraftId;
-            return (
-              <div
-                key={draft.id}
-                onClick={() => setActiveDraftId(draft.id)}
-                className={`flex items-center gap-2.5 px-3.5 py-2 rounded-t-md border-t-2 text-sm font-semibold cursor-pointer transition-all ${
-                  isActive
-                    ? 'border-blue-600 bg-slate-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-bold'
-                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                }`}
-              >
-                <span>{draft.tabTitle || 'Purchase #1'}</span>
-                <button
-                  type="button"
-                  onClick={(e) => handleCloseDraftTab(draft.id, e)}
-                  className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-400 hover:text-rose-500"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            );
-          })}
+    <div
+      className="fixed inset-0 z-50 bg-[#F4F6FA] dark:bg-slate-950 flex flex-col overflow-y-auto"
+      style={BILLING_FONT_STYLE}
+    >
+      {/* 1. Compact Window Tab Bar (h-42px) */}
+      <BillingTabBar
+        tabs={drafts.map((d) => ({ id: d.id, title: d.tabTitle || 'New Purchase' }))}
+        activeTabId={activeDraftId}
+        onSelectTab={(id) => {
+          setActiveDraftId(id);
+          const picked = drafts.find((d) => d.id === id);
+          if (picked) setPartySearchQuery(picked.supplierName);
+        }}
+        onCloseTab={handleCloseDraftTab}
+        onAddTab={handleAddDraftTab}
+        onToggleCalculator={() => setShowCalculator((p) => !p)}
+        onCloseWindow={requestCloseForm}
+      />
 
-          <button
-            type="button"
-            onClick={handleAddDraftTab}
-            title="Add Draft Tab"
-            className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center hover:bg-blue-700 ml-1.5 shadow-xs"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
+      {/* 2. Compact Mode Bar (h-48px) */}
+      <BillingModeBar
+        heading={formHeading}
+        isRightModeActive={activeDraft.isMarkedAsPaid}
+        leftModeLabel="Credit"
+        rightModeLabel="Paid"
+        onToggleMode={handleToggleCreditPaid}
+        columnVisibility={columnVisibility}
+        onChangeColumnVisibility={setColumnVisibility}
+        showWarehouseOption
+        extraLeftSlot={
+          <CurrencySelectorPill
+            scope="purchase"
+            selectedCode={selectedCurrencyCode}
+            onChangeCode={handleCurrencyCodeChange}
+            amountInBase={round2(calculationResult.finalTotal * activeExchangeRate)}
+            exchangeRate={activeExchangeRate}
+            onChangeExchangeRate={setExchangeRate}
+          />
+        }
+      />
 
-        {/* Right tools: Calculator, Close */}
-        <div className="flex items-center gap-2.5 text-slate-500">
-          <button
-            type="button"
-            onClick={() => setShowCalculator((prev) => !prev)}
-            title="Quick Calculator"
-            className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-white transition-colors"
-          >
-            <Calculator className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={requestCloseForm}
-            title="Close Form (Ctrl+W or Press Esc Twice)"
-            className="p-2 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-500 hover:text-rose-600 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Workspace Canvas */}
-      <div className="flex-1 w-full max-w-[1600px] mx-auto px-4 lg:px-6 py-4 space-y-4 pb-24 min-w-0">
+      {/* 3. Scrollable Workspace (p-4 space-y-3 pb-24) */}
+      <div className="flex-1 w-full p-4 space-y-3 pb-24 min-w-0">
         {formError && (
-          <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 text-sm rounded-xl flex items-center gap-2.5">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{formError}</span>
+          <div className="px-4 py-2.5 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-[13px] font-medium flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+            <button type="button" onClick={() => setFormError(null)} className="text-[#DC2626]/70 hover:text-[#DC2626]">
+              <X className="w-4 h-4" />
+            </button>
           </div>
         )}
 
-        {/* Header Row: Title & Currency Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">{formHeading}</h1>
-            <CurrencySelectorPill
-              scope="purchase"
-              selectedCode={selectedCurrencyCode}
-              onChangeCode={handleCurrencyCodeChange}
-              amountInBase={round2(calculationResult.finalTotal * activeExchangeRate)}
-              exchangeRate={activeExchangeRate}
-              onChangeExchangeRate={setExchangeRate}
-            />
-          </div>
-        </div>
+        {/* Row 1: Supplier Details (7 cols) + Bill Details (5 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+          {/* Supplier Details Card */}
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3">
+            <h2 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">
+              Supplier Details
+            </h2>
 
-        {/* Symmetric Two-Column Metadata Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-          {/* Left Card: Equal-Height Supplier & Phone Boxes */}
-          <div className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs flex flex-col justify-center gap-2.5">
-            <div className="grid grid-cols-12 gap-3.5 items-stretch">
-              {/* Supplier / Party Box (7 cols, uniform h-[66px]) */}
-              <div ref={partyContainerRef} className="col-span-12 sm:col-span-7 relative">
+            {/* Row 1: Supplier | GSTIN | Phone | Balance */}
+            <div className="grid grid-cols-12 gap-3 items-start">
+              <div ref={partyContainerRef} className="col-span-12 sm:col-span-4 relative">
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Supplier / Party
+                </label>
                 <div
-                  onClick={() => {
-                    setIsPartyDropdownOpen(true);
-                    partyInputRef.current?.focus();
-                  }}
-                  className="h-[66px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg px-3.5 flex flex-col justify-center focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/15 transition-all cursor-text"
+                  className={`flex items-center h-[34px] rounded-[7px] border px-2.5 bg-white dark:bg-slate-900 transition-colors ${
+                    isPartyDropdownOpen
+                      ? 'border-[#3B82F6] ring-2 ring-[#3B82F6]/15'
+                      : 'border-[#CBD5E1] dark:border-slate-700 hover:border-slate-400'
+                  }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold tracking-wide text-slate-500 uppercase">
-                      Supplier / Party
-                    </label>
-                    {activeDraft.selectedPartyId && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleSelectParty(null);
-                        }}
-                        title="Clear supplier"
-                        className="text-xs text-slate-400 hover:text-rose-500 font-semibold"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between mt-1">
-                    <input
-                      ref={partyInputRef}
-                      type="text"
-                      value={partySearchQuery || activeDraft.supplierName}
-                      onChange={(e) => {
-                        setPartySearchQuery(e.target.value);
-                        updateActiveDraft((prev) => ({ ...prev, supplierName: e.target.value }));
-                        setIsPartyDropdownOpen(true);
-                      }}
-                      onFocus={() => setIsPartyDropdownOpen(true)}
-                      onBlur={() => setTimeout(() => setIsPartyDropdownOpen(false), 180)}
-                      onKeyDown={handlePartyKeyDown}
-                      placeholder="Select Supplier / Cash Purchase..."
-                      className="w-full bg-transparent text-sm text-slate-900 dark:text-white font-semibold outline-none placeholder:font-normal placeholder:text-slate-400"
-                    />
-                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 ml-1" />
-                  </div>
+                  <input
+                    ref={partyInputRef}
+                    type="text"
+                    value={partySearchQuery}
+                    onChange={(e) => {
+                      setPartySearchQuery(e.target.value);
+                      updateActiveDraft((prev) => ({
+                        ...prev,
+                        supplierName: e.target.value,
+                        selectedPartyId: e.target.value.trim() ? prev.selectedPartyId : null,
+                      }));
+                      setIsPartyDropdownOpen(true);
+                    }}
+                    onFocus={() => setIsPartyDropdownOpen(true)}
+                    onBlur={() => setTimeout(() => setIsPartyDropdownOpen(false), 180)}
+                    onKeyDown={handlePartyKeyDown}
+                    placeholder="Search supplier..."
+                    className="w-full bg-transparent text-[13px] font-semibold text-[#0F172A] dark:text-white outline-none placeholder:font-normal placeholder:text-[#94A3B8]"
+                  />
+                  {activeDraft.selectedPartyId ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectParty(null)}
+                      aria-label="Clear supplier"
+                      className="text-[#94A3B8] hover:text-[#DC2626] pl-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8] shrink-0 ml-1" />
+                  )}
                 </div>
 
-                {/* Floating Party Dropdown */}
                 {isPartyDropdownOpen && (
-                  <div
-                    className="absolute left-0 top-full mt-1.5 w-full min-w-[340px] max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-50 overflow-hidden text-sm divide-y divide-slate-100 dark:divide-slate-800 animate-in fade-in duration-100"
-                    onMouseDown={(e) => e.preventDefault()}
-                  >
-                    {/* Header: + Add Party link & Party Balance */}
-                    <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between font-semibold">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsPartyDropdownOpen(false);
-                          pendingPartySelectRef.current = true;
-                          openPartyModal();
-                        }}
-                        className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1.5 text-sm"
-                      >
-                        <Plus className="w-4 h-4 stroke-[2.5]" />
-                        <span>Add Party</span>
-                      </button>
-                      <span className="text-slate-500 text-xs">Party Balance</span>
-                    </div>
-
-                    {/* Party Items List */}
-                    <div className="max-h-60 overflow-y-auto">
-                      {filteredParties.map((party, pIdx) => {
-                        const bal = party.amount || 0;
-                        const isPayable = bal < 0;
-                        const highlighted = partyHighlightIdx === pIdx;
-                        return (
-                          <div
-                            key={party.name_id || (party as any).id}
-                            ref={(el) => {
-                              partyDropdownRefs.current[pIdx] = el;
-                            }}
-                            onMouseEnter={() => setPartyHighlightIdx(pIdx)}
-                            onClick={() => handleSelectParty(party)}
-                            className={`px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition-colors border-b border-slate-100 dark:border-slate-800/60 ${
-                              highlighted
-                                ? 'bg-blue-50 dark:bg-blue-900/40 text-slate-900 dark:text-white'
-                                : 'hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                          >
-                            <div>
-                              <div className="font-semibold text-slate-800 dark:text-white">
-                                <HighlightMatch text={party.full_name} query={partySearchQuery} />
-                              </div>
-                              {party.phone_number && (
-                                <div className="text-xs text-slate-400 font-mono">
-                                  <HighlightMatch text={party.phone_number} query={partySearchQuery} />
-                                </div>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1 font-mono font-semibold">
-                              <span
-                                className={
-                                  bal === 0
-                                    ? 'text-slate-500'
-                                    : isPayable
-                                      ? 'text-rose-500'
-                                      : 'text-emerald-600'
-                                }
-                              >
-                                {Math.abs(bal)}
-                              </span>
-                              {bal !== 0 &&
-                                (isPayable ? (
-                                  <ArrowUpRight className="w-3.5 h-3.5 text-rose-500" />
-                                ) : (
-                                  <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600" />
-                                ))}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <BillingPartyDropdown
+                    parties={parties}
+                    query={partySearchQuery}
+                    highlightedIndex={partyHighlightIdx}
+                    selectedPartyId={activeDraft.selectedPartyId}
+                    currencySymbol={activeCurrencySymbol}
+                    currencyLocale={baseCurrencyMeta.locale}
+                    onHoverIndex={setPartyHighlightIdx}
+                    onSelectParty={handleSelectParty}
+                    onAddParty={() => {
+                      setIsPartyDropdownOpen(false);
+                      pendingPartySelectRef.current = true;
+                      openPartyModal();
+                    }}
+                  />
                 )}
               </div>
 
-              {/* Phone No Box (5 cols, exact same height h-[66px]) */}
-              <div className="col-span-12 sm:col-span-5">
-                <div className="h-[66px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg px-3.5 flex flex-col justify-center focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/15 transition-all">
-                  <label className="text-xs font-bold tracking-wide text-slate-500 uppercase">
-                    Phone No.
-                  </label>
-                  <input
-                    ref={phoneInputRef}
-                    type="text"
-                    value={activeDraft.supplierPhone}
-                    onChange={(e) => updateActiveDraft((prev) => ({ ...prev, supplierPhone: e.target.value }))}
-                    placeholder="Phone No."
-                    className="w-full bg-transparent text-sm text-slate-900 dark:text-white font-mono outline-none mt-1 placeholder:text-slate-400"
-                  />
+              <div className="col-span-6 sm:col-span-3">
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  GSTIN
+                </label>
+                <input
+                  type="text"
+                  maxLength={15}
+                  value={activeDraft.supplierGstin}
+                  onChange={(e) =>
+                    updateActiveDraft((prev) => ({
+                      ...prev,
+                      supplierGstin: e.target.value.toUpperCase(),
+                    }))
+                  }
+                  placeholder="Optional"
+                  className={`w-full h-[34px] rounded-[7px] border px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none uppercase placeholder:font-normal placeholder:normal-case placeholder:text-[#94A3B8] ${
+                    gstinInvalidWarning
+                      ? 'border-[#DC2626] focus:ring-2 focus:ring-rose-200'
+                      : 'border-[#E2E8F0] dark:border-slate-700 focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15'
+                  }`}
+                />
+                {gstinInvalidWarning && (
+                  <p className="text-[10px] text-[#DC2626] font-medium mt-0.5">Invalid 15-char GSTIN</p>
+                )}
+              </div>
+
+              <div className="col-span-6 sm:col-span-3">
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Phone
+                </label>
+                <input
+                  ref={phoneInputRef}
+                  type="text"
+                  value={activeDraft.supplierPhone}
+                  onChange={(e) =>
+                    updateActiveDraft((prev) => ({ ...prev, supplierPhone: e.target.value }))
+                  }
+                  placeholder="Phone number"
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
+                  style={TABULAR_NUMS_STYLE}
+                />
+              </div>
+
+              <div className="col-span-12 sm:col-span-2">
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Balance
+                </label>
+                <div
+                  className={`h-[34px] flex items-center text-[13px] font-semibold tabular-nums whitespace-nowrap ${
+                    partyBal === null || Math.abs(partyBal) <= 0.009
+                      ? 'text-[#15803D] dark:text-emerald-400'
+                      : partyBal > 0
+                        ? 'text-[#15803D] dark:text-emerald-400'
+                        : 'text-[#DC2626] dark:text-rose-400'
+                  }`}
+                  style={TABULAR_NUMS_STYLE}
+                >
+                  {partyBal === null
+                    ? '—'
+                    : `${activeCurrencySymbol}${Math.abs(partyBal).toLocaleString(baseCurrencyMeta.locale, {
+                        minimumFractionDigits: 2,
+                      })}${partyBal < -0.009 ? ' (Pay.)' : partyBal > 0.009 ? ' (Adv.)' : ''}`}
                 </div>
               </div>
             </div>
 
-            {/* Balance & Address Row when party selected */}
-            {(selectedPartyObj || activeDraft.supplierAddress) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
-                {selectedPartyObj && (
-                  <div className="font-mono flex items-center gap-1.5">
-                    <span className="font-sans font-semibold text-slate-500">Party Balance:</span>
-                    <span
-                      className={
-                        (selectedPartyObj.amount || 0) < 0
-                          ? 'text-rose-600 font-bold flex items-center gap-0.5'
-                          : (selectedPartyObj.amount || 0) > 0
-                            ? 'text-emerald-600 font-bold flex items-center gap-0.5'
-                            : 'text-slate-500 font-bold'
-                      }
-                    >
-                      {(selectedPartyObj.amount || 0) < 0 && <ArrowUpRight className="w-3.5 h-3.5 text-rose-600 inline" />}
-                      {(selectedPartyObj.amount || 0) > 0 && <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600 inline" />}
-                      {getActiveCurrencySymbol()}{Math.abs(selectedPartyObj.amount || 0).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })}
-                      {(selectedPartyObj.amount || 0) < 0 ? ' (Payable)' : (selectedPartyObj.amount || 0) > 0 ? ' (Credit/Advance)' : ''}
-                    </span>
-                  </div>
-                )}
-
-                {activeDraft.supplierAddress && (
-                  <span className="text-slate-500 truncate max-w-[280px]" title={activeDraft.supplierAddress}>
-                    {activeDraft.supplierAddress}
-                  </span>
-                )}
+            {/* Row 2: Billing Address | State */}
+            <div className="grid grid-cols-12 gap-3 items-start">
+              <div className="col-span-12 sm:col-span-8">
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Billing Address
+                </label>
+                <input
+                  type="text"
+                  value={activeDraft.supplierAddress}
+                  onChange={(e) =>
+                    updateActiveDraft((prev) => ({ ...prev, supplierAddress: e.target.value }))
+                  }
+                  placeholder="Street, area, city, PIN..."
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-medium text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8]"
+                />
               </div>
-            )}
+
+              <div className="col-span-12 sm:col-span-4">
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  State
+                </label>
+                <ModernSelect
+                  value={
+                    normalizeGstState(
+                      activeDraft.supplierState || activeDraft.placeOfSupply,
+                      activeDraft.supplierGstin
+                    ) || initialPlaceOfSupply
+                  }
+                  onChange={(e) =>
+                    updateActiveDraft((prev) => ({
+                      ...prev,
+                      supplierState: e.target.value,
+                    }))
+                  }
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
+                >
+                  {GST_STATES.map((st) => (
+                    <option key={st.code} value={st.label}>
+                      {st.label}
+                    </option>
+                  ))}
+                </ModernSelect>
+              </div>
+            </div>
           </div>
 
-          {/* Right Card: Balanced Two-Column Purchase Metadata */}
-          <div className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs flex flex-col justify-center">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 text-xs font-semibold shrink-0">Bill Number</span>
+          {/* Bill Details Card (5 cols, 3x2 clean grid — zero duplicate Terms!) */}
+          <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col gap-3">
+            <h2 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">
+              Bill Details
+            </h2>
+
+            {/* Row 1: Bill No | Date | Due Date */}
+            <div className="grid grid-cols-3 gap-3 items-start">
+              <div>
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Bill No
+                </label>
                 <input
                   type="text"
                   placeholder="Supplier Bill #"
                   value={activeDraft.supplierInvoiceNumber}
-                  onChange={(e) => updateActiveDraft((prev) => ({ ...prev, supplierInvoiceNumber: e.target.value }))}
-                  className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 font-mono font-bold text-sm text-slate-900 dark:text-white text-right outline-none focus:border-blue-600 placeholder:font-normal placeholder:text-slate-400"
+                  onChange={(e) =>
+                    updateActiveDraft((prev) => ({
+                      ...prev,
+                      supplierInvoiceNumber: e.target.value,
+                    }))
+                  }
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[13px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900 outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#3B82F6]/15 placeholder:font-normal placeholder:text-[#94A3B8] tabular-nums"
+                  style={TABULAR_NUMS_STYLE}
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 text-xs font-semibold shrink-0">Bill Date</span>
+              <div>
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Date
+                </label>
                 <CalendarDatePicker
                   value={activeDraft.txnDate}
-                  onChange={(d) => updateActiveDraft((prev) => ({ ...prev, txnDate: d }))}
-                  variant="underline"
-                  align="right"
+                  onChange={(d) =>
+                    updateActiveDraft((prev) => ({
+                      ...prev,
+                      txnDate: d,
+                      dueDate: computeDueDateFromTerms(d, prev.paymentTerms),
+                    }))
+                  }
+                  variant="form"
+                  className="h-[34px] rounded-[7px] border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] px-2.5"
                   title="Select Bill Date"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 text-xs font-semibold shrink-0">Payment Terms</span>
+              <div>
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Due Date
+                </label>
+                <CalendarDatePicker
+                  value={activeDraft.dueDate}
+                  onChange={(d) => updateActiveDraft((prev) => ({ ...prev, dueDate: d }))}
+                  variant="form"
+                  align="right"
+                  className="h-[34px] rounded-[7px] border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] px-2.5"
+                  title="Select Due Date"
+                />
+              </div>
+            </div>
+
+            {/* Row 2: Payment Terms | Place of Supply | Godown / Store */}
+            <div className="grid grid-cols-3 gap-3 items-start">
+              <div>
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Payment Terms
+                </label>
                 <ModernSelect
                   value={activeDraft.paymentTerms}
-                  onChange={(e) => updateActiveDraft((prev) => ({ ...prev, paymentTerms: e.target.value }))}
-                  className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
+                  onChange={(e) => {
+                    const nextTerms = e.target.value;
+                    updateActiveDraft((prev) => ({
+                      ...prev,
+                      paymentTerms: nextTerms,
+                      dueDate: computeDueDateFromTerms(prev.txnDate, nextTerms),
+                    }));
+                  }}
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
                 >
                   <option value="Due On Receipt">Due On Receipt</option>
                   <option value="Net 7">Net 7</option>
                   <option value="Net 15">Net 15</option>
                   <option value="Net 30">Net 30</option>
+                  <option value="Net 45">Net 45</option>
+                  <option value="Net 60">Net 60</option>
                 </ModernSelect>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 text-xs font-semibold shrink-0">Due Date</span>
-                <CalendarDatePicker
-                  value={activeDraft.dueDate}
-                  onChange={(d) => updateActiveDraft((prev) => ({ ...prev, dueDate: d }))}
-                  variant="underline"
-                  align="right"
-                  title="Select Due Date"
-                />
+              <div>
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Place of Supply
+                </label>
+                <ModernSelect
+                  value={
+                    normalizeGstState(activeDraft.placeOfSupply, activeDraft.supplierGstin) ||
+                    initialPlaceOfSupply
+                  }
+                  onChange={(e) =>
+                    updateActiveDraft((prev) => ({ ...prev, placeOfSupply: e.target.value }))
+                  }
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
+                >
+                  {GST_STATES.map((st) => (
+                    <option key={st.code} value={st.label}>
+                      {st.label}
+                    </option>
+                  ))}
+                </ModernSelect>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 text-xs font-semibold shrink-0">Default Warehouse</span>
+              <div>
+                <label className="block text-[11px] font-medium text-[#64748B] dark:text-slate-400 mb-1">
+                  Godown / Store
+                </label>
                 <ModernSelect
-                  value={activeDraft.storeId}
+                  value={activeDraft.storeId || defaultStoreId}
                   onChange={(e) => {
                     const nextStoreId = Number(e.target.value) || defaultStoreId;
                     updateActiveDraft((prev) => ({
@@ -1766,108 +2019,173 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       })),
                     }));
                   }}
-                  className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
+                  className="w-full h-[34px] rounded-[7px] border border-[#E2E8F0] dark:border-slate-700 px-2.5 text-[12.5px] font-semibold text-[#0F172A] dark:text-white bg-white dark:bg-slate-900"
                 >
                   {stores.length > 0 ? (
                     stores.map((s) => (
                       <option key={s.store_id} value={s.store_id}>
-                        {s.store_name} {s.is_default ? '(Primary)' : ''}
+                        {s.store_name}
                       </option>
                     ))
                   ) : (
-                    <option value={1}>Main Warehouse / Store</option>
+                    <option value={1}>Main Warehouse</option>
                   )}
-                </ModernSelect>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500 text-xs font-semibold shrink-0">State of Supply</span>
-                <ModernSelect
-                  value={
-                    normalizeGstState(activeDraft.placeOfSupply, activeDraft.supplierGstin) ||
-                    resolveBillPlaceOfSupply({
-                      defaultPlaceOfSupply: appSettings.default_place_of_supply,
-                      companyGstin: activeCompany?.gstin,
-                      companyState: activeCompany?.state,
-                      autoDetectFromGstin: appSettings.auto_detect_state_from_gstin !== '0',
-                    })
-                  }
-                  onChange={(e) => updateActiveDraft((prev) => ({ ...prev, placeOfSupply: e.target.value }))}
-                  className="w-40 h-9 border-b border-slate-300 dark:border-slate-700 bg-transparent px-2 text-sm text-slate-800 dark:text-white text-right outline-none focus:border-blue-600"
-                >
-                  {GST_STATES.map((st) => (
-                    <option key={st.code} value={st.label}>
-                      {st.label}
-                    </option>
-                  ))}
                 </ModernSelect>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Minimal Spreadsheet Line Items Table */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs overflow-visible min-h-[360px] flex flex-col justify-between">
-          <div className="overflow-visible">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-700 text-xs">
-                <tr>
-                  <th className="py-3 px-2 w-10 text-center border-r border-slate-200 dark:border-slate-700">#</th>
-                  <th className="py-3 px-3 min-w-[200px] border-r border-slate-200 dark:border-slate-700">ITEM</th>
-                  <th className="py-3 px-2 w-36 border-r border-slate-200 dark:border-slate-700">WAREHOUSE</th>
-                  <th className="py-3 px-2 w-32 text-center border-r border-slate-200 dark:border-slate-700">BATCH / EXP</th>
-                  <th className="py-3 px-2 w-20 text-center border-r border-slate-200 dark:border-slate-700">QTY</th>
-                  <th className="py-3 px-2 w-20 text-center border-r border-slate-200 dark:border-slate-700">FREE QTY</th>
-                  <th className="py-3 px-2 w-28 text-center border-r border-slate-200 dark:border-slate-700">UNIT</th>
-                  <th className="py-2 px-2.5 min-w-[148px] text-right border-r border-slate-200 dark:border-slate-700">
+        {/* Row 2: 10-Column Item Entry Table Card (identical geometry to Sale!) */}
+        <div className="bg-white dark:bg-slate-900 rounded-[10px] border border-[#E2E8F0] dark:border-slate-800 overflow-visible">
+          <div className="overflow-visible max-md:overflow-x-auto">
+            <table
+              className="w-full min-w-[1060px] border-collapse text-left text-[12.5px] tabular-nums"
+              style={TABULAR_NUMS_STYLE}
+            >
+              <thead>
+                <tr className="bg-[#F8FAFC] dark:bg-slate-800/80 border-b border-[#E2E8F0] dark:border-slate-700 text-[11px] font-semibold text-[#475569] dark:text-slate-300">
+                  <th rowSpan={2} className="w-[36px] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">#</th>
+                  <th rowSpan={2} className="w-[26%] px-3 py-2 border-r border-[#E2E8F0] dark:border-slate-700">
+                    Item / Product
+                  </th>
+                  {columnVisibility.hsn && (
+                    <th rowSpan={2} className="w-[82px] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">
+                      HSN
+                    </th>
+                  )}
+                  {columnVisibility.warehouse && (
+                    <th rowSpan={2} className="w-[116px] px-2 py-2 border-r border-[#E2E8F0] dark:border-slate-700">
+                      Godown
+                    </th>
+                  )}
+                  {showBatchModalTrigger && (
+                    <th rowSpan={2} className="w-[108px] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">
+                      Batch / Exp
+                    </th>
+                  )}
+                  <th rowSpan={2} className="w-[8%] px-2 py-2 text-right border-r border-[#E2E8F0] dark:border-slate-700 whitespace-nowrap">
+                    MRP ({activeCurrencySymbol})
+                  </th>
+                  <th
+                    colSpan={2}
+                    className="w-[10%] px-2 py-1 text-center border-r border-b border-[#E2E8F0] dark:border-slate-700 relative"
+                    onMouseEnter={() => setShowFreeQtyTooltip(true)}
+                    onMouseLeave={() => setShowFreeQtyTooltip(false)}
+                  >
+                    <span className="inline-flex items-center gap-1 uppercase tracking-[0.03em]">
+                      QTY
+                      <Info className="w-3 h-3 text-[#94A3B8]" />
+                    </span>
+                    {showFreeQtyTooltip && (
+                      <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 w-56 rounded-[8px] bg-[#0F172A] text-white text-[11px] font-normal px-2.5 py-2 shadow-lg z-50 text-left leading-snug pointer-events-none">
+                        Free Qty adds bonus received stock to inventory (₹0 taxable value).
+                      </div>
+                    )}
+                  </th>
+                  <th rowSpan={2} className="w-[6%] px-2 py-2 text-center border-r border-[#E2E8F0] dark:border-slate-700">
+                    Unit
+                  </th>
+                  <th
+                    rowSpan={2}
+                    className="w-[11%] px-2.5 py-1.5 text-right border-r border-[#E2E8F0] dark:border-slate-700 relative"
+                  >
                     <div className="flex flex-col items-end gap-0.5">
-                      <span className="whitespace-nowrap">PRICE/UNIT ({activeCurrencySymbol})</span>
-                      <ModernSelect
-                        value={activeDraft.priceIncludesTax ? 'with' : 'without'}
-                        onChange={(e) =>
+                      <span className="whitespace-nowrap inline-flex items-center gap-1">
+                        Price/Unit ({activeCurrencySymbol})
+                        <span
+                          onMouseEnter={() => setShowPricingTooltip(true)}
+                          onMouseLeave={() => setShowPricingTooltip(false)}
+                          className="cursor-help text-[#94A3B8]"
+                        >
+                          <Info className="w-3 h-3" />
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
                           updateActiveDraft((prev) => ({
                             ...prev,
-                            priceIncludesTax: e.target.value === 'with',
+                            priceIncludesTax: !prev.priceIncludesTax,
+                            lineItems: prev.lineItems.map((li) => ({
+                              ...li,
+                              lineitem_tax_type: !prev.priceIncludesTax ? 2 : 1,
+                            })),
                           }))
                         }
-                        className="h-5 px-1.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300 outline-none cursor-pointer whitespace-nowrap min-w-[58px]"
+                        title="Toggle between Tax Inclusive and Tax Exclusive pricing"
+                        className={`px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold transition-colors ${
+                          activeDraft.priceIncludesTax
+                            ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
+                            : 'bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]'
+                        }`}
                       >
-                        <option value="without">Excl.</option>
-                        <option value="with">Incl.</option>
-                      </ModernSelect>
+                        {activeDraft.priceIncludesTax ? '(Incl. Tax)' : '(Excl. Tax)'}
+                      </button>
                     </div>
+                    {showPricingTooltip && (
+                      <div className="absolute right-1 top-full mt-1 w-64 rounded-[8px] bg-[#0F172A] text-white text-[11px] font-normal px-2.5 py-2 shadow-lg z-50 text-left leading-snug pointer-events-none">
+                        Order of calculation: Line Gross → Line Discount (%/₹) → Tax Back-Calculation → Round Off.
+                      </div>
+                    )}
                   </th>
-                  <th className="py-2.5 px-2 w-36 text-center border-r border-slate-200 dark:border-slate-700" colSpan={2}>
-                    <div>DISCOUNT</div>
-                    <div className="flex justify-around text-[10px] text-slate-400 border-t border-slate-200 dark:border-slate-700 pt-0.5 mt-0.5">
-                      <span>%</span>
-                      <span>AMOUNT</span>
-                    </div>
+                  <th colSpan={2} className="w-[11%] px-2 py-1 text-center border-r border-b border-[#E2E8F0] dark:border-slate-700 uppercase tracking-[0.03em]">
+                    DISCOUNT
                   </th>
-                  <th className="py-2.5 px-2 w-40 text-center border-r border-slate-200 dark:border-slate-700" colSpan={2}>
-                    <div>TAX</div>
-                    <div className="flex justify-around text-[10px] text-slate-400 border-t border-slate-200 dark:border-slate-700 pt-0.5 mt-0.5">
-                      <span>%</span>
-                      <span>AMOUNT</span>
-                    </div>
+                  <th colSpan={2} className="w-[13%] px-2 py-1 text-center border-r border-b border-[#E2E8F0] dark:border-slate-700 uppercase tracking-[0.03em]">
+                    TAX
                   </th>
-                  <th className="py-3 px-3 w-32 text-right">AMOUNT ({activeCurrencySymbol})</th>
-                  <th className="py-3 px-1 w-9 text-center"></th>
+                  <th rowSpan={2} className="w-[11%] px-3 py-2 text-right border-r border-[#E2E8F0] dark:border-slate-700 whitespace-nowrap">
+                    Amount ({activeCurrencySymbol})
+                  </th>
+                  <th rowSpan={2} className="w-[40px] px-1 py-2 text-center">
+                    Actions
+                  </th>
+                </tr>
+                <tr className="bg-[#F8FAFC] dark:bg-slate-800/80 border-b border-[#E2E8F0] dark:border-slate-700 text-[10px] font-semibold uppercase tracking-[0.04em] text-[#64748B] dark:text-slate-400">
+                  <th className="w-[5%] px-2 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">QTY</th>
+                  <th className="w-[5%] px-2 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">FREE</th>
+                  <th className="w-[4%] px-1.5 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">%</th>
+                  <th className="w-[7%] px-2 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">AMOUNT</th>
+                  <th className="w-[6.5%] px-1.5 py-1 text-left border-r border-[#E2E8F0] dark:border-slate-700">%</th>
+                  <th className="w-[6.5%] px-2 py-1 text-right border-r border-[#E2E8F0] dark:border-slate-700">AMOUNT</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+
+              <tbody className="divide-y divide-[#E2E8F0] dark:divide-slate-800">
                 {activeDraft.lineItems.map((li, idx) => {
                   const computed = calculationResult.lines[idx];
+                  const isBlank = isLineRowEmpty(li);
+                  const rowDiscAmt =
+                    activeDraft.discountDrivers[idx] === 'amount'
+                      ? li.discount_amount || 0
+                      : computed?.discountAmount || 0;
+                  const unitOptions = Array.from(
+                    new Set([...BASE_UNITS, li.unit_name || ''].filter(Boolean))
+                  );
 
                   return (
-                    <tr key={idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      {/* Row # */}
-                      <td className="py-2.5 px-2 text-center text-slate-400 font-mono text-xs border-r border-slate-200 dark:border-slate-800">
+                    <tr
+                      key={idx}
+                      className={`h-[42px] transition-colors ${
+                        activeItemDropdownIdx === idx
+                          ? 'bg-[#F8FAFC]/80 dark:bg-slate-800/50'
+                          : 'hover:bg-[#F8FAFC]/60 dark:hover:bg-slate-800/30'
+                      }`}
+                    >
+                      {/* 1. # */}
+                      <td className="px-2 text-center text-[#64748B] text-[12px] border-r border-[#E2E8F0] dark:border-slate-800">
                         {idx + 1}
                       </td>
 
-                      {/* ITEM Input with Floating Auto-Complete */}
-                      <td className="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800 relative">
+                      {/* 2. Item / Product — Single clean outer border only */}
+                      <td
+                        className={`px-2.5 border-r border-[#E2E8F0] dark:border-slate-800 relative ${
+                          activeItemDropdownIdx === idx
+                            ? 'ring-2 ring-inset ring-[#3B82F6]'
+                            : ''
+                        }`}
+                      >
                         <input
                           ref={(el) => {
                             itemInputRefs.current[idx] = el;
@@ -1880,12 +2198,11 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                             setActiveItemDropdownIdx(idx);
                           }}
                           onKeyDown={(e) => handleItemKeyDown(idx, e)}
-                          onBlur={() => setTimeout(() => setActiveItemDropdownIdx(null), 250)}
-                          placeholder="Type item..."
-                          className="w-full bg-transparent px-1.5 py-1 text-sm text-slate-900 dark:text-white outline-none focus:bg-blue-50/40 dark:focus:bg-blue-950/30 rounded"
+                          onBlur={() => setTimeout(() => setActiveItemDropdownIdx(null), 220)}
+                          placeholder="Type item name or scan barcode..."
+                          className="w-full h-[36px] bg-transparent text-[13px] font-medium text-[#0F172A] dark:text-white outline-none border-0 shadow-none ring-0 focus:outline-none focus:ring-0 placeholder:font-normal placeholder:text-[#94A3B8]"
                         />
 
-                        {/* Expanded Multi-Column Item Search Dropdown */}
                         {activeItemDropdownIdx === idx && (
                           <ItemSearchDropdown
                             items={items}
@@ -1899,48 +2216,68 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                         )}
                       </td>
 
-                      {/* WAREHOUSE (Per-Item Godown Dropdown) */}
-                      <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800">
-                        <ModernSelect
-                          value={li.lineitem_store_id || activeDraft.storeId || defaultStoreId}
-                          onChange={(e) =>
-                            handleUpdateLine(idx, 'lineitem_store_id', Number(e.target.value) || defaultStoreId)
-                          }
-                          title="Warehouse for this item row"
-                          className="w-full bg-transparent px-1 py-1 text-xs font-medium text-slate-800 dark:text-slate-200 outline-none focus:bg-blue-50/40 dark:focus:bg-blue-950/30 rounded truncate"
-                        >
-                          {stores.length === 0 ? (
-                            <option value={1}>Main Warehouse</option>
-                          ) : (
-                            stores.map((s) => (
-                              <option key={s.store_id} value={s.store_id}>
-                                {s.store_name}
-                              </option>
-                            ))
-                          )}
-                        </ModernSelect>
+                      {/* Optional HSN */}
+                      {columnVisibility.hsn && (
+                        <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
+                          <input
+                            type="text"
+                            value={li.hsn_sac_code || ''}
+                            onChange={(e) => handleUpdateLine(idx, 'hsn_sac_code', e.target.value)}
+                            placeholder="HSN"
+                            className="w-full bg-transparent text-[12px] text-center text-[#334155] dark:text-slate-200 outline-none"
+                          />
+                        </td>
+                      )}
+
+                      {/* Optional Per-Row Warehouse */}
+                      {columnVisibility.warehouse && (
+                        <td className="px-1 border-r border-[#E2E8F0] dark:border-slate-800">
+                          <ModernSelect
+                            value={li.lineitem_store_id || activeDraft.storeId || defaultStoreId}
+                            onChange={(e) =>
+                              handleUpdateLine(idx, 'lineitem_store_id', Number(e.target.value) || defaultStoreId)
+                            }
+                            className="w-full bg-transparent text-[11.5px] font-medium text-[#334155] dark:text-slate-200"
+                          >
+                            {stores.length === 0 ? (
+                              <option value={1}>Main</option>
+                            ) : (
+                              stores.map((s) => (
+                                <option key={s.store_id} value={s.store_id}>
+                                  {s.store_name}
+                                </option>
+                              ))
+                            )}
+                          </ModernSelect>
+                        </td>
+                      )}
+
+                      {/* Optional Batch / Exp / Serial modal trigger */}
+                      {showBatchModalTrigger && (
+                        <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800 text-center">
+                          <button
+                            type="button"
+                            onClick={() => setBatchModalRowIdx(idx)}
+                            className={`w-full px-1.5 py-1 rounded-[5px] text-[11px] font-medium truncate ${
+                              li.batch_number || li.expiry_date || (li.serial_numbers && li.serial_numbers.length > 0)
+                                ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
+                                : 'text-[#64748B] border border-dashed border-[#CBD5E1] hover:border-[#2563EB] hover:text-[#2563EB]'
+                            }`}
+                          >
+                            {li.batch_number || li.expiry_date || '+ Batch/Exp'}
+                          </button>
+                        </td>
+                      )}
+
+                      {/* 3. MRP */}
+                      <td className="px-2 text-right text-[#475569] dark:text-slate-300 border-r border-[#E2E8F0] dark:border-slate-800 tabular-nums">
+                        {isBlank && !(li.mrp || 0)
+                          ? '—'
+                          : `${activeCurrencySymbol}${(li.mrp || 0).toLocaleString(activeDisplayMeta.locale)}`}
                       </td>
 
-                      {/* BATCH / EXPIRY (Optional Quick Trigger) */}
-                      <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setBatchModalRowIdx(idx)}
-                          title="Optional: Add Batch #, Manufacturing Date, Expiry Date, or Serials"
-                          className={`w-full px-1.5 py-1 rounded text-[11px] font-medium transition-colors truncate ${
-                            li.batch_number || li.expiry_date || li.mfg_date || (li.serial_numbers && li.serial_numbers.length > 0)
-                              ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono'
-                              : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50/50 dark:hover:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-700'
-                          }`}
-                        >
-                          {li.batch_number || li.expiry_date
-                            ? `${li.batch_number ? `B:${li.batch_number}` : ''}${li.batch_number && li.expiry_date ? ' • ' : ''}${li.expiry_date || ''}`
-                            : '+ Batch / Exp'}
-                        </button>
-                      </td>
-
-                      {/* QTY */}
-                      <td className="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
+                      {/* 4a. QTY */}
+                      <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
                         <input
                           ref={(el) => {
                             qtyInputRefs.current[idx] = el;
@@ -1949,46 +2286,65 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                           step="any"
                           min="0"
                           value={li.quantity}
+                          onFocus={(e) => e.target.select()}
                           onChange={(e) =>
-                            handleUpdateLine(idx, 'quantity', parseFloat(e.target.value) || 0)
+                            handleUpdateLine(idx, 'quantity', Math.max(0, parseFloat(e.target.value) || 0))
                           }
-                          onKeyDown={(e) => handleQtyKeyDown(idx, e)}
-                          className="w-full bg-transparent px-1 py-1 text-sm text-right font-mono font-bold text-slate-900 dark:text-white outline-none focus:bg-blue-50/40 rounded"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              focusNextField(freeQtyInputRefs.current[idx]);
+                            }
+                          }}
+                          className="w-full bg-transparent px-1 py-1 text-right text-[13px] font-semibold text-[#0F172A] dark:text-white outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
                         />
                       </td>
 
-                      {/* FREE QTY */}
-                      <td className="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
+                      {/* 4b. FREE QTY */}
+                      <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
                         <input
+                          ref={(el) => {
+                            freeQtyInputRefs.current[idx] = el;
+                          }}
                           type="number"
                           step="any"
                           min="0"
                           value={li.lineitem_free_quantity || 0}
+                          onFocus={(e) => e.target.select()}
                           onChange={(e) =>
-                            handleUpdateLine(idx, 'lineitem_free_quantity', parseFloat(e.target.value) || 0)
+                            handleUpdateLine(
+                              idx,
+                              'lineitem_free_quantity',
+                              Math.max(0, parseFloat(e.target.value) || 0)
+                            )
                           }
-                          className="w-full bg-transparent px-1 py-1 text-sm text-right font-mono text-emerald-600 dark:text-emerald-400 outline-none focus:bg-blue-50/40 rounded"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              focusNextField(priceInputRefs.current[idx]);
+                            }
+                          }}
+                          className="w-full bg-transparent px-1 py-1 text-right text-[13px] font-medium text-[#0F172A] dark:text-emerald-300 outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
                         />
                       </td>
 
-                      {/* UNIT */}
-                      <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800">
+                      {/* 5. Unit */}
+                      <td className="px-1 border-r border-[#E2E8F0] dark:border-slate-800 text-center">
                         <ModernSelect
-                          value={li.unit_name || 'NONE'}
+                          value={li.unit_name || 'PCS'}
                           onChange={(e) => handleUpdateLine(idx, 'unit_name', e.target.value)}
-                          className="w-full bg-transparent px-1 py-1 text-sm text-slate-800 dark:text-slate-200 outline-none"
+                          className="w-full bg-transparent text-[12px] text-[#334155] dark:text-slate-200 font-medium justify-center"
                         >
-                          <option value="NONE">NONE</option>
-                          <option value="PCS">PCS</option>
-                          <option value="BOX">BOX</option>
-                          <option value="KGS">KGS</option>
-                          <option value="LTR">LTR</option>
-                          <option value="MTR">MTR</option>
+                          {unitOptions.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
                         </ModernSelect>
                       </td>
 
-                      {/* PRICE/UNIT */}
-                      <td className="py-2 px-2 border-r border-slate-200 dark:border-slate-800 text-right">
+                      {/* 6. Price/Unit */}
+                      <td className="px-2 border-r border-[#E2E8F0] dark:border-slate-800 text-right">
                         <input
                           ref={(el) => {
                             priceInputRefs.current[idx] = el;
@@ -1997,72 +2353,103 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                           step="any"
                           min="0"
                           value={li.priceperunit}
+                          onFocus={(e) => e.target.select()}
                           onChange={(e) =>
-                            handleUpdateLine(idx, 'priceperunit', parseFloat(e.target.value) || 0)
+                            handleUpdateLine(idx, 'priceperunit', Math.max(0, parseFloat(e.target.value) || 0))
                           }
-                          onKeyDown={(e) => handlePriceKeyDown(idx, e)}
-                          className="w-full bg-transparent px-1 py-1 text-sm text-right font-mono text-slate-900 dark:text-white outline-none focus:bg-blue-50/40 rounded"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              focusNextField(discPctInputRefs.current[idx]);
+                            }
+                          }}
+                          className="w-full bg-transparent px-1 py-1 text-right text-[13px] font-medium text-[#0F172A] dark:text-white outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
                         />
                       </td>
 
-                      {/* DISCOUNT % */}
-                      <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800 w-16">
+                      {/* 7a. DISCOUNT % */}
+                      <td className="px-1 border-r border-[#E2E8F0] dark:border-slate-800">
                         <input
+                          ref={(el) => {
+                            discPctInputRefs.current[idx] = el;
+                          }}
                           type="number"
                           step="any"
                           min="0"
                           max="100"
                           value={li.discount_percent || 0}
-                          onChange={(e) =>
-                            handleUpdateLine(idx, 'discount_percent', parseFloat(e.target.value) || 0)
-                          }
-                          className="w-full bg-transparent px-1 py-1 text-sm text-right font-mono text-slate-800 dark:text-slate-200 outline-none"
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => handleUpdateDiscountPercent(idx, e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const nextIdx = idx + 1;
+                              if (nextIdx >= activeDraft.lineItems.length) {
+                                handleAddLine();
+                              } else {
+                                itemInputRefs.current[nextIdx]?.focus();
+                                setActiveItemDropdownIdx(nextIdx);
+                              }
+                            }
+                          }}
+                          className="w-full bg-transparent px-1 py-1 text-right text-[12.5px] text-[#334155] dark:text-slate-200 outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
                         />
                       </td>
 
-                      {/* DISCOUNT AMOUNT */}
-                      <td className="py-2 px-2 border-r border-slate-200 dark:border-slate-800 w-20 text-right font-mono text-sm text-slate-600 dark:text-slate-400">
-                        {(computed?.discountAmount || 0).toFixed(2)}
+                      {/* 7b. DISCOUNT AMOUNT */}
+                      <td className="px-1.5 border-r border-[#E2E8F0] dark:border-slate-800">
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          value={rowDiscAmt}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => handleUpdateDiscountAmount(idx, e.target.value)}
+                          className="w-full bg-transparent px-1 py-1 text-right text-[12.5px] text-[#334155] dark:text-slate-200 outline-none focus:bg-[#EFF6FF]/60 rounded tabular-nums"
+                        />
                       </td>
 
-                      {/* TAX % (Dropdown) */}
-                      <td className="py-2 px-1.5 border-r border-slate-200 dark:border-slate-800 w-28">
+                      {/* 8a. TAX % slab dropdown */}
+                      <td className="px-1 border-r border-[#E2E8F0] dark:border-slate-800">
                         <ModernSelect
                           value={li.tax_rate || 0}
-                          onChange={(e) =>
-                            handleUpdateLine(idx, 'tax_rate', parseFloat(e.target.value) || 0)
-                          }
-                          className="w-full bg-transparent px-1 py-1 text-xs text-slate-800 dark:text-slate-200 outline-none font-medium"
+                          onChange={(e) => handleUpdateLine(idx, 'tax_rate', parseFloat(e.target.value) || 0)}
+                          className="w-full bg-transparent text-[12px] font-medium text-[#334155] dark:text-slate-200"
                         >
-                          <option value={0}>NONE</option>
-                          <option value={0.1}>GST@0.1%</option>
-                          <option value={0.25}>GST@0.25%</option>
-                          <option value={1.5}>GST@1.5%</option>
-                          <option value={3}>GST@3%</option>
-                          <option value={5}>GST@5%</option>
-                          <option value={12}>GST@12%</option>
-                          <option value={18}>GST@18%</option>
-                          <option value={28}>GST@28%</option>
+                          {taxSlabOptions.map((rate) => (
+                            <option key={rate} value={rate}>
+                              {rate === 0 ? '—' : `GST@${+rate.toFixed(2)}%`}
+                            </option>
+                          ))}
                         </ModernSelect>
                       </td>
 
-                      {/* TAX AMOUNT */}
-                      <td className="py-2 px-2 border-r border-slate-200 dark:border-slate-800 w-20 text-right font-mono text-sm text-slate-600 dark:text-slate-400">
-                        {(computed?.taxAmount || 0).toFixed(2)}
+                      {/* 8b. TAX AMOUNT (no CGST/SGST columns inside rows!) */}
+                      <td className="px-2 border-r border-[#E2E8F0] dark:border-slate-800 text-right text-[#475569] dark:text-slate-300 tabular-nums">
+                        {(computed?.taxAmount || 0).toLocaleString(activeDisplayMeta.locale, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
                       </td>
 
-                      {/* AMOUNT */}
-                      <td className="py-2 px-3 text-right font-mono text-sm font-bold text-slate-900 dark:text-white">
-                        {(computed?.lineTotal || 0).toFixed(2)}
+                      {/* 9. Amount */}
+                      <td className="px-3 border-r border-[#E2E8F0] dark:border-slate-800 text-right font-semibold text-[#0F172A] dark:text-white tabular-nums">
+                        {isBlank && (computed?.lineTotal || 0) === 0
+                          ? '0.00'
+                          : `${activeCurrencySymbol}${(computed?.lineTotal || 0).toLocaleString(
+                              activeDisplayMeta.locale,
+                              { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                            )}`}
                       </td>
 
-                      {/* Action */}
-                      <td className="py-2 px-1.5 text-center">
+                      {/* 10. Actions */}
+                      <td className="px-1 text-center">
                         <button
                           type="button"
                           onClick={() => handleRemoveLine(idx)}
-                          disabled={activeDraft.lineItems.length <= 1}
-                          className="text-slate-400 hover:text-rose-500 disabled:opacity-20"
+                          disabled={isBlank && activeDraft.lineItems.length <= 1}
+                          aria-label={`Delete row ${idx + 1}`}
+                          className="p-1.5 rounded-[6px] text-[#94A3B8] hover:text-[#DC2626] hover:bg-[#FEF2F2] dark:hover:bg-rose-950/40 disabled:opacity-25 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -2074,552 +2461,185 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
             </table>
           </div>
 
-          {/* Under Table: ADD ROW Button & TOTAL Summary Row */}
-          <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between">
+          {/* Compact Table Footer (h-44px) */}
+          <div className="h-[44px] px-4 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-4 bg-white dark:bg-slate-900">
             <button
               type="button"
               onClick={handleAddLine}
-              className="px-4 py-1.5 border border-blue-600 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 font-bold rounded-lg text-sm transition-colors shadow-xs"
+              className="h-[30px] px-3 rounded-[7px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 text-[12.5px] font-medium text-[#334155] dark:text-slate-200 inline-flex items-center gap-1 transition-colors"
             >
-              + ADD ROW
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Row</span>
             </button>
 
-            {/* TOTAL Row summary */}
-            <div className="flex items-center gap-6 font-mono text-sm">
-              <span className="font-bold text-slate-700 dark:text-slate-200 uppercase">TOTAL</span>
-              <span className="text-slate-800 dark:text-slate-200 font-bold">Qty: {totalQty}</span>
-              {totalFreeQty > 0 && (
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold">Free: {totalFreeQty}</span>
-              )}
-              <span className="text-slate-600 dark:text-slate-400">Disc: {activeCurrencySymbol}{totalDiscount.toFixed(2)}</span>
-              <span className="text-slate-600 dark:text-slate-400">Tax: {activeCurrencySymbol}{totalTax.toFixed(2)}</span>
-              <span className="font-bold text-base text-blue-600 dark:text-blue-400">
-                {activeCurrencySymbol}{calculationResult.finalTotal.toFixed(2)}
+            <div
+              className="flex items-center gap-4 text-[12.5px] text-[#475569] dark:text-slate-300 tabular-nums whitespace-nowrap"
+              style={TABULAR_NUMS_STYLE}
+            >
+              <span className="font-semibold text-[#0F172A] dark:text-white">Total</span>
+              <span className="h-3.5 w-px bg-[#E2E8F0] dark:bg-slate-700" />
+              <span>
+                Qty:{' '}
+                <strong className="font-semibold text-[#0F172A] dark:text-white">
+                  {formatQty(calculationResult.totalQty, { settings: appSettings })}
+                </strong>
+              </span>
+              <span className="h-3.5 w-px bg-[#E2E8F0] dark:bg-slate-700" />
+              <span>
+                Free:{' '}
+                <strong className="font-semibold text-[#0F172A] dark:text-white">
+                  {formatQty(calculationResult.totalFreeQty, { settings: appSettings })}
+                </strong>
+              </span>
+              <span className="h-3.5 w-px bg-[#E2E8F0] dark:bg-slate-700" />
+              <span>
+                Disc:{' '}
+                <strong className="font-semibold text-[#0F172A] dark:text-white">
+                  {activeCurrencySymbol}
+                  {calculationResult.totalDiscount.toLocaleString(activeDisplayMeta.locale, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </strong>
+              </span>
+              <span className="h-3.5 w-px bg-[#E2E8F0] dark:bg-slate-700" />
+              <span>
+                Total:{' '}
+                <strong className="font-bold text-[#0F172A] dark:text-white">
+                  {activeCurrencySymbol}
+                  {calculationResult.finalTotal.toLocaleString(activeDisplayMeta.locale, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </strong>
               </span>
             </div>
           </div>
         </div>
 
-        {/* Bottom Section: Symmetrical Payment, Notes & Settlement Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch pt-1">
-          {/* Left Card: Payment Mode, Notes, Terms & Attachments */}
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs flex flex-col justify-between gap-4">
-            {/* Hidden File Inputs for Image & Document Attachments */}
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleImageUpload}
-              className="hidden"
+        {/* Row 3: Payments & Attachments (7 cols) + Bill Summary (5 cols — NEVER clipped!) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+          <div className="lg:col-span-7">
+            <BillingPaymentAttachmentsCard
+              paymentTypeId={activeDraft.paymentTypeId}
+              paymentTypes={paymentTypes}
+              onSelectPaymentType={(id) =>
+                updateActiveDraft((prev) => ({ ...prev, paymentTypeId: id }))
+              }
+              bankAccountId={activeDraft.bankAccountId}
+              bankAccounts={bankAccounts}
+              onSelectBankAccount={(id) =>
+                updateActiveDraft((prev) => ({ ...prev, bankAccountId: id }))
+              }
+              attachments={activeDraft.attachments}
+              onAddAttachmentClick={() => attachmentInputRef.current?.click()}
+              onRemoveAttachment={handleRemoveAttachment}
+              onPreviewAttachment={setPreviewAttachment}
+              terms={activeDraft.terms}
+              onChangeTerms={(v) => updateActiveDraft((prev) => ({ ...prev, terms: v }))}
+              notes={activeDraft.notes}
+              onChangeNotes={(v) => updateActiveDraft((prev) => ({ ...prev, notes: v }))}
+              showNotesEditor={activeDraft.hasDescription}
+              onToggleNotesEditor={() =>
+                updateActiveDraft((prev) => ({ ...prev, hasDescription: !prev.hasDescription }))
+              }
+              attachmentInputRef={attachmentInputRef}
+              onFilesSelected={handleFilesSelected}
+              attachmentError={attachmentError}
             />
-            <input
-              ref={docInputRef}
-              type="file"
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,image/*"
-              multiple
-              onChange={handleDocUpload}
-              className="hidden"
-            />
-
-            {/* Row 1: Payment Mode Selector + Quick Toggle Action Chips */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                  Payment Mode
-                </span>
-                <ModernSelect
-                  value={activeDraft.paymentTypeId}
-                  onChange={(e) =>
-                    updateActiveDraft((prev) => ({ ...prev, paymentTypeId: Number(e.target.value) }))
-                  }
-                  className="h-9 min-w-[140px] rounded-lg border border-slate-200 dark:border-border bg-white dark:bg-card px-3 text-[13px] font-medium text-slate-900 dark:text-foreground shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
-                >
-                  {paymentTypes.map((pt) => (
-                    <option key={pt.payment_type_id} value={pt.payment_type_id}>
-                      {pt.payment_type_name}
-                    </option>
-                  ))}
-                </ModernSelect>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => updateActiveDraft((prev) => ({ ...prev, hasTerms: !prev.hasTerms }))}
-                  className={`h-9 flex items-center gap-1.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
-                    activeDraft.hasTerms
-                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
-                  }`}
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>Terms</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateActiveDraft((prev) => ({ ...prev, hasDescription: !prev.hasDescription }))
-                  }
-                  className={`h-9 flex items-center gap-1.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
-                    activeDraft.hasDescription
-                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
-                  }`}
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>Description</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => imageInputRef.current?.click()}
-                  className="h-9 flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
-                >
-                  <ImageIcon className="w-4 h-4" />
-                  <span>Image</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => docInputRef.current?.click()}
-                  className="h-9 flex items-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 transition-colors"
-                >
-                  <Paperclip className="w-4 h-4" />
-                  <span>Document</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Expandable Terms & Description Boxes */}
-            {(activeDraft.hasTerms || activeDraft.hasDescription) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {activeDraft.hasTerms && (
-                  <div className={activeDraft.hasDescription ? '' : 'sm:col-span-2'}>
-                    <div className="flex justify-between items-center text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">
-                      <span>Terms & Conditions</span>
-                      <button
-                        type="button"
-                        onClick={() => updateActiveDraft((prev) => ({ ...prev, hasTerms: false }))}
-                        className="text-slate-400 hover:text-rose-500"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={activeDraft.terms}
-                      onChange={(e) => updateActiveDraft((prev) => ({ ...prev, terms: e.target.value }))}
-                      placeholder="Enter bill terms & conditions..."
-                      className="w-full bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-white outline-none focus:border-blue-600"
-                    />
-                  </div>
-                )}
-
-                {activeDraft.hasDescription && (
-                  <div className={activeDraft.hasTerms ? '' : 'sm:col-span-2'}>
-                    <div className="flex justify-between items-center text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">
-                      <span>Purchase Remarks / Notes</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateActiveDraft((prev) => ({ ...prev, hasDescription: false }))
-                        }
-                        className="text-slate-400 hover:text-rose-500"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={activeDraft.notes}
-                      onChange={(e) => updateActiveDraft((prev) => ({ ...prev, notes: e.target.value }))}
-                      placeholder="Add purchase bill remarks..."
-                      className="w-full bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-white outline-none focus:border-blue-600"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Attachment Chips Display */}
-            {activeDraft.attachments && activeDraft.attachments.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {activeDraft.attachments.map((att) => (
-                  <div
-                    key={att.id}
-                    className="flex items-center gap-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs"
-                  >
-                    {att.type.startsWith('image') ? (
-                      <ImageIcon className="w-4 h-4 text-blue-500 shrink-0" />
-                    ) : (
-                      <Paperclip className="w-4 h-4 text-amber-500 shrink-0" />
-                    )}
-                    <span
-                      className="font-semibold text-slate-800 dark:text-slate-200 max-w-[160px] truncate"
-                      title={att.name}
-                    >
-                      {att.name}
-                    </span>
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      ({(att.size / 1024).toFixed(0)} KB)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveAttachment(att.id)}
-                      className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-400 hover:text-rose-500 transition-colors"
-                      title="Remove attachment"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              !activeDraft.hasTerms &&
-              !activeDraft.hasDescription && (
-                <div className="rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 px-4 py-3 text-xs text-slate-500 flex items-center justify-between">
-                  <span>Use the buttons above to add Terms, Notes, Images, or Documents to this purchase.</span>
-                  <span className="font-mono text-slate-400">{activeDraft.attachments?.length || 0} files</span>
-                </div>
-              )
-            )}
           </div>
 
-          {/* Right Card: Round Off, Grand Total, Paid Toggle & Balance */}
-          <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs flex flex-col justify-between gap-3.5">
-            {/* Row 1: Round Off Switch & Grand Total */}
-            <div className="flex items-center justify-between gap-4">
-              <button
-                type="button"
-                onClick={() =>
-                  updateActiveDraft((prev) => ({ ...prev, autoRoundOff: !prev.autoRoundOff }))
-                }
-                className="flex items-center gap-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200"
-              >
-                <span
-                  className={`w-9 h-5 rounded-full p-0.5 transition-colors inline-flex items-center ${
-                    activeDraft.autoRoundOff ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                      activeDraft.autoRoundOff ? 'translate-x-4' : 'translate-x-0'
-                    }`}
-                  />
-                </span>
-                <span>Round Off</span>
-                <span className="text-xs font-mono text-slate-400">
-                  ({calculationResult.roundOffAmount >= 0 ? '+' : ''}
-                  {calculationResult.roundOffAmount.toFixed(2)})
-                </span>
-              </button>
-
-              <div className="flex flex-col items-end gap-1">
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-bold text-slate-600 dark:text-slate-300">Total</span>
-                  <div className="min-w-[148px] h-10 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 flex items-center justify-end font-mono text-xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-                    {formatAmountInMeta(calculationResult.finalTotal, activeDisplayMeta)}
-                  </div>
-                </div>
-                {isForeignCurrency && (
-                  <div className="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/60 px-2.5 py-0.5 rounded-md tabular-nums">
-                    Base Ledger: {formatAmountInMeta(round2(calculationResult.finalTotal * activeExchangeRate), baseCurrencyMeta)} (@ {activeExchangeRate.toFixed(2)})
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Row 2: Paid Toggle Pill & Amount Input */}
-            <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  const checked = !activeDraft.isMarkedAsPaid;
-                  updateActiveDraft((prev) => ({
-                    ...prev,
-                    isMarkedAsPaid: checked,
-                    amountPaid: checked ? calculationResult.finalTotal : 0,
-                  }));
-                }}
-                className={`h-9 inline-flex items-center gap-2.5 px-3 rounded-lg border text-sm font-semibold transition-colors ${
-                  activeDraft.isMarkedAsPaid
-                    ? 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300'
-                }`}
-              >
-                <span
-                  className={`w-4 h-4 rounded flex items-center justify-center border ${
-                    activeDraft.isMarkedAsPaid
-                      ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'border-slate-400 bg-white dark:bg-slate-900'
-                  }`}
-                >
-                  {activeDraft.isMarkedAsPaid && <Check className="w-3 h-3 stroke-[3]" />}
-                </span>
-                <span>Paid</span>
-              </button>
-
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-slate-400">
-                  {activeCurrencySymbol}
-                </span>
-                <input
-                  type="number"
-                  min="0"
-                  disabled={activeDraft.isMarkedAsPaid}
-                  value={activeDraft.isMarkedAsPaid ? calculationResult.finalTotal : activeDraft.amountPaid}
-                  onChange={(e) =>
-                    updateActiveDraft((prev) => ({ ...prev, amountPaid: parseFloat(e.target.value) || 0 }))
-                  }
-                  className="w-[148px] h-9 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg pl-7 pr-3 text-right font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums outline-none focus:border-blue-600 disabled:bg-slate-50 dark:disabled:bg-slate-800/70 disabled:opacity-80"
-                />
-              </div>
-            </div>
-
-            {/* Row 3: Highlighted Balance Due Bar */}
-            <div
-              className={`rounded-lg px-4 py-2.5 border flex items-center justify-between ${
-                calculationResult.balanceDue > 0
-                  ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200/80 dark:border-rose-900/40'
-                  : 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/40'
-              }`}
-            >
-              <span className="text-sm font-bold text-slate-800 dark:text-slate-200">Balance Due</span>
-              <div className="text-right">
-                <span
-                  className={`font-mono text-lg font-extrabold block leading-tight tabular-nums ${
-                    calculationResult.balanceDue > 0 ? 'text-rose-600' : 'text-emerald-600'
-                  }`}
-                >
-                  {formatAmountInMeta(calculationResult.balanceDue, activeDisplayMeta)}
-                </span>
-                {isForeignCurrency && (
-                  <span className="text-[11px] font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
-                    Base Equivalent: {formatAmountInMeta(round2(calculationResult.balanceDue * activeExchangeRate), baseCurrencyMeta)}
-                  </span>
-                )}
-              </div>
-            </div>
+          <div className="lg:col-span-5">
+            <BillingSummaryCard
+              title={summaryTitle}
+              subtotalTaxable={calculationResult.subtotalTaxable}
+              isInterState={isInterState}
+              isUtgst={isUtgst}
+              totalCgst={calculationResult.totalCgst}
+              totalSgst={calculationResult.totalSgst}
+              totalIgst={calculationResult.totalIgst}
+              totalCess={calculationResult.totalCess}
+              totalTax={calculationResult.totalTax}
+              uniformTaxRate={uniformTaxRate}
+              additionalChargesTotal={calculationResult.additionalChargesTotal}
+              billDiscountAmount={calculationResult.billDiscountAmount}
+              autoRoundOff={activeDraft.autoRoundOff}
+              roundOffAmount={calculationResult.roundOffAmount}
+              onToggleRoundOff={(enabled) =>
+                updateActiveDraft((prev) => ({ ...prev, autoRoundOff: enabled }))
+              }
+              grandTotal={calculationResult.finalTotal}
+              settlementLabel="Paid"
+              isMarkedAsPaid={activeDraft.isMarkedAsPaid}
+              onToggleMarkedAsPaid={(checked) => {
+                updateActiveDraft((prev) => ({
+                  ...prev,
+                  isMarkedAsPaid: checked,
+                  amountPaidText: checked ? calculationResult.finalTotal.toFixed(2) : '0',
+                }));
+              }}
+              enteredAmountText={activeDraft.amountPaidText}
+              onChangeEnteredAmount={(val) => {
+                const parsed = parseFloat(val) || 0;
+                const total = calculationResult.finalTotal;
+                const isExactFull = total > 0 && Math.abs(parsed - total) <= 0.009;
+                updateActiveDraft((prev) => ({
+                  ...prev,
+                  amountPaidText: val,
+                  isMarkedAsPaid: isExactFull,
+                }));
+              }}
+              changeToReturn={calculationResult.changeToReturn}
+              balanceDue={calculationResult.balanceDue}
+              settlementStatus={calculationResult.settlementStatus}
+              displayMeta={activeDisplayMeta}
+              isForeignCurrency={isForeignCurrency}
+              baseMeta={baseCurrencyMeta}
+              exchangeRate={activeExchangeRate}
+            />
           </div>
         </div>
       </div>
 
-      {/* Floating Mini Calculator */}
+      {/* Quick Calculator Popover */}
       {showCalculator && (
-        <div className="fixed bottom-16 right-8 w-60 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xl p-3 z-50 text-xs font-mono space-y-2">
-          <div className="flex justify-between items-center pb-1 border-b border-slate-200 dark:border-slate-800 font-sans font-semibold">
-            <span>Quick Calculator</span>
-            <button onClick={() => setShowCalculator(false)} className="text-slate-400 hover:text-rose-500">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <input
-            type="text"
-            value={calcInput}
-            onChange={(e) => setCalcInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                try {
-                  const sanitized = calcInput.replace(/[^0-9+\-*/.]/g, '');
-                  // eslint-disable-next-line no-eval
-                  const res = Function(`"use strict"; return (${sanitized})`)();
-                  setCalcInput(String(res));
-                } catch { }
-              }
-            }}
-            placeholder="e.g. 1500 * 1.18"
-            className="w-full bg-slate-100 dark:bg-slate-800 p-1.5 rounded text-right text-sm font-bold outline-none"
-          />
-          <div className="grid grid-cols-4 gap-1 text-center font-bold font-sans">
-            {['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', 'C', '0', '=', '+'].map((btn) => (
-              <button
-                key={btn}
-                onClick={() => {
-                  if (btn === 'C') setCalcInput('');
-                  else if (btn === '=') {
-                    try {
-                      const sanitized = calcInput.replace(/[^0-9+\-*/.]/g, '');
-                      const res = Function(`"use strict"; return (${sanitized})`)();
-                      setCalcInput(String(res));
-                    } catch { }
-                  } else {
-                    setCalcInput((prev) => prev + btn);
-                  }
-                }}
-                className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 rounded text-xs"
-              >
-                {btn}
-              </button>
-            ))}
-          </div>
-        </div>
+        <BillingQuickCalculator
+          value={calcInput}
+          onChange={setCalcInput}
+          onClose={() => setShowCalculator(false)}
+        />
       )}
 
-      {/* Fixed Bottom Footer Bar */}
-      <div className="fixed bottom-0 left-0 right-0 h-14 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-5 flex items-center justify-end z-40 shadow-lg">
-        {/* Right: Share & Save buttons */}
-        <div className="flex items-center gap-2.5 relative">
-          {/* Share Dropdown Menu */}
-          {showShareMenu && (
-            <div
-              className="absolute right-24 bottom-full mb-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-50 p-1 text-xs divide-y divide-slate-100 dark:divide-slate-800 animate-in fade-in zoom-in-95 duration-100"
-              onMouseDown={(e) => e.preventDefault()}
-            >
-              <div className="p-1 space-y-0.5">
-                <button
-                  type="button"
-                  onClick={handleShareWhatsApp}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 rounded-lg transition-colors font-medium text-left"
-                >
-                  <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Share via WhatsApp</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleShareEmail}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-400 rounded-lg transition-colors font-medium text-left"
-                >
-                  <Mail className="w-4 h-4 text-rose-500 shrink-0" />
-                  <span>Share via Email / Gmail</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleShareSMS}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 rounded-lg transition-colors font-medium text-left"
-                >
-                  <Smartphone className="w-4 h-4 text-blue-500 shrink-0" />
-                  <span>Share via SMS</span>
-                </button>
-              </div>
-              <div className="p-1 space-y-0.5">
-                <button
-                  type="button"
-                  onClick={handleCopySummary}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg transition-colors font-medium text-left"
-                >
-                  {copiedSummary ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span className="text-emerald-600 font-bold">Copied to Clipboard!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span>Copy Bill Summary</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowShareMenu(false);
-                    handleSubmit(true);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg transition-colors font-medium text-left"
-                >
-                  <Printer className="w-4 h-4 text-indigo-500 shrink-0" />
-                  <span>Print / Save as PDF</span>
-                </button>
-              </div>
-            </div>
-          )}
+      {/* Undo Toast on Deleting Non-Empty Row */}
+      {undoDeleteState && (
+        <BillingUndoToast
+          message={`Removed "${undoDeleteState.line.item_name || 'item'}"`}
+          onUndo={handleUndoRemoveLine}
+          onDismiss={() => setUndoDeleteState(null)}
+        />
+      )}
 
-          {/* Direct Print Button */}
-          <button
-            type="button"
-            onClick={() => {
-              const previewTxn = {
-                txn_id: 0,
-                txn_ref_number_char: activeDraft.supplierInvoiceNumber || 'BILL-DRAFT',
-                txn_type: docType,
-                customer_name: activeDraft.supplierName || 'Walk-in Supplier',
-                customer_phone: activeDraft.supplierPhone,
-                customer_address: activeDraft.supplierAddress,
-                customer_gstin: activeDraft.supplierGstin,
-                txn_date: activeDraft.txnDate,
-                txn_due_date: activeDraft.dueDate,
-                txn_total_amount: calculationResult.finalTotal,
-                txn_cash_amount: activeDraft.isMarkedAsPaid ? calculationResult.finalTotal : activeDraft.amountPaid || 0,
-                txn_balance_amount: calculationResult.balanceDue,
-                txn_round_off_amount: calculationResult.roundOffAmount,
-                txn_tax_amount: calculationResult.totalTax,
-                txn_cgst_amount: calculationResult.totalCgst,
-                txn_sgst_amount: calculationResult.totalSgst,
-                txn_igst_amount: calculationResult.totalIgst,
-                txn_notes: activeDraft.notes,
-                txn_terms: activeDraft.terms,
-                party_balance: selectedPartyObj?.amount || 0,
-                line_items: activeDraft.lineItems.map((li: any, idx: number) => {
-                  const computed = calculationResult.lines[idx];
-                  return {
-                    lineitem_id: idx + 1,
-                    item_name: li.item_name || 'Item',
-                    quantity: li.quantity || 1,
-                    priceperunit: li.priceperunit || 0,
-                    lineitem_tax_rate: li.tax_rate || 0,
-                    tax_rate: li.tax_rate || 0,
-                    lineitem_tax_amount: computed?.taxAmount || 0,
-                    lineitem_taxable_amount: computed?.taxableAmount || 0,
-                    lineitem_cgst_amount: computed?.cgst || 0,
-                    lineitem_sgst_amount: computed?.sgst || 0,
-                    lineitem_igst_amount: computed?.igst || 0,
-                    total_amount: computed?.lineTotal || 0,
-                    unit_name: li.unit_name || 'NONE',
-                    hsn_sac_code: li.hsn_sac_code || '',
-                  };
-                }),
-              };
-              openPrintModal(previewTxn as any);
-            }}
-            className="h-9 px-4 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors"
-            title="Print Current Draft"
-          >
-            <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-            <span>Print</span>
-          </button>
+      {/* Attachment Preview Lightbox */}
+      <BillingAttachmentPreviewModal
+        attachment={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
+      />
 
-          <div className="flex items-center h-9 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowShareMenu(!showShareMenu)}
-              className="h-full px-3.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2"
-            >
-              <Share2 className="w-4 h-4 text-blue-600" />
-              <span>Share</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowShareMenu(!showShareMenu)}
-              className="h-full px-2 border-l border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
-            >
-              <ChevronDown className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* Prominent Save & Print Button */}
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => handleSubmit(true)}
-            className="h-9 px-5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-xs disabled:opacity-50 flex items-center gap-2"
-            title="Save Bill & Open Print Preview"
-          >
-            <Printer className="w-4 h-4" />
-            <span>{editingTxn ? 'Update & Print' : 'Save & Print'}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => handleSubmit(false)}
-            className="h-9 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-xs disabled:opacity-50"
-          >
-            {isSubmitting ? 'Saving...' : editingTxn ? 'Update' : 'Save'}
-          </button>
-        </div>
-      </div>
+      {/* Sticky 60px Bottom Action Bar */}
+      <BillingStickyFooter
+        onPrintPreview={handlePrintPreview}
+        showShareMenu={showShareMenu}
+        onToggleShareMenu={() => setShowShareMenu((v) => !v)}
+        onShareWhatsApp={handleShareWhatsApp}
+        onShareEmail={handleShareEmail}
+        onShareSMS={handleShareSMS}
+        onCopySummary={handleCopySummary}
+        copiedSummary={copiedSummary}
+        onSave={() => void handleSubmit(false)}
+        onSaveAndPrint={() => void handleSubmit(true)}
+        isSubmitting={isSubmitting}
+        isEditing={Boolean(editingTxn)}
+      />
 
       <CloseVoucherConfirmModal
         isOpen={showCloseConfirm}
@@ -2634,36 +2654,36 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
       {/* OPTIONAL BATCH, EXPIRY & SERIAL ENTRY MODAL */}
       {batchModalRowIdx !== null && activeDraft.lineItems[batchModalRowIdx] && (
         <div
-          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 backdrop-blur-[1px] p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setBatchModalRowIdx(null);
           }}
         >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
-              <div className="flex items-center gap-2">
-                <Boxes className="w-4 h-4 text-indigo-600" />
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+          <div className="bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 rounded-[12px] shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between bg-[#F8FAFC] dark:bg-slate-800/60">
+              <div className="flex items-center gap-2 min-w-0">
+                <Boxes className="w-4 h-4 text-[#2563EB] shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-[14px] font-semibold text-[#0F172A] dark:text-white">
                     Batch, Expiry &amp; Warehouse Details
                   </h3>
-                  <p className="text-[11px] text-slate-500 truncate max-w-[280px]">
-                    {activeDraft.lineItems[batchModalRowIdx].item_name || `Row #${batchModalRowIdx + 1}`} (Optional — synced to Batch Tracker)
+                  <p className="text-[11px] text-[#64748B] truncate max-w-[280px]">
+                    {activeDraft.lineItems[batchModalRowIdx].item_name || `Row #${batchModalRowIdx + 1}`}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setBatchModalRowIdx(null)}
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded"
+                className="p-1 text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white rounded"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-3.5 text-xs">
+            <div className="p-5 space-y-3.5 text-[12.5px]">
               <div>
-                <label className="block font-semibold text-slate-500 mb-1 flex items-center gap-1">
+                <label className="block font-medium text-[#64748B] mb-1 flex items-center gap-1">
                   <Warehouse className="w-3.5 h-3.5" /> Receiving Warehouse
                 </label>
                 <ModernSelect
@@ -2679,7 +2699,7 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       Number(e.target.value) || defaultStoreId
                     )
                   }
-                  className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                  className="w-full h-[36px] px-3 rounded-[7px] bg-[#F8FAFC] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-white"
                 >
                   {stores.map((s) => (
                     <option key={s.store_id} value={s.store_id}>
@@ -2691,19 +2711,21 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-500 mb-1">Batch Number</label>
+                  <label className="block font-medium text-[#64748B] mb-1">Batch Number</label>
                   <input
                     type="text"
-                    placeholder="Auto-generated if Expiry set"
+                    placeholder="Auto if Expiry set"
                     value={activeDraft.lineItems[batchModalRowIdx].batch_number || ''}
                     onChange={(e) =>
                       handleUpdateLine(batchModalRowIdx, 'batch_number', e.target.value)
                     }
-                    className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                    className="w-full h-[36px] px-3 rounded-[7px] bg-[#F8FAFC] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-white outline-none focus:border-[#3B82F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-500 mb-1">MRP ({getActiveCurrencySymbol()})</label>
+                  <label className="block font-medium text-[#64748B] mb-1">
+                    MRP ({getActiveCurrencySymbol()})
+                  </label>
                   <input
                     type="number"
                     min="0"
@@ -2717,38 +2739,39 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                         parseFloat(e.target.value) || 0
                       )
                     }
-                    className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                    className="w-full h-[36px] px-3 rounded-[7px] bg-[#F8FAFC] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-white outline-none focus:border-[#3B82F6] tabular-nums"
+                    style={TABULAR_NUMS_STYLE}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-500 mb-1">Manufacturing Date</label>
+                  <label className="block font-medium text-[#64748B] mb-1">Manufacturing Date</label>
                   <input
                     type="date"
                     value={activeDraft.lineItems[batchModalRowIdx].mfg_date || ''}
                     onChange={(e) =>
                       handleUpdateLine(batchModalRowIdx, 'mfg_date', e.target.value)
                     }
-                    className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                    className="w-full h-[36px] px-3 rounded-[7px] bg-[#F8FAFC] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-white outline-none focus:border-[#3B82F6]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-500 mb-1">Expiry Date</label>
+                  <label className="block font-medium text-[#64748B] mb-1">Expiry Date</label>
                   <input
                     type="date"
                     value={activeDraft.lineItems[batchModalRowIdx].expiry_date || ''}
                     onChange={(e) =>
                       handleUpdateLine(batchModalRowIdx, 'expiry_date', e.target.value)
                     }
-                    className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                    className="w-full h-[36px] px-3 rounded-[7px] bg-[#F8FAFC] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-white outline-none focus:border-[#3B82F6]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-500 mb-1">
+                <label className="block font-medium text-[#64748B] mb-1">
                   Serial / IMEI Numbers (comma or newline separated)
                 </label>
                 <textarea
@@ -2762,11 +2785,11 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                       .filter(Boolean);
                     handleUpdateLine(batchModalRowIdx, 'serial_numbers', list);
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white resize-none"
+                  className="w-full px-3 py-2 rounded-[7px] bg-[#F8FAFC] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-white outline-none focus:border-[#3B82F6] resize-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0] dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
@@ -2776,14 +2799,14 @@ Balance Due: ${getActiveCurrencySymbol()}${calculationResult.balanceDue.toFixed(
                     handleUpdateLine(batchModalRowIdx, 'serial_numbers', []);
                     setBatchModalRowIdx(null);
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold"
+                  className="px-3 py-1.5 rounded-[7px] border border-[#CBD5E1] text-[#334155] dark:text-slate-200 font-medium"
                 >
                   Clear
                 </button>
                 <button
                   type="button"
                   onClick={() => setBatchModalRowIdx(null)}
-                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                  className="px-4 py-1.5 rounded-[7px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold"
                 >
                   Done
                 </button>

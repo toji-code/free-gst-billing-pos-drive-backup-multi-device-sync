@@ -1,0 +1,499 @@
+import {
+  calculateInvoice,
+  LineItemInput,
+  round2,
+  TAX_EXCLUSIVE,
+  TAX_INCLUSIVE,
+  AdditionalChargeInput,
+  InvoiceCalculationResult,
+} from './gst-calculator';
+
+export type DiscountEditDriver = 'percent' | 'amount';
+export type PaymentModePillKey = 'cash' | 'upi' | 'bank' | 'card';
+
+export const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+export function isValidGstin(gstin?: string | null): boolean {
+  const cleaned = String(gstin || '').trim().toUpperCase();
+  if (!cleaned) return true;
+  return GSTIN_REGEX.test(cleaned);
+}
+
+/**
+ * Clamp numeric value safely (zero NaN / Infinity).
+ */
+export function clampFinite(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+export function safeParseNumber(raw: string | number | null | undefined, fallback = 0): number {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : fallback;
+  if (raw === null || raw === undefined) return fallback;
+  const cleaned = String(raw).replace(/,/g, '').trim();
+  if (!cleaned) return fallback;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/**
+ * Computes Due Date in local YYYY-MM-DD from Invoice/Bill date + Payment Terms string.
+ */
+export function computeDueDateFromTerms(txnDate: string, paymentTerms: string): string {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(txnDate) ? txnDate : '';
+  if (!base) return txnDate;
+
+  let offsetDays = 0;
+  const normalized = String(paymentTerms || '').trim().toLowerCase();
+  if (normalized === 'net 7' || normalized === '7 days') offsetDays = 7;
+  else if (normalized === 'net 15' || normalized === '15 days') offsetDays = 15;
+  else if (normalized === 'net 30' || normalized === '30 days') offsetDays = 30;
+  else if (normalized === 'net 45' || normalized === '45 days') offsetDays = 45;
+  else if (normalized === 'net 60' || normalized === '60 days') offsetDays = 60;
+  else offsetDays = 0;
+
+  const [y, m, d] = base.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + offsetDays);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export interface SyncedDiscount {
+  gross: number;
+  discountPercent: number;
+  discountAmount: number;
+  driver: DiscountEditDriver;
+}
+
+/**
+ * Bi-directional discount sync when editing `%` (clamped 0..100%, 0..gross, zero NaN).
+ */
+export function syncDiscountFromPercent(
+  quantity: number,
+  pricePerUnit: number,
+  rawPercent: number
+): SyncedDiscount {
+  const qty = Math.max(0, Number.isFinite(quantity) ? quantity : 0);
+  const price = Math.max(0, Number.isFinite(pricePerUnit) ? pricePerUnit : 0);
+  const gross = round2(qty * price);
+  const discountPercent = round2(clampFinite(rawPercent, 0, 100));
+  const discountAmount = round2(clampFinite((gross * discountPercent) / 100, 0, gross));
+  return { gross, discountPercent, discountAmount, driver: 'percent' };
+}
+
+/**
+ * Bi-directional discount sync when editing `Amount` (clamped 0..gross, 0..100%, zero NaN).
+ */
+export function syncDiscountFromAmount(
+  quantity: number,
+  pricePerUnit: number,
+  rawAmount: number
+): SyncedDiscount {
+  const qty = Math.max(0, Number.isFinite(quantity) ? quantity : 0);
+  const price = Math.max(0, Number.isFinite(pricePerUnit) ? pricePerUnit : 0);
+  const gross = round2(qty * price);
+  const discountAmount = round2(clampFinite(rawAmount, 0, gross));
+  const discountPercent =
+    gross > 0 ? round2(clampFinite((discountAmount / gross) * 100, 0, 100)) : 0;
+  return { gross, discountPercent, discountAmount, driver: 'amount' };
+}
+
+/**
+ * Builds gst-calculator LineItemInput respecting whether discount was last edited by `%` or `Amount`.
+ * When edited by `Amount`, sends discountPercent = 0 so gst-calculator preserves the exact rupee discount
+ * without rounding drift from an intermediate rounded percentage.
+ */
+export function buildCalcLineInput(params: {
+  quantity: number;
+  pricePerUnit: number;
+  discountPercent?: number;
+  discountAmount?: number;
+  discountDriver?: DiscountEditDriver;
+  taxRatePercent: number;
+  priceIncludesTax: boolean;
+  cessPercent?: number;
+  cessPerUnit?: number;
+  isInterState?: boolean;
+  isUtgst?: boolean;
+}): LineItemInput {
+  const qty = Math.max(0, Number.isFinite(params.quantity) ? params.quantity : 0);
+  const price = Math.max(0, Number.isFinite(params.pricePerUnit) ? params.pricePerUnit : 0);
+  const gross = round2(qty * price);
+
+  const driver: DiscountEditDriver =
+    params.discountDriver ||
+    ((params.discountPercent || 0) <= 0 && (params.discountAmount || 0) > 0
+      ? 'amount'
+      : 'percent');
+
+  let discPct = 0;
+  let discAmt = 0;
+  if (driver === 'amount') {
+    discAmt = round2(clampFinite(params.discountAmount || 0, 0, gross));
+    discPct = 0;
+  } else {
+    discPct = round2(clampFinite(params.discountPercent || 0, 0, 100));
+    discAmt = 0;
+  }
+
+  return {
+    quantity: qty,
+    pricePerUnit: price,
+    discountPercent: discPct,
+    discountAmount: discAmt,
+    taxRatePercent: Math.max(0, Number.isFinite(params.taxRatePercent) ? params.taxRatePercent : 0),
+    taxType: params.priceIncludesTax ? TAX_INCLUSIVE : TAX_EXCLUSIVE,
+    cessPercent: params.cessPercent || 0,
+    cessPerUnit: params.cessPerUnit || 0,
+    isInterState: Boolean(params.isInterState),
+    isUtgst: Boolean(params.isUtgst),
+  };
+}
+
+/**
+ * Total stock units moved for a line item (`qty + freeQty`). Free Qty adds ₹0 to taxable value.
+ */
+export function computeRowStockTotal(quantity: number, freeQuantity = 0): number {
+  const q = Math.max(0, Number.isFinite(quantity) ? quantity : 0);
+  const f = Math.max(0, Number.isFinite(freeQuantity) ? freeQuantity : 0);
+  return round2(q + f);
+}
+
+/**
+ * Convenience inclusive-tax-default calculator used for billing previews and regression tests.
+ */
+export function calculateBillingSummary(params: {
+  lines: Array<{
+    quantity: number;
+    freeQuantity?: number;
+    pricePerUnit: number;
+    discountPercent?: number;
+    discountAmount?: number;
+    discountDriver?: DiscountEditDriver;
+    taxRatePercent: number;
+    cessPercent?: number;
+    cessPerUnit?: number;
+  }>;
+  additionalCharges?: AdditionalChargeInput[];
+  billDiscountPercent?: number;
+  billDiscountAmount?: number;
+  priceIncludesTax?: boolean;
+  autoRoundOff?: boolean;
+  enteredPaidAmount?: number;
+  isMarkedAsPaid?: boolean;
+  isInterState?: boolean;
+  isUtgst?: boolean;
+}): InvoiceCalculationResult & {
+  totalQty: number;
+  totalFreeQty: number;
+  totalStockUnits: number;
+  totalDiscount: number;
+  enteredAmount: number;
+  changeToReturn: number;
+  settlementStatus: 'PAID' | 'PARTIAL' | 'UNPAID';
+} {
+  const incl = params.priceIncludesTax !== false; // default TRUE (Tax Inclusive)
+  const autoRound = params.autoRoundOff !== false; // default TRUE (Round Off ON)
+
+  const calcLines = params.lines.map((li) =>
+    buildCalcLineInput({
+      quantity: li.quantity,
+      pricePerUnit: li.pricePerUnit,
+      discountPercent: li.discountPercent,
+      discountAmount: li.discountAmount,
+      discountDriver: li.discountDriver,
+      taxRatePercent: li.taxRatePercent,
+      priceIncludesTax: incl,
+      cessPercent: li.cessPercent,
+      cessPerUnit: li.cessPerUnit,
+      isInterState: params.isInterState,
+      isUtgst: params.isUtgst,
+    })
+  );
+
+  const rawResult = calculateInvoice({
+    lineItems: calcLines,
+    additionalCharges: params.additionalCharges,
+    billDiscountPercent: params.billDiscountPercent || 0,
+    billDiscountAmount: params.billDiscountAmount || 0,
+    autoRoundOff: autoRound,
+    amountReceived: 0,
+    isInterState: Boolean(params.isInterState),
+    isUtgst: Boolean(params.isUtgst),
+  });
+
+  const settlement = computeSettlementState(
+    rawResult.finalTotal,
+    params.enteredPaidAmount || 0,
+    Boolean(params.isMarkedAsPaid)
+  );
+
+  const totalQty = round2(
+    params.lines.reduce((s, l) => s + Math.max(0, Number.isFinite(l.quantity) ? l.quantity : 0), 0)
+  );
+  const totalFreeQty = round2(
+    params.lines.reduce(
+      (s, l) => s + Math.max(0, Number.isFinite(l.freeQuantity || 0) ? l.freeQuantity || 0 : 0),
+      0
+    )
+  );
+  const totalDiscount = round2(
+    rawResult.lines.reduce((s, l) => s + (l.discountAmount || 0), 0) +
+      (rawResult.billDiscountAmount || 0)
+  );
+
+  return {
+    ...rawResult,
+    amountReceived: settlement.ledgerSettledAmount,
+    balanceDue: settlement.balanceDue,
+    paymentStatus: settlement.status === 'PAID' ? 3 : settlement.status === 'PARTIAL' ? 2 : 1,
+    totalQty,
+    totalFreeQty,
+    totalStockUnits: round2(totalQty + totalFreeQty),
+    totalDiscount,
+    enteredAmount: settlement.enteredAmount,
+    changeToReturn: settlement.changeToReturn,
+    settlementStatus: settlement.status,
+  };
+}
+
+export interface SettlementState {
+  enteredAmount: number;
+  ledgerSettledAmount: number;
+  balanceDue: number;
+  changeToReturn: number;
+  status: 'PAID' | 'PARTIAL' | 'UNPAID';
+  isFullyPaid: boolean;
+}
+
+/**
+ * Reactive settlement state for Received (Sale) / Paid (Purchase) controls.
+ */
+export function computeSettlementState(
+  grandTotalRaw: number,
+  enteredRaw: string | number,
+  isMarkedAsPaid: boolean
+): SettlementState {
+  const grandTotal = round2(Math.max(0, Number.isFinite(grandTotalRaw) ? grandTotalRaw : 0));
+
+  if (isMarkedAsPaid) {
+    return {
+      enteredAmount: grandTotal,
+      ledgerSettledAmount: grandTotal,
+      balanceDue: 0,
+      changeToReturn: 0,
+      status: 'PAID',
+      isFullyPaid: true,
+    };
+  }
+
+  const enteredAmount = round2(Math.max(0, safeParseNumber(enteredRaw, 0)));
+  if (enteredAmount <= 0.0001) {
+    return {
+      enteredAmount: 0,
+      ledgerSettledAmount: 0,
+      balanceDue: grandTotal,
+      changeToReturn: 0,
+      status: grandTotal <= 0.0001 ? 'PAID' : 'UNPAID',
+      isFullyPaid: grandTotal <= 0.0001,
+    };
+  }
+
+  if (enteredAmount >= grandTotal - 0.009) {
+    return {
+      enteredAmount,
+      ledgerSettledAmount: grandTotal,
+      balanceDue: 0,
+      changeToReturn: round2(Math.max(0, enteredAmount - grandTotal)),
+      status: 'PAID',
+      isFullyPaid: true,
+    };
+  }
+
+  return {
+    enteredAmount,
+    ledgerSettledAmount: enteredAmount,
+    balanceDue: round2(Math.max(0, grandTotal - enteredAmount)),
+    changeToReturn: 0,
+    status: 'PARTIAL',
+    isFullyPaid: false,
+  };
+}
+
+/**
+ * Maps compact pill button key ('cash' | 'upi' | 'bank' | 'card') to real kb_paymentTypes id.
+ */
+export function resolvePaymentModePillId(
+  pillKey: PaymentModePillKey,
+  paymentTypes: Array<{ payment_type_id: number; payment_type_name: string }>
+): number {
+  const list = Array.isArray(paymentTypes) ? paymentTypes : [];
+  const lower = (s: string) => String(s || '').toLowerCase();
+
+  if (pillKey === 'cash') {
+    return list.find((p) => lower(p.payment_type_name).includes('cash'))?.payment_type_id ?? 1;
+  }
+  if (pillKey === 'upi') {
+    return (
+      list.find((p) => lower(p.payment_type_name).includes('upi') || lower(p.payment_type_name).includes('qr'))
+        ?.payment_type_id ?? 2
+    );
+  }
+  if (pillKey === 'bank') {
+    return (
+      list.find(
+        (p) =>
+          lower(p.payment_type_name).includes('bank') ||
+          lower(p.payment_type_name).includes('neft') ||
+          lower(p.payment_type_name).includes('rtgs') ||
+          lower(p.payment_type_name).includes('transfer')
+      )?.payment_type_id ?? 3
+    );
+  }
+  return (
+    list.find(
+      (p) =>
+        lower(p.payment_type_name).includes('card') ||
+        lower(p.payment_type_name).includes('credit') ||
+        lower(p.payment_type_name).includes('debit')
+    )?.payment_type_id ?? 4
+  );
+}
+
+/**
+ * Reverse maps a payment_type_id back to the active segmented pill key.
+ */
+export function resolveActivePaymentPillKey(
+  paymentTypeId: number,
+  paymentTypes: Array<{ payment_type_id: number; payment_type_name: string }>
+): PaymentModePillKey | null {
+  const match = (paymentTypes || []).find((p) => p.payment_type_id === paymentTypeId);
+  const name = String(match?.payment_type_name || '').toLowerCase();
+  if (name.includes('upi') || name.includes('qr')) return 'upi';
+  if (name.includes('bank') || name.includes('neft') || name.includes('rtgs') || name.includes('transfer')) return 'bank';
+  if (name.includes('card') || name.includes('credit') || name.includes('debit')) return 'card';
+  if (name.includes('cash')) return 'cash';
+  if (paymentTypeId === 1) return 'cash';
+  if (paymentTypeId === 2) return 'upi';
+  if (paymentTypeId === 3) return 'bank';
+  if (paymentTypeId === 4) return 'card';
+  return null;
+}
+
+export function isLineRowEmpty(line: { item_name?: string; item_id?: number | null }): boolean {
+  return !String(line.item_name || '').trim() && !line.item_id;
+}
+
+/**
+ * Guarantees exactly 1 trailing blank ready row at the bottom of the item entry table.
+ */
+export function ensureTrailingBlankRow<T extends { item_name?: string; item_id?: number | null }>(
+  lines: T[],
+  createBlank: () => T
+): T[] {
+  if (!lines || lines.length === 0) return [createBlank()];
+  const result = [...lines];
+  while (
+    result.length > 1 &&
+    isLineRowEmpty(result[result.length - 1]) &&
+    isLineRowEmpty(result[result.length - 2])
+  ) {
+    result.pop();
+  }
+  if (!isLineRowEmpty(result[result.length - 1])) {
+    result.push(createBlank());
+  }
+  return result;
+}
+
+/**
+ * Safe basic arithmetic evaluator (`+`, `-`, `*`, `/`, parentheses) without `eval` or `Function`.
+ */
+export function evaluateQuickCalculatorExpression(expr: string): string | null {
+  const cleaned = String(expr || '').replace(/\s+/g, '');
+  if (!cleaned || /[^0-9+\-*/.()]/.test(cleaned)) return null;
+
+  let pos = 0;
+  const peek = () => cleaned[pos];
+  const consume = () => cleaned[pos++];
+
+  const parseNumber = (): number => {
+    let start = pos;
+    let seenDot = false;
+    while (pos < cleaned.length) {
+      const ch = cleaned[pos];
+      if (ch >= '0' && ch <= '9') {
+        pos++;
+      } else if (ch === '.' && !seenDot) {
+        seenDot = true;
+        pos++;
+      } else {
+        break;
+      }
+    }
+    const token = cleaned.slice(start, pos);
+    if (!token || token === '.') throw new Error('Invalid number');
+    return Number(token);
+  };
+
+  const parseFactor = (): number => {
+    const ch = peek();
+    if (ch === '+') {
+      consume();
+      return parseFactor();
+    }
+    if (ch === '-') {
+      consume();
+      return -parseFactor();
+    }
+    if (ch === '(') {
+      consume();
+      const val = parseExpression();
+      if (consume() !== ')') throw new Error('Unmatched paren');
+      return val;
+    }
+    return parseNumber();
+  };
+
+  const parseTerm = (): number => {
+    let left = parseFactor();
+    while (peek() === '*' || peek() === '/') {
+      const op = consume();
+      const right = parseFactor();
+      if (op === '/') {
+        if (right === 0) throw new Error('Division by zero');
+        left /= right;
+      } else {
+        left *= right;
+      }
+    }
+    return left;
+  };
+
+  const parseExpression = (): number => {
+    let left = parseTerm();
+    while (peek() === '+' || peek() === '-') {
+      const op = consume();
+      const right = parseTerm();
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  };
+
+  try {
+    const value = parseExpression();
+    if (pos !== cleaned.length || !Number.isFinite(value)) return null;
+    const rounded = Math.round((value + Number.EPSILON) * 10000) / 10000;
+    return String(rounded);
+  } catch {
+    return null;
+  }
+}
+
+export function formatFileSizeCompact(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}

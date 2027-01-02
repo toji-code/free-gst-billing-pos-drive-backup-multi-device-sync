@@ -5,19 +5,21 @@ interface ToggleSwitchProps {
   onChange: (checked: boolean) => void;
   disabled?: boolean;
   size?: 'sm' | 'md' | 'lg';
-  activeColor?: 'indigo' | 'emerald' | 'amber';
+  activeColor?: 'indigo' | 'blue' | 'emerald' | 'amber';
   showLabel?: boolean;
   ariaLabel?: string;
 }
 
 const ACTIVE_TRACK: Record<NonNullable<ToggleSwitchProps['activeColor']>, string> = {
   indigo: 'bg-indigo-600 shadow-indigo-500/30',
+  blue: 'bg-[#2563EB] shadow-blue-500/25',
   emerald: 'bg-emerald-600 shadow-emerald-500/30',
   amber: 'bg-amber-500 shadow-amber-500/30',
 };
 
 const ACTIVE_BADGE: Record<NonNullable<ToggleSwitchProps['activeColor']>, string> = {
   indigo: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
+  blue: 'bg-[#EFF6FF] text-[#2563EB] dark:text-blue-300 border-[#BFDBFE]',
   emerald: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
   amber: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
 };

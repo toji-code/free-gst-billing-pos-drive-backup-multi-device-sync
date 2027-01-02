@@ -160,11 +160,14 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
 
   assert.equal(itemDrop.includes('.slice(0, 40)'), false);
   assert.equal(itemDrop.includes('useVirtualInfiniteList'), true);
-  assert.equal(itemDrop.includes('bg-indigo-600 text-white'), true);
+  assert.equal(itemDrop.includes('bg-[#E5E7EB]'), true);
+  assert.equal(itemDrop.includes('Add Item'), true);
+  assert.equal(itemDrop.includes('z-50'), true);
+  assert.equal(itemDrop.includes('bg-white'), true);
 
   assert.equal(partyDrop.includes('.slice(0, 30)'), false);
   assert.equal(partyDrop.includes('useVirtualInfiniteList'), true);
-  assert.equal(partyDrop.includes('bg-indigo-600 text-white'), true);
+  assert.equal(partyDrop.includes('bg-[#E5E7EB]'), true);
 
   // Read-Worker & IPC wiring assertions
   const readWorkerSrc = read('electron/db/read-worker.ts');
