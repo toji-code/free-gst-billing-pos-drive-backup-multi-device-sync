@@ -1052,14 +1052,8 @@ export const BankAccountsView: React.FC = () => {
                     </tbody>
                   </table>
                   {sortedItems.length > visibleStmtCount && (
-                    <div className="p-2.5 border-t border-border bg-secondary/10 flex items-center justify-center">
-                      <button
-                        type="button"
-                        onClick={() => setVisibleStmtCount((c) => c + 100)}
-                        className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-                      >
-                        Load {Math.min(100, sortedItems.length - visibleStmtCount)} More ({sortedItems.length - visibleStmtCount} hidden)
-                      </button>
+                    <div className="py-2 text-center text-[11px] text-muted-foreground border-t border-border bg-secondary/10">
+                      Showing {Math.min(visibleStmtCount, sortedItems.length)} of {sortedItems.length} entries — auto-loads on scroll
                     </div>
                   )}
                   {accountStatement?.account.account_id === selectedBankId && accountStatement.hasMore && (

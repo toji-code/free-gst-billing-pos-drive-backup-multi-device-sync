@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Search, User, Plus, X, ChevronDown, Check } from 'lucide-react';
+import { User, Plus, X, ChevronDown, Check } from 'lucide-react';
 import { Party } from '../../types/party';
 import { useKeyboardListNav } from '../../hooks/useKeyboardListNav';
+import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
 import { getActiveCurrencySymbol, getBaseCurrencyMeta, useActiveCurrencySymbol } from '../../utils/currency';
 
 interface PartySearchSelectProps {
@@ -14,6 +15,8 @@ interface PartySearchSelectProps {
   onAddNewParty?: () => void;
   className?: string;
 }
+
+const PARTY_ROW_HEIGHT_PX = 56;
 
 export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   parties,
@@ -30,13 +33,14 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   const [query, setQuery] = useState('');
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const inputModeRef = useRef<'keyboard' | 'mouse'>('keyboard');
 
   const selectedParty = useMemo(() => {
     if (!selectedPartyId) return null;
     return parties.find((p) => (p.name_id || (p as any).id) === selectedPartyId) || null;
   }, [parties, selectedPartyId]);
 
-  // Sync query when selected party changes
   useEffect(() => {
     if (selectedParty) {
       setQuery(selectedParty.full_name);
@@ -45,7 +49,6 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
     }
   }, [selectedParty, isOpen]);
 
-  // Handle outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
@@ -61,17 +64,18 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [selectedParty]);
 
+  // Zero hard 30-party cap — exclude expense heads (name_type = 4) & virtualize all matches
   const filteredParties = useMemo(() => {
-    if (!query.trim()) return parties.slice(0, 30);
-    const q = query.toLowerCase();
-    return parties
-      .filter(
-        (p) =>
-          p.full_name.toLowerCase().includes(q) ||
-          (p.phone_number && p.phone_number.includes(q)) ||
-          (p.name_gstin_number && p.name_gstin_number.toLowerCase().includes(q))
-      )
-      .slice(0, 30);
+    const active = parties.filter((p) => (p.name_type ?? 1) !== 4);
+    const trimmed = query.trim();
+    if (!trimmed) return active;
+    const q = trimmed.toLowerCase();
+    return active.filter(
+      (p) =>
+        p.full_name.toLowerCase().includes(q) ||
+        (p.phone_number && p.phone_number.includes(q)) ||
+        (p.name_gstin_number && p.name_gstin_number.toLowerCase().includes(q))
+    );
   }, [parties, query]);
 
   const handleSelect = (party: Party) => {
@@ -83,7 +87,6 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   const {
     highlightedIndex: kbIdx,
     setHighlightedIndex: setKbIdx,
-    setRowRef: setKbRowRef,
     handleKeyDown: handleInputKeyDown,
   } = useKeyboardListNav({
     items: filteredParties,
@@ -92,6 +95,26 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
     onSelect: (party) => handleSelect(party),
     onEscape: () => setIsOpen(false),
   });
+
+  const { visibleItems, totalHeight, offsetY, onScroll, scrollToIndex, resetScroll } =
+    useVirtualInfiniteList({
+      items: filteredParties,
+      rowHeight: PARTY_ROW_HEIGHT_PX,
+      containerRef: scrollContainerRef,
+      overscan: 8,
+      activeIndex: kbIdx,
+    });
+
+  useEffect(() => {
+    resetScroll();
+  }, [query, isOpen, resetScroll]);
+
+  useEffect(() => {
+    if (isOpen && kbIdx >= 0) {
+      inputModeRef.current = 'keyboard';
+      scrollToIndex(kbIdx, 'nearest');
+    }
+  }, [isOpen, kbIdx, scrollToIndex]);
 
   const handleClear = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -104,14 +127,14 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
   return (
     <div ref={wrapperRef} className={`relative ${className}`}>
       {label && (
-        <label className="block text-xs font-semibold text-slate-700 mb-1">
+        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
           {label} {required && <span className="text-rose-500">*</span>}
         </label>
       )}
 
       <div
-        className={`flex items-center border rounded-lg bg-white transition-all shadow-sm ${
-          isOpen ? 'border-primary ring-2 ring-primary/20' : 'border-slate-300 hover:border-slate-400'
+        className={`flex items-center border rounded-lg bg-white dark:bg-slate-900 transition-all shadow-sm ${
+          isOpen ? 'border-primary ring-2 ring-primary/20' : 'border-slate-300 dark:border-slate-700 hover:border-slate-400'
         }`}
       >
         <div className="pl-3 pr-2 text-slate-400">
@@ -133,7 +156,7 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
             handleInputKeyDown(e);
           }}
           placeholder={placeholder}
-          className="w-full py-2 text-sm text-slate-800 placeholder-slate-400 bg-transparent outline-none font-medium"
+          className="w-full py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 bg-transparent outline-none font-medium"
         />
 
         {selectedParty ? (
@@ -156,13 +179,28 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
         )}
       </div>
 
-      {/* Dropdown Menu */}
+      {/* Virtualized Dropdown Menu */}
       {isOpen && (
-        <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden max-h-80 flex flex-col animate-in fade-in slide-in-from-top-1 duration-150">
-          <div className="overflow-y-auto divide-y divide-slate-100 flex-1">
+        <div
+          className="absolute z-50 left-0 min-w-[340px] max-w-[460px] w-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl overflow-hidden max-h-80 flex flex-col"
+          onMouseMove={() => {
+            inputModeRef.current = 'mouse';
+          }}
+        >
+          {/* Sticky Header + Quick Add */}
+          <div className="shrink-0 px-3.5 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
+            <span>Parties ({filteredParties.length.toLocaleString()})</span>
+            <span>Balance</span>
+          </div>
+
+          <div
+            ref={scrollContainerRef}
+            onScroll={onScroll}
+            className="overflow-y-auto overscroll-contain flex-1 min-h-0 relative"
+          >
             {filteredParties.length === 0 ? (
               <div className="p-4 text-center text-sm text-slate-500">
-                <p>No parties found matching "{query}"</p>
+                <p>No parties found matching &quot;{query}&quot;</p>
                 {onAddNewParty && (
                   <button
                     type="button"
@@ -172,73 +210,117 @@ export const PartySearchSelect: React.FC<PartySearchSelectProps> = ({
                     }}
                     className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add "{query}" as New Party
+                    <Plus className="w-3.5 h-3.5" /> Add &quot;{query}&quot; as New Party
                   </button>
                 )}
               </div>
             ) : (
-              filteredParties.map((party, pIdx) => {
-                const partyId = party.name_id || (party as any).id;
-                const isSelected = selectedPartyId === partyId;
-                const isKbActive = kbIdx === pIdx;
-                const bal = party.amount || 0;
+              <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
+                <div
+                  style={{
+                    transform: `translateY(${offsetY}px)`,
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                  }}
+                  className="divide-y divide-slate-100 dark:divide-slate-800"
+                >
+                  {visibleItems.map(({ item: party, index: pIdx }) => {
+                    const partyId = party.name_id || (party as any).id;
+                    const isSelected = selectedPartyId === partyId;
+                    const isKbActive = kbIdx === pIdx;
+                    const bal = party.amount || 0;
 
-                return (
-                  <button
-                    key={partyId}
-                    ref={setKbRowRef(pIdx)}
-                    type="button"
-                    onMouseEnter={() => setKbIdx(pIdx)}
-                    onClick={() => handleSelect(party)}
-                    className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between transition-colors ${
-                      isKbActive
-                        ? 'bg-primary/15 text-primary'
-                        : isSelected
-                        ? 'bg-primary/5 text-primary hover:bg-slate-50'
-                        : 'text-slate-800 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="min-w-0 pr-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm truncate">{party.full_name}</span>
-                        {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
-                      </div>
-                      <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5">
-                        {party.phone_number && <span>Ph: {party.phone_number}</span>}
-                        {party.name_gstin_number && <span>GST: {party.name_gstin_number}</span>}
-                      </div>
-                    </div>
+                    return (
+                      <button
+                        key={partyId}
+                        type="button"
+                        style={{ height: `${PARTY_ROW_HEIGHT_PX}px` }}
+                        onMouseEnter={() => {
+                          if (inputModeRef.current === 'mouse') {
+                            setKbIdx(pIdx);
+                          }
+                        }}
+                        onClick={() => handleSelect(party)}
+                        className={`w-full px-3.5 text-left flex items-center justify-between transition-colors ${
+                          isKbActive
+                            ? 'bg-indigo-600 text-white'
+                            : isSelected
+                            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-200 hover:bg-slate-50'
+                            : 'text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-3">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="font-semibold text-xs truncate"
+                              title={party.full_name}
+                            >
+                              {party.full_name}
+                            </span>
+                            {isSelected && (
+                              <Check
+                                className={`w-3.5 h-3.5 shrink-0 ${isKbActive ? 'text-white' : 'text-indigo-600'}`}
+                              />
+                            )}
+                          </div>
+                          <div
+                            className={`flex items-center gap-3 text-[10px] mt-0.5 truncate ${
+                              isKbActive ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {party.phone_number && <span>Ph: {party.phone_number}</span>}
+                            {party.name_gstin_number && <span>GST: {party.name_gstin_number}</span>}
+                          </div>
+                        </div>
 
-                    <div className="text-right shrink-0">
-                      {bal > 0 ? (
-                        <span className="inline-flex items-center gap-0.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                          {getActiveCurrencySymbol()} {bal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↓
-                        </span>
-                      ) : bal < 0 ? (
-                        <span className="inline-flex items-center gap-0.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                          {getActiveCurrencySymbol()} {Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↑
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-400 font-medium">{getActiveCurrencySymbol()} 0.00</span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })
+                        <div className="text-right shrink-0">
+                          {bal > 0 ? (
+                            <span
+                              className={`inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                                isKbActive
+                                  ? 'bg-emerald-500/30 text-emerald-100 border border-emerald-300/40'
+                                  : 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                              }`}
+                            >
+                              {getActiveCurrencySymbol()} {bal.toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↓
+                            </span>
+                          ) : bal < 0 ? (
+                            <span
+                              className={`inline-flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                                isKbActive
+                                  ? 'bg-rose-500/30 text-rose-100 border border-rose-300/40'
+                                  : 'text-rose-700 bg-rose-50 border border-rose-200'
+                              }`}
+                            >
+                              {getActiveCurrencySymbol()} {Math.abs(bal).toLocaleString(getBaseCurrencyMeta().locale, { minimumFractionDigits: 2 })} ↑
+                            </span>
+                          ) : (
+                            <span className={`text-[11px] font-medium tabular-nums ${isKbActive ? 'text-indigo-100' : 'text-slate-400'}`}>
+                              {getActiveCurrencySymbol()} 0.00
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
 
           {onAddNewParty && (
-            <div className="p-2 border-t border-slate-100 bg-slate-50">
+            <div className="shrink-0 p-2 border-t border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => {
                   setIsOpen(false);
                   onAddNewParty();
                 }}
-                className="w-full py-1.5 px-3 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:text-primary hover:border-primary/50 flex items-center justify-center gap-1.5 transition-all shadow-sm"
+                className="w-full py-1.5 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-600 hover:border-indigo-400 flex items-center justify-center gap-1.5 transition-all shadow-sm"
               >
-                <Plus className="w-3.5 h-3.5 text-primary" /> Add New Party
+                <Plus className="w-3.5 h-3.5 text-indigo-600" /> Add New Party
               </button>
             </div>
           )}

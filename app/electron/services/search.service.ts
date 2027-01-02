@@ -40,17 +40,28 @@ export interface SearchTxnResult {
   matchRank: number;
 }
 
+export interface PagedSearchEnvelope<T> {
+  items: T[];
+  totalCount: number;
+  hasMore: boolean;
+  nextOffset: number;
+}
+
 const FTS_RESERVED_WORDS = new Set(['AND', 'OR', 'NOT', 'NEAR']);
 
 /**
  * Safely sanitizes arbitrary user input into an FTS5 prefix query string.
- * Prevents syntax errors on quotes, punctuation (10" pipe, A&B, C++), and reserved keywords (AND/OR/NOT).
+ * Prevents syntax errors on quotes, punctuation (55*70MM, 15*12*1(60, # COUNTER SALE, A&B, C++), and reserved keywords (AND/OR/NOT).
  */
-export function sanitizeFtsQuery(raw: string): string | null {
-  const tokens = normalizeTokens(raw).filter((t) => !FTS_RESERVED_WORDS.has(t.toUpperCase()));
+export function sanitizeFts5Query(raw: string): string | null {
+  const tokens = normalizeTokens(raw)
+    .map((t) => t.replace(/["'^*()[\]{}:~\\+-]/g, '').trim())
+    .filter((t) => t.length > 0 && !FTS_RESERVED_WORDS.has(t.toUpperCase()));
   if (tokens.length === 0) return null;
   return tokens.map((t) => `"${t}"*`).join(' ');
 }
+
+export const sanitizeFtsQuery = sanitizeFts5Query;
 
 function tableExists(db: SQLiteConnection, table: string): boolean {
   try {
@@ -674,5 +685,347 @@ export class SearchService {
       parties: this.searchParties(db, { query: params.query, limit }),
       transactions: this.searchTransactions(db, { query: params.query, limit }),
     };
+  }
+
+  /**
+   * True paginated item browse/search with zero-query index fast path, sanitized FTS5,
+   * 4-tier ranking, PK deduplication, and lightweight list projection (zero BLOBs).
+   */
+  static searchItemsPaged(
+    db: SQLiteConnection,
+    params: { query?: string; offset?: number; limit?: number; inStockOnly?: boolean; categoryId?: number }
+  ): PagedSearchEnvelope<SearchItemResult> {
+    const raw = String(params.query || '').trim();
+    const limit = Math.max(1, Math.min(200, Number(params.limit || 80)));
+    const offset = Math.max(0, Number(params.offset || 0));
+
+    const hasMrp = tableHasColumn(db, 'kb_items', 'item_mrp');
+    const hasActive = tableHasColumn(db, 'kb_items', 'item_is_active');
+    const hasUnitId = tableHasColumn(db, 'kb_items', 'base_unit_id');
+    const hasUnits = hasUnitId && (tableExists(db, 'kb_item_units') || tableExists(db, 'kb_units'));
+    const unitTable = tableExists(db, 'kb_item_units') ? 'kb_item_units' : 'kb_units';
+    const hasTaxId = tableHasColumn(db, 'kb_items', 'item_tax_id');
+    const hasTax = hasTaxId && (tableExists(db, 'kb_tax_code') || tableExists(db, 'kb_tax_list'));
+    const taxTable = tableExists(db, 'kb_tax_code') ? 'kb_tax_code' : 'kb_tax_list';
+    const taxPk = taxTable === 'kb_tax_code' ? 'tax_code_id' : 'tax_id';
+    const taxRateCol = hasTax && tableHasColumn(db, taxTable, 'tax_rate') ? 'tax_rate' : 'tax_percent';
+
+    const whereParts: string[] = [];
+    const whereArgs: any[] = [];
+    if (hasActive) whereParts.push('COALESCE(i.item_is_active, 1) != 0');
+    if (params.inStockOnly) whereParts.push('COALESCE(i.item_stock_quantity, 0) > 0');
+    if (params.categoryId && params.categoryId > 0) {
+      const catFk = tableHasColumn(db, 'kb_items', 'category_id') ? 'category_id' : 'item_category_id';
+      whereParts.push(`i.${catFk} = ?`);
+      whereArgs.push(params.categoryId);
+    }
+    const baseWhere = whereParts.length ? whereParts.join(' AND ') : '1=1';
+
+    const mrpExpr = hasMrp ? 'COALESCE(i.item_mrp, 0)' : '0';
+    const unitExpr = hasUnits ? "COALESCE(u.unit_short_name, '')" : "''";
+    const taxExpr = hasTax ? `COALESCE(tl.${taxRateCol}, 0)` : '0';
+    const joins = [
+      hasUnits ? `LEFT JOIN ${unitTable} u ON u.unit_id = i.base_unit_id` : '',
+      hasTax ? `LEFT JOIN ${taxTable} tl ON tl.${taxPk} = i.item_tax_id` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const mapRow = (r: any, rank: number): SearchItemResult => ({
+      id: Number(r.item_id),
+      name: String(r.item_name || ''),
+      code: String(r.item_code || ''),
+      hsn: String(r.item_hsn_sac_code || ''),
+      mrp: Number(r.mrp || 0),
+      salePrice: Number(r.item_sale_unit_price || 0),
+      purchasePrice: Number(r.item_purchase_unit_price || 0),
+      stockQty: Number(r.item_stock_quantity || 0),
+      unit: String(r.unit_short_name || ''),
+      taxRate: Number(r.tax_rate || 0),
+      matchRank: rank,
+    });
+
+    // Zero-query covering-index fast path
+    if (!raw) {
+      const countRow = db
+        .prepare(`SELECT COUNT(*) AS c FROM kb_items i WHERE ${baseWhere}`)
+        .get(...whereArgs) as { c: number };
+      const totalCount = Number(countRow?.c || 0);
+      const rows = db
+        .prepare(
+          `SELECT i.item_id, i.item_name, i.item_code, i.item_hsn_sac_code,
+                  ${mrpExpr} AS mrp,
+                  COALESCE(i.item_sale_unit_price, 0) AS item_sale_unit_price,
+                  COALESCE(i.item_purchase_unit_price, 0) AS item_purchase_unit_price,
+                  COALESCE(i.item_stock_quantity, 0) AS item_stock_quantity,
+                  ${unitExpr} AS unit_short_name,
+                  ${taxExpr} AS tax_rate
+           FROM kb_items i
+           ${joins}
+           WHERE ${baseWhere}
+           ORDER BY LOWER(i.item_name) ASC, i.item_id ASC
+           LIMIT ? OFFSET ?`
+        )
+        .all(...whereArgs, limit, offset) as any[];
+      const items = rows.map((r) => mapRow(r, 0));
+      const nextOffset = offset + items.length;
+      return { items, totalCount, hasMore: nextOffset < totalCount, nextOffset };
+    }
+
+    // Ranked query path (Exact code/barcode -> Prefix -> FTS5 -> Substring LIKE)
+    const ftsQuery = sanitizeFts5Query(raw);
+    const hasFts = Boolean(ftsQuery) && tableExists(db, 'fts_items');
+    const pat = `%${raw}%`;
+    const prefixPat = `${raw}%`;
+    const seen = new Set<number>();
+    const combined: SearchItemResult[] = [];
+
+    const addRows = (rows: any[], rank: number) => {
+      for (const r of rows) {
+        const id = Number(r.item_id);
+        if (!seen.has(id)) {
+          seen.add(id);
+          combined.push(mapRow(r, rank));
+        }
+      }
+    };
+
+    const maxCollect = offset + limit + 1;
+    const selectHead = `
+      SELECT i.item_id, i.item_name, i.item_code, i.item_hsn_sac_code,
+             ${mrpExpr} AS mrp,
+             COALESCE(i.item_sale_unit_price, 0) AS item_sale_unit_price,
+             COALESCE(i.item_purchase_unit_price, 0) AS item_purchase_unit_price,
+             COALESCE(i.item_stock_quantity, 0) AS item_stock_quantity,
+             ${unitExpr} AS unit_short_name,
+             ${taxExpr} AS tax_rate
+      FROM kb_items i
+      ${joins}
+    `;
+
+    addRows(
+      db
+        .prepare(`${selectHead} WHERE ${baseWhere} AND LOWER(TRIM(COALESCE(i.item_code, ''))) = LOWER(?) LIMIT ?`)
+        .all(...whereArgs, raw, maxCollect) as any[],
+      1
+    );
+    if (combined.length < maxCollect) {
+      addRows(
+        db
+          .prepare(`${selectHead} WHERE ${baseWhere} AND LOWER(i.item_name) LIKE LOWER(?) ORDER BY LOWER(i.item_name) ASC, i.item_id ASC LIMIT ?`)
+          .all(...whereArgs, prefixPat, maxCollect) as any[],
+        2
+      );
+    }
+    if (hasFts && ftsQuery && combined.length < maxCollect) {
+      try {
+        addRows(
+          db
+            .prepare(
+              `${selectHead.replace('FROM kb_items i', 'FROM kb_items i INNER JOIN fts_items f ON f.rowid = i.item_id')}
+               WHERE ${baseWhere} AND fts_items MATCH ?
+               ORDER BY bm25(fts_items) ASC, i.item_id ASC
+               LIMIT ?`
+            )
+            .all(...whereArgs, ftsQuery, maxCollect) as any[],
+          3
+        );
+      } catch {
+        // graceful fallback to LIKE below
+      }
+    }
+    if (combined.length < maxCollect) {
+      addRows(
+        db
+          .prepare(
+            `${selectHead}
+             WHERE ${baseWhere} AND (
+               LOWER(i.item_name) LIKE LOWER(?)
+               OR LOWER(COALESCE(i.item_code, '')) LIKE LOWER(?)
+               OR LOWER(COALESCE(i.item_hsn_sac_code, '')) LIKE LOWER(?)
+             )
+             ORDER BY LOWER(i.item_name) ASC, i.item_id ASC
+             LIMIT ?`
+          )
+          .all(...whereArgs, pat, pat, pat, maxCollect) as any[],
+        4
+      );
+    }
+
+    const totalRow = db
+      .prepare(
+        `SELECT COUNT(*) AS c FROM kb_items i
+         WHERE ${baseWhere} AND (
+           LOWER(i.item_name) LIKE LOWER(?)
+           OR LOWER(COALESCE(i.item_code, '')) LIKE LOWER(?)
+           OR LOWER(COALESCE(i.item_hsn_sac_code, '')) LIKE LOWER(?)
+         )`
+      )
+      .get(...whereArgs, pat, pat, pat) as { c: number };
+    const totalCount = Math.max(combined.length, Number(totalRow?.c || 0));
+    const items = combined.slice(offset, offset + limit);
+    const nextOffset = offset + items.length;
+    return { items, totalCount, hasMore: nextOffset < totalCount || combined.length > offset + limit, nextOffset };
+  }
+
+  /**
+   * True paginated party browse/search strictly excluding expense heads (`name_type = 4`).
+   */
+  static searchPartiesPaged(
+    db: SQLiteConnection,
+    params: { query?: string; offset?: number; limit?: number }
+  ): PagedSearchEnvelope<SearchPartyResult> {
+    const raw = String(params.query || '').trim();
+    const limit = Math.max(1, Math.min(200, Number(params.limit || 80)));
+    const offset = Math.max(0, Number(params.offset || 0));
+
+    const hasActive = tableHasColumn(db, 'kb_names', 'name_is_active');
+    const hasGstin = tableHasColumn(db, 'kb_names', 'name_gstin_number');
+    const hasAmount = tableHasColumn(db, 'kb_names', 'amount');
+    const hasType = tableHasColumn(db, 'kb_names', 'name_type');
+
+    const whereParts: string[] = [];
+    if (hasActive) whereParts.push('COALESCE(n.name_is_active, 1) != 0');
+    if (hasType) whereParts.push('COALESCE(n.name_type, 1) != 4');
+    const baseWhere = whereParts.length ? whereParts.join(' AND ') : '1=1';
+
+    const gstExpr = hasGstin ? "COALESCE(n.name_gstin_number, '')" : "''";
+    const balExpr = hasAmount ? 'COALESCE(n.amount, 0)' : '0';
+    const typeExpr = hasType ? 'COALESCE(n.name_type, 1)' : '1';
+
+    const mapRow = (r: any, rank: number): SearchPartyResult => ({
+      id: Number(r.name_id),
+      name: String(r.full_name || ''),
+      phone: String(r.phone_number || ''),
+      email: String(r.email || ''),
+      gstin: String(r.gstin || ''),
+      balance: Number(r.balance || 0),
+      type: Number(r.name_type || 1),
+      matchRank: rank,
+    });
+
+    if (!raw) {
+      const totalRow = db.prepare(`SELECT COUNT(*) AS c FROM kb_names n WHERE ${baseWhere}`).get() as { c: number };
+      const totalCount = Number(totalRow?.c || 0);
+      const rows = db
+        .prepare(
+          `SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') AS phone_number,
+                  COALESCE(n.email, '') AS email, ${gstExpr} AS gstin,
+                  ${balExpr} AS balance, ${typeExpr} AS name_type
+           FROM kb_names n
+           WHERE ${baseWhere}
+           ORDER BY LOWER(n.full_name) ASC, n.name_id ASC
+           LIMIT ? OFFSET ?`
+        )
+        .all(limit, offset) as any[];
+      const items = rows.map((r) => mapRow(r, 0));
+      const nextOffset = offset + items.length;
+      return { items, totalCount, hasMore: nextOffset < totalCount, nextOffset };
+    }
+
+    const pat = `%${raw}%`;
+    const totalRow = db
+      .prepare(
+        `SELECT COUNT(*) AS c FROM kb_names n
+         WHERE ${baseWhere} AND (
+           LOWER(COALESCE(n.full_name, '')) LIKE LOWER(?)
+           OR COALESCE(n.phone_number, '') LIKE ?
+           ${hasGstin ? 'OR LOWER(COALESCE(n.name_gstin_number, \'\')) LIKE LOWER(?)' : ''}
+         )`
+      )
+      .get(...(hasGstin ? [pat, pat, pat] : [pat, pat])) as { c: number };
+    const totalCount = Number(totalRow?.c || 0);
+    const rows = db
+      .prepare(
+        `SELECT n.name_id, n.full_name, COALESCE(n.phone_number, '') AS phone_number,
+                COALESCE(n.email, '') AS email, ${gstExpr} AS gstin,
+                ${balExpr} AS balance, ${typeExpr} AS name_type
+         FROM kb_names n
+         WHERE ${baseWhere} AND (
+           LOWER(COALESCE(n.full_name, '')) LIKE LOWER(?)
+           OR COALESCE(n.phone_number, '') LIKE ?
+           ${hasGstin ? 'OR LOWER(COALESCE(n.name_gstin_number, \'\')) LIKE LOWER(?)' : ''}
+         )
+         ORDER BY
+           CASE
+             WHEN COALESCE(n.phone_number, '') = ? ${hasGstin ? 'OR LOWER(COALESCE(n.name_gstin_number, \'\')) = LOWER(?)' : ''} THEN 1
+             WHEN LOWER(COALESCE(n.full_name, '')) LIKE LOWER(?) THEN 2
+             ELSE 3
+           END ASC,
+           LOWER(n.full_name) ASC,
+           n.name_id ASC
+         LIMIT ? OFFSET ?`
+      )
+      .all(
+        ...(hasGstin
+          ? [pat, pat, pat, raw, raw, `${raw}%`, limit, offset]
+          : [pat, pat, raw, `${raw}%`, limit, offset])
+      ) as any[];
+    const items = rows.map((r, i) => mapRow(r, i < 1 ? 1 : 2));
+    const nextOffset = offset + items.length;
+    return { items, totalCount, hasMore: nextOffset < totalCount, nextOffset };
+  }
+
+  /**
+   * True paginated transaction browse/search using canonical `SQL_TXN_TOTAL('t')`.
+   */
+  static searchTransactionsPaged(
+    db: SQLiteConnection,
+    params: { query?: string; txnTypes?: number[]; offset?: number; limit?: number }
+  ): PagedSearchEnvelope<SearchTxnResult> {
+    const raw = String(params.query || '').trim();
+    const limit = Math.max(1, Math.min(200, Number(params.limit || 80)));
+    const offset = Math.max(0, Number(params.offset || 0));
+    const hasDeleted = tableHasColumn(db, 'kb_transactions', 'is_deleted');
+    const totalExpr = SQL_TXN_TOTAL('t');
+
+    const whereParts: string[] = [];
+    const whereArgs: any[] = [];
+    if (hasDeleted) whereParts.push('COALESCE(t.is_deleted, 0) = 0');
+    if (Array.isArray(params.txnTypes) && params.txnTypes.length > 0) {
+      whereParts.push(`t.txn_type IN (${params.txnTypes.map(() => '?').join(',')})`);
+      whereArgs.push(...params.txnTypes);
+    }
+    if (raw) {
+      const pat = `%${raw}%`;
+      whereParts.push(
+        `(LOWER(COALESCE(t.txn_ref_number_char, '')) LIKE LOWER(?) OR LOWER(COALESCE(n.full_name, '')) LIKE LOWER(?) OR LOWER(COALESCE(t.txn_description, '')) LIKE LOWER(?))`
+      );
+      whereArgs.push(pat, pat, pat);
+    }
+    const whereSql = whereParts.length ? whereParts.join(' AND ') : '1=1';
+
+    const totalRow = db
+      .prepare(
+        `SELECT COUNT(*) AS c FROM kb_transactions t LEFT JOIN kb_names n ON n.name_id = t.txn_name_id WHERE ${whereSql}`
+      )
+      .get(...whereArgs) as { c: number };
+    const totalCount = Number(totalRow?.c || 0);
+    const rows = db
+      .prepare(
+        `SELECT t.txn_id, t.txn_ref_number_char, t.txn_date, t.txn_type,
+                ${totalExpr} AS total_amount,
+                COALESCE(n.full_name, '') AS party_name,
+                COALESCE(t.txn_description, '') AS txn_description
+         FROM kb_transactions t
+         LEFT JOIN kb_names n ON n.name_id = t.txn_name_id
+         WHERE ${whereSql}
+         ORDER BY t.txn_date DESC, t.txn_id DESC
+         LIMIT ? OFFSET ?`
+      )
+      .all(...whereArgs, limit, offset) as any[];
+
+    const items: SearchTxnResult[] = rows.map((r) => ({
+      id: Number(r.txn_id),
+      refNumber: String(r.txn_ref_number_char || ''),
+      date: String(r.txn_date || ''),
+      txnType: Number(r.txn_type || 0),
+      totalAmount: Number(r.total_amount || 0),
+      partyName: String(r.party_name || ''),
+      description: String(r.txn_description || ''),
+      matchRank: raw ? 2 : 0,
+    }));
+    const nextOffset = offset + items.length;
+    return { items, totalCount, hasMore: nextOffset < totalCount, nextOffset };
   }
 }

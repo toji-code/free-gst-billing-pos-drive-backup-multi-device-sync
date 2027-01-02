@@ -682,7 +682,16 @@ export const ItemsView: React.FC = () => {
             <span>{storeFilter > 0 ? 'Warehouse Qty' : 'Total Stock'}</span>
           </div>
 
-          <div data-scroll-key="items-master-list" className="flex-1 overflow-y-auto divide-y divide-border/50">
+          <div
+            data-scroll-key="items-master-list"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (visibleItems.length > visibleCount && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+                setVisibleCount((prev) => Math.min(visibleItems.length, prev + 120));
+              }
+            }}
+            className="flex-1 overflow-y-auto divide-y divide-border/50"
+          >
             {isLoading && visibleItems.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Loading items...</div>
             ) : visibleItems.length === 0 ? (
@@ -822,19 +831,15 @@ export const ItemsView: React.FC = () => {
                   </div>
                 );
               })}
-              {visibleItems.length > visibleCount && (
-                <div className="p-2.5 text-center border-t border-border/50">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setVisibleCount((prev) => prev + 100)}
-                    className="w-full h-8 text-xs font-medium"
-                  >
-                    Show more ({visibleItems.length - visibleCount} remaining)
-                  </Button>
+              {visibleItems.length > visibleCount ? (
+                <div className="py-2 text-center text-[11px] text-muted-foreground border-t border-border/40">
+                  Loading more items… ({visibleCount.toLocaleString()} / {visibleItems.length.toLocaleString()})
                 </div>
-              )}
+              ) : visibleItems.length > 0 ? (
+                <div className="py-2 text-center text-[10px] text-muted-foreground/70 border-t border-border/30">
+                  All {visibleItems.length.toLocaleString()} items loaded
+                </div>
+              ) : null}
               </>
             )}
           </div>

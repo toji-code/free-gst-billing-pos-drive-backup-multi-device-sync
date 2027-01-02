@@ -491,8 +491,17 @@ export const PartiesView: React.FC = () => {
             </div>
           )}
 
-          {/* Parties Scroll List */}
-          <div data-scroll-key="parties-master-list" className="flex-1 overflow-y-auto divide-y divide-border/50">
+          {/* Parties Scroll List (seamless infinite scroll) */}
+          <div
+            data-scroll-key="parties-master-list"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (filteredAndSortedParties.length > visibleCount && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+                setVisibleCount((prev) => Math.min(filteredAndSortedParties.length, prev + 120));
+              }
+            }}
+            className="flex-1 overflow-y-auto divide-y divide-border/50"
+          >
             {isLoading && filteredAndSortedParties.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Loading parties...</div>
             ) : filteredAndSortedParties.length === 0 ? (
@@ -654,19 +663,15 @@ export const PartiesView: React.FC = () => {
                   </div>
                 );
               })}
-              {filteredAndSortedParties.length > visibleCount && (
-                <div className="p-2.5 text-center border-t border-border/50">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setVisibleCount((prev) => prev + 100)}
-                    className="w-full h-8 text-xs font-medium"
-                  >
-                    Show more ({filteredAndSortedParties.length - visibleCount} remaining)
-                  </Button>
+              {filteredAndSortedParties.length > visibleCount ? (
+                <div className="py-2 text-center text-[11px] text-muted-foreground border-t border-border/40">
+                  Loading more parties… ({visibleCount.toLocaleString()} / {filteredAndSortedParties.length.toLocaleString()})
                 </div>
-              )}
+              ) : filteredAndSortedParties.length > 0 ? (
+                <div className="py-2 text-center text-[10px] text-muted-foreground/70 border-t border-border/30">
+                  All {filteredAndSortedParties.length.toLocaleString()} parties loaded
+                </div>
+              ) : null}
               </>
             )}
           </div>
@@ -1032,23 +1037,18 @@ export const PartiesView: React.FC = () => {
                           })}
                         </tbody>
                       </table>
-                      {partyTransactions.length > visibleTxnCount && (
-                        <div className="flex items-center justify-between px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-xs">
-                          <span className="text-muted-foreground tabular-nums">
+                      {partyTransactions.length > visibleTxnCount ? (
+                        <div className="flex items-center justify-between px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-[11px] text-muted-foreground">
+                          <span className="tabular-nums">
                             Showing {Math.min(visibleTxnCount, partyTransactions.length).toLocaleString()} of{' '}
-                            {partyTransactions.length.toLocaleString()} entries
+                            {partyTransactions.length.toLocaleString()} entries — auto-loads as you scroll
                           </span>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setVisibleTxnCount((c) => c + 100)}
-                            className="h-7 text-xs font-semibold"
-                          >
-                            Load 100 More
-                          </Button>
                         </div>
-                      )}
+                      ) : partyTransactions.length > 0 ? (
+                        <div className="px-4 py-1.5 text-center text-[10px] text-muted-foreground/70 border-t border-slate-100 dark:border-slate-800">
+                          All {partyTransactions.length.toLocaleString()} entries loaded
+                        </div>
+                      ) : null}
                     </div>
                   )}
                 </div>
