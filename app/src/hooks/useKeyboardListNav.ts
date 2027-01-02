@@ -67,6 +67,22 @@ export function useKeyboardListNav<T>({
           if (prev - 1 < 0) return loop ? items.length - 1 : 0;
           return prev - 1;
         });
+      } else if (e.key === 'PageDown') {
+        if (items.length === 0) return;
+        e.preventDefault();
+        setHighlightedIndex((prev) => Math.min(items.length - 1, Math.max(0, prev) + 10));
+      } else if (e.key === 'PageUp') {
+        if (items.length === 0) return;
+        e.preventDefault();
+        setHighlightedIndex((prev) => Math.max(0, (prev < 0 ? 0 : prev) - 10));
+      } else if (e.key === 'Home') {
+        if (items.length === 0) return;
+        e.preventDefault();
+        setHighlightedIndex(0);
+      } else if (e.key === 'End') {
+        if (items.length === 0) return;
+        e.preventDefault();
+        setHighlightedIndex(items.length - 1);
       } else if (e.key === 'Enter') {
         if (highlightedIndex >= 0 && items[highlightedIndex]) {
           e.preventDefault();

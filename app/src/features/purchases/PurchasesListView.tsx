@@ -748,7 +748,15 @@ export const PurchasesListView: React.FC = () => {
 
       {/* Main Transactions Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto max-h-[68vh] overflow-y-auto"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (sortedAndFilteredTxns.length > visibleCount && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+              setVisibleCount((c) => Math.min(sortedAndFilteredTxns.length, c + 150));
+            }
+          }}
+        >
           <TopProgressBar active={showTableLoader} />
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">
@@ -988,20 +996,17 @@ export const PurchasesListView: React.FC = () => {
             </tbody>
           </table>
         </div>
-        {sortedAndFilteredTxns.length > visibleCount && (
-          <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
-            <span className="text-muted-foreground tabular-nums">
-              Showing {Math.min(visibleCount, sortedAndFilteredTxns.length)} of {sortedAndFilteredTxns.length} bills
+        {sortedAndFilteredTxns.length > visibleCount ? (
+          <div className="px-4 py-2 border-t border-border bg-secondary/20 flex items-center justify-between text-[11px] text-muted-foreground">
+            <span className="tabular-nums">
+              Showing {Math.min(visibleCount, sortedAndFilteredTxns.length).toLocaleString()} of {sortedAndFilteredTxns.length.toLocaleString()} bills — auto-loads as you scroll
             </span>
-            <button
-              type="button"
-              onClick={() => setVisibleCount((c) => c + 150)}
-              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-            >
-              Load {Math.min(150, sortedAndFilteredTxns.length - visibleCount)} More
-            </button>
           </div>
-        )}
+        ) : sortedAndFilteredTxns.length > 0 ? (
+          <div className="px-4 py-1.5 text-center text-[10px] text-muted-foreground/70 border-t border-border/40">
+            All {sortedAndFilteredTxns.length.toLocaleString()} bills loaded
+          </div>
+        ) : null}
       </div>
       </div>
 

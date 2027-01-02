@@ -8,6 +8,22 @@ import { getActiveCurrencySymbol, useActiveCurrencySymbol } from '../../utils/cu
 import { useVirtualInfiniteList } from '../../hooks/useVirtualInfiniteList';
 
 /**
+ * 0ms Barcode-Scanner Enter bypass: resolves an exact case-insensitive `item_code` / barcode match
+ * immediately without waiting for any search debounce.
+ */
+export function findExactBarcodeMatch(items: Item[], query: string): Item | null {
+  const q = (query || '').trim().toLowerCase();
+  if (!q) return null;
+  for (const it of items) {
+    if (it.item_is_active === 0) continue;
+    if (it.item_code && it.item_code.trim().toLowerCase() === q) {
+      return it;
+    }
+  }
+  return null;
+}
+
+/**
  * Returns ALL active matching items ranked by exact code/barcode -> prefix -> multi-token -> substring.
  * Zero hard 40-item cap — paired with DOM virtualization so 2,500-50,000 items scroll at 60 FPS.
  */

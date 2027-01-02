@@ -863,19 +863,10 @@ export const PaymentInView: React.FC = () => {
           </table>
         </div>
         {(receipts.length > visibleCount || totalReceiptsCount > receipts.length) && (
-          <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
-            <span className="text-muted-foreground tabular-nums">
-              Showing {Math.min(visibleCount, receipts.length)} of {Math.max(totalReceiptsCount, receipts.length)} receipts
+          <div className="px-4 py-2 border-t border-border bg-secondary/20 flex items-center justify-between text-[11px] text-muted-foreground">
+            <span className="tabular-nums">
+              Showing {Math.min(visibleCount, receipts.length).toLocaleString()} of {Math.max(totalReceiptsCount, receipts.length).toLocaleString()} receipts — auto-loads as you scroll
             </span>
-            {receipts.length > visibleCount && (
-              <button
-                type="button"
-                onClick={() => setVisibleCount((c) => c + 150)}
-                className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-              >
-                Load {Math.min(150, receipts.length - visibleCount)} More
-              </button>
-            )}
           </div>
         )}
       </div>

@@ -847,19 +847,10 @@ export const PaymentOutView: React.FC = () => {
           </table>
         </div>
         {(vouchers.length > visibleCount || totalVouchersCount > vouchers.length) && (
-          <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
-            <span className="text-muted-foreground tabular-nums">
-              Showing {Math.min(visibleCount, vouchers.length)} of {Math.max(totalVouchersCount, vouchers.length)} vouchers
+          <div className="px-4 py-2 border-t border-border bg-secondary/20 flex items-center justify-between text-[11px] text-muted-foreground">
+            <span className="tabular-nums">
+              Showing {Math.min(visibleCount, vouchers.length).toLocaleString()} of {Math.max(totalVouchersCount, vouchers.length).toLocaleString()} vouchers — auto-loads as you scroll
             </span>
-            {vouchers.length > visibleCount && (
-              <button
-                type="button"
-                onClick={() => setVisibleCount((c) => c + 150)}
-                className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-              >
-                Load {Math.min(150, vouchers.length - visibleCount)} More
-              </button>
-            )}
           </div>
         )}
       </div>

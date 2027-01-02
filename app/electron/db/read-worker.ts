@@ -8,6 +8,7 @@ import { PurchaseRepository } from './repositories/purchase.repo';
 import { PaymentRepository } from './repositories/payment.repo';
 import { PartyRepository } from './repositories/party.repo';
 import { ItemRepository } from './repositories/item.repo';
+import { SearchService } from '../services/search.service';
 
 type WorkerRequest =
   | { type: 'run'; id: number; op: string; payload?: any }
@@ -103,6 +104,15 @@ function executeOp(op: string, payload: any): any {
       return partyRepo.listParties(payload?.filter);
     case 'item:list':
       return itemRepo.listItems(payload?.filter);
+    case 'search:itemsPaged':
+      if (!conn) throw new Error('Read worker DB not open.');
+      return SearchService.searchItemsPaged(conn, payload || {});
+    case 'search:partiesPaged':
+      if (!conn) throw new Error('Read worker DB not open.');
+      return SearchService.searchPartiesPaged(conn, payload || {});
+    case 'search:transactionsPaged':
+      if (!conn) throw new Error('Read worker DB not open.');
+      return SearchService.searchTransactionsPaged(conn, payload || {});
     default:
       throw new Error(`Unsupported read-worker operation: ${op}`);
   }

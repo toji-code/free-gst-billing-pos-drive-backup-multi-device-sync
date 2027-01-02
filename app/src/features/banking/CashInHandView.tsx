@@ -733,7 +733,15 @@ export const CashInHandView: React.FC = () => {
       {/* Cash Register Table */}
       <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
         <TopProgressBar active={showStatementLoader} />
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto max-h-[68vh] overflow-y-auto"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (sortedItems.length > visibleCashCount && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+              setVisibleCashCount((c) => Math.min(sortedItems.length, c + 100));
+            }
+          }}
+        >
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/60 text-muted-foreground border-b border-border uppercase text-[10.5px] font-semibold">
               <tr>
@@ -860,20 +868,17 @@ export const CashInHandView: React.FC = () => {
             </tbody>
           </table>
         </div>
-        {sortedItems.length > visibleCashCount && (
-          <div className="p-2.5 border-t border-border bg-secondary/10 flex items-center justify-between text-xs">
-            <span className="text-muted-foreground tabular-nums">
-              Showing {Math.min(visibleCashCount, sortedItems.length)} of {sortedItems.length} entries
+        {sortedItems.length > visibleCashCount ? (
+          <div className="px-4 py-2 border-t border-border bg-secondary/10 flex items-center justify-between text-[11px] text-muted-foreground">
+            <span className="tabular-nums">
+              Showing {Math.min(visibleCashCount, sortedItems.length).toLocaleString()} of {sortedItems.length.toLocaleString()} entries — auto-loads as you scroll
             </span>
-            <button
-              type="button"
-              onClick={() => setVisibleCashCount((c) => c + 100)}
-              className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-            >
-              Load {Math.min(100, sortedItems.length - visibleCashCount)} More
-            </button>
           </div>
-        )}
+        ) : sortedItems.length > 0 ? (
+          <div className="px-4 py-1.5 text-center text-[10px] text-muted-foreground/70 border-t border-border/40">
+            All {sortedItems.length.toLocaleString()} entries loaded
+          </div>
+        ) : null}
       </div>
 
       {/* ADJUST CASH MODAL */}

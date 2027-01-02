@@ -977,6 +977,81 @@ export interface ElectronAPI {
     error?: string;
   }>;
 
+  searchItemsPaged: (params: {
+    query?: string;
+    offset?: number;
+    limit?: number;
+    inStockOnly?: boolean;
+    categoryId?: number;
+  }) => Promise<{
+    success: boolean;
+    items: Array<{
+      id: number;
+      name: string;
+      code: string;
+      hsn: string;
+      mrp: number;
+      salePrice: number;
+      purchasePrice: number;
+      stockQty: number;
+      unit: string;
+      taxRate: number;
+      matchRank: number;
+    }>;
+    totalCount: number;
+    hasMore: boolean;
+    nextOffset: number;
+    superseded?: boolean;
+    error?: string;
+  }>;
+
+  searchPartiesPaged: (params: {
+    query?: string;
+    offset?: number;
+    limit?: number;
+  }) => Promise<{
+    success: boolean;
+    items: Array<{
+      id: number;
+      name: string;
+      phone: string;
+      email: string;
+      gstin: string;
+      balance: number;
+      type: number;
+      matchRank: number;
+    }>;
+    totalCount: number;
+    hasMore: boolean;
+    nextOffset: number;
+    superseded?: boolean;
+    error?: string;
+  }>;
+
+  searchTransactionsPaged: (params: {
+    query?: string;
+    txnTypes?: number[];
+    offset?: number;
+    limit?: number;
+  }) => Promise<{
+    success: boolean;
+    items: Array<{
+      id: number;
+      refNumber: string;
+      date: string;
+      txnType: number;
+      totalAmount: number;
+      partyName: string;
+      description: string;
+      matchRank: number;
+    }>;
+    totalCount: number;
+    hasMore: boolean;
+    nextOffset: number;
+    superseded?: boolean;
+    error?: string;
+  }>;
+
   // Native Print Bridge APIs
   listPrinters: () => Promise<{ success: boolean; printers: any[]; error?: string }>;
   printHtml: (

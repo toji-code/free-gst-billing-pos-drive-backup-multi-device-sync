@@ -155,4 +155,34 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
   assert.equal(partyDrop.includes('.slice(0, 30)'), false);
   assert.equal(partyDrop.includes('useVirtualInfiniteList'), true);
   assert.equal(partyDrop.includes('bg-indigo-600 text-white'), true);
+
+  // Read-Worker & IPC wiring assertions
+  const readWorkerSrc = read('electron/db/read-worker.ts');
+  const searchIpcSrc = read('electron/ipc/search.ipc.ts');
+  const preloadSrc = read('electron/preload/index.ts');
+  for (const ch of ['search:itemsPaged', 'search:partiesPaged', 'search:transactionsPaged']) {
+    assert.equal(readWorkerSrc.includes(`'${ch}'`), true, `read-worker missing ${ch}`);
+    assert.equal(searchIpcSrc.includes(`'${ch}'`), true, `search.ipc missing ${ch}`);
+    assert.equal(preloadSrc.includes(`'${ch}'`), true, `preload missing ${ch}`);
+  }
+
+  // Zero manual "Load 150 More" / "Load 100 More" buttons across core transaction/register views
+  for (const f of [
+    'src/features/sales/SalesListView.tsx',
+    'src/features/purchases/PurchasesListView.tsx',
+    'src/features/banking/CashInHandView.tsx',
+    'src/features/sales/PaymentInView.tsx',
+    'src/features/purchases/PaymentOutView.tsx',
+    'src/features/expenses/ExpensesView.tsx',
+  ]) {
+    const src = read(f);
+    assert.equal(/Load \{Math\.min/.test(src), false, `Manual Load More button left in ${f}`);
+  }
+
+  // Barcode Enter bypass & keyboard navigation keys
+  assert.equal(itemDrop.includes('findExactBarcodeMatch'), true);
+  const kbNavSrc = read('src/hooks/useKeyboardListNav.ts');
+  for (const k of ['PageDown', 'PageUp', 'Home', 'End']) {
+    assert.equal(kbNavSrc.includes(k), true, `Missing keyboard key ${k}`);
+  }
 });

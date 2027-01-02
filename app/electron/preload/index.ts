@@ -442,6 +442,12 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('search:transactions', params),
   searchGlobal: (params: { query: string; limitPerGroup?: number }) =>
     ipcRenderer.invoke('search:global', params),
+  searchItemsPaged: (params: { query?: string; offset?: number; limit?: number; inStockOnly?: boolean; categoryId?: number }) =>
+    ipcRenderer.invoke('search:itemsPaged', params),
+  searchPartiesPaged: (params: { query?: string; offset?: number; limit?: number }) =>
+    ipcRenderer.invoke('search:partiesPaged', params),
+  searchTransactionsPaged: (params: { query?: string; txnTypes?: number[]; offset?: number; limit?: number }) =>
+    ipcRenderer.invoke('search:transactionsPaged', params),
   printDirectHtml: (params: {
     html: string;
     mode: 'thermal' | 'normal';

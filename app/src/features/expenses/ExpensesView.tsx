@@ -990,19 +990,10 @@ export const ExpensesView: React.FC = () => {
           </table>
         </div>
         {(sortedExpenses.length > visibleCount || metrics.count > sortedExpenses.length) && (
-          <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
-            <span className="text-muted-foreground tabular-nums">
-              Showing {Math.min(visibleCount, sortedExpenses.length)} of {Math.max(metrics.count, sortedExpenses.length)} expenses
+          <div className="px-4 py-2 border-t border-border bg-secondary/20 flex items-center justify-between text-[11px] text-muted-foreground">
+            <span className="tabular-nums">
+              Showing {Math.min(visibleCount, sortedExpenses.length).toLocaleString()} of {Math.max(metrics.count, sortedExpenses.length).toLocaleString()} expenses — auto-loads as you scroll
             </span>
-            {sortedExpenses.length > visibleCount && (
-              <button
-                type="button"
-                onClick={() => setVisibleCount((c) => c + 150)}
-                className="px-3.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
-              >
-                Load {Math.min(150, sortedExpenses.length - visibleCount)} More
-              </button>
-            )}
           </div>
         )}
       </div>
