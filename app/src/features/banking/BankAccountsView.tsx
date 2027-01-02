@@ -843,7 +843,32 @@ export const BankAccountsView: React.FC = () => {
                   stackPresetsBelow
                 />
 
-                <div className="bg-card border border-border rounded-xl overflow-x-auto">
+                <div
+                  className="bg-card border border-border rounded-xl overflow-x-auto max-h-[68vh] overflow-y-auto"
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 600;
+                    if (!nearBottom) return;
+                    if (sortedItems.length > visibleStmtCount) {
+                      setVisibleStmtCount((c) => Math.min(sortedItems.length, c + 100));
+                    } else if (
+                      accountStatement?.account.account_id === selectedBankId &&
+                      accountStatement.hasMore &&
+                      !loadingMore &&
+                      selectedBankId
+                    ) {
+                      setLoadingMore(true);
+                      void loadAccountStatement(selectedBankId, {
+                        startDate,
+                        endDate,
+                        search: debouncedSearch || undefined,
+                        limit: 200,
+                        offset: accountStatement.entries.length,
+                        append: true,
+                      }).finally(() => setLoadingMore(false));
+                    }
+                  }}
+                >
                   <TopProgressBar active={showStatementLoader} />
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="bg-secondary/60 text-muted-foreground border-b border-border uppercase text-[10.5px] font-semibold">
@@ -1057,30 +1082,10 @@ export const BankAccountsView: React.FC = () => {
                     </div>
                   )}
                   {accountStatement?.account.account_id === selectedBankId && accountStatement.hasMore && (
-                    <div className="p-3 border-t border-border bg-secondary/20 flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground tabular-nums">
-                        Showing {accountStatement.entries.length} of {accountStatement.totalCount ?? accountStatement.entries.length} entries
-                      </span>
-                      <button
-                        type="button"
-                        disabled={loadingMore}
-                        onClick={async () => {
-                          if (!selectedBankId) return;
-                          setLoadingMore(true);
-                          await loadAccountStatement(selectedBankId, {
-                            startDate,
-                            endDate,
-                            search: debouncedSearch || undefined,
-                            limit: 200,
-                            offset: accountStatement.entries.length,
-                            append: true,
-                          });
-                          setLoadingMore(false);
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-semibold disabled:opacity-50"
-                      >
-                        {loadingMore ? 'Loading...' : 'Load More (200)'}
-                      </button>
+                    <div className="px-4 py-2 border-t border-border bg-secondary/20 text-[11px] text-muted-foreground tabular-nums">
+                      {loadingMore
+                        ? `Loading more entries… (${accountStatement.entries.length} / ${accountStatement.totalCount ?? accountStatement.entries.length})`
+                        : `Showing ${accountStatement.entries.length} of ${accountStatement.totalCount ?? accountStatement.entries.length} entries — auto-loads as you scroll`}
                     </div>
                   )}
                 </div>

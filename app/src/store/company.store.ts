@@ -26,6 +26,7 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
       { useLedgerStore },
       { useManufacturingStore },
       { useMarketingSharedStore },
+      { usePOSStore },
     ] = await Promise.all([
       import('./party.store'),
       import('./item.store'),
@@ -40,6 +41,7 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
       import('./ledger.store'),
       import('./manufacturing.store'),
       import('./marketing.store'),
+      import('./pos.store'),
     ]);
     usePartyStore.setState({ parties: [], selectedParty: null });
     useItemStore.setState({ items: [], selectedItem: null });
@@ -76,6 +78,7 @@ async function resetCompanyScopedCaches(dashboardSnapshot?: {
       activePosterCaption: '',
       activePosterDesign: null,
     });
+    usePOSStore.getState().clearCart?.();
     useReportsStore.setState({
       activeResult: null,
       pnl: null,

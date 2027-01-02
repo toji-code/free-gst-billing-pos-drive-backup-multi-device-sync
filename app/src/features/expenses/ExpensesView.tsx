@@ -829,7 +829,15 @@ export const ExpensesView: React.FC = () => {
 
       {/* Expenses Table */}
       <div className="bg-card border border-border/80 rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto max-h-[68vh] overflow-y-auto"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (sortedExpenses.length > visibleCount && el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+              setVisibleCount((c) => Math.min(sortedExpenses.length, c + 150));
+            }
+          }}
+        >
           <TopProgressBar active={showTableLoader} />
           <table className="w-full text-left border-collapse text-xs">
             <thead className="bg-secondary/50 text-muted-foreground border-b border-border uppercase text-[11px] font-semibold tracking-wider">

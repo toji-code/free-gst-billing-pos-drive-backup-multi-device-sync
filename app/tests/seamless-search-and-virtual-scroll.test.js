@@ -59,8 +59,8 @@ test('Paginated search: 2,500 items + 1,200 parties + 2,000 txns benchmark, PK d
       `);
       insItem.run('ADDING PAPER ROOL BLUE STAR 55*70MM', 'SKU-5570', '4802');
       insItem.run('COLGATE SPECIAL 15*12*1(60', '8901314010520', '3306');
-      for (let i = 0; i < 2498; i++) {
-        insItem.run(`GENERAL PRODUCT ${String(i).padStart(4, '0')}`, `SKU-${i}`, '3402');
+      for (let i = 0; i < 9998; i++) {
+        insItem.run(`GENERAL PRODUCT ${String(i).padStart(5, '0')}`, `SKU-${i}`, '3402');
       }
 
       const insParty = conn.prepare(`
@@ -70,8 +70,8 @@ test('Paginated search: 2,500 items + 1,200 parties + 2,000 txns benchmark, PK d
       const counterPartyId = Number(insParty.run('# COUNTER SALE', '9999999999', 1, 0).lastInsertRowid);
       insParty.run('M/S S S KESTI', '9888888888', 2, -500);
       insParty.run('ELECTRIC BILL', '0000000000', 4, 0); // Expense head — MUST be excluded
-      for (let i = 0; i < 1197; i++) {
-        insParty.run(`CUSTOMER PARTY ${String(i).padStart(4, '0')}`, `98000${String(i).padStart(5, '0')}`, 1, i % 2 === 0 ? 100 : 0);
+      for (let i = 0; i < 4997; i++) {
+        insParty.run(`CUSTOMER PARTY ${String(i).padStart(5, '0')}`, `98000${String(i).padStart(5, '0')}`, 1, i % 2 === 0 ? 100 : 0);
       }
 
       const insTxn = conn.prepare(`
@@ -80,22 +80,29 @@ test('Paginated search: 2,500 items + 1,200 parties + 2,000 txns benchmark, PK d
       `);
       // Settled credit bill: cash=0, balance=0, total=14399 (MUST return 14399 via SQL_TXN_TOTAL!)
       insTxn.run(counterPartyId, 'SETTLED-9001', 14399);
-      for (let i = 0; i < 1999; i++) {
+      for (let i = 0; i < 14999; i++) {
         insTxn.run(counterPartyId, `INV-${i + 1}`, 100 + (i % 50));
       }
     });
 
     ensureSearchIndexes(conn);
 
-    // Zero-query page 0 & page 1 timing + PK dedup
+    // Zero-query page 0 & page 500 timing + PK dedup (10,000 items / 5,000 parties / 15,000 txns)
     const t0 = Date.now();
     const p1 = SearchService.searchItemsPaged(conn, { query: '', offset: 0, limit: 80 });
     const dt1 = Date.now() - t0;
+    const t1 = Date.now();
     const p2 = SearchService.searchItemsPaged(conn, { query: '', offset: 80, limit: 80 });
-    assert.equal(p1.totalCount, 2500);
+    const dt2 = Date.now() - t1;
+    const t2 = Date.now();
+    const p500 = SearchService.searchItemsPaged(conn, { query: '', offset: 500, limit: 80 });
+    const dt500 = Date.now() - t2;
+    assert.equal(p1.totalCount, 10000);
     assert.equal(p1.items.length, 80);
+    assert.equal(p500.items.length, 80);
     assert.equal(p1.hasMore, true);
     assert.equal(p1.nextOffset, 80);
+    console.log(`[Bench 10k/5k/15k] items offset=0: ${dt1}ms, offset=80: ${dt2}ms, offset=500: ${dt500}ms`);
     assert.ok(dt1 < 100, `Expected fast zero-query page, got ${dt1}ms`);
 
     const p1Ids = new Set(p1.items.map((x) => x.id));
@@ -118,10 +125,13 @@ test('Paginated search: 2,500 items + 1,200 parties + 2,000 txns benchmark, PK d
     const allParties = SearchService.searchPartiesPaged(conn, { query: 'ELECTRIC BILL', offset: 0, limit: 50 });
     assert.equal(allParties.items.length, 0);
     const browseParties = SearchService.searchPartiesPaged(conn, { query: '', offset: 0, limit: 50 });
-    assert.equal(browseParties.totalCount, 1199);
+    assert.equal(browseParties.totalCount, 4999);
 
     // Settled credit bill returns SQL_TXN_TOTAL (14399), never 0
+    const tTxn = Date.now();
     const settledRes = SearchService.searchTransactionsPaged(conn, { query: 'SETTLED-9001', offset: 0, limit: 10 });
+    const dtTxn = Date.now() - tTxn;
+    console.log(`[Bench 10k/5k/15k] txns SETTLED-9001: ${dtTxn}ms (total=15000)`);
     assert.equal(settledRes.items.length, 1);
     assert.equal(settledRes.items[0].totalAmount, 14399);
   } finally {
@@ -166,18 +176,23 @@ test('Static UI hygiene: zero Show More buttons in directories, no 40-item cap &
     assert.equal(preloadSrc.includes(`'${ch}'`), true, `preload missing ${ch}`);
   }
 
-  // Zero manual "Load 150 More" / "Load 100 More" buttons across core transaction/register views
+  // Zero manual "Load 150 More" / "Load 100 More" / "Load More (200)" buttons across core views
   for (const f of [
     'src/features/sales/SalesListView.tsx',
     'src/features/purchases/PurchasesListView.tsx',
     'src/features/banking/CashInHandView.tsx',
+    'src/features/banking/BankAccountsView.tsx',
     'src/features/sales/PaymentInView.tsx',
     'src/features/purchases/PaymentOutView.tsx',
     'src/features/expenses/ExpensesView.tsx',
   ]) {
     const src = read(f);
-    assert.equal(/Load \{Math\.min/.test(src), false, `Manual Load More button left in ${f}`);
+    assert.equal(/Load \{Math\.min|Load More \(200\)/.test(src), false, `Manual Load More button left in ${f}`);
+    assert.equal(src.includes('onScroll='), true, `Missing active onScroll loader in ${f}`);
   }
+
+  // Zero-dead-end pos.store reset on company switch
+  assert.equal(read('src/store/company.store.ts').includes('usePOSStore'), true);
 
   // Barcode Enter bypass & keyboard navigation keys
   assert.equal(itemDrop.includes('findExactBarcodeMatch'), true);
